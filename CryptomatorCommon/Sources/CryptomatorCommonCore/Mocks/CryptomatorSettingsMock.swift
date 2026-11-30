@@ -17,8 +17,8 @@ class CryptomatorSettingsMock: CryptomatorSettings, @unchecked Sendable {
 	var hasRunningSubscription: Bool = false
 	var trustedHubAuthorities: Set<String> = []
 	#if !ALWAYS_PREMIUM
-	var halloween2026BannerDismissed: Bool = false
-	var halloween2026UnlockPromoShown: Bool = false
+	var december2026BannerDismissed: Bool = false
+	var december2026UnlockPromoShown: Bool = false
 	#endif
 }
 #endif

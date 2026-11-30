@@ -35,9 +35,9 @@ class PurchaseViewModel: BaseIAPViewModel, ProductFetching {
 		return LocalizedString.getValue("purchase.title")
 	}
 
-	/// Temporarily added for Halloween 2026 Sale
+	/// Temporarily added for December 2026 Sale
 	override var infoText: NSAttributedString? {
-		if SalePromo.isHalloween2026Active() {
+		if SalePromo.isDecember2026Active() {
 			return NSAttributedString(
 				string: "*Note: The discount amount may vary by region.",
 				attributes: [
