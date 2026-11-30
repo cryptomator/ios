@@ -2,6 +2,12 @@ fastlane_version("2.232.2")
 
 default_platform(:ios)
 
+PROJECT_PATH = "../Cryptomator.xcodeproj/project.xcproj"
+
+def marketing_version
+  File.read(PROJECT_PATH)[/"MARKETING_VERSION": "([^"]+)"/, 1]
+end
+
 platform :ios do
   desc "Sync certificates and provisioning profiles for all targets"
   desc "Requires --env to be set to 'freemium' or 'premium'"
@@ -54,7 +60,7 @@ platform :ios do
     changelog = File.read("changelog.txt")
     beta_app_description = File.read("beta_app_description.txt")
     pilot(beta_app_feedback_email: "testflight@cryptomator.org", beta_app_description: beta_app_description, changelog: changelog, distribute_external: true, groups: ["External Testers"])
-    version = get_version_number(target: "Cryptomator")
+    version = marketing_version
     build = `git rev-list --count $(git rev-parse --abbrev-ref HEAD) | tr -d " \t\n\r"`
     slack(
       default_payloads: [], # reduce the notification to the minimum
@@ -70,7 +76,7 @@ platform :ios do
     _app_store(env_file: ".env.premium")
     _app_store(env_file: ".env.freemium")
     changelog = File.read("changelog.txt")
-    version = get_version_number(target: "Cryptomator")
+    version = marketing_version
     build = `git rev-list --count $(git rev-parse --abbrev-ref HEAD) | tr -d " \t\n\r"`
     slack(
       default_payloads: [], # reduce the notification to the minimum
@@ -106,32 +112,14 @@ platform :ios do
     assets_car_path = ENV['ASSETS_CAR_PATH']
     encryption_export_compliance_code = ENV['ENCRYPTION_EXPORT_COMPLIANCE_CODE']
 
-    # Update the app identifier
-    update_app_identifier(
-      xcodeproj: "Cryptomator.xcodeproj",
-      plist_path: "Cryptomator/Info.plist",
-      app_identifier: bundle_identifier
-    )
-    update_app_identifier(
-      xcodeproj: "Cryptomator.xcodeproj",
-      plist_path: "FileProviderExtension/Info.plist",
-      app_identifier: "#{bundle_identifier}.fileprovider"
-    )
-    update_app_identifier(
-      xcodeproj: "Cryptomator.xcodeproj",
-      plist_path: "FileProviderExtensionUI/Info.plist",
-      app_identifier: "#{bundle_identifier}.fileprovider-ui"
-    )
-    update_app_identifier(
-      xcodeproj: "Cryptomator.xcodeproj",
-      plist_path: "CryptomatorIntents/Info.plist",
-      app_identifier: "#{bundle_identifier}.intents"
-    )
-    update_app_identifier(
-      xcodeproj: "Cryptomator.xcodeproj",
-      plist_path: "CryptomatorTests/Info.plist",
-      app_identifier: "#{bundle_identifier}.tests"
-    )
+    # Update the bundle identifiers and provisioning profile specifiers
+    # fastlane's project actions can't open the project.xcproj format, so edit it as text
+    project = File.read(PROJECT_PATH)
+    current_identifier = project[/"PRODUCT_BUNDLE_IDENTIFIER": "([^"]+)"/, 1]
+    project.gsub!(/("(?:PRODUCT_BUNDLE_IDENTIFIER|PROVISIONING_PROFILE_SPECIFIER\[config=\w+\])": "(?:match \w+ )?)#{Regexp.escape(current_identifier)}(\.fileprovider-ui|\.fileprovider|\.intents|\.tests)?"/) do
+      "#{$1}#{bundle_identifier}#{$2}\""
+    end
+    File.write(PROJECT_PATH, project)
 
     # Update the display name
     update_info_plist(
@@ -216,57 +204,9 @@ platform :ios do
       identifiers: ["$(AppIdentifierPrefix)#{keychain_group}"]
     )
 
-    # Update the project provisioning
+    # Install the provisioning profiles, the project's specifiers name them
     match(type: "development", readonly: true)
     match(type: "appstore", readonly: true)
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}_development_profile-path"],
-      target_filter: "^Cryptomator$",
-      build_configuration: "Debug"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}_appstore_profile-path"],
-      target_filter: "^Cryptomator$",
-      build_configuration: "Release"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}.fileprovider_development_profile-path"],
-      target_filter: "^FileProviderExtension$",
-      build_configuration: "Debug"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}.fileprovider_appstore_profile-path"],
-      target_filter: "^FileProviderExtension$",
-      build_configuration: "Release"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}.fileprovider-ui_development_profile-path"],
-      target_filter: "^FileProviderExtensionUI$",
-      build_configuration: "Debug"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}.fileprovider-ui_appstore_profile-path"],
-      target_filter: "^FileProviderExtensionUI$",
-      build_configuration: "Release"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}.intents_development_profile-path"],
-      target_filter: "^CryptomatorIntents$",
-      build_configuration: "Debug"
-    )
-    update_project_provisioning(
-      xcodeproj: "Cryptomator.xcodeproj",
-      profile: ENV["sigh_#{bundle_identifier}.intents_appstore_profile-path"],
-      target_filter: "^CryptomatorIntents$",
-      build_configuration: "Release"
-    )
 
     # Update the app constants file
     sh("./scripts/create-app-constants.sh #{bundle_identifier}")
