@@ -293,8 +293,8 @@ class BaseIAPViewModel {
 	 */
 	func addLifetimeLicenseItem() {
 		if let product = products[.fullVersion], let localizedPrice = product.localizedPrice {
-			// Temporarily added for Halloween 2026 Sale
-			let productDetail = SalePromo.isHalloween2026Active() ? "\(SalePromo.halloween2026Emoji) \(SalePromo.halloween2026Discount)" : nil
+			// Temporarily added for December 2026 Sale
+			let productDetail = SalePromo.isDecember2026Active() ? "\(SalePromo.december2026Emoji) \(SalePromo.december2026Discount)" : nil
 			let viewModel = PurchaseCellViewModel(productName: LocalizedString.getValue("purchase.product.lifetimeLicense"),
 			                                      productDetail: productDetail,
 			                                      price: localizedPrice,

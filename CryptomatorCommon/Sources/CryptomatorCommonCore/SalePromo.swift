@@ -13,12 +13,12 @@ public struct SalePromo: Sendable {
 	@Dependency(\.cryptomatorSettings) private var cryptomatorSettings
 
 	public static let shared = SalePromo()
-	public static let halloween2026Emoji = "🎃"
-	public static let halloween2026Discount = "33%* off until October 31"
+	public static let december2026Emoji = "🎄"
+	public static let december2026Discount = "50%* off until December 31"
 
-	public static func isHalloween2026Active() -> Bool {
-		let saleStartComponents = DateComponents(year: 2026, month: 10, day: 1)
-		let saleEndComponents = DateComponents(year: 2026, month: 11, day: 1)
+	public static func isDecember2026Active() -> Bool {
+		let saleStartComponents = DateComponents(year: 2026, month: 12, day: 1)
+		let saleEndComponents = DateComponents(year: 2027, month: 1, day: 1)
 		let gregorian = Calendar(identifier: .gregorian)
 		guard let saleStartDate = gregorian.date(from: saleStartComponents), let saleEndDate = gregorian.date(from: saleEndComponents) else {
 			return false
@@ -27,21 +27,21 @@ public struct SalePromo: Sendable {
 		return now >= saleStartDate && now < saleEndDate
 	}
 
-	public func shouldShowHalloween2026Banner() -> Bool {
+	public func shouldShowDecember2026Banner() -> Bool {
 		#if !ALWAYS_PREMIUM
-		return SalePromo.isHalloween2026Active()
+		return SalePromo.isDecember2026Active()
 			&& !(cryptomatorSettings.fullVersionUnlocked || cryptomatorSettings.hasRunningSubscription)
-			&& !cryptomatorSettings.halloween2026BannerDismissed
+			&& !cryptomatorSettings.december2026BannerDismissed
 		#else
 		return false
 		#endif
 	}
 
-	public func shouldShowHalloween2026UnlockPromo() -> Bool {
+	public func shouldShowDecember2026UnlockPromo() -> Bool {
 		#if !ALWAYS_PREMIUM
-		return SalePromo.isHalloween2026Active()
+		return SalePromo.isDecember2026Active()
 			&& !(cryptomatorSettings.fullVersionUnlocked || cryptomatorSettings.hasRunningSubscription)
-			&& !cryptomatorSettings.halloween2026UnlockPromoShown
+			&& !cryptomatorSettings.december2026UnlockPromoShown
 		#else
 		return false
 		#endif
