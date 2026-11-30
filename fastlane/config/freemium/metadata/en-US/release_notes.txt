@@ -1,4 +1,1 @@
-- Added support for copying packages such as RTFD documents and Pages, Numbers, or Keynote files into vaults, where they are stored as folders (#471).
-- Fixed the app showing a vault as unlocked after the Files app required unlocking it again (#475, #477).
-- Fixed failed uploads appearing as still uploading in the Files app (#478).
-- Raised minimum iOS version to 17 (#480).
+Small adjustments to provide you with timely and relevant updates. We hope you enjoy the app!
