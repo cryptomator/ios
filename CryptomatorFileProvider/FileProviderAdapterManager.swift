@@ -121,7 +121,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	private func unlockVaultPostProcessing(provider: CloudProvider, domainIdentifier: NSFileProviderDomainIdentifier, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
-		let item = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
+		let moveLeftoverLock = try createMoveLeftoverLock(forVaultUID: domainIdentifier.rawValue)
+		let item = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLock: moveLeftoverLock, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 		try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: domainIdentifier.rawValue)
 		adapterCache.cacheItem(item, identifier: domainIdentifier)
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))
@@ -163,13 +164,19 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			throw unlockMonitor.getUnlockError(forVaultUID: vaultUID)
 		}
 		let provider = try vaultManager.createVaultProvider(withUID: vaultUID, masterkey: cachedMasterkey)
-		let adapterCacheItem = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
+		let moveLeftoverLock = try createMoveLeftoverLock(forVaultUID: vaultUID)
+		let adapterCacheItem = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLock: moveLeftoverLock, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 		notificator.refreshWorkingSet()
 		return adapterCacheItem
 	}
 
+	/// Throws rather than opening the vault without its lock, because the lock is what keeps a folder delete from erasing a moved folder's content.
+	private func createMoveLeftoverLock(forVaultUID vaultUID: String) throws -> VaultMoveLeftoverLock? {
+		return try vaultManager.moveLeftoverLockBinding(forVaultUID: vaultUID).map { VaultMoveLeftoverLock(binding: $0) }
+	}
+
 	// swiftlint:disable:next function_parameter_count
-	private func createAdapterCacheItem(domainIdentifier: NSFileProviderDomainIdentifier, cloudProvider: CloudProvider, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> AdapterCacheItem {
+	private func createAdapterCacheItem(domainIdentifier: NSFileProviderDomainIdentifier, cloudProvider: CloudProvider, moveLeftoverLock: VaultMoveLeftoverLock?, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> AdapterCacheItem {
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
 		let cachedFileManager = CachedFileDBManager(database: database,
@@ -196,7 +203,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                  fileCoordinatorPurposeIdentifier: providerIdentifier,
 		                                  notificator: notificator,
 		                                  localURLProvider: delegate,
-		                                  taskRegistrator: taskRegistrator)
+		                                  taskRegistrator: taskRegistrator,
+		                                  moveLeftoverLock: moveLeftoverLock)
 
 		let workingSetObserver = WorkingSetObserver(domainIdentifier: domainIdentifier,
 		                                            database: database,

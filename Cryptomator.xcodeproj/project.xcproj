@@ -175,6 +175,7 @@
             { "path": "StaticUITableViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "TableViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "UIImage+CloudProviderType.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "UIViewController+Alert.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "UIViewController+ProgressHUDError.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "URL+Zip.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailItem.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -467,11 +468,12 @@
       "path": "CryptomatorCommonHostedTests",
       "children": [
         { "path": "Info.plist" },
+        { "path": "WebDAVErrorLocalizationTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
         {
           "kind": "group",
           "path": "Keychain",
           "children": [
-            { "path": "PCloudKeychainTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
+            { "path": "LegacyOAuthLoginKeychainTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
             { "path": "VaultPasswordKeychainManagerTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
             { "path": "WebDAVKeychainTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
           ],
@@ -507,6 +509,7 @@
         { "path": "SessionTaskRegistrator.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "UnlockMonitor.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "URL+NameCollisionExtension.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+        { "path": "VaultMoveLeftoverLock.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         {
           "kind": "group",
           "path": "Actions",

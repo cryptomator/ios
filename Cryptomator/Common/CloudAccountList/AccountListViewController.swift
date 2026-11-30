@@ -29,6 +29,12 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		title = viewModel.title
+		viewModel.signOutErrorPublisher.sink { [weak self] error in
+			guard let self = self else {
+				return
+			}
+			self.coordinator?.handleError(error, for: self)
+		}.store(in: &subscribers)
 	}
 
 	override func setEditing(_ editing: Bool, animated: Bool) {
@@ -155,6 +161,7 @@ private class AccountListViewModelMock: AccountListViewModelProtocol {
 	}
 
 	let cloudProviderType = CloudProviderType.googleDrive
+	let signOutErrorPublisher = Empty<Error, Never>().eraseToAnyPublisher()
 
 	let accounts = [AccountCellContent(mainLabelText: "John AppleSeed", detailLabelText: "j.appleseed@icloud.com")]
 	let accountInfos = [AccountInfo]()

@@ -103,6 +103,9 @@ public class CryptomatorDatabase {
 		migrator.registerMigration("removePositionRenumberingOnDelete") { db in
 			try removePositionRenumberingOnDelete(db)
 		}
+		migrator.registerMigration("moveLeftoverLocks") { db in
+			try moveLeftoverLocksMigration(db)
+		}
 		return migrator
 	}
 
@@ -256,6 +259,20 @@ public class CryptomatorDatabase {
 	class func removePositionRenumberingOnDelete(_ db: Database) throws {
 		try db.execute(sql: "DROP TRIGGER IF EXISTS position_update")
 		try db.execute(sql: "DROP TRIGGER IF EXISTS accountList_position_update")
+	}
+
+	/**
+	 Adds the locks that a move with leftovers at its source puts on folder deletes in its vault.
+
+	 The table references no vault, so its entries survive removing and re-adding the vault. Deleting the cloud account deletes them.
+	 */
+	class func moveLeftoverLocksMigration(_ db: Database) throws {
+		try db.create(table: "moveLeftoverLocks") { table in
+			table.column("accountUID", .text).notNull().references("cloudProviderAccounts", onDelete: .cascade)
+			table.column("vaultPath", .text).notNull()
+			table.column("operationID", .text).notNull()
+			table.primaryKey(["accountUID", "vaultPath", "operationID"])
+		}
 	}
 
 	public static func openSharedDatabase(at databaseURL: URL) throws -> DatabasePool {

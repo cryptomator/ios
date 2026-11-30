@@ -61,19 +61,15 @@ class RootViewController: FPUIActionExtensionViewController {
 		LoggerSetup.oneTimeSetup()
 
 		// Set up cloud storage services
-		DropboxSetup.constants = DropboxSetup(appKey: CloudAccessSecrets.dropboxAppKey, sharedContainerIdentifier: nil, keychainService: CryptomatorConstants.mainAppBundleId, forceForegroundSession: true)
-		GoogleDriveSetup.constants = GoogleDriveSetup(clientId: CloudAccessSecrets.googleDriveClientId, redirectURL: CloudAccessSecrets.googleDriveRedirectURL!, sharedContainerIdentifier: nil)
 		do {
 			let microsoftGraphRedirectURI = "msauth.\(Bundle.main.bundleIdentifier!)://auth"
 			let microsoftGraphConfiguration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: microsoftGraphRedirectURI, authority: nil)
 			microsoftGraphConfiguration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
 			let microsoftGraphClientApplication = try MSALPublicClientApplication(configuration: microsoftGraphConfiguration)
-			MicrosoftGraphSetup.constants = MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication, sharedContainerIdentifier: nil)
+			CloudAccessSetups.setUpMicrosoftGraph(MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication))
 		} catch {
 			DDLogError("Setting up OneDrive failed with error: \(error)")
 		}
-		PCloudSetup.constants = PCloudSetup(appKey: CloudAccessSecrets.pCloudAppKey, sharedContainerIdentifier: nil)
-		BoxSetup.constants = BoxSetup(clientId: CloudAccessSecrets.boxClientId, clientSecret: CloudAccessSecrets.boxClientSecret, sharedContainerIdentifier: nil)
 		return {}
 	}()
 

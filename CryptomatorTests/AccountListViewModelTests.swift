@@ -39,10 +39,12 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(1, dbManagerMock.updatedPositions[1].position)
 	}
 
-	func testRemoveRow() throws {
+	func testRemoveRow() async throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: accountManager)
+		let deauthenticated = XCTestExpectation()
+		cloudAuthenticatorMock.onDeauthenticate = { deauthenticated.fulfill() }
 		let accountListViewModel = AccountListViewModelMock(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
 		try accountListViewModel.refreshItems()
 
@@ -57,7 +59,144 @@ class AccountListViewModelTests: XCTestCase {
 		// No renumber on delete: positions may have gaps and we don't update here
 		XCTAssertEqual(0, dbManagerMock.updatedPositions.count)
 
+		await fulfillment(of: [deauthenticated], timeout: 5.0)
 		XCTAssertEqual("account1", cloudAuthenticatorMock.deauthenticatedAccounts[0].accountUID)
+	}
+
+	func testFailedSignOutRestoresRow() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())
+		cloudAuthenticatorMock.deauthenticateError = MockError.notMocked
+		// S3 fetches nothing online after a database change.
+		let accountListViewModel = AccountListViewModelMock(with: .s3(type: .custom), dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		var publishedAccounts = [[String]]()
+		let listCancellable = accountListViewModel.startListenForChanges().sink { result in
+			if case let .success(cells) = result {
+				publishedAccounts.append(cells.compactMap { ($0 as? AccountCellContent)?.mainLabelText })
+			}
+		}
+		let signOutFailed = XCTestExpectation()
+		var signOutError: Error?
+		let errorCancellable = accountListViewModel.signOutErrorPublisher.sink { error in
+			signOutError = error
+			signOutFailed.fulfill()
+		}
+		try accountListViewModel.refreshItems()
+
+		try accountListViewModel.removeRow(at: 0)
+		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+
+		await fulfillment(of: [signOutFailed], timeout: 5.0)
+		XCTAssertEqual(.notMocked, signOutError as? MockError)
+		XCTAssertEqual(["account1", "account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+		XCTAssertEqual([[], ["account1", "account2"]], publishedAccounts)
+
+		// The next database change is published again, so the flag that hides the removal's own change was reset.
+		dbManagerMock.onChange?([])
+		XCTAssertEqual(3, publishedAccounts.count)
+		listCancellable.cancel()
+		errorCancellable.cancel()
+	}
+
+	func testKeptAccountRestoresRow() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())
+		cloudAuthenticatorMock.keepsAccount = true
+		// S3 fetches nothing online after a database change.
+		let accountListViewModel = AccountListViewModelMock(with: .s3(type: .custom), dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		let rowsRestored = XCTestExpectation()
+		var publishedAccounts = [[String]]()
+		let listCancellable = accountListViewModel.startListenForChanges().sink { result in
+			if case let .success(cells) = result {
+				publishedAccounts.append(cells.compactMap { ($0 as? AccountCellContent)?.mainLabelText })
+				if publishedAccounts.count == 2 {
+					rowsRestored.fulfill()
+				}
+			}
+		}
+		var signOutErrors = [Error]()
+		let errorCancellable = accountListViewModel.signOutErrorPublisher.sink { error in
+			signOutErrors.append(error)
+		}
+		try accountListViewModel.refreshItems()
+
+		try accountListViewModel.removeRow(at: 0)
+		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+
+		await fulfillment(of: [rowsRestored], timeout: 5.0)
+		XCTAssertEqual(["account1"], cloudAuthenticatorMock.deauthenticatedAccounts.map { $0.accountUID })
+		XCTAssertEqual(["account1", "account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+		XCTAssertEqual([[], ["account1", "account2"]], publishedAccounts)
+		XCTAssert(signOutErrors.isEmpty)
+
+		// The next database change is published again, so the flag that hides the removal's own change was reset.
+		dbManagerMock.onChange?([])
+		XCTAssertEqual(3, publishedAccounts.count)
+		listCancellable.cancel()
+		errorCancellable.cancel()
+	}
+
+	func testDatabaseChangePublishesFetchedUsernamesBeforeFetchError() async {
+		let dbManagerMock = DatabaseManagerMock()
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedUsername: { _, accountUID in
+			accountUID == "account1" ? "cached-account1" : nil
+		}, fetchUsername: { _, accountUID in
+			guard accountUID == "account2" else {
+				throw MockError.notMocked
+			}
+			return "fetched-account2"
+		})
+		let fetchFailed = XCTestExpectation()
+		var publishedAccounts = [[String]?]()
+		var publishedError: Error?
+		let listCancellable = accountListViewModel.startListenForChanges().sink { result in
+			switch result {
+			case let .success(cells):
+				publishedAccounts.append(cells.compactMap { ($0 as? AccountCellContent)?.mainLabelText })
+			case let .failure(error):
+				publishedAccounts.append(nil)
+				publishedError = error
+				fetchFailed.fulfill()
+			}
+		}
+
+		dbManagerMock.onChange?([])
+
+		await fulfillment(of: [fetchFailed], timeout: 5.0)
+		XCTAssertEqual([[], ["cached-account1", "(…)"], ["cached-account1", "fetched-account2"], nil], publishedAccounts)
+		XCTAssertEqual(.notMocked, publishedError as? MockError)
+		listCancellable.cancel()
+	}
+
+	func testOAuthUsernamesAreFetchedPerRow() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedUsername: { _, accountUID in
+			accountUID == "account1" ? "cached-account1" : nil
+		}, fetchUsername: { _, accountUID in
+			guard accountUID == "account2" else {
+				throw MockError.notMocked
+			}
+			return "fetched-account2"
+		})
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual(["cached-account1", "(…)"], accountListViewModel.accounts.map { $0.mainLabelText })
+
+		await XCTAssertThrowsAsyncError(try await accountListViewModel.refreshOAuthItems()) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssertEqual(["cached-account1", "fetched-account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+		XCTAssertEqual(2, accountListViewModel.accountInfos.count)
+	}
+
+	func testUnreadableCachedUsernameShowsPlaceholder() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let accountListViewModel = AccountListViewModel(with: .pCloud, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedUsername: { _, _ in
+			throw MockError.notMocked
+		}, fetchUsername: { _, _ in
+			throw MockError.notMocked
+		})
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual(["(…)", "(…)"], accountListViewModel.accounts.map { $0.mainLabelText })
 	}
 
 	func testWebDAVAccountCellContent() throws {
@@ -111,6 +250,13 @@ private class DatabaseManagerMock: DatabaseManager {
 	override func updateAccountListPositions(_ positions: [AccountListPosition]) throws {
 		updatedPositions = positions
 	}
+
+	var onChange: (@MainActor ([CloudProviderAccount]) -> Void)?
+
+	override func observeCloudProviderAccounts(onError: @escaping @MainActor (Error) -> Void, onChange: @escaping @MainActor ([CloudProviderAccount]) -> Void) -> DatabaseCancellable {
+		self.onChange = onChange
+		return AnyDatabaseCancellable {}
+	}
 }
 
 private class AccountListViewModelMock: AccountListViewModel {
@@ -121,8 +267,18 @@ private class AccountListViewModelMock: AccountListViewModel {
 
 private class CloudAuthenticatorMock: CloudAuthenticator {
 	var deauthenticatedAccounts = [CloudProviderAccount]()
+	var deauthenticateError: Error?
+	var keepsAccount = false
+	var onDeauthenticate: (() -> Void)?
 
-	override func deauthenticate(account: CloudProviderAccount) throws {
+	override func deauthenticate(account: CloudProviderAccount) async throws -> Bool {
+		defer {
+			onDeauthenticate?()
+		}
+		if let deauthenticateError = deauthenticateError {
+			throw deauthenticateError
+		}
 		deauthenticatedAccounts.append(account)
+		return !keepsAccount
 	}
 }

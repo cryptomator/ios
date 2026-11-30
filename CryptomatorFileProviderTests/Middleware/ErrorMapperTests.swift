@@ -21,6 +21,15 @@ class ErrorMapperTests: XCTestCase {
 		await compareCloudProviderErrorMapping(for: .quotaInsufficient, expectedMappedError: NSFileProviderError(.insufficientQuota) as Error)
 		await compareCloudProviderErrorMapping(for: .unauthorized, expectedMappedError: NSFileProviderError(.notAuthenticated) as Error)
 		await compareCloudProviderErrorMapping(for: .noInternetConnection, expectedMappedError: NSFileProviderError(.serverUnreachable) as Error)
+		await compareCloudProviderErrorMapping(for: .invalidPath, expectedMappedError: NSFileProviderError(.noSuchItem) as Error)
+	}
+
+	func testPartialFailureErrorsPassThrough() async {
+		for error in [CloudProviderError.deletionIncomplete, .moveCompletedWithSourceRemaining, .uploadSourceSizeMismatch] {
+			await XCTAssertThrowsAsyncError(try await executeWorkflow(with: error)) { actualError in
+				XCTAssertEqual(error, actualError as? CloudProviderError)
+			}
+		}
 	}
 
 	func testCancellationErrorPassesThrough() async {

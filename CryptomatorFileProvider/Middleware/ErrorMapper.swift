@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import FileProvider
@@ -47,6 +48,9 @@ extension Error {
 		switch cloudProviderError {
 		case .itemNotFound, .parentFolderDoesNotExist:
 			return NSFileProviderError(.noSuchItem)
+		case .invalidPath:
+			DDLogError("A cloud path was rejected as invalid, which is a programming error")
+			return NSFileProviderError(.noSuchItem)
 		case .itemAlreadyExists, .itemTypeMismatch:
 			return NSFileProviderError(.filenameCollision)
 		case .pageTokenInvalid:
@@ -57,6 +61,8 @@ extension Error {
 			return NSFileProviderError(.notAuthenticated)
 		case .noInternetConnection:
 			return NSFileProviderError(.serverUnreachable)
+		case .deletionIncomplete, .moveCompletedWithSourceRemaining, .uploadSourceSizeMismatch:
+			return self
 		}
 	}
 }

@@ -70,6 +70,15 @@ class FileProviderAdapterGetItemIdentifierTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(try NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: XCTUnwrap(resolvedMetadata.id)), itemIdentifier)
 	}
 
+	func testGetItemIdentifierFindsFolderOnLaterPage() async throws {
+		let adapter = createAdapter(provider: CloudProviderPaginationMock())
+		let cloudPath = CloudPath("/Folder")
+		let itemIdentifier = try await adapter.getItemIdentifier(for: cloudPath)
+		let resolvedMetadata = try XCTUnwrap(metadataManagerMock.getCachedMetadata(for: cloudPath))
+		XCTAssertEqual(.folder, resolvedMetadata.type)
+		XCTAssertEqual(try NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: XCTUnwrap(resolvedMetadata.id)), itemIdentifier)
+	}
+
 	func testGetItemIdentifierForNonexistentItem() async {
 		// Neither cached nor in mock cloud; enumeration finds nothing, lookup throws.
 		let cloudPath = CloudPath("/Directory 1/Does Not Exist")

@@ -60,6 +60,7 @@ class VaultManagerTests: XCTestCase {
 	var masterkeyCacheManagerMock: MasterkeyCacheManagerMock!
 	var masterkeyCacheHelperMock: MasterkeyCacheHelperMock!
 	var cloudProviderMock: CloudProviderMock!
+	var moveLeftoverLockManager: MoveLeftoverLockDBManager!
 	let vaultUID = "VaultUID-12345"
 	let passphrase = "PW"
 	let delegateAccountUID = UUID().uuidString
@@ -81,7 +82,8 @@ class VaultManagerTests: XCTestCase {
 		masterkeyCacheManagerMock = MasterkeyCacheManagerMock()
 		masterkeyCacheHelperMock = MasterkeyCacheHelperMock()
 		masterkeyCacheHelperMock.shouldCacheMasterkeyForVaultUIDReturnValue = false
-		manager = VaultManagerMock(providerManager: providerManager, vaultAccountManager: accountManager, vaultCache: vaultCacheMock, passwordManager: passwordManagerMock, masterkeyCacheManager: masterkeyCacheManagerMock, masterkeyCacheHelper: masterkeyCacheHelperMock)
+		moveLeftoverLockManager = MoveLeftoverLockDBManager()
+		manager = VaultManagerMock(providerManager: providerManager, vaultAccountManager: accountManager, vaultCache: vaultCacheMock, passwordManager: passwordManagerMock, masterkeyCacheManager: masterkeyCacheManagerMock, masterkeyCacheHelper: masterkeyCacheHelperMock, moveLeftoverLockManager: moveLeftoverLockManager)
 	}
 
 	func testCreateNewVault() async throws {
@@ -127,6 +129,27 @@ class VaultManagerTests: XCTestCase {
 
 		let uploadedRootDirIdFile = try getUploadedData(at: CloudPath(cloudProviderMock.createdFolders[3]).appendingPathComponent("dirid.c9r"))
 		XCTAssertEqual(68, uploadedRootDirIdFile.count)
+	}
+
+	func testCreateNewVaultClearsStaleLocks() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+
+		try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)
+		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath).isEmpty)
+	}
+
+	func testMoveLeftoverLockBinding() throws {
+		let s3AccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: s3AccountUID, cloudProviderType: .s3(type: .custom)))
+		try accountManager.saveNewAccount(VaultAccount(vaultUID: "S3Vault", delegateAccountUID: s3AccountUID, vaultPath: vaultPath, vaultName: "Vault"))
+		let dropboxAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: dropboxAccountUID, cloudProviderType: .dropbox))
+		try accountManager.saveNewAccount(VaultAccount(vaultUID: "DropboxVault", delegateAccountUID: dropboxAccountUID, vaultPath: vaultPath, vaultName: "Vault"))
+
+		XCTAssertEqual(MoveLeftoverLockBinding(accountUID: s3AccountUID, vaultPath: vaultPath), try manager.moveLeftoverLockBinding(forVaultUID: "S3Vault"))
+		XCTAssertNil(try manager.moveLeftoverLockBinding(forVaultUID: "DropboxVault"))
 	}
 
 	func testCreateFromExisting() async throws {
@@ -313,15 +336,19 @@ class VaultManagerTests: XCTestCase {
 
 	func testMoveVault() async throws {
 		let delegateAccountUID = UUID().uuidString
-		let account = CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox)
+		let account = CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom))
 
 		let vaultPath = CloudPath("/Vault/")
 		try providerAccountManager.saveNewAccount(account)
 		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
 		try accountManager.saveNewAccount(vaultAccount)
 		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let movedOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: newVaultPath)
 
 		try await manager.moveVault(account: vaultAccount, to: newVaultPath)
+		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath).isEmpty)
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath))
 		XCTAssertEqual(1, cloudProviderMock.moveFolderFromToCallsCount)
 		XCTAssertEqual(newVaultPath, cloudProviderMock.moveFolderFromToReceivedArguments?.targetCloudPath)
 		XCTAssertEqual(vaultPath, cloudProviderMock.moveFolderFromToReceivedArguments?.sourceCloudPath)
@@ -381,6 +408,138 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(delegateAccountUID, fetchedVaultAccount.delegateAccountUID)
 		XCTAssertEqual(vaultPath, fetchedVaultAccount.vaultPath)
 		XCTAssertEqual("Vault", fetchedVaultAccount.vaultName)
+	}
+
+	func testMoveVaultWithSourceRemaining() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let movedOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: newVaultPath)
+		cloudProviderMock.moveFolderFromToThrowableError = CloudProviderError.moveCompletedWithSourceRemaining
+
+		await XCTAssertThrowsAsyncError(try await manager.moveVault(account: vaultAccount, to: newVaultPath)) { error in
+			guard case LocalizedCloudProviderError.moveCompletedWithSourceRemaining(cloudPath: self.vaultPath) = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+		let updatedAccount = try accountManager.getAccount(with: vaultUID)
+		XCTAssertEqual(newVaultPath, updatedAccount.vaultPath)
+		XCTAssertEqual("MovedVault", updatedAccount.vaultName)
+		let managerMock = try XCTUnwrap(manager as? VaultManagerMock)
+		XCTAssertEqual("MovedVault", managerMock.addedFileProviderDomainDisplayName[vaultUID])
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath))
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath))
+	}
+
+	func testMoveVaultWithSourceRemainingKeepsOwnEntryAlreadyAtDestination() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let movedOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		_ = try moveLeftoverLockManager.copyEntries(accountUID: delegateAccountUID, from: vaultPath, to: newVaultPath)
+		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: newVaultPath)
+		cloudProviderMock.moveFolderFromToThrowableError = CloudProviderError.moveCompletedWithSourceRemaining
+
+		await XCTAssertThrowsAsyncError(try await manager.moveVault(account: vaultAccount, to: newVaultPath)) { error in
+			guard case LocalizedCloudProviderError.moveCompletedWithSourceRemaining = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath))
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath))
+	}
+
+	func testFailedMoveVaultKeepsCopiedEntries() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let movedOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		cloudProviderMock.moveFolderFromToThrowableError = CloudProviderError.noInternetConnection
+
+		await XCTAssertThrowsAsyncError(try await manager.moveVault(account: vaultAccount, to: newVaultPath)) { error in
+			guard case LocalizedCloudProviderError.noInternetConnection = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertEqual(vaultPath, try accountManager.getAccount(with: vaultUID).vaultPath)
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath))
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath))
+	}
+
+	func testRetriedMoveVaultKeepsEntryCopiedByFailedAttempt() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let movedOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		cloudProviderMock.moveFolderFromToThrowableError = CloudProviderError.noInternetConnection
+		await XCTAssertThrowsAsyncError(try await manager.moveVault(account: vaultAccount, to: newVaultPath))
+		cloudProviderMock.moveFolderFromToThrowableError = nil
+
+		try await manager.moveVault(account: vaultAccount, to: newVaultPath)
+		XCTAssertEqual(newVaultPath, try accountManager.getAccount(with: vaultUID).vaultPath)
+		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath).isEmpty)
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath))
+	}
+
+	func testMoveVaultBackKeepsOwnEntryAtDestination() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let previousVaultPath = CloudPath("/Foo/PreviousVault")
+		let movedOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		// An earlier move that left leftovers at the previous path kept the entry there.
+		_ = try moveLeftoverLockManager.copyEntries(accountUID: delegateAccountUID, from: vaultPath, to: previousVaultPath)
+
+		try await manager.moveVault(account: vaultAccount, to: previousVaultPath)
+		XCTAssertEqual(previousVaultPath, try accountManager.getAccount(with: vaultUID).vaultPath)
+		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath).isEmpty)
+		XCTAssertEqual([movedOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: previousVaultPath))
+	}
+
+	func testMoveVaultToExistingDestinationKeepsDestinationLocks() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let sourceOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		let destinationOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: newVaultPath)
+		cloudProviderMock.moveFolderFromToThrowableError = CloudProviderError.itemAlreadyExists
+
+		await XCTAssertThrowsAsyncError(try await manager.moveVault(account: vaultAccount, to: newVaultPath)) { error in
+			guard case LocalizedCloudProviderError.itemAlreadyExists = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertEqual([sourceOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath))
+		XCTAssertEqual([destinationOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath))
+	}
+
+	func testMoveVaultOnOtherProviderLeavesLocksAlone() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: "Vault")
+		try accountManager.saveNewAccount(vaultAccount)
+		let newVaultPath = CloudPath("/Foo/MovedVault")
+		let operationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+
+		try await manager.moveVault(account: vaultAccount, to: newVaultPath)
+		XCTAssertEqual([operationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath))
+		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: newVaultPath).isEmpty)
 	}
 
 	func testMoveVaultInsideItself() async throws {
@@ -552,7 +711,7 @@ class VaultManagerTests: XCTestCase {
 	private func getUploadedData(at cloudPath: CloudPath) throws -> Data {
 		let uploadedFileURL = cloudProviderMock.uploadFileFromToReplaceExistingReceivedInvocations
 			.filter { $0.cloudPath == cloudPath }
-			.map { cloudProviderMock.tmpDir.appendingPathComponent($0.cloudPath) }
+			.map { cloudProviderMock.tmpDir.appending(cloudPath: $0.cloudPath) }
 			.first
 		return try Data(contentsOf: XCTUnwrap(uploadedFileURL))
 	}

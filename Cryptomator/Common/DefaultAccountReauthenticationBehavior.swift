@@ -37,7 +37,7 @@ extension Coordinator where Self: DefaultAccountReauthenticationBehavior {
 				CloudProviderDBManager.shared.providerShouldUpdate(with: reAuthAccount.accountUID)
 				return reAuthAccount
 			case .mismatchedWithNewAccount:
-				discard(reAuthAccount, with: authenticator)
+				await discard(reAuthAccount, with: authenticator)
 				showAccountMismatchAlert(for: account)
 				throw AccountReauthenticationError.accountMismatch
 			case .mismatchedWithKnownAccount:
@@ -67,9 +67,9 @@ extension Coordinator where Self: DefaultAccountReauthenticationBehavior {
 		navigationController.topViewController?.present(alert, animated: true)
 	}
 
-	private func discard(_ account: CloudProviderAccount, with authenticator: CloudAuthenticator) {
+	private func discard(_ account: CloudProviderAccount, with authenticator: CloudAuthenticator) async {
 		do {
-			try authenticator.deauthenticate(account: account)
+			try await authenticator.deauthenticate(account: account)
 		} catch {
 			DDLogError("Discarding account \(account.accountUID) added by re-authentication failed with error: \(error)")
 		}

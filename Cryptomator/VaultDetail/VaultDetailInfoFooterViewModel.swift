@@ -42,35 +42,21 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 		return String(format: LocalizedString.getValue("vaultDetail.info.footer.accountInfo"), username, vault.cloudProviderType.localizedString()) + " "
 	}
 
-	// swiftlint:disable:next cyclomatic_complexity
 	func getUsername() -> String? {
 		switch vault.cloudProviderType {
-		case .box:
-			let tokenStorage = BoxTokenStorage(userID: vault.delegateAccountUID)
-			let credential = BoxCredential(tokenStorage: tokenStorage)
-			getUsername(for: credential)
-			return "(…)"
-		case .dropbox:
-			let credential = DropboxCredential(tokenUID: vault.delegateAccountUID)
-			getUsername(for: credential)
-			return "(…)"
+		case .box, .dropbox, .pCloud:
+			fetchUsername()
+			return (try? OAuthLogins.cachedUsername(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID)) ?? "(…)"
 		case .googleDrive:
-			let credential = GoogleDriveCredential(userID: vault.delegateAccountUID)
-			return try? credential.getUsername()
+			return try? OAuthLogins.cachedUsername(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID)
 		case .localFileSystem:
 			return nil
 		case let .microsoftGraph(type):
-			guard let account = try? MicrosoftGraphAccountDBManager.shared.getAccount(for: vault.delegateAccountUID) else {
+			guard let account = try? MicrosoftGraphAccountDBManager.shared.getAccount(for: vault.delegateAccountUID), let setup = try? CloudAccessSetups.microsoftGraph() else {
 				return nil
 			}
-			let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: type)
+			let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: type, setup: setup)
 			return try? credential.getUsername()
-		case .pCloud:
-			guard let credential = try? PCloudCredential(userID: vault.delegateAccountUID) else {
-				return nil
-			}
-			getUsername(for: credential)
-			return "(…)"
 		case .s3:
 			guard let displayName = try? S3CredentialManager.shared.getDisplayName(for: vault.delegateAccountUID) else {
 				return nil
@@ -82,31 +68,11 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 		}
 	}
 
-	func getUsername(for credential: DropboxCredential) {
+	func fetchUsername() {
+		let cloudProviderType = vault.cloudProviderType
+		let accountUID = vault.delegateAccountUID
 		Task {
-			guard let username = try? await credential.getUsername() else {
-				return
-			}
-			let loggedInText = createLoggedInText(forUsername: username)
-			let attributedText = createAttributedText(loggedInText: loggedInText)
-			self.attributedText.value = attributedText
-		}
-	}
-
-	func getUsername(for credential: PCloudCredential) {
-		Task {
-			guard let username = try? await credential.getUsername() else {
-				return
-			}
-			let loggedInText = createLoggedInText(forUsername: username)
-			let attributedText = createAttributedText(loggedInText: loggedInText)
-			self.attributedText.value = attributedText
-		}
-	}
-
-	func getUsername(for credential: BoxCredential) {
-		Task {
-			guard let username = try? await credential.getUsername() else {
+			guard let username = try? await OAuthLogins.fetchUsername(for: cloudProviderType, accountUID: accountUID) else {
 				return
 			}
 			let loggedInText = createLoggedInText(forUsername: username)

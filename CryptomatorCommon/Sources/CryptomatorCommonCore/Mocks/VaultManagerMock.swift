@@ -278,6 +278,32 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 		manualUnlockVaultWithUIDRawKeyReceivedInvocations.append((vaultUID: vaultUID, rawKey: rawKey))
 		return try manualUnlockVaultWithUIDRawKeyClosure.map({ try $0(vaultUID, rawKey) }) ?? manualUnlockVaultWithUIDRawKeyReturnValue
 	}
+
+	// MARK: - moveLeftoverLockBinding
+
+	var moveLeftoverLockBindingForVaultUIDThrowableError: Error?
+	var moveLeftoverLockBindingForVaultUIDCallsCount = 0
+	var moveLeftoverLockBindingForVaultUIDCalled: Bool {
+		moveLeftoverLockBindingForVaultUIDCallsCount > 0
+	}
+
+	var moveLeftoverLockBindingForVaultUIDReceivedVaultUID: String?
+	var moveLeftoverLockBindingForVaultUIDReceivedInvocations: [String] = []
+	var moveLeftoverLockBindingForVaultUIDReturnValue: MoveLeftoverLockBinding?
+	var moveLeftoverLockBindingForVaultUIDClosure: ((String) throws -> MoveLeftoverLockBinding?)?
+
+	func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding? {
+		if let error = moveLeftoverLockBindingForVaultUIDThrowableError {
+			throw error
+		}
+		moveLeftoverLockBindingForVaultUIDCallsCount += 1
+		moveLeftoverLockBindingForVaultUIDReceivedVaultUID = vaultUID
+		moveLeftoverLockBindingForVaultUIDReceivedInvocations.append(vaultUID)
+		if let moveLeftoverLockBindingForVaultUIDClosure = moveLeftoverLockBindingForVaultUIDClosure {
+			return try moveLeftoverLockBindingForVaultUIDClosure(vaultUID)
+		}
+		return moveLeftoverLockBindingForVaultUIDReturnValue
+	}
 }
 
 // swiftlint: enable all

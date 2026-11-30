@@ -35,6 +35,18 @@ public protocol VaultManager: Sendable {
 	func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws
 	func addExistingHubVault(_ vault: ExistingHubVault) async throws
 	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider
+	/// - Returns: `nil` unless the vault is on S3, the only provider whose folder moves can leave leftovers that refer to the moved folder's directory.
+	func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding?
+}
+
+public struct MoveLeftoverLockBinding: Equatable, Sendable {
+	public let accountUID: String
+	public let vaultPath: CloudPath
+
+	public init(accountUID: String, vaultPath: CloudPath) {
+		self.accountUID = accountUID
+		self.vaultPath = vaultPath
+	}
 }
 
 /// @unchecked Sendable: all stored properties are immutable and Sendable; the class is only subclassed by test doubles
@@ -52,19 +64,22 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	private let passwordManager: VaultPasswordManager
 	private let masterkeyCacheManager: MasterkeyCacheManager
 	private let masterkeyCacheHelper: MasterkeyCacheHelper
+	private let moveLeftoverLockManager: MoveLeftoverLockManager
 
 	init(providerManager: CloudProviderDBManager,
 	     vaultAccountManager: VaultAccountManager,
 	     vaultCache: VaultCache,
 	     passwordManager: VaultPasswordManager,
 	     masterkeyCacheManager: MasterkeyCacheManager,
-	     masterkeyCacheHelper: MasterkeyCacheHelper) {
+	     masterkeyCacheHelper: MasterkeyCacheHelper,
+	     moveLeftoverLockManager: MoveLeftoverLockManager = MoveLeftoverLockDBManager()) {
 		self.providerManager = providerManager
 		self.vaultAccountManager = vaultAccountManager
 		self.vaultCache = vaultCache
 		self.passwordManager = passwordManager
 		self.masterkeyCacheManager = masterkeyCacheManager
 		self.masterkeyCacheHelper = masterkeyCacheHelper
+		self.moveLeftoverLockManager = moveLeftoverLockManager
 	}
 
 	// MARK: - Create New Vault
@@ -90,6 +105,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let cryptor = Cryptor(masterkey: masterkey, scheme: cipherCombo)
 		do {
 			try await provider.createFolder(at: vaultPath)
+			if try isOnS3(accountUID: delegateAccountUID) {
+				try moveLeftoverLockManager.removeAllEntries(accountUID: delegateAccountUID, vaultPath: vaultPath)
+			}
 			let masterkeyFileMetadata = try await uploadMasterkey(masterkey, password: password, vaultPath: vaultPath, provider: provider, tmpDirURL: tmpDirURL)
 			cachedVault.masterkeyFileLastModifiedDate = masterkeyFileMetadata.lastModifiedDate
 			let vaultConfigMetadata = try await uploadVaultConfigToken(vaultConfigToken, vaultPath: vaultPath, provider: provider, tmpDirURL: tmpDirURL)
@@ -475,13 +493,68 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			throw VaultManagerError.moveVaultInsideItself
 		}
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: account.delegateAccountUID))
-		try await provider.moveFolder(from: account.vaultPath, to: targetVaultPath)
+		let accountUID = account.delegateAccountUID
+		let usesMoveLeftoverLock = try isOnS3(accountUID: accountUID)
+		var copiedOperationIDs = [String]()
+		var staleOperationIDs = [String]()
+		if usesMoveLeftoverLock {
+			copiedOperationIDs = try moveLeftoverLockManager.copyEntries(accountUID: accountUID, from: account.vaultPath, to: targetVaultPath)
+			// The target can already hold entries from an earlier failed attempt or a move back.
+			// The copy skips those the source also has, so `itemAlreadyExists` undoes only `copiedOperationIDs`.
+			// Those the source lacks are stale and go once the vault is at the target.
+			let sourceOperationIDs = try moveLeftoverLockManager.entries(accountUID: accountUID, vaultPath: account.vaultPath)
+			staleOperationIDs = try moveLeftoverLockManager.entries(accountUID: accountUID, vaultPath: targetVaultPath).filter { !sourceOperationIDs.contains($0) }
+		}
+		do {
+			try await provider.moveFolder(from: account.vaultPath, to: targetVaultPath)
+		} catch let error as LocalizedCloudProviderError {
+			switch error {
+			case .moveCompletedWithSourceRemaining:
+				// The leftovers at the old path are plain copies, which can be added as a vault again, so their entries stay.
+				try await updateMovedVault(account, to: targetVaultPath)
+				if usesMoveLeftoverLock {
+					try moveLeftoverLockManager.removeEntries(staleOperationIDs, accountUID: accountUID, vaultPath: targetVaultPath)
+				}
+			case .itemAlreadyExists:
+				if usesMoveLeftoverLock {
+					try moveLeftoverLockManager.removeEntries(copiedOperationIDs, accountUID: accountUID, vaultPath: targetVaultPath)
+				}
+			default:
+				break
+			}
+			throw error
+		}
+		try await updateMovedVault(account, to: targetVaultPath)
+		if usesMoveLeftoverLock {
+			try moveLeftoverLockManager.removeAllEntries(accountUID: accountUID, vaultPath: account.vaultPath)
+			try moveLeftoverLockManager.removeEntries(staleOperationIDs, accountUID: accountUID, vaultPath: targetVaultPath)
+		}
+	}
+
+	private func updateMovedVault(_ account: VaultAccount, to targetVaultPath: CloudPath) async throws {
 		let updatedVaultAccount = VaultAccount(vaultUID: account.vaultUID,
 		                                       delegateAccountUID: account.delegateAccountUID,
 		                                       vaultPath: targetVaultPath,
 		                                       vaultName: targetVaultPath.lastPathComponent)
 		try vaultAccountManager.updateAccount(updatedVaultAccount)
 		try await addFileProviderDomain(forVaultUID: updatedVaultAccount.vaultUID, displayName: updatedVaultAccount.vaultName)
+	}
+
+	// MARK: - Move Leftover Lock
+
+	public func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding? {
+		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+		guard try isOnS3(accountUID: vaultAccount.delegateAccountUID) else {
+			return nil
+		}
+		return MoveLeftoverLockBinding(accountUID: vaultAccount.delegateAccountUID, vaultPath: vaultAccount.vaultPath)
+	}
+
+	private func isOnS3(accountUID: String) throws -> Bool {
+		guard case .s3 = try providerManager.accountManager.getAccount(for: accountUID).cloudProviderType else {
+			return false
+		}
+		return true
 	}
 
 	// MARK: - Change Passphrase

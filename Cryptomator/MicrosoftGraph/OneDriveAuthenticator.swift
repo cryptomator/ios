@@ -14,7 +14,7 @@ import UIKit
 
 public class OneDriveAuthenticator {
 	public static func authenticate(from viewController: UIViewController, cloudProviderAccountManager: CloudProviderAccountManager, microsoftGraphAccountManager: MicrosoftGraphAccountManager) async throws -> CloudProviderAccount {
-		let credential = try await MicrosoftGraphAuthenticator.authenticate(from: viewController, for: .oneDrive)
+		let credential = try await MicrosoftGraphAuthenticator.authenticate(from: viewController, for: .oneDrive, setup: CloudAccessSetups.microsoftGraph())
 		let accountUID = UUID().uuidString
 		let cloudProviderAccount = CloudProviderAccount(accountUID: accountUID, cloudProviderType: .microsoftGraph(type: .oneDrive))
 		try cloudProviderAccountManager.saveNewAccount(cloudProviderAccount) // Make sure to save this first, because Microsoft Graph account has a reference to the Cloud Provider account.

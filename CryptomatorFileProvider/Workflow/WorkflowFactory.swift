@@ -26,6 +26,7 @@ struct WorkflowFactory {
 	/// Many sibling folders, as in a package, would otherwise be requested all at once.
 	private let folderCreationLimiter = ConcurrencyLimiter(label: "FolderCreation", maxConcurrentOperations: 2)
 	let domainIdentifier: NSFileProviderDomainIdentifier
+	let moveLeftoverLock: VaultMoveLeftoverLock?
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -37,7 +38,8 @@ struct WorkflowFactory {
 	                 downloadTaskManager: DownloadTaskManager,
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
-	                 domainIdentifier: NSFileProviderDomainIdentifier) {
+	                 domainIdentifier: NSFileProviderDomainIdentifier,
+	                 moveLeftoverLock: VaultMoveLeftoverLock?) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager
@@ -49,10 +51,11 @@ struct WorkflowFactory {
 		self.uploadLimiter = ConcurrencyLimiter(label: "Upload", maxConcurrentOperations: maxParallelUploads)
 		self.downloadLimiter = ConcurrencyLimiter(label: "Download", maxConcurrentOperations: maxParallelDownloads)
 		self.domainIdentifier = domainIdentifier
+		self.moveLeftoverLock = moveLeftoverLock
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
-		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager)
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, moveLeftoverLock: moveLeftoverLock)
 		let errorMapper = ErrorMapper<Void>()
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
@@ -88,7 +91,7 @@ struct WorkflowFactory {
 
 	func createWorkflow(for reparentTask: ReparentTask) -> Workflow<FileProviderItem> {
 		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, moveLeftoverLock: moveLeftoverLock)
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
 		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())

@@ -67,6 +67,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let fileCoordinatorPurposeIdentifier: String
 	private let taskRegistrator: SessionTaskRegistrator
 	private let deleteItemHelper: DeleteItemHelper
+	private let moveLeftoverLock: VaultMoveLeftoverLock?
 	@Dependency(\.permissionProvider) private var permissionProvider
 	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, task: Task<Void, Never>)]()
 
@@ -85,7 +86,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	                 fileCoordinatorPurposeIdentifier: String,
 	                 notificator: FileProviderItemUpdateDelegate? = nil,
 	                 localURLProvider: LocalURLProviderType,
-	                 taskRegistrator: SessionTaskRegistrator) {
+	                 taskRegistrator: SessionTaskRegistrator,
+	                 moveLeftoverLock: VaultMoveLeftoverLock?) {
 		self.lastUnlockedDate = Date()
 		self.domainIdentifier = domainIdentifier
 		self.uploadTaskManager = uploadTaskManager
@@ -106,13 +108,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       downloadTaskManager: downloadTaskManager,
 		                                       maxParallelUploads: maxParallelUploads,
 		                                       maxParallelDownloads: maxParallelDownloads,
-		                                       domainIdentifier: domainIdentifier)
+		                                       domainIdentifier: domainIdentifier,
+		                                       moveLeftoverLock: moveLeftoverLock)
 		self.scheduler = scheduler
 		self.provider = provider
 		self.notificator = notificator
 		self.localURLProvider = localURLProvider
 		self.fileCoordinatorPurposeIdentifier = fileCoordinatorPurposeIdentifier
 		self.taskRegistrator = taskRegistrator
+		self.moveLeftoverLock = moveLeftoverLock
 	}
 
 	/**
@@ -823,7 +827,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			let workflow = self.workflowFactory.createWorkflow(for: reparentTask)
 			completionHandler(result.item, nil)
-			self.startWorkflow(workflow, for: itemIdentifier)
+			self.startWorkflow(workflow, for: itemIdentifier) {
+				self.releaseTaskRecord(afterFailedMove: result.reparentTaskRecord)
+			}
 		}
 	}
 
@@ -843,7 +849,23 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return completionHandler(nil, error)
 			}
 			completionHandler(result.item, nil)
-			self.startWorkflow(self.workflowFactory.createWorkflow(for: reparentTask), for: itemIdentifier)
+			self.startWorkflow(self.workflowFactory.createWorkflow(for: reparentTask), for: itemIdentifier) {
+				self.releaseTaskRecord(afterFailedMove: result.reparentTaskRecord)
+			}
+		}
+	}
+
+	/// Reparent tasks are never retried, and a pending record keeps the item at its target until the next unlock. Without the record, the next listings reconcile the item with the cloud.
+	private func releaseTaskRecord(afterFailedMove taskRecord: ReparentTaskRecord) {
+		do {
+			let storedRecords = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: taskRecord.newParentID)
+			// If a later move of the item replaced this record, that move's outcome releases it.
+			guard storedRecords.contains(where: { $0.correspondingItem == taskRecord.correspondingItem && $0.sourceCloudPath == taskRecord.sourceCloudPath && $0.targetCloudPath == taskRecord.targetCloudPath && $0.oldParentID == taskRecord.oldParentID }) else {
+				return
+			}
+			try reparentTaskManager.removeTaskRecord(taskRecord)
+		} catch {
+			DDLogError("Releasing the task record of item \(taskRecord.correspondingItem) after its failed move failed with error: \(error)")
 		}
 	}
 
@@ -909,6 +931,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		submit {
 			let taskRecord: DeletionTaskRecord
 			do {
+				try self.checkFolderDeletionLock(forItemWithIdentifier: itemIdentifier)
 				taskRecord = try self.deleteItemLocally(withIdentifier: itemIdentifier)
 			} catch let error as NSError {
 				if error.domain == NSFileProviderErrorDomain, error.code == NSFileProviderError.noSuchItem.rawValue {
@@ -935,8 +958,37 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				} catch {
 					let error = error as NSError
 					DDLogError("DeleteItem failed with \(error.domain) \(error.code)")
+					self.restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
 				}
 			}
+		}
+	}
+
+	private func checkFolderDeletionLock(forItemWithIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws {
+		guard let moveLeftoverLock = moveLeftoverLock else {
+			return
+		}
+		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+		guard itemMetadata.type == .folder, moveLeftoverLock.isLocked() else {
+			return
+		}
+		DDLogInfo("Refused to delete folder \(itemMetadata.id ?? -1), because a move left leftovers in this vault")
+		// fileproviderd drops errors outside the Cocoa and File Provider domains. Files on iOS 27 shows no error for a failed delete, so this text only reaches fileproviderd's log.
+		let lockError = MoveLeftoverLockError.folderDeletionLocked(name: itemMetadata.name)
+		throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: lockError.localizedDescription, NSLocalizedFailureReasonErrorKey: ""])
+	}
+
+	/// Deletion tasks are never retried, and a pending record hides the item until the next unlock. Restoring it now shows the item again at once.
+	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
+		do {
+			try deletionTaskManager.removeTaskRecord(taskRecord)
+			// A listing during the deletion flagged the row as maybe outdated, so its cleanup would remove the restored item.
+			let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+			itemMetadata.isMaybeOutdated = false
+			try itemMetadataManager.updateMetadata(itemMetadata)
+			try notificator?.signalUpdate(for: item(for: itemIdentifier))
+		} catch {
+			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
 		}
 	}
 
@@ -1251,19 +1303,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		} else {
 			parentItemIdentifier = try await getItemIdentifier(for: parentCloudPath)
 		}
-		_ = try await enumerateItemsExtensively(for: parentItemIdentifier)
+		try await enumerateItemsExtensively(for: parentItemIdentifier)
 		guard let metadata = try itemMetadataManager.getCachedMetadata(for: cloudPath) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: metadata.id!)
 	}
 
-	func enumerateItemsExtensively(for identifier: NSFileProviderItemIdentifier, withPageToken pageToken: String? = nil) async throws -> FileProviderItemList {
-		let itemList = try await enumerateItems(for: identifier, withPageToken: pageToken)
-		if let pageToken = pageToken {
-			return try await enumerateItemsExtensively(for: identifier, withPageToken: pageToken)
-		}
-		return itemList
+	/// Caches every page of the folder's listing, so that a lookup by cloud path finds an item on any page.
+	func enumerateItemsExtensively(for identifier: NSFileProviderItemIdentifier) async throws {
+		var pageToken: String?
+		repeat {
+			let itemList = try await enumerateItems(for: identifier, withPageToken: pageToken)
+			pageToken = itemList.nextPageToken.flatMap { String(data: $0.rawValue, encoding: .utf8) }
+		} while pageToken != nil
 	}
 
 	// MARK: Internal
@@ -1357,7 +1410,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier) {
+	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier, onFailure: (@MainActor () -> Void)? = nil) {
 		start(for: identifier) {
 			do {
 				let item = try await self.scheduler.schedule(workflow)
@@ -1366,6 +1419,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				// Domain and code only, because a `FileManager` error names the path it failed on.
 				let error = error as NSError
 				DDLogError("Workflow for identifier: \(identifier) failed with \(error.domain) \(error.code)")
+				onFailure?()
 			}
 		}
 	}

@@ -9,7 +9,6 @@
 import CryptomatorCloudAccessCore
 import Foundation
 import os
-import PCloudSDKSwift
 
 public protocol CloudProviderManager {
 	func getProvider(with accountUID: String) throws -> CloudProvider
@@ -67,14 +66,13 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 		let provider: CloudProvider
 		switch account.cloudProviderType {
 		case .box:
-			let tokenStorage = BoxTokenStorage(userID: accountUID)
-			let credential = BoxCredential(tokenStorage: tokenStorage)
+			let credential = try BoxCredential(userID: accountUID, setup: CloudAccessSetups.box)
 			provider = try BoxCloudProvider(credential: credential, maxPageSize: .max)
 		case .dropbox:
-			let credential = DropboxCredential(tokenUID: accountUID)
+			let credential = try DropboxCredential(userID: accountUID, setup: CloudAccessSetups.dropbox)
 			provider = DropboxCloudProvider(credential: credential, maxPageSize: .max)
 		case .googleDrive:
-			let credential = GoogleDriveCredential(userID: accountUID)
+			let credential = try GoogleDriveCredential(userID: accountUID, setup: CloudAccessSetups.googleDrive)
 			provider = try GoogleDriveCloudProvider(credential: credential, maxPageSize: .max)
 		case .localFileSystem:
 			guard let rootURL = try LocalFileSystemBookmarkManager.getBookmarkedRootURL(for: accountUID) else {
@@ -83,19 +81,17 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			provider = try LocalFileSystemProvider(rootURL: rootURL, maxPageSize: .max)
 		case let .microsoftGraph(type):
 			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountUID)
-			let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: type)
+			let credential = try MicrosoftGraphCredential(identifier: account.credentialID, type: type, setup: CloudAccessSetups.microsoftGraph())
 			provider = try MicrosoftGraphCloudProvider(credential: credential, driveIdentifier: account.driveID, maxPageSize: .max)
 		case .pCloud:
-			let credential = try PCloudCredential(userID: accountUID)
-			let client = PCloud.createClient(with: credential.user)
-			provider = try PCloudCloudProvider(client: client)
+			let credential = try PCloudCredential(userID: accountUID, setup: CloudAccessSetups.pCloud)
+			provider = try PCloudCloudProvider(credential: credential, maxPageSize: .max)
 		case .s3:
 			let credential = try getS3Credential(for: accountUID)
 			provider = try S3CloudProvider(credential: credential)
 		case .webDAV:
 			let credential = try getWebDAVCredential(for: accountUID)
-			let client = WebDAVClient(credential: credential)
-			provider = try WebDAVProvider(with: client, maxPageSize: .max)
+			provider = try WebDAVCloudProvider(credential: credential, maxPageSize: .max)
 		}
 		CloudProviderDBManager.cachedProvider.withLock { $0.append(
 			.init(
@@ -118,15 +114,14 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 		let provider: CloudProvider
 		switch account.cloudProviderType {
 		case .box:
-			let tokenStorage = BoxTokenStorage(userID: accountUID)
-			let credential = BoxCredential(tokenStorage: tokenStorage)
-			provider = try BoxCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier)
+			let credential = try BoxCredential(userID: accountUID, setup: CloudAccessSetups.box)
+			provider = try BoxCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .dropbox:
-			let credential = DropboxCredential(tokenUID: accountUID)
-			provider = DropboxCloudProvider(credential: credential, maxPageSize: maxPageSizeForFileProvider)
+			let credential = try DropboxCredential(userID: accountUID, setup: CloudAccessSetups.dropbox)
+			provider = DropboxCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .googleDrive:
-			let credential = GoogleDriveCredential(userID: accountUID)
-			provider = try GoogleDriveCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier)
+			let credential = try GoogleDriveCredential(userID: accountUID, setup: CloudAccessSetups.googleDrive)
+			provider = try GoogleDriveCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .localFileSystem:
 			guard let rootURL = try LocalFileSystemBookmarkManager.getBookmarkedRootURL(for: accountUID) else {
 				throw CloudProviderAccountError.accountNotFoundError
@@ -134,19 +129,17 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			provider = try LocalFileSystemProvider(rootURL: rootURL, maxPageSize: maxPageSizeForFileProvider)
 		case let .microsoftGraph(type):
 			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountUID)
-			let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: type)
-			provider = try MicrosoftGraphCloudProvider.withBackgroundSession(credential: credential, driveIdentifier: account.driveID, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier)
+			let credential = try MicrosoftGraphCredential(identifier: account.credentialID, type: type, setup: CloudAccessSetups.microsoftGraph())
+			provider = try MicrosoftGraphCloudProvider.withBackgroundSession(credential: credential, driveIdentifier: account.driveID, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .pCloud:
-			let credential = try PCloudCredential(userID: accountUID)
-			let client = PCloud.createBackgroundClient(with: credential.user, sessionIdentifier: sessionIdentifier)
-			provider = try PCloudCloudProvider(client: client)
+			let credential = try PCloudCredential(userID: accountUID, setup: CloudAccessSetups.pCloud)
+			provider = try PCloudCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .s3:
 			let credential = try getS3Credential(for: accountUID)
-			provider = try S3CloudProvider.withBackgroundSession(credential: credential, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
+			provider = try S3CloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .webDAV:
 			let credential = try getWebDAVCredential(for: accountUID)
-			let client = WebDAVClient.withBackgroundSession(credential: credential, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
-			provider = try WebDAVProvider(with: client, maxPageSize: maxPageSizeForFileProvider)
+			provider = try WebDAVCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		}
 		CloudProviderDBManager.cachedProvider.withLock { $0.append(
 			.init(

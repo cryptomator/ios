@@ -179,7 +179,15 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 
 	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64) throws {
 		let outdatedItems = try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID)
-		for outdatedItem in outdatedItems {
+		guard !outdatedItems.isEmpty else {
+			return
+		}
+		// Keeps a row whose deletion is pending, because it restores the item if the cloud delete fails.
+		// Keeps a row whose move is pending, because the cloud lists it under its new name only once the move ran.
+		let pendingDeletionItemIDs = try deletionTaskManager.getTaskRecordsForItemsWhichWere(in: parentID).map { $0.correspondingItem }
+		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
+		let pendingItemIDs = Set(pendingDeletionItemIDs + pendingMoveItemIDs)
+		for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
 			do {
 				try deleteItemHelper.removeItemFromCache(outdatedItem)
 				try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)

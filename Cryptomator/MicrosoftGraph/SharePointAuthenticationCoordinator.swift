@@ -32,7 +32,7 @@ class SharePointAuthenticationCoordinator: Coordinator, SharePointAuthenticating
 	func setSiteURL(_ siteURL: URL, from viewController: UIViewController) {
 		Task {
 			do {
-				let credential = try await MicrosoftGraphAuthenticator.authenticate(from: viewController, for: .sharePoint)
+				let credential = try await MicrosoftGraphAuthenticator.authenticate(from: viewController, for: .sharePoint, setup: CloudAccessSetups.microsoftGraph())
 				showDriveList(credential: credential, siteURL: siteURL)
 			} catch CocoaError.userCancelled {
 				return

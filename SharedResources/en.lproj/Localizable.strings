@@ -81,9 +81,12 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Folder name cannot be empty.";
 "chooseFolder.createNewFolder.progress" = "Creating Folder…";
 
+"cloudProvider.error.deletionIncomplete" = "\"%@\" could not be deleted completely.";
+"cloudProvider.error.invalidPath" = "\"%@\" is not a valid path.";
 "cloudProvider.error.itemNotFound" = "\"%@\" could not be found.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" already exists.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" has an unexpected item type.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "\"%@\" was moved, but leftovers remain at its previous location.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Parent folder \"%@\" does not exist.";
 "cloudProvider.error.pageTokenInvalid" = "Fetching contents of directory could not be continued.";
 "cloudProvider.error.quotaInsufficient" = "Your storage has insufficient space.";
@@ -93,6 +96,7 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Sign In";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "You signed in with a different account. Please try again and sign in with the original %@ account.";
 "cloudProvider.error.noInternetConnection" = "Internet connection needed for this operation.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" changed while it was uploaded. Please try again.";
 
 "cloudProviderType.localFileSystem" = "Other File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -107,6 +111,7 @@
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
 "fileprovider.error.unauthorized.text" = "Access to your vault \"%@\" was denied. Open the main app to check your connection and re-authenticate if needed.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault left files behind that the cloud didn't remove. Deleting folders could erase the moved folder's files. Please contact Cryptomator Support for help.";
 "fileProvider.error.unlockButton" = "Unlock";
 "fileProvider.clearFileFromCache.title" = "Clear File from Cache";
 "fileProvider.clearFileFromCache.message" = "This only removes the local file from your device and does not delete the file in the cloud.";
@@ -338,6 +343,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Unlock will be required when your vault has been idle for %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "No unlock will be required unless manually locked.";
 "vaultDetail.locked.footer" = "Your vault is currently locked.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "The vault was moved, but some of its files couldn't be removed from \"%@\". You can delete that folder in your cloud storage.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator detected an existing vault at this location.\nIn order to move your vault, please go back and choose a different folder.";
 "vaultDetail.moveVault.progress" = "Moving…";
 "vaultDetail.removeVault.footer" = "This will only remove the vault from the vault list and not delete any encrypted files.";

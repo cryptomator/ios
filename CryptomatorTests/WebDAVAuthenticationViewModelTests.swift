@@ -20,14 +20,14 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	var cloudProviderUpdatingMock: CloudProviderUpdatingMock!
 	let untrustedCertificate = TLSCertificate(data: WebDAVCredential.mockCertificate, isTrusted: false, fingerprint: UUID().uuidString)
 	let trustedCertificate = TLSCertificate(data: Data(), isTrusted: true, fingerprint: UUID().uuidString)
-	var verifyClientCalls: OSAllocatedUnfairLock<Int>!
-	var verifyClientCallsCount: Int {
-		verifyClientCalls.withLock { $0 }
+	var verifiedCredentials: OSAllocatedUnfairLock<[WebDAVCredential]>!
+	var verifyCredentialCallsCount: Int {
+		verifiedCredentials.withLock { $0.count }
 	}
 
 	override func setUp() async throws {
 		try await super.setUp()
-		verifyClientCalls = OSAllocatedUnfairLock(initialState: 0)
+		verifiedCredentials = OSAllocatedUnfairLock(initialState: [])
 		credentialManagerMock = WebDAVCredentialManagerMock()
 		validationHelperMock = TLSCertificateValidationHelpingMock()
 		cloudProviderUpdatingMock = CloudProviderUpdatingMock()
@@ -70,7 +70,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	func testSaveAccount() throws {
 		let viewModel = WebDAVAuthenticationViewModel(credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
-		viewModel.verifyClient = makeCountingVerifyClient()
+		viewModel.verifyCredential = makeCountingVerifyCredential()
 		let stateRecorder = viewModel.$state.recordNext(3)
 		let saveButtonIsEnabledRecorder = viewModel.saveButtonIsEnabled.recordNext(4)
 		viewModel.username = "user"
@@ -83,7 +83,9 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual([.initial, .authenticating, .authenticated(.mock)], stateRecorder.getElements())
 		XCTAssertEqual([false, false, true, true], saveButtonIsEnabledRecorder.getElements())
 
-		XCTAssertEqual(1, verifyClientCallsCount)
+		XCTAssertEqual(1, verifyCredentialCallsCount)
+		let verifiedCredential = try XCTUnwrap(verifiedCredentials.withLock { $0.first })
+		XCTAssert(verifiedCredential.isEqual(.mock))
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
 		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
 		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
@@ -94,7 +96,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	func testUpdateAccount() throws {
 		let expectedUpdatedCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com")), username: "user", password: "updatedPassword", allowedCertificate: nil)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
-		viewModel.verifyClient = makeCountingVerifyClient()
+		viewModel.verifyCredential = makeCountingVerifyCredential()
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.username = "user"
 		viewModel.password = "updatedPassword"
@@ -104,7 +106,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		wait(for: stateRecorder)
 		XCTAssertEqual([.initial, .authenticating, .authenticated(expectedUpdatedCredential)], stateRecorder.getElements())
 
-		XCTAssertEqual(1, verifyClientCallsCount)
+		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
 		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
 		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
@@ -118,7 +120,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 	func testSaveAccountWithUntrustedCertificate() throws {
 		validationHelperMock.validateUrlReturnValue = untrustedCertificate
-		viewModel.verifyClient = makeCountingVerifyClient()
+		viewModel.verifyCredential = makeCountingVerifyCredential()
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.username = "user"
 		viewModel.password = "pass"
@@ -128,7 +130,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		wait(for: stateRecorder)
 		XCTAssertEqual(try [.initial, .authenticating, .untrustedCertificate(certificate: untrustedCertificate, url: XCTUnwrap(URL(string: "https://example.com")))], stateRecorder.getElements())
 
-		XCTAssertEqual(0, verifyClientCallsCount)
+		XCTAssertEqual(0, verifyCredentialCallsCount)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
 		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
 		XCTAssert(viewModel.showUntrustedCertificateError)
@@ -162,7 +164,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 	func testSaveAccountWithInsecureConnection() {
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
-		viewModel.verifyClient = makeCountingVerifyClient()
+		viewModel.verifyCredential = makeCountingVerifyCredential()
 		let stateRecorder = viewModel.$state.recordNext(2)
 		viewModel.username = "user"
 		viewModel.password = "pass"
@@ -172,7 +174,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		wait(for: stateRecorder)
 		XCTAssertEqual([.initial, .insecureConnectionNotAllowed], stateRecorder.getElements())
 
-		XCTAssertEqual(0, verifyClientCallsCount)
+		XCTAssertEqual(0, verifyCredentialCallsCount)
 		XCTAssertFalse(validationHelperMock.validateUrlCalled)
 		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
 		XCTAssert(viewModel.showAllowInsecureConnectionAlert)
@@ -201,7 +203,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		                                                             .authenticated(.mockWithInsecureConnection)]
 		XCTAssertEqual(expectedStates, stateRecorder.getElements())
 
-		XCTAssertEqual(1, verifyClientCallsCount)
+		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertFalse(validationHelperMock.validateUrlCalled)
 		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
 		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
@@ -220,17 +222,17 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		                                                             .authenticated(.mock)]
 		XCTAssertEqual(expectedStates, stateRecorder.getElements())
 
-		XCTAssertEqual(1, verifyClientCallsCount)
+		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
 		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
 		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
 		XCTAssert(savedCredential.isEqual(.mock))
 	}
 
-	private func makeCountingVerifyClient() -> @Sendable (WebDAVClient) async throws -> Void {
-		let verifyClientCalls = verifyClientCalls!
-		return { _ in
-			verifyClientCalls.withLock { $0 += 1 }
+	private func makeCountingVerifyCredential() -> @Sendable (WebDAVCredential) async throws -> Void {
+		let verifiedCredentials = verifiedCredentials!
+		return { credential in
+			verifiedCredentials.withLock { $0.append(credential) }
 		}
 	}
 }
