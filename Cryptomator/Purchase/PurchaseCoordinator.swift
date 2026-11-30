@@ -58,7 +58,7 @@ class PurchaseCoordinator: Coordinator {
 			}
 			unlockedPro()
 		}
-		// Temporarily added for Halloween 2026 Sale
+		// Temporarily added for December 2026 Sale
 		NotificationCenter.default.post(name: .purchasedFullVersionNotification, object: nil)
 	}
 
