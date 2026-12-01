@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nom de la carpeta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "No es pot deixar buit el nom de la carpeta.";
 "chooseFolder.createNewFolder.progress" = "Ara es crea la carpeta…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" no s'ha pogut trobat.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" ja existeix.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" té un tipus d'element inesperat.";
