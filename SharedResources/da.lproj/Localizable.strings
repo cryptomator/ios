@@ -36,8 +36,10 @@
 
 "accountList.header.title" = "Godkendelser";
 "accountList.emptyList.message" = "Tryk her for at tilføje en konto";
+"accountList.missingCredential" = "Legitimationsoplysninger mangler";
 "accountList.signOut.alert.title" = "Fjern associerede bokse?";
 "accountList.signOut.alert.message" = "Ved at logge ud, vil alle tilknyttede bokse blive fjernet fra listen. Ingen krypterede data vil blive slettet. Du kan logge ind igen og tilføje boksene igen senere.";
+"accountList.signOut.error.cleanupFailed" = "Log ud kunne ikke fjerne kontoen og dens bokse helt. Log ud igen for at afslutte.";
 
 "addVault.title" = "Tilføj boks";
 "addVault.createNewVault.title" = "Opret ny boks";
@@ -80,9 +82,13 @@
 "chooseFolder.createNewFolder.cells.name" = "Mappenavn";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Mappenavn må ikke være tomt.";
 "chooseFolder.createNewFolder.progress" = "Opretter mappe…";
+
+"cloudProvider.error.deletionIncomplete" = "\"%@\" kunne ikke slettes helt.";
+"cloudProvider.error.invalidPath" = "\"%@\" er ikke en gyldig sti.";
 "cloudProvider.error.itemNotFound" = "\"%@\" kunne ikke findes.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" findes allerede.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" har en uventet type.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "\"%@\" blev flyttet, men resterne forbliver på sin tidligere placering.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Overordnet mappe \"%@\" eksisterer ikke.";
 "cloudProvider.error.pageTokenInvalid" = "Kunne ikke hente mappens indhold.";
 "cloudProvider.error.quotaInsufficient" = "Dit lager har ikke tilstrækkelig plads.";
@@ -92,6 +98,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Log ind";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Du har logget ind med en anden konto. Prøv igen og log ind med den oprindelige %@ konto.";
 "cloudProvider.error.noInternetConnection" = "Internetforbindelse er påkrævet for denne operation.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" ændret, mens den blev uploadet. Prøv venligst igen.";
+
+"cloudProviderAccount.error.accountNotFound" = "Oplysninger om denne konto kunne ikke findes. Log ud og log ind igen.";
 
 "cloudProviderType.localFileSystem" = "Andre fil-kilder";
 "cloudProviderType.sharePoint.secondary" = "inkl. Microsoft Teams";
@@ -106,6 +115,7 @@
 "fileProvider.error.defaultLock.title" = "Oplåsning kræves";
 "fileProvider.error.defaultLock.message" = "For at tilgå, og vise, indholdet af din boks, skal den være låst op.";
 "fileprovider.error.unauthorized.text" = "Adgang til din boks \"%@\" blev nægtet. Åben hovedappen for at tjekke din forbindelse, og gen-godkend hvis nødvendigt.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" kan ikke slettes, da et tidligere træk i denne boks kan have efterladt filer i skyen. Sletning af mapper kunne slette den flyttede mappes filer. Kontakt Cryptomator Support for at få hjælp.";
 "fileProvider.error.unlockButton" = "Lås op";
 "fileProvider.clearFileFromCache.title" = "Ryd fil fra cache";
 "fileProvider.clearFileFromCache.message" = "Dette fjerner kun den lokale fil fra din enhed og sletter ikke filen i skyen.";
@@ -115,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "Kan ikke se status. Den kører måske stadig i baggrunden.";
 "fileProvider.uploadProgress.title" = "Uploader…";
 "fileProvider.uploadProgress.missingDomainError" = "Kunne ikke finde domæne.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator kunne ikke oprette forbindelse til sin fil-app udvidelse. Åbn Cryptomator app og prøv igen.";
+"fileProviderXPCConnector.error.domainNotFound" = "Boksen kunne ikke findes i fil-appen. Åbn Cryptomator app'en og prøv igen.";
 
 "getFolderIntent.error.missingPath" = "Ingen sti blev angivet. Angiv venligst en gyldig sti til en mappe.";
 "getFolderIntent.error.noVaultSelected" = "Ingen boks er valgt.";
@@ -294,6 +307,7 @@
 "unlockVault.button.unlock" = "Lås op";
 "unlockVault.button.unlockVia" = "Lås op via %@";
 "unlockVault.password.footer" = "Indtast adgangskode for \"%@\".";
+"unlockVault.error.incorrectPassword" = "Forkert adgangskode. Prøv venligst igen.";
 "unlockVault.enableBiometricalUnlock.switch" = "Aktivér %@";
 "unlockVault.enableBiometricalUnlock.footer" = "I stedet for at låse din boks op med din adgangskode, kan du låse den op med %@.";
 "unlockVault.evaluatePolicy.reason" = "Lås din boks op";
@@ -337,6 +351,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Du skal låse boksen op igen, når din boks har været inaktiv i %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Du skal ikke låse boksen op igen, med mindre du låser den manuelt.";
 "vaultDetail.locked.footer" = "Din boks er i øjeblikket låst.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Boksen blev flyttet, men nogle af dens filer kunne ikke fjernes fra \"%@\". Du kan slette den mappe i din skyopbevaring.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator fandt en eksisterende boks på denne placering.\nFor at flytte din boks, skal du gå tilbage og vælge en ny mappe.";
 "vaultDetail.moveVault.progress" = "Flytter…";
 "vaultDetail.removeVault.footer" = "Dette vil kun fjerne boksen fra listen, og sletter ikke nogen krypterede filer.";
