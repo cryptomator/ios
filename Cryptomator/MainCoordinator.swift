@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCommonCore
 import StoreKit
 import UIKit
@@ -21,6 +22,7 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	}()
 
 	private weak var lastVaultInfo: VaultInfo?
+	private var purchaseAlertChain: Task<Void, Never>?
 
 	func start() {
 		let vaultListViewController = VaultListViewController(with: VaultListViewModel())
@@ -131,8 +133,7 @@ extension MainCoordinator: StoreObserverDelegate {
 	}
 
 	private func showFullVersionAlert() {
-		let presentingViewController = topmostPresentingViewController()
-		Task {
+		enqueuePurchaseAlert { presentingViewController in
 			await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: presentingViewController)
 			if let windowScene = presentingViewController.view.window?.windowScene {
 				AppStore.requestReview(in: windowScene)
@@ -141,10 +142,37 @@ extension MainCoordinator: StoreObserverDelegate {
 	}
 
 	private func showTrialAlert(expirationDate: Date) {
-		let presentingViewController = topmostPresentingViewController()
-		Task {
+		enqueuePurchaseAlert { presentingViewController in
 			await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: presentingViewController)
 		}
+	}
+
+	private func enqueuePurchaseAlert(_ showAlert: @escaping @MainActor (UIViewController) async -> Void) {
+		let previousAlert = purchaseAlertChain
+		purchaseAlertChain = Task {
+			await previousAlert?.value
+			let presentingViewController = await settledPresentingViewController()
+			await showAlert(presentingViewController)
+		}
+	}
+
+	/// A presentation started while a transition is still running can be refused, which would leave the alert's Task waiting forever and block the chain.
+	/// Without a transition coordinator to wait on, polling gives up after about a second and presents anyway.
+	private func settledPresentingViewController() async -> UIViewController {
+		for _ in 0 ..< 20 {
+			let presentingViewController = topmostPresentingViewController()
+			let transitioningViewController = presentingViewController.presentedViewController ?? presentingViewController
+			let transitionEnded = OneShotSignal<Void>()
+			if let transitionCoordinator = transitioningViewController.transitionCoordinator, transitionCoordinator.animate(alongsideTransition: nil, completion: { _ in transitionEnded.fulfill(()) }) {
+				try? await transitionEnded.value
+			} else if presentingViewController.presentedViewController == nil {
+				return presentingViewController
+			} else {
+				try? await Task.sleep(for: .milliseconds(50))
+			}
+		}
+		DDLogError("MainCoordinator: presenting a purchase alert while a transition is still running")
+		return topmostPresentingViewController()
 	}
 
 	private func topmostPresentingViewController() -> UIViewController {
