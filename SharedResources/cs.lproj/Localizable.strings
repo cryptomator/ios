@@ -178,7 +178,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Nyní můžete použít plnou verzi Cryptomatoru na omezenou dobu. Vaše zkušební verze vyprší %@. Poté budou vaše trezory stále dostupné v režimu jen pro čtení.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnovení bylo úspěšné";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Žádná plná verze";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nebyli jsme schopni najít dříve zakoupenou plnou verzi, která by mohla být obnovena. Zkuste prosím jinou možnost.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Upgrade je dostupný";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdá se, že se pokoušíte upgradovat ze starší verze Cryptomatoru. V takovém případě prosím vyberte možnost \"Nabídka na Upgrade\".";
 "purchase.retry.button" = "Opakovat";
