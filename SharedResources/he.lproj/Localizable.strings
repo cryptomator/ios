@@ -78,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "שם תיקייה";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "שם התיקיה לא יכול להיות ריק.";
 "chooseFolder.createNewFolder.progress" = "יוצר תיקייה…";
-
 "cloudProvider.error.itemNotFound" = "״%@״ לא נמצא.";
 "cloudProvider.error.itemAlreadyExists" = "״%@״ כבר קיים.";
 "cloudProvider.error.itemTypeMismatch" = "״%@״ מכיל פריט לא צפוי.";
