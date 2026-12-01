@@ -647,6 +647,7 @@
             { "path": "FileProviderAdapterSetTagDataTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterStartProvidingItemRestrictedVersionTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterStartProvidingItemTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "FileProviderAdapterStopProvidingItemTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterWorkflowRegistryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterTestCase.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterImportDirectoryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },

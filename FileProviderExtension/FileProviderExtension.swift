@@ -148,29 +148,13 @@ class FileProviderExtension: NSFileProviderExtension {
 	}
 
 	override func stopProvidingItem(at url: URL) {
-		// ### Apple template comments: ###
-		// Called after the last claim to the file has been released. At this point, it is safe for the file provider to remove the content file.
-		// Care should be taken that the corresponding placeholder file stays behind after the content file has been deleted.
-
-		// TODO: look up whether the file has local changes
-		//		let fileHasLocalChanges = false
-		//
-		//		if !fileHasLocalChanges {
-		//			// remove the existing file to free up space
-		//			do {
-		//				_ = try FileManager.default.removeItem(at: url)
-		//			} catch {
-		//				// Handle error
-		//			}
-		//
-		//			// write out a placeholder to facilitate future property lookups
-		//			providePlaceholder(at: url, completionHandler: { _ in
-		//				// TODO: handle any error, do any necessary cleanup
-		//            })
-		//		}
-
-		// Not implemented in the moment.
 		DDLogInfo("FPExt: stopProvidingItem(at: \(url)) called")
+		guard let domain = domain else {
+			return
+		}
+		// Only a cached adapter can have a download to cancel.
+		let adapter = FileProviderAdapterManager.shared.cachedAdapter(forDomainIdentifier: domain.identifier)
+		adapter?.stopProvidingItem(at: url)
 	}
 
 	// MARK: - Enumeration

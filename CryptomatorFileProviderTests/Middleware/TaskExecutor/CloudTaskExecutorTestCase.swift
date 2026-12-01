@@ -54,6 +54,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		return VaultMoveLeftoverLock(binding: MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault")), manager: moveLeftoverLockManagerMock)
 	}
 
+	func makeURLSessionTask() throws -> URLSessionDownloadTask {
+		return try URLSession.shared.downloadTask(with: XCTUnwrap(URL(string: "https://example.com/")))
+	}
+
 	/// Asserts against the values written to the metadata store, not against the live object.
 	func assertPersisted(_ itemMetadata: ItemMetadata, name: String? = nil, statusCode: ItemStatus, file: StaticString = #filePath, line: UInt = #line) throws {
 		let id = try XCTUnwrap(itemMetadata.id, "Item has no id", file: file, line: line)
@@ -351,6 +355,20 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 			self.downloadFileReceivedOnTaskCreation = onTaskCreation
 			return try await response(cloudPath, localURL)
+		}
+
+		/// Behaves like a cloud provider, which ends a running download only when its `URLSessionTask` is cancelled.
+		func downloadUntilCancelled(_ urlSessionTask: URLSessionDownloadTask, started: XCTestExpectation) async throws -> CloudItemMetadata {
+			await self.downloadFileReceivedOnTaskCreation?(urlSessionTask)
+			started.fulfill()
+			let deadline = Date().addingTimeInterval(5.0)
+			while urlSessionTask.state == .suspended {
+				guard Date() < deadline else {
+					throw URLError(.timedOut)
+				}
+				try? await Task.sleep(for: .milliseconds(10))
+			}
+			throw CancellationError()
 		}
 
 		@concurrent

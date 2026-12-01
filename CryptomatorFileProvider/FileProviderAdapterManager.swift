@@ -142,6 +142,13 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		}
 	}
 
+	/// Unlike `getAdapter(forDomain:dbPath:delegate:notificator:taskRegistrator:)`, it never unlocks or locks the vault and doesn't count as a use of it.
+	public func cachedAdapter(forDomainIdentifier domainIdentifier: NSFileProviderDomainIdentifier) -> FileProviderAdapterType? {
+		queue.sync {
+			adapterCache.getItem(identifier: domainIdentifier)?.adapter
+		}
+	}
+
 	/**
 	 Locks a vault gracefully.
 

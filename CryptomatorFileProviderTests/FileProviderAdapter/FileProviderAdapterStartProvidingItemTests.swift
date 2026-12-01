@@ -29,6 +29,7 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 		assertNewestVersionDownloaded(localURL: url, cloudPath: cloudPath, itemID: itemID)
 		assertMetadataUpdated()
 		assertItemRemovedFromWorkingSet()
+		XCTAssertEqual([itemID], downloadTaskManagerMock.removedTasks.map(\.correspondingItem))
 	}
 
 	func testStartProvidingItemWithUpToDateLocalVersion() async throws {

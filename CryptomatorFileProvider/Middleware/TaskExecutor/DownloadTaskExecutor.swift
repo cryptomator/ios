@@ -6,10 +6,11 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import Dependencies
+import FileProvider
 import Foundation
+import os
 
 class DownloadTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<FileProviderItem>?
@@ -27,7 +28,6 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 
 	private let itemMetadataManager: ItemMetadataManager
 	private let cachedFileManager: CachedFileManager
-	private let downloadTaskManager: DownloadTaskManager
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let limiter: ConcurrencyLimiter
@@ -37,13 +37,11 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	     provider: CloudProvider,
 	     itemMetadataManager: ItemMetadataManager,
 	     cachedFileManager: CachedFileManager,
-	     downloadTaskManager: DownloadTaskManager,
 	     limiter: ConcurrencyLimiter) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
 		self.cachedFileManager = cachedFileManager
-		self.downloadTaskManager = downloadTaskManager
 		self.limiter = limiter
 	}
 
@@ -52,18 +50,21 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 			throw WorkflowMiddlewareError.incompatibleCloudTask
 		}
 		let taskRecord = downloadTask.taskRecord
-		defer {
-			do {
-				try downloadTaskManager.removeTaskRecord(taskRecord)
-			} catch {
-				DDLogError("Remove DownloadTask failed with error: \(error)")
-			}
-		}
 		let downloadDestination = taskRecord.replaceExisting ? taskRecord.localURL.createCollisionURL() : taskRecord.localURL
 		let itemMetadata = task.itemMetadata
 		let cloudPath = task.cloudPath
+		let onURLSessionTaskCreation = downloadTask.onURLSessionTaskCreation
+		let createdURLSessionTask = OSAllocatedUnfairLock<URLSessionDownloadTask?>(initialState: nil)
 		let cloudItemMetadata = try await limiter.withPermit {
-			try await provider.downloadFile(from: cloudPath, to: downloadDestination, progress: nil, onTaskCreation: downloadTask.onURLSessionTaskCreation)
+			// A provider cancels a request whose caller is cancelled before the request resumes, but not a running one. Only the first attempt's task reaches `onTaskCreation`, so a retried request still runs to completion.
+			try await withTaskCancellationHandler {
+				try await provider.downloadFile(from: cloudPath, to: downloadDestination, progress: nil, onTaskCreation: { urlSessionTask in
+					createdURLSessionTask.withLock { $0 = urlSessionTask }
+					await onURLSessionTaskCreation?(urlSessionTask)
+				})
+			} onCancel: {
+				createdURLSessionTask.withLock { $0 }?.cancel()
+			}
 		}
 		return try downloadPostProcessing(for: itemMetadata, lastModifiedDate: cloudItemMetadata.lastModifiedDate, localURL: taskRecord.localURL, downloadDestination: downloadDestination)
 	}

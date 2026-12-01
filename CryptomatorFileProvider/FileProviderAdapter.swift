@@ -69,7 +69,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let deleteItemHelper: DeleteItemHelper
 	private let moveLeftoverLock: VaultMoveLeftoverLock?
 	@Dependency(\.permissionProvider) private var permissionProvider
-	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, task: Task<Void, Never>)]()
+	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, isDownload: Bool, task: Task<Void, Never>)]()
 
 	nonisolated init(domainIdentifier: NSFileProviderDomainIdentifier,
 	                 uploadTaskManager: UploadTaskManager,
@@ -105,7 +105,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       reparentTaskManager: reparentTaskManager,
 		                                       deletionTaskManager: deletionTaskManager,
 		                                       itemEnumerationTaskManager: itemEnumerationTaskManager,
-		                                       downloadTaskManager: downloadTaskManager,
 		                                       maxParallelUploads: maxParallelUploads,
 		                                       maxParallelDownloads: maxParallelDownloads,
 		                                       domainIdentifier: domainIdentifier,
@@ -1022,27 +1021,29 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	public nonisolated func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
 		submit {
 			let identifier: NSFileProviderItemIdentifier
-			let downloadWorkflow: Workflow<FileProviderItem>?
+			let download: Download?
 			do {
 				guard let persistentIdentifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
 					throw NSFileProviderError(.noSuchItem)
 				}
 				identifier = persistentIdentifier
 				// Created before the run starts, so the download captures the cloud path and registers its dependencies ahead of anything submitted after it.
-				downloadWorkflow = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownloadWorkflow(with: identifier, to: url)
+				download = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownload(with: identifier, to: url)
 			} catch {
 				completionHandler(error)
 				return
 			}
-			self.start(for: identifier) {
+			self.start(for: identifier, isDownload: download != nil) {
 				do {
-					if let downloadWorkflow = downloadWorkflow {
-						try await self.runDownload(downloadWorkflow, for: identifier)
+					if let download = download {
+						try await self.runDownload(download, for: identifier)
 					} else {
 						try await self.startProvidingItemWithLocalFile(identifier: identifier, url: url)
 					}
 					try self.postProcessStartProvidingItem(at: url)
 					completionHandler(nil)
+				} catch is CancellationError {
+					completionHandler(CocoaError(.userCancelled))
 				} catch {
 					completionHandler(error)
 				}
@@ -1143,17 +1144,27 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) async throws {
-		try await runDownload(createDownloadWorkflow(with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
+		try await runDownload(createDownload(with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
 	}
 
-	private func createDownloadWorkflow(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Workflow<FileProviderItem> {
+	private typealias Download = (workflow: Workflow<FileProviderItem>, taskRecord: DownloadTaskRecord)
+
+	private func createDownload(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
 		let itemMetadata = try getCachedMetadata(for: identifier)
 		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		return workflowFactory.createWorkflow(for: task)
+		return (workflowFactory.createWorkflow(for: task), task.taskRecord)
 	}
 
-	private func runDownload(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier) async throws {
-		let item = try await run(workflow, for: identifier)
+	private func runDownload(_ download: Download, for identifier: NSFileProviderItemIdentifier) async throws {
+		// Removed here rather than by the executor, because a download cancelled while it waits for its dependencies never reaches its executor.
+		defer {
+			do {
+				try downloadTaskManager.removeTaskRecord(download.taskRecord)
+			} catch {
+				DDLogError("Remove DownloadTask failed with error: \(error)")
+			}
+		}
+		let item = try await run(download.workflow, for: identifier)
 		notificator?.signalUpdate(for: item)
 	}
 
@@ -1178,8 +1189,16 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	// MARK: Stop Providing Item
 
+	/// Cancels only the item's download, because an edit to the item can still be uploading when the system stops providing it.
 	public nonisolated func stopProvidingItem(at url: URL) {
-		#warning("TODO: Implement stopProvidingItem logic")
+		submit {
+			guard let identifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
+				return
+			}
+			for entry in self.workflows.values where entry.isDownload && entry.identifier == identifier {
+				entry.task.cancel()
+			}
+		}
 	}
 
 	// MARK: Placeholder
@@ -1386,7 +1405,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// Registers the task in the same synchronous stretch that creates it, so its cleanup cannot run before it is registered.
-	private func start(for identifier: NSFileProviderItemIdentifier?, _ body: @escaping @MainActor () async -> Void) {
+	@discardableResult
+	private func start(for identifier: NSFileProviderItemIdentifier?, isDownload: Bool = false, _ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
 		let id = UUID()
 		let task = Task { @MainActor in
 			defer {
@@ -1394,18 +1414,23 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			await body()
 		}
-		workflows[id] = (identifier, task)
+		workflows[id] = (identifier: identifier, isDownload: isDownload, task: task)
+		return task
 	}
 
 	private func run<T: Sendable>(_ workflow: Workflow<T>, for identifier: NSFileProviderItemIdentifier?) async throws -> T {
 		return try await withCheckedThrowingContinuation { continuation in
-			start(for: identifier) {
+			let task = start(for: identifier, isDownload: workflow.task is DownloadTask) {
 				do {
 					let value = try await self.scheduler.schedule(workflow)
 					continuation.resume(returning: value)
 				} catch {
 					continuation.resume(throwing: error)
 				}
+			}
+			// The new task doesn't inherit the caller's cancellation, which can arrive before the task is registered for `stopProvidingItem(at:)` to find.
+			if Task.isCancelled {
+				task.cancel()
 			}
 		}
 	}

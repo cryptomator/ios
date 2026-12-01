@@ -32,7 +32,6 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		                       reparentTaskManager: reparentTaskManagerMock,
 		                       deletionTaskManager: deletionTaskManagerMock,
 		                       itemEnumerationTaskManager: itemEnumerationTaskManagerMock,
-		                       downloadTaskManager: downloadTaskManagerMock,
 		                       maxParallelUploads: 1,
 		                       maxParallelDownloads: 1,
 		                       domainIdentifier: .test,

@@ -17,27 +17,7 @@ class ConcurrencyLimiterTests: XCTestCase {
 	func testWaitersAreServedInFIFOOrder() async throws {
 		let limiter = ConcurrencyLimiter(label: "Test", maxConcurrentOperations: 1)
 		let gate = OneShotSignal<Void>()
-
-		let holderStarted = XCTestExpectation(description: "Holder acquired the permit")
-		let holder = Task {
-			try await limiter.withPermit {
-				holderStarted.fulfill()
-				try await gate.value
-			}
-		}
-		await fulfillment(of: [holderStarted], timeout: 1.0)
-
-		var waiters = [Task<Void, Error>]()
-		for name in ["A", "B", "C"] {
-			let enqueued = XCTestExpectation(description: "\(name) is waiting for a permit")
-			waiters.append(Task {
-				enqueued.fulfill()
-				try await limiter.withPermit {
-					self.order.append(name)
-				}
-			})
-			await fulfillment(of: [enqueued], timeout: 1.0)
-		}
+		let (holder, waiters) = await enqueueWaiters(["A", "B", "C"], behindHolderOf: limiter, until: gate)
 
 		gate.fulfill(())
 		try await holder.value
@@ -45,6 +25,25 @@ class ConcurrencyLimiterTests: XCTestCase {
 			try await waiter.value
 		}
 		XCTAssertEqual(["A", "B", "C"], order)
+	}
+
+	func testCancelledWaiterGivesUpItsPlaceInTheQueue() async throws {
+		let limiter = ConcurrencyLimiter(label: "Test", maxConcurrentOperations: 1)
+		let gate = OneShotSignal<Void>()
+		let (holder, waiters) = await enqueueWaiters(["A", "B", "C"], behindHolderOf: limiter, until: gate)
+
+		let cancelledWaiter = waiters[1]
+		cancelledWaiter.cancel()
+		await assertFinishes {
+			await self.XCTAssertThrowsAsyncError(try await cancelledWaiter.value) { error in
+				XCTAssert(error is CancellationError, "Rejected with the wrong error: \(error)")
+			}
+		}
+		gate.fulfill(())
+		try await holder.value
+		try await waiters[0].value
+		try await waiters[2].value
+		XCTAssertEqual(["A", "C"], order)
 	}
 
 	func testPermitIsReleasedWhenWorkThrows() async {
@@ -61,5 +60,30 @@ class ConcurrencyLimiterTests: XCTestCase {
 		}
 		await fulfillment(of: [acquired], timeout: 1.0)
 		task.cancel()
+	}
+
+	/// Holds the only permit until `gate` is fulfilled, and queues one waiter per name that appends its name to `order` once it gets a permit.
+	private func enqueueWaiters(_ names: [String], behindHolderOf limiter: ConcurrencyLimiter, until gate: OneShotSignal<Void>) async -> (holder: Task<Void, Error>, waiters: [Task<Void, Error>]) {
+		let holderStarted = XCTestExpectation(description: "Holder acquired the permit")
+		let holder = Task {
+			try await limiter.withPermit {
+				holderStarted.fulfill()
+				try await gate.value
+			}
+		}
+		await fulfillment(of: [holderStarted], timeout: 1.0)
+
+		var waiters = [Task<Void, Error>]()
+		for name in names {
+			let enqueued = XCTestExpectation(description: "\(name) is waiting for a permit")
+			waiters.append(Task {
+				enqueued.fulfill()
+				try await limiter.withPermit {
+					self.order.append(name)
+				}
+			})
+			await fulfillment(of: [enqueued], timeout: 1.0)
+		}
+		return (holder, waiters)
 	}
 }

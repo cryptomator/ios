@@ -240,6 +240,26 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 	}
 
+	// MARK: Cached Adapter
+
+	func testCachedAdapterReturnsCachedAdapterWithoutCountingAsUse() {
+		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
+		let fileProviderAdapterStub = FileProviderAdapterTypeMock()
+		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: fileProviderAdapterStub, maintenanceManager: MaintenanceManagerMock(), workingSetObserver: workingSetObservationMock)
+		let adapter = fileProviderAdapterManager.cachedAdapter(forDomainIdentifier: domain.identifier)
+		XCTAssert(adapter === fileProviderAdapterStub)
+		XCTAssertFalse(vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDCalled)
+		XCTAssertFalse(adapterCacheMock.removeItemIdentifierCalled)
+		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+	}
+
+	func testCachedAdapterDoesNotUnlockVault() {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		XCTAssertNil(fileProviderAdapterManager.cachedAdapter(forDomainIdentifier: domain.identifier))
+		XCTAssertFalse(vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDCalled)
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
 	// MARK: Lock Vault
 
 	func testLockVault() {

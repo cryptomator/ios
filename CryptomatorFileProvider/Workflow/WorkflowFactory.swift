@@ -19,7 +19,6 @@ struct WorkflowFactory {
 	let reparentTaskManager: ReparentTaskManager
 	let deletionTaskManager: DeletionTaskManager
 	let itemEnumerationTaskManager: ItemEnumerationTaskManager
-	let downloadTaskManager: DownloadTaskManager
 	let dependencyFactory = WorkflowDependencyFactory()
 	private let uploadLimiter: ConcurrencyLimiter
 	private let downloadLimiter: ConcurrencyLimiter
@@ -35,7 +34,6 @@ struct WorkflowFactory {
 	                 reparentTaskManager: ReparentTaskManager,
 	                 deletionTaskManager: DeletionTaskManager,
 	                 itemEnumerationTaskManager: ItemEnumerationTaskManager,
-	                 downloadTaskManager: DownloadTaskManager,
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
 	                 domainIdentifier: NSFileProviderDomainIdentifier,
@@ -47,7 +45,6 @@ struct WorkflowFactory {
 		self.reparentTaskManager = reparentTaskManager
 		self.deletionTaskManager = deletionTaskManager
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
-		self.downloadTaskManager = downloadTaskManager
 		self.uploadLimiter = ConcurrencyLimiter(label: "Upload", maxConcurrentOperations: maxParallelUploads)
 		self.downloadLimiter = ConcurrencyLimiter(label: "Download", maxConcurrentOperations: maxParallelDownloads)
 		self.domainIdentifier = domainIdentifier
@@ -79,7 +76,7 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for downloadTask: DownloadTask) -> Workflow<FileProviderItem> {
-		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, downloadTaskManager: downloadTaskManager, limiter: downloadLimiter)
+		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, limiter: downloadLimiter)
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())

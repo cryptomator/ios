@@ -35,8 +35,6 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(cloudProviderMock.lastModifiedDate[cloudPath.path], lastModifiedDate)
 		XCTAssertEqual(1, metadataManagerMock.updatedMetadata.count)
 		XCTAssertEqual(ItemStatus.isUploaded, metadataManagerMock.updatedMetadata[0].statusCode)
-		XCTAssertEqual(1, downloadTaskManagerMock.removedTasks.count)
-		XCTAssertEqual(downloadTaskRecord, downloadTaskManagerMock.removedTasks[0])
 	}
 
 	func testDownloadFileForwardsTaskCreationHookToProvider() async throws {
@@ -82,30 +80,32 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 			}
 		}
 		XCTAssert(metadataManagerMock.cachedMetadata.isEmpty, "Unexpected change of cached metadata.")
-		XCTAssertEqual(1, downloadTaskManagerMock.removedTasks.count)
-		XCTAssertEqual(downloadTaskRecord, downloadTaskManagerMock.removedTasks[0])
 	}
 
-	func testDownloadFileCancelledByProviderRemovesTaskRecordAndPropagatesError() async throws {
+	func testCancellingDownloadCancelsItsURLSessionTask() async throws {
 		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
 		let cloudPath = CloudPath("/File 1")
 		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let urlSessionTask = try makeURLSessionTask()
+		let downloadStarted = XCTestExpectation(description: "Download started")
 		let errorCloudProviderMock = CloudProviderErrorMock()
-		errorCloudProviderMock.downloadFileResponse = { _, _ in
-			throw CancellationError()
+		errorCloudProviderMock.downloadFileResponse = { [errorCloudProviderMock] _, _ in
+			try await errorCloudProviderMock.downloadUntilCancelled(urlSessionTask, started: downloadStarted)
 		}
-
-		let downloadTaskRecord = try DownloadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), replaceExisting: false, localURL: localURL)
+		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: localURL)
 		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
-
 		let taskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
 
-		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: downloadTask)) { error in
+		let download = Task {
+			try await taskExecutor.execute(task: downloadTask)
+		}
+		await fulfillment(of: [downloadStarted], timeout: 1.0)
+		download.cancel()
+
+		await XCTAssertThrowsAsyncError(try await download.value) { error in
 			XCTAssert(error is CancellationError, "Rejected with the wrong error: \(error)")
 		}
-		XCTAssertEqual([downloadTaskRecord], downloadTaskManagerMock.removedTasks)
-		XCTAssert(metadataManagerMock.updatedMetadata.isEmpty)
-		XCTAssertNil(cachedFileManagerMock.cachedLocalFileInfo[2])
+		XCTAssertNotEqual(.suspended, urlSessionTask.state)
 	}
 
 	func testFailedDownloadReleasesItsPermit() async throws {
@@ -189,8 +189,6 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		XCTAssertEqual(1, metadataManagerMock.updatedMetadata.count)
 		XCTAssertEqual(ItemStatus.isUploaded, metadataManagerMock.updatedMetadata[0].statusCode)
-		XCTAssertEqual(1, downloadTaskManagerMock.removedTasks.count)
-		XCTAssertEqual(downloadTaskRecord, downloadTaskManagerMock.removedTasks[0])
 	}
 
 	func testDownloadPostProcessingForReplaceExisting() throws {
@@ -257,7 +255,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1)) -> DownloadTaskExecutor {
-		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, downloadTaskManager: downloadTaskManagerMock, limiter: limiter)
+		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, limiter: limiter)
 	}
 }
 
