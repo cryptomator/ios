@@ -36,8 +36,10 @@
 
 "accountList.header.title" = "Authentifizierungen";
 "accountList.emptyList.message" = "Tipp hier, um einen Account hinzuzufügen";
+"accountList.missingCredential" = "Zugangsdaten fehlen";
 "accountList.signOut.alert.title" = "Zugehörige Tresore entfernen?";
 "accountList.signOut.alert.message" = "Durch das Ausloggen werden alle zugehörigen Tresore aus der Tresorliste entfernt. Es werden keine verschlüsselten Daten gelöscht. Du kannst dich erneut anmelden und die Tresore später wieder hinzufügen.";
+"accountList.signOut.error.cleanupFailed" = "Beim Ausloggen konnten der Account und seine Tresore nicht vollständig entfernt werden. Logge dich erneut aus, um den Vorgang abzuschließen.";
 
 "addVault.title" = "Tresor hinzufügen";
 "addVault.createNewVault.title" = "Neuen Tresor erstellen";
@@ -80,9 +82,13 @@
 "chooseFolder.createNewFolder.cells.name" = "Ordnername";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Ordnername darf nicht leer sein.";
 "chooseFolder.createNewFolder.progress" = "Ordner wird erstellt …";
+
+"cloudProvider.error.deletionIncomplete" = "„%@“ konnte nicht vollständig gelöscht werden.";
+"cloudProvider.error.invalidPath" = "„%@“ ist kein gültiger Pfad.";
 "cloudProvider.error.itemNotFound" = "„%@“ konnte nicht gefunden werden.";
 "cloudProvider.error.itemAlreadyExists" = "„%@“ existiert bereits.";
 "cloudProvider.error.itemTypeMismatch" = "„%@“ hat einen unerwarteten Dateityp.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "„%@“ wurde verschoben, am ursprünglichen Speicherort sind jedoch noch Dateien vorhanden.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Übergeordneter Ordner „%@“ existiert nicht.";
 "cloudProvider.error.pageTokenInvalid" = "Abrufen von Verzeichnisinhalten konnte nicht fortgesetzt werden.";
 "cloudProvider.error.quotaInsufficient" = "Dein Speicher hat nicht genügend Platz.";
@@ -92,6 +98,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Anmelden";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Du hast dich mit einem anderen Account angemeldet. Bitte versuche es erneut und melde dich mit dem ursprünglichen %@-Account an.";
 "cloudProvider.error.noInternetConnection" = "Für diesen Vorgang wird eine Internetverbindung benötigt.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "„%@“ wurde während des Hochladens geändert. Bitte versuche es erneut.";
+
+"cloudProviderAccount.error.accountNotFound" = "Die Zugangsdaten für diesen Account konnten nicht gefunden werden. Logge dich aus und melde dich erneut an.";
 
 "cloudProviderType.localFileSystem" = "Anderer Speicher-Anbieter";
 "cloudProviderType.sharePoint.secondary" = "inkl. Microsoft Teams";
@@ -106,6 +115,7 @@
 "fileProvider.error.defaultLock.title" = "Entsperren erforderlich";
 "fileProvider.error.defaultLock.message" = "Um auf den Inhalt deines Tresors zuzugreifen und ihn anzuzeigen, muss dieser entsperrt werden.";
 "fileprovider.error.unauthorized.text" = "Der Zugriff auf deinen Tresor „%@“ wurde verweigert. Öffne die Haupt-App, um die Verbindung zu überprüfen, und authentifiziere dich bei Bedarf neu.";
+"fileProvider.error.moveLeftoverLock" = "„%@“ kann nicht gelöscht werden, da beim früheren Verschieben in diesem Tresor möglicherweise Dateien in der Cloud übrig geblieben sind. Beim Löschen von Ordnern könnten sonst die Dateien des verschobenen Ordners verloren gehen. Bitte wende dich an den Cryptomator-Support.";
 "fileProvider.error.unlockButton" = "Entsperren";
 "fileProvider.clearFileFromCache.title" = "Datei aus Cache löschen";
 "fileProvider.clearFileFromCache.message" = "Dies entfernt nur die lokale Datei von deinem Gerät und löscht nicht die Datei in der Cloud.";
@@ -115,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "Der Fortschritt konnte nicht ermittelt werden. Möglicherweise läuft der Upload noch im Hintergrund.";
 "fileProvider.uploadProgress.title" = "Wird hochgeladen …";
 "fileProvider.uploadProgress.missingDomainError" = "Domain konnte nicht gefunden werden.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator konnte keine Verbindung zur Erweiterung für die App „Dateien“ herstellen. Öffne die Cryptomator-App und versuche es erneut.";
+"fileProviderXPCConnector.error.domainNotFound" = "Der Tresor konnte in der App „Dateien“ nicht gefunden werden. Öffne die Cryptomator-App und versuche es erneut.";
 
 "getFolderIntent.error.missingPath" = "Es wurde kein Pfad angegeben. Bitte geben Sie einen gültigen Pfad an, für den ein Ordner angegeben werden soll.";
 "getFolderIntent.error.noVaultSelected" = "Es wurde kein Tresor ausgewählt.";
@@ -294,6 +307,7 @@
 "unlockVault.button.unlock" = "Entsperren";
 "unlockVault.button.unlockVia" = "Entsperren über %@";
 "unlockVault.password.footer" = "Gib das Passwort für „%@“ ein.";
+"unlockVault.error.incorrectPassword" = "Falsches Passwort. Bitte versuche es erneut.";
 "unlockVault.enableBiometricalUnlock.switch" = "%@ aktivieren";
 "unlockVault.enableBiometricalUnlock.footer" = "Anstatt deinen Tresor mit deinem Passwort zu entsperren, kannst du ihn über %@ entsperren.";
 "unlockVault.evaluatePolicy.reason" = "Entsperre deinen Tresor";
@@ -337,6 +351,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Entsperren wird benötigt, wenn dein Tresor für %@ inaktiv war.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Kein Entsperren wird benötigt, außer nach einem manuellen Sperren.";
 "vaultDetail.locked.footer" = "Dein Tresor ist zurzeit gesperrt.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Der Tresor wurde verschoben, einige Dateien konnten jedoch nicht aus „%@“ entfernt werden. Du kannst diesen Ordner in deinem Cloud-Speicher löschen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator hat an diesem Ort einen bestehenden Tresor erkannt.\nUm deinen Tresor zu verschieben, gehe bitte zurück und wähle einen anderen Ordner.";
 "vaultDetail.moveVault.progress" = "Tresor wird verschoben …";
 "vaultDetail.removeVault.footer" = "Dadurch wird nur der Tresor aus der Tresorliste entfernt und keine verschlüsselten Daten gelöscht.";
