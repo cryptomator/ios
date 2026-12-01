@@ -123,11 +123,19 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	func testFailedFileMoveKeepsItsLock() async throws {
-		try await assertFailedMoveKeepsItsLock(type: .file)
+		try await assertFailedMoveKeepsItsLock(type: .file, failure: CloudProviderError.noInternetConnection)
 	}
 
 	func testFailedFolderMoveKeepsItsLock() async throws {
-		try await assertFailedMoveKeepsItsLock(type: .folder)
+		try await assertFailedMoveKeepsItsLock(type: .folder, failure: CloudProviderError.noInternetConnection)
+	}
+
+	func testCancelledFileMoveKeepsItsLock() async throws {
+		try await assertFailedMoveKeepsItsLock(type: .file, failure: CancellationError())
+	}
+
+	func testCancelledFolderMoveKeepsItsLock() async throws {
+		try await assertFailedMoveKeepsItsLock(type: .folder, failure: CancellationError())
 	}
 
 	func testFileMoveRejectedBeforeCopyingRemovesItsLock() async throws {
@@ -197,9 +205,9 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssert(createMoveLeftoverLock().isLocked())
 	}
 
-	private func assertFailedMoveKeepsItsLock(type: CloudItemType) async throws {
+	private func assertFailedMoveKeepsItsLock(type: CloudItemType, failure: any Error & Sendable) async throws {
 		let provider = createProvider(movingWith: type) {
-			throw CloudProviderError.noInternetConnection
+			throw failure
 		}
 
 		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type)))
@@ -209,15 +217,12 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func assertMoveRejectedBeforeCopyingRemovesItsLock(type: CloudItemType) async throws {
-		let rejections: [any Error & Sendable] = [CloudProviderError.itemAlreadyExists, CancellationError()]
-		for rejection in rejections {
-			let provider = createProvider(movingWith: type) {
-				throw rejection
-			}
-
-			await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type)))
-			XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty, "\(rejection)")
+		let provider = createProvider(movingWith: type) {
+			throw CloudProviderError.itemAlreadyExists
 		}
+
+		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type)))
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
 	}
 
 	private func assertMoveIsNotDispatchedWithoutItsLock(type: CloudItemType) async throws {

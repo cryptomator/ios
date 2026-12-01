@@ -75,7 +75,7 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, handler: { _ in
 			sender.setSelected(false)
 		})
-		if let accountCellContent = sender.cell?.account, let indexPath = dataSource?.indexPath(for: accountCellContent), supportsEditing(viewModel.accountInfos[indexPath.row].cloudProviderType) {
+		if let accountCellContent = sender.cell?.account, !accountCellContent.isMissingCredential, let indexPath = dataSource?.indexPath(for: accountCellContent), supportsEditing(viewModel.accountInfos[indexPath.row].cloudProviderType) {
 			let accountInfo = viewModel.accountInfos[indexPath.row]
 			let editAction = UIAlertAction(title: LocalizedString.getValue("common.button.edit"), style: .default) { [weak self] _ in
 				sender.setSelected(false)
@@ -97,8 +97,15 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 	// MARK: - UITableViewDelegate
 
+	override func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
+		return !viewModel.accounts[indexPath.row].isMissingCredential
+	}
+
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
 		tableView.deselectRow(at: indexPath, animated: true)
+		guard !viewModel.accounts[indexPath.row].isMissingCredential else {
+			return
+		}
 		let accountInfo = viewModel.accountInfos[indexPath.row]
 		coordinator?.selectedAccount(accountInfo)
 	}

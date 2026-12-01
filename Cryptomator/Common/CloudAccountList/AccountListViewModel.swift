@@ -55,24 +55,18 @@ class AccountListViewModel: AccountListViewModelProtocol {
 
 	func refreshItems() throws {
 		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType)
-		var refreshedAccounts: [AccountCellContent] = []
-		var validAccountInfos: [AccountInfo] = []
-
-		for accountInfo in refreshedAccountInfos {
+		accounts = try refreshedAccountInfos.map { accountInfo in
 			do {
-				let accountContent = try createAccountCellContent(from: accountInfo)
-				refreshedAccounts.append(accountContent)
-				validAccountInfos.append(accountInfo)
+				return try createAccountCellContent(from: accountInfo)
 			} catch CloudProviderAccountError.accountNotFoundError {
-				DDLogError("Account \(accountInfo.accountUID) not found in keychain, skipping")
+				DDLogError("Account \(accountInfo.accountUID) not found in keychain, so it can only be signed out")
+				return AccountCellContent(mainLabelText: LocalizedString.getValue("accountList.missingCredential"), detailLabelText: nil, isMissingCredential: true)
 			} catch {
 				DDLogError("Error creating account cell content for \(accountInfo.accountUID): \(error)")
 				throw error
 			}
 		}
-
-		accountInfos = validAccountInfos
-		accounts = refreshedAccounts
+		accountInfos = refreshedAccountInfos
 	}
 
 	func refreshOAuthItems() async throws {

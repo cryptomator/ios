@@ -14,7 +14,7 @@ import os
 /**
  Locks folder deletes in a vault while a move may have left leftovers that refer to a moved folder's directory.
 
- Every move holds an entry from before it is dispatched until it is known to have left nothing at its source. Only a clean completion or a failure before anything was copied shows that. A crash in between, leftovers, or any other outcome keeps the entry, so the vault stays locked. The entries of the moves this instance is still running don't lock, because their outcome is not known yet.
+ Every move holds an entry from before it is dispatched until it is known to have left nothing at its source. Only a clean completion or a failure that proves nothing was copied shows that. A crash in between, leftovers, or any other outcome keeps the entry, so the vault stays locked. The entries of the moves this instance is still running don't lock, because their outcome is not known yet.
  */
 final class VaultMoveLeftoverLock: Sendable {
 	private let binding: MoveLeftoverLockBinding

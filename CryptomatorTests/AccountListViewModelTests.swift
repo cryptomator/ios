@@ -98,6 +98,14 @@ class AccountListViewModelTests: XCTestCase {
 		errorCancellable.cancel()
 	}
 
+	func testS3AccountWithMissingCredentialStaysListed() throws {
+		try assertAccountWithMissingCredentialStaysListed(cloudProviderType: .s3(type: .custom))
+	}
+
+	func testWebDAVAccountWithMissingCredentialStaysListed() throws {
+		try assertAccountWithMissingCredentialStaysListed(cloudProviderType: .webDAV(type: .custom))
+	}
+
 	func testKeptAccountRestoresRow() async throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())
@@ -233,6 +241,15 @@ class AccountListViewModelTests: XCTestCase {
 		let accountCellContent = accountListViewModel.createAccountCellContent(for: webDAVCredential)
 		XCTAssertEqual("<unknown-host>", accountCellContent.mainLabelText)
 		XCTAssertEqual("Alice • www", accountCellContent.detailLabelText)
+	}
+
+	private func assertAccountWithMissingCredentialStaysListed(cloudProviderType: CloudProviderType) throws {
+		// No S3 or WebDAV credential is stored under these account UIDs.
+		let accountListViewModel = AccountListViewModel(with: cloudProviderType, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()))
+		try accountListViewModel.refreshItems()
+
+		XCTAssertEqual(["account1", "account2"], accountListViewModel.accountInfos.map { $0.accountUID })
+		XCTAssertEqual([true, true], accountListViewModel.accounts.map { $0.isMissingCredential })
 	}
 }
 

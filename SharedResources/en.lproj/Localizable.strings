@@ -36,6 +36,7 @@
 
 "accountList.header.title" = "Authentications";
 "accountList.emptyList.message" = "Tap here to add an account";
+"accountList.missingCredential" = "Credentials Missing";
 "accountList.signOut.alert.title" = "Remove Associated Vaults?";
 "accountList.signOut.alert.message" = "By signing out, all associated vaults will be removed from the vault list. No encrypted data will be deleted. You can sign in again and re-add the vaults later.";
 "accountList.signOut.error.cleanupFailed" = "Signing out couldn't remove the account and its vaults completely. Sign out again to finish.";

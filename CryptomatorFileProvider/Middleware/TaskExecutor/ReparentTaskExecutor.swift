@@ -100,9 +100,8 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		} catch CloudProviderError.moveCompletedWithSourceRemaining {
 			DDLogInfo("Moved item \(reparentTask.taskRecord.correspondingItem), but leftovers remain at its source")
 		} catch {
-			// Only S3 vaults hold a lock. S3 checks the target before it copies anything and copies without observing cancellation, so only these two errors prove that the move copied nothing. Any other error can follow a partial copy.
-			let copiedNothing = error is CancellationError || error as? CloudProviderError == .itemAlreadyExists
-			mayHaveLeftovers = !copiedNothing
+			// Only S3 vaults hold a lock, and S3 checks the target before it copies anything, so this error proves that the move copied nothing. Any other error can follow a partial copy. That includes `CancellationError`, which also reports a request the system cancelled mid-copy.
+			mayHaveLeftovers = error as? CloudProviderError != .itemAlreadyExists
 			throw error
 		}
 	}
