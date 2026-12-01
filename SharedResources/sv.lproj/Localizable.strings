@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Namn på mappen";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Mappens namn får inte vara tomt.";
 "chooseFolder.createNewFolder.progress" = "Skapar mapp…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" kunde inte hittas.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" finns redan.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" har en oväntad typ.";
