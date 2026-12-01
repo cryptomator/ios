@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Mappa neve";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "A mappa neve nem lehet üres.";
 "chooseFolder.createNewFolder.progress" = "Mappa létrehozása…";
-
 "cloudProvider.error.itemNotFound" = "A(z) \"%@\" nem található.";
 "cloudProvider.error.itemAlreadyExists" = "A(z) \"%@\" már létezik.";
 "cloudProvider.error.itemTypeMismatch" = "A következőben egy nem várt elemtípus található: \"%@\".";
