@@ -131,7 +131,6 @@ class OnlineItemNameCollisionHandlerTests: XCTestCase {
 		XCTAssertEqual("Attachments", cachedItemMetadata.name)
 	}
 
-	/// The middleware is also installed for uploads and reparents, which never opt out and must keep renaming.
 	func testTaskWithoutOwnDispositionStillRenames() async throws {
 		let originalCloudPath = CloudPath("/foo.txt")
 		var executedCloudPaths = [CloudPath]()

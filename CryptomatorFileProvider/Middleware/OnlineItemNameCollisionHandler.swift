@@ -47,23 +47,17 @@ class OnlineItemNameCollisionHandler<T>: WorkflowMiddleware {
 
 	func cloudPathCollisionUpdate(for task: CloudTask) throws -> CloudTask {
 		let collisionFreeCloudPath = task.cloudPath.createCollisionCloudPath()
-		task.itemMetadata.name = collisionFreeCloudPath.lastPathComponent
-		try itemMetadataManager.updateMetadata(task.itemMetadata)
+		let refreshedTask: CloudTask
 		switch task {
 		case let uploadTask as UploadTask:
-			return uploadTask.with(cloudPath: collisionFreeCloudPath)
-		case let downloadTask as DownloadTask:
-			return downloadTask.with(cloudPath: collisionFreeCloudPath)
+			refreshedTask = uploadTask.with(cloudPath: collisionFreeCloudPath)
 		case let folderCreationTask as FolderCreationTask:
-			return folderCreationTask.with(cloudPath: collisionFreeCloudPath)
-		case let itemEnumerationTask as ItemEnumerationTask:
-			return itemEnumerationTask.with(cloudPath: collisionFreeCloudPath)
-		case let deletionTask as DeletionTask:
-			return deletionTask.with(cloudPath: collisionFreeCloudPath)
-		case let reparentTask as ReparentTask:
-			return reparentTask.with(cloudPath: collisionFreeCloudPath, taskRecord: reparentTask.taskRecord)
+			refreshedTask = folderCreationTask.with(cloudPath: collisionFreeCloudPath)
 		default:
 			throw FileProviderAdapterError.unsupportedItemType
 		}
+		task.itemMetadata.name = collisionFreeCloudPath.lastPathComponent
+		try itemMetadataManager.updateMetadata(task.itemMetadata)
+		return refreshedTask
 	}
 }

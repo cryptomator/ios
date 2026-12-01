@@ -12,8 +12,4 @@ struct ReparentTask: CloudTask {
 	let taskRecord: ReparentTaskRecord
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
-
-	func with(cloudPath: CloudPath, taskRecord: ReparentTaskRecord) -> ReparentTask {
-		return ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath)
-	}
 }

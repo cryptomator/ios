@@ -137,6 +137,64 @@ class ReparentTaskManagerTests: XCTestCase {
 		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, retrievedTasks[0].newParentID)
 	}
 
+	func testRestoreItemAfterRejectedMoveKeepsItsIdentityThroughTheNextListing() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let itemMetadata = ItemMetadata(id: 2, name: "A", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, favoriteRank: 1, tagData: Data([1]))
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		let taskRecord = try moveLocally(itemMetadata, to: "B", sourceCloudPath: CloudPath("/A"), targetCloudPath: CloudPath("/B"))
+
+		let restoredItemMetadata = try XCTUnwrap(manager.restoreItem(afterRejectedMove: taskRecord))
+		XCTAssertEqual("A", restoredItemMetadata.name)
+		XCTAssertEqual(rootID, restoredItemMetadata.parentID)
+		XCTAssertEqual(.isUploaded, restoredItemMetadata.statusCode)
+		XCTAssert(try manager.getTaskRecordsForItemsWhichAreSoon(in: rootID).isEmpty)
+
+		let listedA = ItemMetadata(name: "A", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let listedB = ItemMetadata(name: "B", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata([listedA, listedB])
+		let cachedA = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: 2))
+		XCTAssertEqual("A", cachedA.name)
+		XCTAssertEqual(1, cachedA.favoriteRank)
+		XCTAssertEqual(Data([1]), cachedA.tagData)
+		let listedBID = try XCTUnwrap(listedB.id)
+		XCTAssertNotEqual(2, listedBID)
+		let cachedB = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: listedBID))
+		XCTAssertEqual(.isUploaded, cachedB.statusCode)
+		XCTAssertNil(cachedB.favoriteRank)
+		XCTAssertNil(cachedB.tagData)
+	}
+
+	func testRestoreItemAfterRejectedMoveLeavesALaterMove() throws {
+		let itemMetadata = ItemMetadata(id: 2, name: "A", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		let rejectedTaskRecord = try moveLocally(itemMetadata, to: "B", sourceCloudPath: CloudPath("/A"), targetCloudPath: CloudPath("/B"))
+		let laterTaskRecord = try moveLocally(itemMetadata, to: "C", sourceCloudPath: CloudPath("/B"), targetCloudPath: CloudPath("/C"))
+
+		XCTAssertNil(try manager.restoreItem(afterRejectedMove: rejectedTaskRecord))
+		XCTAssertEqual("C", try itemMetadataManager.getCachedMetadata(for: 2)?.name)
+		XCTAssertEqual(laterTaskRecord, try getTaskRecord(for: 2))
+	}
+
+	func testRestoreItemAfterRejectedMoveLeavesATakenSource() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let itemMetadata = ItemMetadata(id: 2, name: "A", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		let taskRecord = try moveLocally(itemMetadata, to: "B", sourceCloudPath: CloudPath("/A"), targetCloudPath: CloudPath("/B"))
+		try itemMetadataManager.cacheMetadata(ItemMetadata(id: 3, name: "A", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true))
+
+		XCTAssertNil(try manager.restoreItem(afterRejectedMove: taskRecord))
+		XCTAssertEqual("B", try itemMetadataManager.getCachedMetadata(for: 2)?.name)
+		XCTAssertEqual(taskRecord, try getTaskRecord(for: 2))
+	}
+
+	private func moveLocally(_ itemMetadata: ItemMetadata, to name: String, sourceCloudPath: CloudPath, targetCloudPath: CloudPath) throws -> ReparentTaskRecord {
+		let taskRecord = try manager.createTaskRecord(for: itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: itemMetadata.parentID)
+		itemMetadata.name = name
+		itemMetadata.statusCode = .isUploading
+		try itemMetadataManager.updateMetadata(itemMetadata)
+		return taskRecord
+	}
+
 	private func getTaskRecord(for id: Int64) throws -> ReparentTaskRecord {
 		try inMemoryDB.read { db in
 			guard let task = try ReparentTaskRecord.fetchOne(db, key: id) else {
@@ -144,15 +202,5 @@ class ReparentTaskManagerTests: XCTestCase {
 			}
 			return task
 		}
-	}
-}
-
-extension ReparentTaskRecord: Equatable {
-	public static func == (lhs: ReparentTaskRecord, rhs: ReparentTaskRecord) -> Bool {
-		return lhs.correspondingItem == rhs.correspondingItem &&
-			lhs.sourceCloudPath == rhs.sourceCloudPath &&
-			lhs.targetCloudPath == rhs.targetCloudPath &&
-			lhs.oldParentID == rhs.oldParentID &&
-			lhs.newParentID == rhs.newParentID
 	}
 }

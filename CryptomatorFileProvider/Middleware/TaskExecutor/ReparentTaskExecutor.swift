@@ -62,7 +62,16 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		guard let reparentTask = task as? ReparentTask else {
 			throw WorkflowMiddlewareError.incompatibleCloudTask
 		}
-		try await moveItemInCloud(reparentTask: reparentTask)
+		do {
+			try await moveItemInCloud(reparentTask: reparentTask)
+		} catch CloudProviderError.itemAlreadyExists {
+			guard let restoredItemMetadata = try reparentTaskManager.restoreItem(afterRejectedMove: reparentTask.taskRecord) else {
+				throw CloudProviderError.itemAlreadyExists
+			}
+			DDLogInfo("Moving item \(reparentTask.taskRecord.correspondingItem) was refused because its target is taken, so it was put back at its source")
+			let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: restoredItemMetadata)
+			return FileProviderItem(metadata: restoredItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
+		}
 		let itemMetadata = reparentTask.itemMetadata
 		itemMetadata.statusCode = .isUploaded
 		try itemMetadataManager.updateMetadata(itemMetadata)

@@ -13,6 +13,7 @@ import GRDB
 protocol ReparentTaskManager: Sendable {
 	func createTaskRecord(for itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64) throws -> ReparentTaskRecord
 	func removeTaskRecord(_ task: ReparentTaskRecord) throws
+	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord]
 	func getTaskRecordsForItemsWhichAreSoon(in parentID: Int64) throws -> [ReparentTaskRecord]
 	func getTask(for taskRecord: ReparentTaskRecord) throws -> ReparentTask
@@ -42,6 +43,32 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 	func removeTaskRecord(_ task: ReparentTaskRecord) throws {
 		_ = try database.write { db in
 			try task.delete(db)
+		}
+	}
+
+	/**
+	 Puts the item back at its source after the cloud refused the move, so that the next listing of the target does not hand the item's row to the item that holds the target name.
+
+	 Returns `nil` and changes nothing when a later move of the item replaced the record, or when another row took the item's source name in the meantime.
+	 */
+	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
+		return try database.write { db in
+			guard try ReparentTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) == taskRecord, let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
+				return nil
+			}
+			let sourceName = taskRecord.sourceCloudPath.lastPathComponent
+			let sourceIsTaken = try ItemMetadata
+				.filter(ItemMetadata.Columns.parentID == taskRecord.oldParentID && ItemMetadata.Columns.name == sourceName && ItemMetadata.Columns.id != taskRecord.correspondingItem)
+				.fetchCount(db) > 0
+			guard !sourceIsTaken else {
+				return nil
+			}
+			itemMetadata.name = sourceName
+			itemMetadata.parentID = taskRecord.oldParentID
+			itemMetadata.statusCode = .isUploaded
+			try itemMetadata.update(db)
+			try taskRecord.delete(db)
+			return itemMetadata
 		}
 	}
 

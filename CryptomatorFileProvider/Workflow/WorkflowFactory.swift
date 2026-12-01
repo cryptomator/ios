@@ -90,12 +90,10 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for reparentTask: ReparentTask) -> Workflow<FileProviderItem> {
-		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
 		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, moveLeftoverLock: moveLeftoverLock)
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
-		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())
-		onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
 		let sourceCloudPath = reparentTask.taskRecord.sourceCloudPath
 		let targetCloudPath = reparentTask.taskRecord.targetCloudPath

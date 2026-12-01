@@ -12,8 +12,4 @@ struct DeletionTask: CloudTask {
 	let taskRecord: DeletionTaskRecord
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
-
-	func with(cloudPath: CloudPath) -> DeletionTask {
-		return DeletionTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath)
-	}
 }

@@ -426,6 +426,33 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(["c.txt"], reparentTaskManagerMock.removedReparentTasks.map { $0.targetCloudPath.lastPathComponent })
 	}
 
+	func testMoveRefusedForTakenTargetPutsItemBack() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let folderID: Int64 = 2
+		metadataManagerMock.cachedMetadata[folderID] = ItemMetadata(id: folderID, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let fileID: Int64 = 3
+		metadataManagerMock.cachedMetadata[fileID] = ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let moves = OSAllocatedUnfairLock(initialState: [String]())
+		let provider = CloudProviderErrorMock()
+		provider.moveFileResponse = { sourceCloudPath, targetCloudPath in
+			moves.withLock { $0.append("\(sourceCloudPath.path) -> \(targetCloudPath.path)") }
+			throw CloudProviderError.itemAlreadyExists
+		}
+		let adapter = createAdapter(provider: provider)
+
+		_ = try await adapter.reparentItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID), toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID))
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["/a.txt -> /Folder/a.txt"], moves.withLock { $0 })
+		let restoredMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[fileID])
+		XCTAssertEqual("a.txt", restoredMetadata.name)
+		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, restoredMetadata.parentID)
+		XCTAssertEqual(.isUploaded, restoredMetadata.statusCode)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[fileID])
+		XCTAssertEqual([.rootContainer], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map { $0.parentItemIdentifier })
+	}
+
 	func testSucceededMoveKeepsItemAtItsTarget() async throws {
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)

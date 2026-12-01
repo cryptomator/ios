@@ -458,17 +458,21 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return taskRecord
 		}
 
-		func renameItemAndUpdateReparentTask(itemMetadata: ItemMetadata, newName: String, targetCloudPath: CloudPath, reparentRecord: ReparentTaskRecord) throws -> ReparentTaskRecord {
-			itemMetadata.name = newName
-			let refreshed = ReparentTaskRecord(correspondingItem: reparentRecord.correspondingItem, sourceCloudPath: reparentRecord.sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: reparentRecord.oldParentID, newParentID: reparentRecord.newParentID)
-			reparentTasks[reparentRecord.correspondingItem] = refreshed
-			return refreshed
-		}
-
 		func removeTaskRecord(_ task: ReparentTaskRecord) throws {
 			removedReparentTasks.append(task)
 			// The table's primary key is the item, so the delete hits whichever record the item has now.
 			reparentTasks[task.correspondingItem] = nil
+		}
+
+		func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
+			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let itemMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
+				return nil
+			}
+			itemMetadata.name = taskRecord.sourceCloudPath.lastPathComponent
+			itemMetadata.parentID = taskRecord.oldParentID
+			itemMetadata.statusCode = .isUploaded
+			reparentTasks[taskRecord.correspondingItem] = nil
+			return itemMetadata
 		}
 
 		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord] {

@@ -12,8 +12,4 @@ struct ItemEnumerationTask: CloudTask {
 	let taskRecord: ItemEnumerationTaskRecord
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
-
-	func with(cloudPath: CloudPath) -> ItemEnumerationTask {
-		return ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath)
-	}
 }

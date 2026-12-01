@@ -10,7 +10,7 @@ import CryptomatorCloudAccessCore
 import Foundation
 import GRDB
 
-struct ReparentTaskRecord: Decodable, FetchableRecord, TableRecord {
+struct ReparentTaskRecord: Decodable, Equatable, FetchableRecord, TableRecord {
 	static let databaseTableName = "reparentTasks"
 
 	let correspondingItem: Int64
