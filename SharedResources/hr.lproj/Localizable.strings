@@ -166,7 +166,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sada možete koristiti punu verziju Cryptomator-a ograničeno vrijeme. Vaša probna verzija istječe %@. Nakon toga, vaši će trezori i dalje biti dostupni u načinu \"samo za čitanje\".";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnavljanje uspješno";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nema pune verzije";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nismo uspjeli pronaći prethodno kupljenu punu verziju koja bi se mogla vratiti. Pokušajte s drugom opcijom.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Ispunjava uvjete za nadogradnju";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Čini se da pokušavate nadograditi sa starije verzije Cryptomator-a. U tom slučaju, odaberite opciju \"Ponuda za nadogradnju\".";
 "purchase.retry.button" = "Pokušaj ponovno";
