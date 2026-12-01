@@ -203,7 +203,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "يمكنك الآن استخدام النسخة الكاملة من Cryptomator لفترة محدودة. تنتهي فترة التجربة الخاصة بك في %@. بعد ذلك، ستظل خزائنك متاحة في وضع القراءة فقط.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "تمت الاستعادة بنجاح";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "لا توجد نسخة كاملة";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "لم نتمكن من العثور على نسخة كاملة تم شراؤها مسبقًا يمكن استعادتها. يرجى تجربة خيار آخر.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "مؤهل للترقية";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "يبدو أنك تحاول الترقية من إصدار أقدم من Cryptomator. في هذه الحالة، يرجى اختيار خيار \"عرض الترقية\" بدلاً من ذلك.";
 "purchase.retry.button" = "اعد المحاولة";
