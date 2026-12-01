@@ -1,5 +1,5 @@
 {
-  "originHash" : "205c40ec78f3ee0356d654a158b315076322795167613411b93c4ba6f44bbd39",
+  "originHash" : "05dd7fe09e5360567c71cb5dc4929776308c1b93d2227a91135776d5cd61761e",
   "pins" : [
     {
       "identity" : "appauth-ios",
@@ -29,24 +29,6 @@
       }
     },
     {
-      "identity" : "aws-sdk-ios-spm",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/aws-amplify/aws-sdk-ios-spm.git",
-      "state" : {
-        "revision" : "f2e9fbed08dd14a962f8d62d7e302d73b9ecb429",
-        "version" : "2.41.0"
-      }
-    },
-    {
-      "identity" : "base32",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/norio-nomura/Base32.git",
-      "state" : {
-        "revision" : "c4bc0a49689999ae2c7c778f3830a6a6e694efb8",
-        "version" : "0.9.0"
-      }
-    },
-    {
       "identity" : "bigint",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/leif-ibsen/BigInt",
@@ -56,21 +38,12 @@
       }
     },
     {
-      "identity" : "box-ios-sdk",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/box/box-ios-sdk.git",
-      "state" : {
-        "revision" : "0808e324bcda35d1dc86eb4b28f06629a0c9610c",
-        "version" : "10.17.0"
-      }
-    },
-    {
       "identity" : "cloud-access-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cloud-access-swift.git",
       "state" : {
-        "revision" : "77f165a5ba468092ae2d7d2c17241befab2a293c",
-        "version" : "4.0.0"
+        "revision" : "f24fb78c0aed872a9d414255a5c2e2b71237eb6a",
+        "version" : "5.0.0"
       }
     },
     {
@@ -96,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cryptolib-swift.git",
       "state" : {
-        "revision" : "b339c9ba84f7737377ef187a78900f9cc384cb12",
-        "version" : "2.0.0"
+        "revision" : "3811cef0d8b67bee81ce541f291a7985dd8e0929",
+        "version" : "3.0.0"
       }
     },
     {
@@ -110,39 +83,12 @@
       }
     },
     {
-      "identity" : "google-api-objectivec-client-for-rest",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/google/google-api-objectivec-client-for-rest.git",
-      "state" : {
-        "revision" : "07cd7c8ca9119dc08afd4bad52280bd3b763196c",
-        "version" : "5.4.0"
-      }
-    },
-    {
       "identity" : "grdb.swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/groue/GRDB.swift.git",
       "state" : {
-        "revision" : "b83108d10f42680d78f23fe4d4d80fc88dab3212",
-        "version" : "7.11.1"
-      }
-    },
-    {
-      "identity" : "gtm-session-fetcher",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/google/gtm-session-fetcher.git",
-      "state" : {
-        "revision" : "724a52eea6329b7e12d3ad8300d76ca9f3895fcc",
-        "version" : "5.3.1"
-      }
-    },
-    {
-      "identity" : "gtmappauth",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/google/GTMAppAuth.git",
-      "state" : {
-        "revision" : "57094cd46bc8700d3a887e2a429f42b6e8ea3f0b",
-        "version" : "6.0.0"
+        "revision" : "92a554cd0d5e8d67cb18993c6054e73fe42c066c",
+        "version" : "7.12.0"
       }
     },
     {
@@ -159,17 +105,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AzureAD/microsoft-authentication-library-for-objc.git",
       "state" : {
-        "revision" : "8dfe5bf41fe10e6d2afed62a72c4232adbef20f4",
-        "version" : "2.16.0"
-      }
-    },
-    {
-      "identity" : "pcloud-sdk-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pCloud/pcloud-sdk-swift.git",
-      "state" : {
-        "revision" : "cc81e0250a9f378019470c78ce9a8bb501dcaeda",
-        "version" : "3.2.3"
+        "revision" : "7eba2116b99ff3b3323574e00de92d60ba556be8",
+        "version" : "2.18.1"
       }
     },
     {
@@ -224,15 +161,6 @@
       "state" : {
         "revision" : "85c529c9c56b649a8d8edcef60aab3925ab0f69f",
         "version" : "5.5.0"
-      }
-    },
-    {
-      "identity" : "swiftydropbox",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/dropbox/SwiftyDropbox.git",
-      "state" : {
-        "revision" : "e315e0b14edb83f022134aef389deb4e8bee6bbf",
-        "version" : "10.2.4"
       }
     },
     {

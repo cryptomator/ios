@@ -24,13 +24,23 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let cloudAuthenticator: CloudAuthenticator
 	private var observation: DatabaseCancellable?
 	private lazy var databaseChangedPublisher = CurrentValueSubject<Result<[TableViewCellViewModel], Error>, Never>(.success([]))
+	private let signOutErrorSubject = PassthroughSubject<Error, Never>()
+	private let cachedUsername: (CloudProviderType, String) throws -> String?
+	private let fetchUsername: (CloudProviderType, String) async throws -> String
 	private var removedRow = false
+	private var signingOutAccountUIDs = Set<String>()
 	private var cancellable: AnyCancellable?
 
-	init(with cloudProviderType: CloudProviderType, dbManager: DatabaseManager = DatabaseManager.shared, cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared)) {
+	init(with cloudProviderType: CloudProviderType,
+	     dbManager: DatabaseManager = DatabaseManager.shared,
+	     cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared),
+	     cachedUsername: @escaping (CloudProviderType, String) throws -> String? = OAuthLogins.cachedUsername(for:accountUID:),
+	     fetchUsername: @escaping (CloudProviderType, String) async throws -> String = OAuthLogins.fetchUsername(for:accountUID:)) {
 		self.cloudProviderType = cloudProviderType
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
+		self.cachedUsername = cachedUsername
+		self.fetchUsername = fetchUsername
 		setupBinding()
 	}
 
@@ -40,76 +50,71 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		cloudProviderType.localizedString()
 	}
 
-	func refreshItems() throws {
-		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType)
-		var refreshedAccounts: [AccountCellContent] = []
-		var validAccountInfos: [AccountInfo] = []
+	var signOutErrorPublisher: AnyPublisher<Error, Never> {
+		signOutErrorSubject.eraseToAnyPublisher()
+	}
 
-		for accountInfo in refreshedAccountInfos {
+	func refreshItems() throws {
+		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType).filter { !signingOutAccountUIDs.contains($0.accountUID) }
+		accounts = try refreshedAccountInfos.map { accountInfo in
 			do {
-				let accountContent = try createAccountCellContent(from: accountInfo)
-				refreshedAccounts.append(accountContent)
-				validAccountInfos.append(accountInfo)
+				return try createAccountCellContent(from: accountInfo)
 			} catch CloudProviderAccountError.accountNotFoundError {
-				DDLogError("Account \(accountInfo.accountUID) not found in keychain, skipping")
+				DDLogError("Account \(accountInfo.accountUID) not found in keychain, so it can only be signed out")
+				return AccountCellContent(mainLabelText: LocalizedString.getValue("accountList.missingCredential"), detailLabelText: nil, isMissingCredential: true)
 			} catch {
 				DDLogError("Error creating account cell content for \(accountInfo.accountUID): \(error)")
 				throw error
 			}
 		}
-
-		accountInfos = validAccountInfos
-		accounts = refreshedAccounts
+		accountInfos = refreshedAccountInfos
 	}
 
-	func refreshDropboxItems() async throws {
-		accounts = try await all(accountInfos
-			.map { DropboxCredential(tokenUID: $0.accountUID) }
-			.map { credential in Task { try await self.createAccountCellContent(for: credential) } })
+	func refreshOAuthItems() async throws {
+		try await refreshAccounts { accountInfo in
+			let username = try await self.fetchUsername(self.cloudProviderType, accountInfo.accountUID)
+			return AccountCellContent(mainLabelText: username, detailLabelText: nil)
+		}
 	}
 
 	func refreshMicrosoftGraphItems() async throws {
-		accounts = try await all(accountInfos
-			.compactMap { try? MicrosoftGraphAccountDBManager.shared.getAccount(for: $0.accountUID) }
-			.compactMap { try? self.createAccountCellContent(for: $0) })
-	}
-
-	func refreshPCloudItems() async throws {
-		accounts = try await all(accountInfos
-			.compactMap { try? PCloudCredential(userID: $0.accountUID) }
-			.map { credential in Task { try await self.createAccountCellContent(for: credential) } })
-	}
-
-	func refreshBoxItems() async throws {
-		accounts = try await all(accountInfos
-			.map { BoxCredential(tokenStorage: BoxTokenStorage(userID: $0.accountUID)) }
-			.map { credential in Task { try await self.createAccountCellContent(for: credential) } })
-	}
-
-	private func all(_ tasks: [Task<AccountCellContent, Error>]) async throws -> [AccountCellContent] {
-		var accounts = [AccountCellContent]()
-		for task in tasks {
-			try await accounts.append(task.value)
+		try await refreshAccounts { accountInfo in
+			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountInfo.accountUID)
+			return try await self.createAccountCellContent(for: account)
 		}
-		return accounts
+	}
+
+	/// Fetches each row in its own task, so a failed row keeps its previous content without hiding the fetched ones. Throws the first error afterwards.
+	private func refreshAccounts(with fetchAccount: @escaping (AccountInfo) async throws -> AccountCellContent) async throws {
+		let tasks = accountInfos.map { accountInfo in
+			(accountInfo.accountUID, Task { try await fetchAccount(accountInfo) })
+		}
+		var fetchedAccounts = [String: AccountCellContent]()
+		var firstError: Error?
+		for (accountUID, task) in tasks {
+			do {
+				fetchedAccounts[accountUID] = try await task.value
+			} catch {
+				firstError = firstError ?? error
+			}
+		}
+		accounts = zip(accountInfos, accounts).map { accountInfo, account in
+			fetchedAccounts[accountInfo.accountUID] ?? account
+		}
+		if let firstError = firstError {
+			throw firstError
+		}
 	}
 
 	func createAccountCellContent(from accountInfo: AccountInfo) throws -> AccountCellContent {
 		switch cloudProviderType {
-		case .box:
-			return createAccountCellContentPlaceholder()
-		case .dropbox:
-			return createAccountCellContentPlaceholder()
-		case .googleDrive:
-			let credential = GoogleDriveCredential(userID: accountInfo.accountUID)
-			return try createAccountCellContent(for: credential)
+		case .box, .dropbox, .googleDrive, .pCloud:
+			return createCachedAccountCellContent(for: accountInfo)
 		case .localFileSystem:
 			throw AccountListError.unsupportedCloudProviderType
 		case .microsoftGraph:
 			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountInfo.accountUID)
 			return try createAccountCellContentPlaceholder(for: account)
-		case .pCloud:
-			return createAccountCellContentPlaceholder()
 		case .s3:
 			guard let credential = S3CredentialManager.shared.getCredential(with: accountInfo.accountUID) else {
 				throw CloudProviderAccountError.accountNotFoundError
@@ -128,18 +133,20 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		return AccountCellContent(mainLabelText: "(…)", detailLabelText: nil)
 	}
 
-	private func createAccountCellContent(for credential: DropboxCredential) async throws -> AccountCellContent {
-		let username = try await credential.getUsername()
-		return AccountCellContent(mainLabelText: username, detailLabelText: nil)
-	}
-
-	private func createAccountCellContent(for credential: GoogleDriveCredential) throws -> AccountCellContent {
-		let username = try credential.getUsername()
-		return AccountCellContent(mainLabelText: username, detailLabelText: nil)
+	private func createCachedAccountCellContent(for accountInfo: AccountInfo) -> AccountCellContent {
+		do {
+			guard let username = try cachedUsername(cloudProviderType, accountInfo.accountUID) else {
+				return createAccountCellContentPlaceholder()
+			}
+			return AccountCellContent(mainLabelText: username, detailLabelText: nil)
+		} catch {
+			DDLogError("Reading the cached username of account \(accountInfo.accountUID) failed with error: \(error)")
+			return createAccountCellContentPlaceholder()
+		}
 	}
 
 	func createAccountCellContentPlaceholder(for account: MicrosoftGraphAccount) throws -> AccountCellContent {
-		let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: account.type)
+		let credential = try MicrosoftGraphCredential(identifier: account.credentialID, type: account.type, setup: CloudAccessSetups.microsoftGraph())
 		let username = try credential.getUsername()
 		var detailLabelTextComponents: [String] = []
 		if let siteURL = account.siteURL?.absoluteString.replacingOccurrences(of: "https://", with: "") {
@@ -152,34 +159,20 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		return AccountCellContent(mainLabelText: username, detailLabelText: detailLabelText)
 	}
 
-	func createAccountCellContent(for account: MicrosoftGraphAccount) throws -> Task<AccountCellContent, Error> {
+	func createAccountCellContent(for account: MicrosoftGraphAccount) async throws -> AccountCellContent {
 		guard let driveID = account.driveID else {
-			let accountCellContent = try createAccountCellContentPlaceholder(for: account)
-			return Task { accountCellContent }
+			return try createAccountCellContentPlaceholder(for: account)
 		}
-		let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: account.type)
+		let credential = try MicrosoftGraphCredential(identifier: account.credentialID, type: account.type, setup: CloudAccessSetups.microsoftGraph())
 		let username = try credential.getUsername()
-		let discovery = MicrosoftGraphDiscovery(credential: credential)
-		return Task {
-			let drive = try await discovery.fetchDrive(for: driveID)
-			var detailLabelTextComponents: [String] = []
-			if let siteURL = account.siteURL?.absoluteString.replacingOccurrences(of: "https://", with: "") {
-				detailLabelTextComponents.append(siteURL)
-			}
-			detailLabelTextComponents.append("\(drive.name ?? "<unknown-drive-name>")")
-			let detailLabelText = detailLabelTextComponents.joined(separator: " • ")
-			return AccountCellContent(mainLabelText: username, detailLabelText: detailLabelText)
+		let drive = try await MicrosoftGraphDiscovery(credential: credential).fetchDrive(for: driveID)
+		var detailLabelTextComponents: [String] = []
+		if let siteURL = account.siteURL?.absoluteString.replacingOccurrences(of: "https://", with: "") {
+			detailLabelTextComponents.append(siteURL)
 		}
-	}
-
-	func createAccountCellContent(for credential: PCloudCredential) async throws -> AccountCellContent {
-		let username = try await credential.getUsername()
-		return AccountCellContent(mainLabelText: username, detailLabelText: nil)
-	}
-
-	func createAccountCellContent(for credential: BoxCredential) async throws -> AccountCellContent {
-		let username = try await credential.getUsername()
-		return AccountCellContent(mainLabelText: username, detailLabelText: nil)
+		detailLabelTextComponents.append("\(drive.name ?? "<unknown-drive-name>")")
+		let detailLabelText = detailLabelTextComponents.joined(separator: " • ")
+		return AccountCellContent(mainLabelText: username, detailLabelText: detailLabelText)
 	}
 
 	func createAccountCellContent(for credential: WebDAVCredential) -> AccountCellContent {
@@ -212,11 +205,31 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		removedRow = true
 		_ = accounts.remove(at: index)
 		let removedAccountInfo = accountInfos.remove(at: index)
+		signingOutAccountUIDs.insert(removedAccountInfo.accountUID)
+		Task {
+			do {
+				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount)
+				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
+				if !accountWasRemoved {
+					restoreRows()
+				}
+			} catch {
+				DDLogError("Signing out of account \(removedAccountInfo.accountUID) failed with error: \(error)")
+				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
+				restoreRows()
+				signOutErrorSubject.send(error)
+			}
+		}
+	}
+
+	private func restoreRows() {
+		removedRow = false
 		do {
-			try cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount)
+			try refreshItems()
+			databaseChangedPublisher.send(.success(accounts))
 		} catch {
-			removedRow = false
-			throw error
+			DDLogError("RefreshItems failed with error: \(error)")
+			databaseChangedPublisher.send(.failure(error))
 		}
 	}
 
@@ -248,14 +261,10 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			}
 			let refreshOnlineItems: () async throws -> Void
 			switch self.cloudProviderType {
-			case .box:
-				refreshOnlineItems = self.refreshBoxItems
-			case .dropbox:
-				refreshOnlineItems = self.refreshDropboxItems
+			case .box, .dropbox, .pCloud:
+				refreshOnlineItems = self.refreshOAuthItems
 			case .microsoftGraph:
 				refreshOnlineItems = self.refreshMicrosoftGraphItems
-			case .pCloud:
-				refreshOnlineItems = self.refreshPCloudItems
 			default:
 				return
 			}
@@ -264,6 +273,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 					try await refreshOnlineItems()
 					self.databaseChangedPublisher.send(.success(self.accounts))
 				} catch {
+					self.databaseChangedPublisher.send(.success(self.accounts))
 					self.databaseChangedPublisher.send(.failure(error))
 				}
 			}

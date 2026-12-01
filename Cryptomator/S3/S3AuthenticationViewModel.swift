@@ -71,9 +71,9 @@ class S3AuthenticationViewModel: ObservableObject {
 		loginState = .verifyingCredentials
 		Task {
 			do {
-				try await verifier.verifyCredential(credential)
-				try credentialManager.save(credential: credential, displayName: displayName)
-				loginState = .loggedIn(credential)
+				let verifiedCredential = try await verifier.verifyCredential(credential)
+				try credentialManager.save(credential: verifiedCredential, displayName: displayName)
+				loginState = .loggedIn(verifiedCredential)
 			} catch {
 				handleError(error)
 			}

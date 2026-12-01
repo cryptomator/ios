@@ -47,7 +47,7 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 			                    fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier,
 			                    notificator: fileProviderItemUpdateDelegateMock,
 			                    localURLProvider: localURLProviderMock,
-			                    taskRegistrator: taskRegistratorMock)
+			                    taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
 		uploadTaskManagerMock.createNewTaskRecordForClosure = {
 			return UploadTaskRecord(correspondingItem: $0.id!, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
@@ -63,6 +63,14 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 
 	class WorkflowSchedulerMock: WorkflowScheduler {
 		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
+			throw CloudTaskTestError.correctPassthrough
+		}
+	}
+
+	/// Keeps every workflow pending, like a deletion whose cloud call hasn't returned. `WorkflowSchedulerMock` fails it instead, and a failed deletion restores its item.
+	class PendingWorkflowSchedulerMock: WorkflowScheduler {
+		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
+			try await Task.sleep(for: .seconds(3600))
 			throw CloudTaskTestError.correctPassthrough
 		}
 	}
@@ -211,24 +219,24 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 2, maxParallelDownloads: 2, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 2, maxParallelDownloads: 2, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
 	}
 
-	func createFullyMockedAdapter() -> FileProviderAdapter {
+	func createFullyMockedAdapter(scheduler: WorkflowScheduler = WorkflowSchedulerMock()) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowSchedulerMock(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: cloudProviderMock, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 1, maxParallelDownloads: 1, provider: cloudProviderMock, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
 	}
 
-	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider.
-	func createAdapter(provider: CloudProvider) -> FileProviderAdapter {
+	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider and it signals updates.
+	func createAdapter(provider: CloudProvider, moveLeftoverLock: VaultMoveLeftoverLock? = nil) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: moveLeftoverLock)
 		}
 	}
 }

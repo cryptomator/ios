@@ -66,7 +66,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		}
 	}
 
-	var verifyClient: @Sendable (WebDAVClient) async throws -> Void = WebDAVAuthenticator.verifyClient(client:)
+	var verifyCredential: @Sendable (WebDAVCredential) async throws -> Void = WebDAVAuthenticator.verifyCredential(_:)
 
 	private var allowedCertificate: Data?
 	private var allowHTTPConnection: Bool
@@ -75,7 +75,6 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	private let validationHelper: TLSCertificateValidationHelping
 	private let identifier: String
 	private let cloudProviderUpdating: CloudProviderUpdating
-	private var client: WebDAVClient?
 
 	convenience init(credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
@@ -194,10 +193,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 			if credential.baseURL.scheme != "http" {
 				try await checkTLSCertificate(for: credential.baseURL, allowedCertificate: credential.allowedCertificate)
 			}
-			let client = WebDAVClient(credential: credential)
-			self.client = client
-			try await verifyClient(client)
-			self.client = nil
+			try await verifyCredential(credential)
 			try credentialManager.saveCredentialToKeychain(credential)
 			return credential
 		} catch let WebDAVAuthenticatorKeychainError.credentialDuplicate(identifier) {

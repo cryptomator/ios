@@ -33,6 +33,10 @@ class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 	static let keepUnlocked = CryptomatorKeychain(service: "keepUnlocked")
 	static let hub = CryptomatorKeychain(service: "hub")
 
+	var prefixedService: String {
+		"\(CryptomatorKeychain.bundleId).\(service)"
+	}
+
 	init(service: String) {
 		self.service = service
 	}
@@ -41,7 +45,7 @@ class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 		var queryDict = query
 
 		queryDict[kSecClass as String] = kSecClassGenericPassword
-		queryDict[kSecAttrService as String] = "\(CryptomatorKeychain.bundleId).\(service)" as AnyObject?
+		queryDict[kSecAttrService as String] = prefixedService as AnyObject?
 		queryDict[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
 		return queryDict

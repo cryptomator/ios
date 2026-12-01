@@ -12,25 +12,23 @@ import UIKit
 
 enum PurchaseAlert {
 	static func showForFullVersion(title: String, on presentingViewController: UIViewController) async {
-		await showAlert(title: title, message: LocalizedString.getValue("purchase.unlockedFullVersion.message"), on: presentingViewController)
+		await presentingViewController.presentAlert(title: title, message: LocalizedString.getValue("purchase.unlockedFullVersion.message"))
 	}
 
 	static func showForTrial(title: String, expirationDate: Date, on presentingViewController: UIViewController) async {
 		let formatter = DateFormatter()
 		formatter.dateStyle = .short
 		let message = String(format: LocalizedString.getValue("purchase.restorePurchase.validTrialFound.alert.message"), formatter.string(from: expirationDate))
-		await showAlert(title: title, message: message, on: presentingViewController)
+		await presentingViewController.presentAlert(title: title, message: message)
 	}
 
 	static func showForNoRestorablePurchases(on presentingViewController: UIViewController, eligibleForUpgrade: Bool) async {
 		if eligibleForUpgrade {
-			await showAlert(title: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.title"),
-			                message: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.message"),
-			                on: presentingViewController)
+			await presentingViewController.presentAlert(title: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.title"),
+			                                            message: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.message"))
 		} else {
-			await showAlert(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.title"),
-			                message: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.message"),
-			                on: presentingViewController)
+			await presentingViewController.presentAlert(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.title"),
+			                                            message: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.message"))
 		}
 	}
 
@@ -80,17 +78,6 @@ enum PurchaseAlert {
 		}
 		alertController.addAction(manageAction)
 		alertController.preferredAction = manageAction
-		presentingViewController.present(alertController, animated: true)
-		try? await dismissed.value
-	}
-
-	private static func showAlert(title: String, message: String, on presentingViewController: UIViewController) async {
-		let alertController = UIAlertController(title: title, message: message, preferredStyle: .alert)
-		let dismissed = OneShotSignal<Void>()
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.ok"), style: .default) { _ in
-			dismissed.fulfill(())
-		}
-		alertController.addAction(okAction)
 		presentingViewController.present(alertController, animated: true)
 		try? await dismissed.value
 	}

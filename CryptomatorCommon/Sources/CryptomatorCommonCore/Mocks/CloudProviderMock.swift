@@ -219,7 +219,7 @@ final class CloudProviderMock: CloudProvider {
 
 	private func defaultUploadFile(from localURL: URL, to cloudPath: CloudPath, replaceExisting: Bool) throws -> CloudItemMetadata {
 		do {
-			let destinationURL = tmpDir.appendingPathComponent(cloudPath)
+			let destinationURL = tmpDir.appending(cloudPath: cloudPath)
 			try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 			try FileManager.default.copyItem(at: localURL, to: destinationURL)
 			let data = try Data(contentsOf: destinationURL)

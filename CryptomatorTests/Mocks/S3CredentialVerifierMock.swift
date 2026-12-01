@@ -21,15 +21,19 @@ final class S3CredentialVerifierTypeMock: S3CredentialVerifierType {
 
 	var verifyCredentialReceivedCredential: S3Credential?
 	var verifyCredentialReceivedInvocations: [S3Credential] = []
-	var verifyCredentialClosure: ((S3Credential) async throws -> Void)?
+	var verifyCredentialReturnValue: S3Credential!
+	var verifyCredentialClosure: ((S3Credential) async throws -> S3Credential)?
 
-	func verifyCredential(_ credential: S3Credential) async throws {
+	func verifyCredential(_ credential: S3Credential) async throws -> S3Credential {
 		if let error = verifyCredentialThrowableError {
 			throw error
 		}
 		verifyCredentialCallsCount += 1
 		verifyCredentialReceivedCredential = credential
 		verifyCredentialReceivedInvocations.append(credential)
-		try await verifyCredentialClosure?(credential)
+		if let verifyCredentialClosure = verifyCredentialClosure {
+			return try await verifyCredentialClosure(credential)
+		}
+		return verifyCredentialReturnValue
 	}
 }

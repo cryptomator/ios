@@ -6,7 +6,10 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
+import Dependencies
 import FileProvider
+import GRDB
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorCryptoLib
@@ -99,6 +102,89 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertFalse(masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDCalled)
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+	}
+
+	func testGetAdapterNotCachedAutoUnlockReadsLockBinding() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		_ = try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		XCTAssertEqual([vaultUID], vaultManagerMock.moveLeftoverLockBindingForVaultUIDReceivedInvocations)
+		XCTAssertEqual(1, adapterCacheMock.cacheItemIdentifierCallsCount)
+	}
+
+	func testGetAdapterOfLockedVaultRefusesFolderDelete() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
+		let adapter = try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		}
+		assertFolderDeleteIsRefused(by: adapter, folderID: folderID)
+	}
+
+	func testUnlockVaultOfLockedVaultRefusesFolderDelete() throws {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
+		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		}
+		let adapter = try XCTUnwrap(adapterCacheMock.cacheItemIdentifierReceivedArguments).item.adapter
+		assertFolderDeleteIsRefused(by: adapter, folderID: folderID)
+	}
+
+	/// Seeds a folder into the adapter's database and a lock entry for the vault's binding into the returned main database.
+	private func seedLockedVaultWithFolder() throws -> (DatabaseQueue, Int64) {
+		let binding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = binding
+		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)).cacheMetadata(folderMetadata)
+		let lockDatabase = try DatabaseQueue()
+		try CryptomatorDatabase.migrator.migrate(lockDatabase)
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try CloudProviderAccountDBManager().saveNewAccount(CloudProviderAccount(accountUID: binding.accountUID, cloudProviderType: .s3(type: .custom)))
+			_ = try MoveLeftoverLockDBManager().addEntry(accountUID: binding.accountUID, vaultPath: binding.vaultPath)
+		}
+		return try (lockDatabase, XCTUnwrap(folderMetadata.id))
+	}
+
+	private func assertFolderDeleteIsRefused(by adapter: FileProviderAdapterType, folderID: Int64) {
+		let deleteRefused = XCTestExpectation()
+		adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: folderID)) { error in
+			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError?)?.domain)
+			XCTAssertEqual(CocoaError.Code.fileWriteNoPermission.rawValue, (error as NSError?)?.code)
+			deleteRefused.fulfill()
+		}
+		wait(for: [deleteRefused], timeout: 5.0)
+	}
+
+	func testGetAdapterNotCachedAutoUnlockFailsWithoutLockBinding() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDThrowableError = ErrorMock.test
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		XCTAssertThrowsError(try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+			XCTAssertEqual(.test, error as? ErrorMock)
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
+	func testUnlockVaultFailsWithoutLockBinding() {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDThrowableError = ErrorMock.test
+		XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+			XCTAssertEqual(.test, error as? ErrorMock)
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 	}
 
 	func testGetAdapterNotCachedAutoUnlockMissingMasterkey() throws {

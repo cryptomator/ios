@@ -23,6 +23,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	var itemEnumerationTaskManagerMock: ItemEnumerationTaskManagerMock!
 	var downloadTaskManagerMock: DownloadTaskManagerMock!
 	var deleteItemHelper: DeleteItemHelper!
+	var moveLeftoverLockManagerMock: MoveLeftoverLockManagerMock!
 	var tmpDirectory: URL!
 
 	override func setUp() async throws {
@@ -38,6 +39,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		downloadTaskManagerMock = DownloadTaskManagerMock()
 		downloadTaskManagerMock.itemMetadataManager = metadataManagerMock
 		deleteItemHelper = DeleteItemHelper(itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock)
+		moveLeftoverLockManagerMock = MoveLeftoverLockManagerMock()
 		tmpDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: false, attributes: nil)
 	}
@@ -45,6 +47,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	override func tearDown() async throws {
 		try FileManager.default.removeItem(at: tmpDirectory)
 		try await super.tearDown()
+	}
+
+	/// Each call binds a new instance, as a relaunched extension or an adapter for the same vault would.
+	func createMoveLeftoverLock() -> VaultMoveLeftoverLock {
+		return VaultMoveLeftoverLock(binding: MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault")), manager: moveLeftoverLockManagerMock)
 	}
 
 	/// Asserts against the values written to the metadata store, not against the live object.
@@ -60,6 +67,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	struct PersistedMetadata: Equatable {
 		let name: String
 		let statusCode: ItemStatus
+		let isMaybeOutdated: Bool
 	}
 
 	/// @unchecked Sendable: test double, never touched concurrently
@@ -72,6 +80,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var setFavoriteRank = [Int64: Int64?]()
 		/// A `CloudTask` resolves its path when it is constructed, so this records task construction rather than scheduling.
 		var getCloudPathForReceivedInvocations = [Int64]()
+		/// Thrown by the next `getCachedMetadata(for:)` only.
+		var getCachedMetadataForNextThrowableError: Error?
 		/**
 		 Field values as they were at the moment of the write.
 
@@ -85,7 +95,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard let id = metadata.id else {
 				return
 			}
-			persistedSnapshots[id] = PersistedMetadata(name: metadata.name, statusCode: metadata.statusCode)
+			persistedSnapshots[id] = PersistedMetadata(name: metadata.name, statusCode: metadata.statusCode, isMaybeOutdated: metadata.isMaybeOutdated)
 		}
 
 		func cacheMetadata(_ metadata: ItemMetadata) throws {
@@ -110,6 +120,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
+			if let error = getCachedMetadataForNextThrowableError {
+				getCachedMetadataForNextThrowableError = nil
+				throw error
+			}
 			return cachedMetadata[identifier]
 		}
 
@@ -408,8 +422,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return record
 		}
 
+		var removedTaskRecords = [DeletionTaskRecord]()
+
 		func removeTaskRecord(_ task: DeletionTaskRecord) throws {
-			throw MockError.notMocked
+			deletionTasks[task.correspondingItem] = nil
+			removedTaskRecords.append(task)
 		}
 
 		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [DeletionTaskRecord] {
@@ -450,6 +467,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		func removeTaskRecord(_ task: ReparentTaskRecord) throws {
 			removedReparentTasks.append(task)
+			// The table's primary key is the item, so the delete hits whichever record the item has now.
+			reparentTasks[task.correspondingItem] = nil
 		}
 
 		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord] {
@@ -514,6 +533,72 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		func removeTaskRecord(_ task: DownloadTaskRecord) throws {
 			removedTasks.append(task)
+		}
+	}
+
+	/// @unchecked Sendable: all state is guarded by `lock`, because a provider call reads it concurrently
+	final class MoveLeftoverLockManagerMock: MoveLeftoverLockManager, @unchecked Sendable {
+		private let lock = NSLock()
+		private var operationIDs = [String]()
+		private var addEntryError: Error?
+		private var removeEntryError: Error?
+		private var entriesError: Error?
+
+		var storedOperationIDs: [String] {
+			lock.withLock { operationIDs }
+		}
+
+		func failAddEntry(with error: Error) {
+			lock.withLock { addEntryError = error }
+		}
+
+		func failRemoveEntry(with error: Error) {
+			lock.withLock { removeEntryError = error }
+		}
+
+		func failEntries(with error: Error) {
+			lock.withLock { entriesError = error }
+		}
+
+		func addEntry(accountUID: String, vaultPath: CloudPath) throws -> String {
+			try lock.withLock {
+				if let error = addEntryError {
+					throw error
+				}
+				let operationID = UUID().uuidString
+				operationIDs.append(operationID)
+				return operationID
+			}
+		}
+
+		func removeEntry(operationID: String, accountUID: String, vaultPath: CloudPath) throws {
+			try lock.withLock {
+				if let error = removeEntryError {
+					throw error
+				}
+				operationIDs.removeAll { $0 == operationID }
+			}
+		}
+
+		func entries(accountUID: String, vaultPath: CloudPath) throws -> [String] {
+			try lock.withLock {
+				if let error = entriesError {
+					throw error
+				}
+				return operationIDs
+			}
+		}
+
+		func copyEntries(accountUID: String, from sourceVaultPath: CloudPath, to targetVaultPath: CloudPath) throws -> [String] {
+			throw MockError.notMocked
+		}
+
+		func removeEntries(_ operationIDs: [String], accountUID: String, vaultPath: CloudPath) throws {
+			throw MockError.notMocked
+		}
+
+		func removeAllEntries(accountUID: String, vaultPath: CloudPath) throws {
+			throw MockError.notMocked
 		}
 	}
 

@@ -187,6 +187,10 @@ private final class PasswordVaultManagerMock: VaultManager, @unchecked Sendable 
 	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider {
 		throw MockError.notMocked
 	}
+
+	func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding? {
+		throw MockError.notMocked
+	}
 }
 
 private struct CreatedVault {

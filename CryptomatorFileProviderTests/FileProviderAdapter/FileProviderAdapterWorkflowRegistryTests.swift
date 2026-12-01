@@ -59,9 +59,9 @@ class FileProviderAdapterWorkflowRegistryTests: FileProviderAdapterTestCase {
 		let adapter = createFullyMockedAdapter()
 
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
-		XCTAssertNotNil(deletionTaskManagerMock.deletionTasks[itemID])
 
 		await assertFinishes({ await adapter.awaitWorkflows() })
+		XCTAssertEqual([itemID], deletionTaskManagerMock.removedTaskRecords.map { $0.correspondingItem })
 	}
 
 	func testStartProvidingItemFailingBeforeRegistrationLeavesNoEntryBehind() async {

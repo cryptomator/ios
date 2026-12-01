@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import Dependencies
 import FileProvider
@@ -30,18 +31,21 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	private let itemMetadataManager: ItemMetadataManager
 	private let cachedFileManager: CachedFileManager
 	private let domainIdentifier: NSFileProviderDomainIdentifier
+	private let moveLeftoverLock: VaultMoveLeftoverLock?
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
 	     reparentTaskManager: ReparentTaskManager,
 	     itemMetadataManager: ItemMetadataManager,
-	     cachedFileManager: CachedFileManager) {
+	     cachedFileManager: CachedFileManager,
+	     moveLeftoverLock: VaultMoveLeftoverLock?) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.reparentTaskManager = reparentTaskManager
 		self.itemMetadataManager = itemMetadataManager
 		self.cachedFileManager = cachedFileManager
+		self.moveLeftoverLock = moveLeftoverLock
 	}
 
 	/**
@@ -67,14 +71,38 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
 	}
 
+	/**
+	 A move that completed with leftovers at its source counts as done, because its target is complete and usable.
+
+	 File moves hold a lock entry as well, because an item cached as a file can be a folder in the cloud under the same shortened name.
+	 */
 	private func moveItemInCloud(reparentTask: ReparentTask) async throws {
-		switch reparentTask.itemMetadata.type {
-		case .file:
-			try await provider.moveFile(from: reparentTask.taskRecord.sourceCloudPath, to: reparentTask.taskRecord.targetCloudPath)
-		case .folder:
-			try await provider.moveFolder(from: reparentTask.taskRecord.sourceCloudPath, to: reparentTask.taskRecord.targetCloudPath)
-		default:
+		let sourceCloudPath = reparentTask.taskRecord.sourceCloudPath
+		let targetCloudPath = reparentTask.taskRecord.targetCloudPath
+		let itemType = reparentTask.itemMetadata.type
+		guard itemType == .file || itemType == .folder else {
 			throw FileProviderAdapterError.unsupportedItemType
+		}
+		let operationID = try moveLeftoverLock?.beginMove()
+		var mayHaveLeftovers = true
+		defer {
+			if let operationID = operationID {
+				moveLeftoverLock?.endMove(operationID, mayHaveLeftovers: mayHaveLeftovers)
+			}
+		}
+		do {
+			if itemType == .folder {
+				try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath)
+			} else {
+				try await provider.moveFile(from: sourceCloudPath, to: targetCloudPath)
+			}
+			mayHaveLeftovers = false
+		} catch CloudProviderError.moveCompletedWithSourceRemaining {
+			DDLogInfo("Moved item \(reparentTask.taskRecord.correspondingItem), but leftovers remain at its source")
+		} catch {
+			// Only S3 vaults hold a lock, and S3 checks the target before it copies anything, so this error proves that the move copied nothing. Any other error can follow a partial copy. That includes `CancellationError`, which also reports a request the system cancelled mid-copy.
+			mayHaveLeftovers = error as? CloudProviderError != .itemAlreadyExists
+			throw error
 		}
 	}
 }

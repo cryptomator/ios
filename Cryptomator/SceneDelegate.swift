@@ -67,9 +67,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 				coordinator?.showPurchase()
 			}
 		} else if url.scheme == CloudAccessSecrets.dropboxURLScheme {
-			_ = DropboxAuthenticator.handleRedirectURL(url)
-		} else if url.scheme == CloudAccessSecrets.googleDriveRedirectURLScheme {
-			try? GoogleDriveAuthenticator.currentAuthorizationFlow?.resumeExternalUserAgentFlow(url)
+			_ = DropboxAuthenticator.handleRedirectURL(url, setup: CloudAccessSetups.dropbox)
 		} else if url.scheme == CloudAccessSecrets.microsoftGraphRedirectURIScheme {
 			MSALPublicClientApplication.handleMSALResponse(url, sourceApplication: sourceApplication)
 		}

@@ -30,6 +30,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		try await super.setUp()
 		credentialManagerMock = S3CredentialManagerTypeMock()
 		credentialVerifierMock = S3CredentialVerifierTypeMock()
+		credentialVerifierMock.verifyCredentialClosure = { $0 }
 		viewModel = S3AuthenticationViewModel(verifier: credentialVerifierMock, credentialManager: credentialManagerMock)
 		existingCredentialViewModel = S3AuthenticationViewModel(displayName: existingDisplayName, credential: .stub, verifier: credentialVerifierMock, credentialManager: credentialManagerMock)
 	}
@@ -68,6 +69,10 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 	func testSaveS3Credential() throws {
 		let recorder = viewModel.$loginState.recordNext(3)
+		let verifiedRegion = "verified-region"
+		credentialVerifierMock.verifyCredentialClosure = { credential in
+			S3Credential(accessKey: credential.accessKey, secretKey: credential.secretKey, url: credential.url, bucket: credential.bucket, region: verifiedRegion, forcePathStyle: true, identifier: credential.identifier)
+		}
 
 		prepareViewModelWithDefaultValues()
 
@@ -88,7 +93,9 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual(defaultSecretKey, credential.secretKey)
 		XCTAssertEqual(defaultExistingBucket, credential.bucket)
 		XCTAssertEqual(defaultEndpoint, credential.url.absoluteString)
-		XCTAssertEqual(defaultRegion, credential.region)
+		XCTAssertEqual(verifiedRegion, credential.region)
+		XCTAssertEqual(true, credential.forcePathStyle)
+		XCTAssertEqual(defaultRegion, credentialVerifierMock.verifyCredentialReceivedCredential?.region)
 
 		XCTAssertEqual(1, credentialManagerMock.saveCredentialDisplayNameCallsCount)
 		let receivedArguments = try XCTUnwrap(credentialManagerMock.saveCredentialDisplayNameReceivedArguments)

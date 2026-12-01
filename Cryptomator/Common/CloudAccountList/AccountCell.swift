@@ -67,6 +67,9 @@ class AccountCell: UITableViewCell, ConfigurableTableViewCell {
 		var content = defaultContentConfiguration().updated(for: state)
 
 		content.text = account.mainLabelText
+		if account.isMissingCredential {
+			content.textProperties.color = .secondaryLabel
+		}
 		content.secondaryText = account.detailLabelText
 		content.secondaryTextProperties.color = .secondaryLabel
 		accessoryButton.tintColor = .secondaryLabel

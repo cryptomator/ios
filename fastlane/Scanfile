@@ -1,7 +1,7 @@
 # fastlane cannot open project.xcproj directly, the workspace wrapper skips that
 workspace("Cryptomator.xcodeproj/project.xcworkspace")
 scheme("AllTests")
-device("iPhone 17")
+device("iPhone 18 Pro")
 clean(true)
 output_types("html")
 skip_slack(true)

@@ -17,12 +17,14 @@ class CloudAuthenticatorTests: XCTestCase {
 	private var accountManagerMock: CloudProviderAccountManagerMock!
 	private var vaultManagerMock: VaultManagerMock!
 	private var authenticator: CloudAuthenticator!
+	private var vaultAccountManagerMock: VaultAccountManagerMock!
+	private var removedAccountUIDs = [String]()
 
 	override func setUp() async throws {
 		try await super.setUp()
 		accountManagerMock = CloudProviderAccountManagerMock()
 		vaultManagerMock = VaultManagerMock()
-		let vaultAccountManagerMock = VaultAccountManagerMock(accounts: [
+		vaultAccountManagerMock = VaultAccountManagerMock(accounts: [
 			VaultAccount(vaultUID: "vault-1", delegateAccountUID: "account-1", vaultPath: CloudPath("/Vault1"), vaultName: "Vault1"),
 			VaultAccount(vaultUID: "vault-2", delegateAccountUID: "account-2", vaultPath: CloudPath("/Vault2"), vaultName: "Vault2"),
 			VaultAccount(vaultUID: "vault-3", delegateAccountUID: "account-1", vaultPath: CloudPath("/Vault3"), vaultName: "Vault3")
@@ -32,41 +34,140 @@ class CloudAuthenticatorTests: XCTestCase {
 
 	func testDeauthenticateRemovesVaultsOfAccountBeforeAccount() async throws {
 		var removedUIDs = [String]()
-		let accountRemoved = XCTestExpectation()
 		vaultManagerMock.removeVaultsWithUIDsClosure = { vaultUIDs in
 			removedUIDs.append(contentsOf: vaultUIDs)
 		}
 		accountManagerMock.removeAccountClosure = { accountUID in
 			removedUIDs.append(accountUID)
-			accountRemoved.fulfill()
 		}
 
-		try authenticator.deauthenticate(account: account)
+		let accountWasRemoved = try await authenticator.deauthenticate(account: account)
 
-		await fulfillment(of: [accountRemoved], timeout: 5.0)
 		XCTAssertEqual(["vault-1", "vault-3", "account-1"], removedUIDs)
+		XCTAssertTrue(accountWasRemoved)
 	}
 
-	func testDeauthenticateKeepsAccountWhenVaultRemovalFails() async throws {
-		let vaultRemovalFailed = XCTestExpectation()
-		let accountRemoved = XCTestExpectation()
-		accountRemoved.isInverted = true
+	func testDeauthenticateThrowsWhenVaultRemovalFails() async throws {
 		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
-			vaultRemovalFailed.fulfill()
 			throw MockError.notMocked
 		}
+		var accountRemoved = false
 		accountManagerMock.removeAccountClosure = { _ in
-			accountRemoved.fulfill()
+			accountRemoved = true
 		}
 
-		try authenticator.deauthenticate(account: account)
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
+		}
+		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
+		XCTAssertFalse(accountRemoved)
+	}
 
-		await fulfillment(of: [vaultRemovalFailed, accountRemoved], timeout: 1.0)
+	func testDeauthenticateThrowsWhenAccountRemovalFails() async throws {
+		accountManagerMock.removeAccountClosure = { _ in
+			throw MockError.notMocked
+		}
+
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
+		}
+		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
+	}
+
+	func testDeauthenticateKeepsAccountWhenLocalDeletionFails() async throws {
+		for cloudProviderType in [CloudProviderType.box, .dropbox] {
+			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { true })
+			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))) { error in
+				XCTAssertEqual(.notMocked, error as? MockError)
+			}
+		}
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testDeauthenticateRemovesAccountWhenRevocationFails() async throws {
+		for cloudProviderType in [CloudProviderType.box, .dropbox] {
+			removedAccountUIDs = []
+			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { false })
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))
+			XCTAssertEqual(["account-1"], removedAccountUIDs, "\(cloudProviderType)")
+			XCTAssertTrue(accountWasRemoved, "\(cloudProviderType)")
+		}
+	}
+
+	func testDeauthenticateKeepsBoxAccountWhenStoredLoginCheckFails() async throws {
+		let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { throw CancellationError() })
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .box))) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testDeauthenticateKeepsAccountWithoutRevocationOnAnyError() async throws {
+		for cloudProviderType in [CloudProviderType.googleDrive, .pCloud] {
+			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { false })
+			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))) { error in
+				XCTAssertEqual(.notMocked, error as? MockError)
+			}
+		}
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testDeauthenticateKeepsAccountWhenNewLoginWasStored() async throws {
+		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: { true })
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))
+		XCTAssert(removedAccountUIDs.isEmpty)
+		XCTAssertFalse(vaultManagerMock.removeVaultsWithUIDsCalled)
+		XCTAssertFalse(accountWasRemoved)
+	}
+
+	func testDeauthenticateKeepsAccountWhenNewLoginWasStoredWhileRemovingVaults() async throws {
+		var newLoginWasStored = false
+		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
+			newLoginWasStored = true
+		}
+		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: { newLoginWasStored })
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))
+		XCTAssertEqual([["vault-1", "vault-3"]], vaultManagerMock.removeVaultsWithUIDsReceivedInvocations)
+		XCTAssert(removedAccountUIDs.isEmpty)
+		XCTAssertFalse(accountWasRemoved)
+	}
+
+	func testDeauthenticateThrowsWhenNewLoginCheckFailsAfterRemovingVaults() async throws {
+		var vaultsRemoved = false
+		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
+			vaultsRemoved = true
+		}
+		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: {
+			guard !vaultsRemoved else {
+				throw MockError.notMocked
+			}
+			return false
+		})
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(vaultsRemoved)
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	private func makeAuthenticator(deauthenticateError: Error?, hasStoredLogin: @escaping () throws -> Bool) -> CloudAuthenticator {
+		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
+			removedAccountUIDs.append(accountUID)
+		}
+		return CloudAuthenticator(accountManager: accountManagerMock,
+		                          vaultManager: vaultManagerMock,
+		                          vaultAccountManager: vaultAccountManagerMock,
+		                          deauthenticateStoredLogin: { _ in
+		                          	if let deauthenticateError = deauthenticateError {
+		                          		throw deauthenticateError
+		                          	}
+		                          },
+		                          hasStoredLogin: { _ in try hasStoredLogin() })
 	}
 }
 
 private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
-	var removeAccountClosure: ((String) -> Void)?
+	var removeAccountClosure: ((String) throws -> Void)?
 
 	func getAccount(for accountUID: String) throws -> CloudProviderAccount {
 		throw MockError.notMocked
@@ -81,7 +182,7 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	}
 
 	func removeAccount(with accountUID: String) throws {
-		removeAccountClosure?(accountUID)
+		try removeAccountClosure?(accountUID)
 	}
 }
 

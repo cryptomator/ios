@@ -201,6 +201,28 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		try assertUploadErrorReported(by: item, expectedError: NSFileProviderError(.serverUnreachable)._nsError, itemMetadata: itemMetadata, localURL: localURL)
 	}
 
+	func testUploadSourceSizeMismatchReportsRetryableUploadError() async throws {
+		let localURL = tmpDirectory.appendingPathComponent("ChangingFile.txt", isDirectory: false)
+		try "".write(to: localURL, atomically: true, encoding: .utf8)
+		let cloudPath = CloudPath("/ChangingFile.txt")
+		let itemMetadata = ItemMetadata(id: 2, name: "ChangingFile.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
+		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
+
+		let errorCloudProviderMock = CloudProviderErrorMock()
+		errorCloudProviderMock.uploadFileResponse = { _, _, _ in
+			throw CloudProviderError.uploadSourceSizeMismatch
+		}
+
+		let uploadTaskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
+
+		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
+		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
+
+		let item = try await uploadTaskExecutor.execute(task: uploadTask)
+		try assertUploadErrorReported(by: item, expectedError: CloudProviderError.uploadSourceSizeMismatch as NSError, itemMetadata: itemMetadata, localURL: localURL)
+		XCTAssertEqual(true, item.userInfo?["enableRetryFailedUploadAction"] as? Bool)
+	}
+
 	func testUploadFileCancelledByProviderReportsUploadError() async throws {
 		let localURL = tmpDirectory.appendingPathComponent("FileToBeUploaded", isDirectory: false)
 		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)

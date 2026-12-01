@@ -323,6 +323,33 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(NSFileProviderError(.insufficientQuota)._nsError, errorItem.uploadingError as NSError?)
 	}
 
+	func testCleanUpKeepsOutdatedItemWithPendingDeletion() throws {
+		let pendingDeletionMetadata = ItemMetadata(id: 2, name: "Pending Deletion", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let outdatedMetadata = ItemMetadata(id: 3, name: "Outdated", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata([pendingDeletionMetadata, outdatedMetadata])
+		try metadataManagerMock.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		_ = try deletionTaskManagerMock.createTaskRecord(for: pendingDeletionMetadata, cloudPath: CloudPath("/Pending Deletion"))
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+
+		try taskExecutor.cleanUpNoLongerInTheCloudExistingItems(insideParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		XCTAssertEqual([3], metadataManagerMock.removedMetadataID)
+		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
+	}
+
+	func testCleanUpKeepsOutdatedItemWithPendingMoveIntoFolder() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let pendingMoveMetadata = ItemMetadata(id: 2, name: "Pending Move", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		let outdatedMetadata = ItemMetadata(id: 3, name: "Outdated", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata([pendingMoveMetadata, outdatedMetadata])
+		try metadataManagerMock.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		reparentTaskManagerMock.reparentTasks[2] = ReparentTaskRecord(correspondingItem: 2, sourceCloudPath: CloudPath("/Folder/Pending Move"), targetCloudPath: CloudPath("/Pending Move"), oldParentID: 4, newParentID: rootID)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+
+		try taskExecutor.cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID)
+		XCTAssertEqual([3], metadataManagerMock.removedMetadataID)
+		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
+	}
+
 	func testPartialFolderEnumerationMarksMetadataAsMaybeOutdated() async throws {
 		let paginatedMockedProvider = CloudProviderPaginationMock()
 

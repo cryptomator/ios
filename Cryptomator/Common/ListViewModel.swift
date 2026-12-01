@@ -34,4 +34,5 @@ protocol AccountListViewModelProtocol: ListViewModel {
 	var accountInfos: [AccountInfo] { get }
 	var title: String { get }
 	var cloudProviderType: CloudProviderType { get }
+	var signOutErrorPublisher: AnyPublisher<Error, Never> { get }
 }

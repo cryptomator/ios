@@ -1,5 +1,5 @@
 //
-//  URLSessionError+Localization.swift
+//  WebDAVError+Localization.swift
 //  CryptomatorCommonCore
 //
 //  Created by Tobias Hagemann on 19.08.21.
@@ -9,10 +9,10 @@
 import CryptomatorCloudAccessCore
 import Foundation
 
-extension URLSessionError: LocalizedError {
+extension WebDAVError: LocalizedError {
 	public var errorDescription: String? {
 		switch self {
-		case let .httpError(_, statusCode: statusCode):
+		case let .httpError(statusCode: statusCode):
 			switch statusCode {
 			case 401:
 				return String(format: LocalizedString.getValue("urlSession.error.httpError.401"), statusCode)
