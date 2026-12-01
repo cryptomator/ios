@@ -203,7 +203,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Тепер ви можете використовувати повну версію Cryptomator протягом обмеженого часу. Термін дії пробної версії закінчується %@. Після цього ваші сховища будуть доступні в режимі «лише для читання».";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успішно відновлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Повна версія відсутня";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Не вдалося знайти раніше придбану повну версію, яку можна було б відновити. Будь ласка, спробуйте інший варіант.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Придатний для покращення";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Схоже, ви намагаєтеся оновитися зі старішої версії Cryptomator. У такому разі, замість цього оберіть опцію «Пропозиція оновлення».";
 "purchase.retry.button" = "Повторити";
