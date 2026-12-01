@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "ਫੋਲਡਰ ਦਾ ਨਾਂ";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "ਫ਼ੋਲਡਰ ਨਾਂ ਖਾਲੀ ਨਹੀਂ ਹੋ ਸਕਦਾ ਹੈ।";
 "chooseFolder.createNewFolder.progress" = "…ਫੋਲਡਰ ਬਣਾਇਆ ਜਾ ਰਿਹਾ ਹੈ";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" ਲੱਭਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ।";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" ਪਹਿਲਾਂ ਹੀ ਮੌਜੂਦ ਹੈ।";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ਅਣਪਛਾਤੀ ਆਈਟਮ ਕਿਸਮ ਹੈ।	";
