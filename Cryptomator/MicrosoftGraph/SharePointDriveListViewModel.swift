@@ -39,7 +39,7 @@ class SharePointDriveListViewModel {
 				let site = try await discovery.fetchSharePointSite(for: siteURL)
 				try await fetchDrives(for: site.identifier)
 			} catch let error as CloudProviderError {
-				errorListener?(LocalizedCloudProviderError.convertToLocalized(error, cloudPath: CloudPath("/")))
+				errorListener?(LocalizedCloudProviderError.convertToLocalized(error, cloudPath: CloudPath(siteURL.path)))
 			} catch {
 				errorListener?(error)
 			}

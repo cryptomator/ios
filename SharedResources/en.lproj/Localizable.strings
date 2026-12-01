@@ -38,6 +38,7 @@
 "accountList.emptyList.message" = "Tap here to add an account";
 "accountList.signOut.alert.title" = "Remove Associated Vaults?";
 "accountList.signOut.alert.message" = "By signing out, all associated vaults will be removed from the vault list. No encrypted data will be deleted. You can sign in again and re-add the vaults later.";
+"accountList.signOut.error.cleanupFailed" = "Signing out couldn't remove the account and its vaults completely. Sign out again to finish.";
 
 "addVault.title" = "Add Vault";
 "addVault.createNewVault.title" = "Create New Vault";
@@ -111,7 +112,7 @@
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
 "fileprovider.error.unauthorized.text" = "Access to your vault \"%@\" was denied. Open the main app to check your connection and re-authenticate if needed.";
-"fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault left files behind that the cloud didn't remove. Deleting folders could erase the moved folder's files. Please contact Cryptomator Support for help.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault may have left files behind in the cloud. Deleting folders could erase the moved folder's files. Please contact Cryptomator Support for help.";
 "fileProvider.error.unlockButton" = "Unlock";
 "fileProvider.clearFileFromCache.title" = "Clear File from Cache";
 "fileProvider.clearFileFromCache.message" = "This only removes the local file from your device and does not delete the file in the cloud.";

@@ -972,7 +972,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		guard itemMetadata.type == .folder, moveLeftoverLock.isLocked() else {
 			return
 		}
-		DDLogInfo("Refused to delete folder \(itemMetadata.id ?? -1), because a move left leftovers in this vault")
+		DDLogInfo("Refused to delete folder \(itemMetadata.id ?? -1), because a move may have left leftovers in this vault")
 		// fileproviderd drops errors outside the Cocoa and File Provider domains. Files on iOS 27 shows no error for a failed delete, so this text only reaches fileproviderd's log.
 		let lockError = MoveLeftoverLockError.folderDeletionLocked(name: itemMetadata.name)
 		throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: lockError.localizedDescription, NSLocalizedFailureReasonErrorKey: ""])

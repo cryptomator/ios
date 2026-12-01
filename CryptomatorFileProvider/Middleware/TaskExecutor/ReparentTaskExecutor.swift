@@ -71,38 +71,39 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
 	}
 
-	/// A move that completed with leftovers at its source counts as done, because its target is complete and usable.
+	/**
+	 A move that completed with leftovers at its source counts as done, because its target is complete and usable.
+
+	 File moves hold a lock entry as well, because an item cached as a file can be a folder in the cloud under the same shortened name.
+	 */
 	private func moveItemInCloud(reparentTask: ReparentTask) async throws {
 		let sourceCloudPath = reparentTask.taskRecord.sourceCloudPath
 		let targetCloudPath = reparentTask.taskRecord.targetCloudPath
-		switch reparentTask.itemMetadata.type {
-		case .file:
-			do {
-				try await provider.moveFile(from: sourceCloudPath, to: targetCloudPath)
-			} catch CloudProviderError.moveCompletedWithSourceRemaining {
-				moveLeftoverLock?.recordFileMoveLeftovers()
-				logLeftovers(of: reparentTask)
-			}
-		case .folder:
-			let operationID = try moveLeftoverLock?.beginFolderMove()
-			var leftoversRemain = false
-			defer {
-				if let operationID = operationID {
-					moveLeftoverLock?.endFolderMove(operationID, leftoversRemain: leftoversRemain)
-				}
-			}
-			do {
-				try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath)
-			} catch CloudProviderError.moveCompletedWithSourceRemaining {
-				leftoversRemain = true
-				logLeftovers(of: reparentTask)
-			}
-		default:
+		let itemType = reparentTask.itemMetadata.type
+		guard itemType == .file || itemType == .folder else {
 			throw FileProviderAdapterError.unsupportedItemType
 		}
-	}
-
-	private func logLeftovers(of reparentTask: ReparentTask) {
-		DDLogInfo("Moved item \(reparentTask.taskRecord.correspondingItem), but leftovers remain at its source")
+		let operationID = try moveLeftoverLock?.beginMove()
+		var mayHaveLeftovers = true
+		defer {
+			if let operationID = operationID {
+				moveLeftoverLock?.endMove(operationID, mayHaveLeftovers: mayHaveLeftovers)
+			}
+		}
+		do {
+			if itemType == .folder {
+				try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath)
+			} else {
+				try await provider.moveFile(from: sourceCloudPath, to: targetCloudPath)
+			}
+			mayHaveLeftovers = false
+		} catch CloudProviderError.moveCompletedWithSourceRemaining {
+			DDLogInfo("Moved item \(reparentTask.taskRecord.correspondingItem), but leftovers remain at its source")
+		} catch {
+			// Only S3 vaults hold a lock. S3 checks the target before it copies anything and copies without observing cancellation, so only these two errors prove that the move copied nothing. Any other error can follow a partial copy.
+			let copiedNothing = error is CancellationError || error as? CloudProviderError == .itemAlreadyExists
+			mayHaveLeftovers = !copiedNothing
+			throw error
+		}
 	}
 }

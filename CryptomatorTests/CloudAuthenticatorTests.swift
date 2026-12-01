@@ -47,7 +47,7 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssertTrue(accountWasRemoved)
 	}
 
-	func testDeauthenticateKeepsAccountWhenVaultRemovalFails() async throws {
+	func testDeauthenticateThrowsWhenVaultRemovalFails() async throws {
 		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
 			throw MockError.notMocked
 		}
@@ -56,12 +56,22 @@ class CloudAuthenticatorTests: XCTestCase {
 			accountRemoved = true
 		}
 
-		let signedOut = try await authenticator.deauthenticate(account: account)
-
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
+		}
 		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
 		XCTAssertFalse(accountRemoved)
-		// The login is gone already, so the sign-out still counts as done.
-		XCTAssertTrue(signedOut)
+	}
+
+	func testDeauthenticateThrowsWhenAccountRemovalFails() async throws {
+		accountManagerMock.removeAccountClosure = { _ in
+			throw MockError.notMocked
+		}
+
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
+		}
+		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
 	}
 
 	func testDeauthenticateKeepsAccountWhenLocalDeletionFails() async throws {
@@ -157,7 +167,7 @@ class CloudAuthenticatorTests: XCTestCase {
 }
 
 private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
-	var removeAccountClosure: ((String) -> Void)?
+	var removeAccountClosure: ((String) throws -> Void)?
 
 	func getAccount(for accountUID: String) throws -> CloudProviderAccount {
 		throw MockError.notMocked
@@ -172,7 +182,7 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	}
 
 	func removeAccount(with accountUID: String) throws {
-		removeAccountClosure?(accountUID)
+		try removeAccountClosure?(accountUID)
 	}
 }
 

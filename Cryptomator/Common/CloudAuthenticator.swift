@@ -108,7 +108,10 @@ class CloudAuthenticator {
 		return account
 	}
 
-	/// - Returns: `false` if the account stays, because a new login for it was stored while signing out.
+	/**
+	 - Returns: `false` if the account stays, because a new login for it was stored while signing out.
+	 - Throws: `CloudAuthenticatorError.signOutCleanupFailed` if removing the vaults or the account fails after the login is gone. Signing out again finishes the cleanup.
+	 */
 	@discardableResult
 	func deauthenticate(account: CloudProviderAccount) async throws -> Bool {
 		switch account.cloudProviderType {
@@ -132,9 +135,8 @@ class CloudAuthenticator {
 				try await vaultManager.removeVaults(withUIDs: vaultUIDs)
 				DDLogInfo("Removed \(vaultUIDs.count) vaults for deauthenticated account: \(account)")
 			} catch {
-				// The login is gone already, so the sign-out counts as done.
 				DDLogError("Removing the vaults of deauthenticated account: \(account) failed with error: \(error)")
-				return true
+				throw CloudAuthenticatorError.signOutCleanupFailed
 			}
 			// Nothing awaits between this check and the account removal, so a login stored during the vault removal keeps its account.
 			guard try !newLoginWasStored(for: account) else {
@@ -144,8 +146,8 @@ class CloudAuthenticator {
 		do {
 			try accountManager.removeAccount(with: account.accountUID)
 		} catch {
-			// The login is gone already, so the sign-out counts as done.
 			DDLogError("Removing deauthenticated account: \(account) failed with error: \(error)")
+			throw CloudAuthenticatorError.signOutCleanupFailed
 		}
 		return true
 	}
@@ -188,6 +190,16 @@ class CloudAuthenticator {
 	}
 }
 
-enum CloudAuthenticatorError: Error {
+enum CloudAuthenticatorError: LocalizedError {
 	case functionNotYetSupported
+	case signOutCleanupFailed
+
+	var errorDescription: String? {
+		switch self {
+		case .functionNotYetSupported:
+			return nil
+		case .signOutCleanupFailed:
+			return LocalizedString.getValue("accountList.signOut.error.cleanupFailed")
+		}
+	}
 }

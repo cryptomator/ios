@@ -14,7 +14,7 @@ import os
 /**
  Locks folder deletes in a vault while a move may have left leftovers that refer to a moved folder's directory.
 
- Every folder move holds an entry from before it is dispatched until its outcome is known, so a crash in between leaves the vault locked. The entries of the moves this instance is still running don't lock, because their outcome is not known yet.
+ Every move holds an entry from before it is dispatched until it is known to have left nothing at its source. Only a clean completion or a failure before anything was copied shows that. A crash in between, leftovers, or any other outcome keeps the entry, so the vault stays locked. The entries of the moves this instance is still running don't lock, because their outcome is not known yet.
  */
 final class VaultMoveLeftoverLock: Sendable {
 	private let binding: MoveLeftoverLockBinding
@@ -37,30 +37,21 @@ final class VaultMoveLeftoverLock: Sendable {
 		}
 	}
 
-	func beginFolderMove() throws -> String {
+	func beginMove() throws -> String {
 		let operationID = try manager.addEntry(accountUID: binding.accountUID, vaultPath: binding.vaultPath)
 		inFlightOperationIDs.withLock { _ = $0.insert(operationID) }
 		return operationID
 	}
 
-	func endFolderMove(_ operationID: String, leftoversRemain: Bool) {
+	func endMove(_ operationID: String, mayHaveLeftovers: Bool) {
 		inFlightOperationIDs.withLock { _ = $0.remove(operationID) }
-		guard !leftoversRemain else {
+		guard !mayHaveLeftovers else {
 			return
 		}
 		do {
 			try manager.removeEntry(operationID: operationID, accountUID: binding.accountUID, vaultPath: binding.vaultPath)
 		} catch {
 			DDLogError("Removing the move leftover lock \(operationID) failed with error: \(error), so it stays in place")
-		}
-	}
-
-	/// A cached file can be a folder with the same shortened name in the cloud, so its leftovers lock as well.
-	func recordFileMoveLeftovers() {
-		do {
-			_ = try manager.addEntry(accountUID: binding.accountUID, vaultPath: binding.vaultPath)
-		} catch {
-			DDLogError("Adding a move leftover lock for a file move failed with error: \(error)")
 		}
 	}
 }

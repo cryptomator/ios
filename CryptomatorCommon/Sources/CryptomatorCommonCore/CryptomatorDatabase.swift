@@ -262,7 +262,7 @@ public class CryptomatorDatabase {
 	}
 
 	/**
-	 Adds the locks that a move with leftovers at its source puts on folder deletes in its vault.
+	 Adds the table of move leftover locks. While a move may have left leftovers at its source, its entry locks folder deletes in its vault.
 
 	 The table references no vault, so its entries survive removing and re-adding the vault. Deleting the cloud account deletes them.
 	 */
