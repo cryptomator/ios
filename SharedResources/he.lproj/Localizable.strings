@@ -169,7 +169,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "אתה יכול להשתמש בגרסה המלאה של Cryptomator לזמן קצוב. תקופת הניסיון תפוג ב- %@. לאחר מכן, הכספות עדיין יהיו נגישות במצב קריאה בלבד.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "שוחזר בהצלחה";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "אין גרסה מלאה";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "לא הצלחנו למצוא רכישה קודמת של הגרסה המלאה שניתן לשחזר. אנא נסה אפשרות אחרת.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "זכאי לשדרוג";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "נראה שאתה מנסה לשדרג מגרסה ישנה של Cryptomator. אם זה המצב, אנא בחר באפשרות ״הצעת שדרוג״ במקום.";
 "purchase.retry.button" = "נסה שוב";
