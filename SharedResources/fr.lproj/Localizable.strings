@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nom de classeur";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Le nom de dossier ne peut pas être vide.";
 "chooseFolder.createNewFolder.progress" = "Création du dossier…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" n'a pas pu être trouvé.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" existe déjà.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" a un type d'élément inattendu.";
