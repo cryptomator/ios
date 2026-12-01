@@ -70,7 +70,6 @@
 "chooseFolder.createNewFolder.cells.name" = "ชื่อโฟลเดอร์";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "ชื่อโฟลเดอร์ไม่สามารถเว้นว่างได้";
 "chooseFolder.createNewFolder.progress" = "กำลังสร้างโฟลเดอร์…";
-
 "cloudProvider.error.itemNotFound" = "ไม่พบ \"%@\"";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" มีอยู่แล้ว";
 "cloudProvider.error.quotaInsufficient" = "คุณมีพื้นที่ว่างไม่เพียงพอ";
