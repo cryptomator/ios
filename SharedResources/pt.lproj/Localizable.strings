@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome da Pasta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criar pasta";
-
 "cloudProvider.error.itemNotFound" = "Não foi possível encontrar \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
