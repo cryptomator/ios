@@ -36,8 +36,10 @@
 
 "accountList.header.title" = "Authenticaties";
 "accountList.emptyList.message" = "Tik hier om een account toe te voegen";
+"accountList.missingCredential" = "Inloggegevens ontbreken";
 "accountList.signOut.alert.title" = "Bijbehorende kluizen verwijderen?";
 "accountList.signOut.alert.message" = "Door uit te loggen worden alle bijbehorende kluizen uit de kluislijst verwijderd. Er worden geen versleutelde gegevens verwijderd. U kunt opnieuw inloggen en later de kluis opnieuw toevoegen.";
+"accountList.signOut.error.cleanupFailed" = "Uitloggen kon het account en de kluizen niet volledig verwijderen. Meld je opnieuw af om het af te ronden.";
 
 "addVault.title" = "Kluis toevoegen";
 "addVault.createNewVault.title" = "Nieuwe Kluis Aanmaken";
@@ -81,9 +83,12 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Naam van de map mag niet leeg zijn.";
 "chooseFolder.createNewFolder.progress" = "Map aanmaken…";
 
+"cloudProvider.error.deletionIncomplete" = "\"%@\" kon niet volledig worden verwijderd.";
+"cloudProvider.error.invalidPath" = "\"%@\" is geen geldig pad.";
 "cloudProvider.error.itemNotFound" = "\"%@\" niet gevonden.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" bestaat al.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" heeft een onverwachts item type.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "\"%@\" werd verplaatst, maar restanten blijven nog op de vorige locatie.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Bovenliggende map \"%@\" bestaat niet.";
 "cloudProvider.error.pageTokenInvalid" = "Ophalen van de inhoud van directory kon niet worden voortgezet.";
 "cloudProvider.error.quotaInsufficient" = "Uw opslag heeft onvoldoende ruimte beschikbaar.";
@@ -93,6 +98,7 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Inloggen";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "U bent aangemeld met een andere account. Probeer het opnieuw en log in met het originele %@ account.";
 "cloudProvider.error.noInternetConnection" = "Internet verbinding nodig voor deze actie.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" wijzigde terwijl het werd geüpload. Probeer het opnieuw.";
 
 "cloudProviderType.localFileSystem" = "Andere File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -107,6 +113,7 @@
 "fileProvider.error.defaultLock.title" = "Ontgrendeling vereist";
 "fileProvider.error.defaultLock.message" = "Om toegang te krijgen tot de inhoud van je kluis, moet deze worden ontgrendeld.";
 "fileprovider.error.unauthorized.text" = "De toegang tot uw kluis \"%@\" is geweigerd. Open de hoofdapplicatie om uw verbinding te controleren en indien nodig opnieuw te verifiëren.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" kan niet worden verwijderd, omdat een eerdere verplaatsing in deze kluis bestanden in de cloud kan hebben achtergelaten. Verwijderen van mappen kan de bestanden van de verplaatste map wissen. Neem contact op met Cryptomator Support voor hulp.";
 "fileProvider.error.unlockButton" = "Ontgrendel";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
@@ -335,6 +342,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Ontgrendelen zal vereist zijn wanneer je kluis niet actief is geweest voor %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Geen ontgrendeling vereist, tenzij de kluis handmatig wordt vergrendeld.";
 "vaultDetail.locked.footer" = "Je kluis is momenteel vergrendeld.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "De kluis is verplaatst, maar sommige bestanden konden niet worden verwijderd uit \"%@\". Je kunt die map in je cloudopslag verwijderen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator heeft een bestaande kluis gedetecteerd op deze locatie.\nOm uw kluis te verplaatsen, ga terug en kies een andere map.";
 "vaultDetail.moveVault.progress" = "Verplaatsen…";
 "vaultDetail.removeVault.footer" = "Dit verwijdert alleen de kluis uit de lijst en verwijdert geen versleutelde bestanden.";
