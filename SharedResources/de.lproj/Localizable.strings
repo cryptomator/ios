@@ -216,7 +216,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Du kannst jetzt die Vollversion von Cryptomator für eine begrenzte Zeit nutzen. Deine Testversion läuft am %@ ab. Danach werden deine Tresore nur noch im Lesemodus zugänglich sein.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Wiederherstellung erfolgreich";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Keine Vollversion";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Wir konnten keine zuvor gekaufte Vollversion finden, die wiederhergestellt werden kann. Bitte versuche eine andere Option.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Berechtigt für Upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Du versuchst offenbar, eine ältere Version von Cryptomator zu aktualisieren. Wähle bitte in diesem Fall stattdessen die Option „Upgrade-Angebot“ aus.";
 "purchase.retry.button" = "Wiederholen";
