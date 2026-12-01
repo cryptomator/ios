@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Klasör Adı";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Klasör adı boş olamaz.";
 "chooseFolder.createNewFolder.progress" = "Klasör Oluşturuluyor…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" bulunamadı.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" zaten mevcut.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\", beklenmeyen bir öğe türüne sahip.";
