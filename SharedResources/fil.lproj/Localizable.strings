@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Pangalan ng Folder";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Hindi maaaring walang laman ang pangalan ng folder.";
 "chooseFolder.createNewFolder.progress" = "Gumagawa ng Folder…";
-
 "cloudProvider.error.itemNotFound" = "Hindi mahanap ang \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" mayroon na.";
 "cloudProvider.error.itemTypeMismatch" = "Ang \"%@\" ay may hindi inaasahang uri ng item.";
