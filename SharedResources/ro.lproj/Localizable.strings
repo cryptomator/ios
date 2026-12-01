@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nume dosar";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Numele dosarului nu poate fi gol.";
 "chooseFolder.createNewFolder.progress" = "Se creează folderul…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nu a putut fi găsit.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" există deja.";
 "cloudProvider.error.itemTypeMismatch" = "„%@” are un tip de element neașteptat.";
