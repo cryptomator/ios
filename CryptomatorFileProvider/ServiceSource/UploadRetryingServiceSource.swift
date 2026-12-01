@@ -48,7 +48,7 @@ public class UploadRetryingServiceSource: ServiceSource, UploadRetrying {
 			                                        notificator: notificator,
 			                                        taskRegistrator: taskRegistrator)
 		} catch {
-			reply(error)
+			reply(XPCErrorHelper.bridgeError(error))
 			return
 		}
 		for itemIdentifier in itemIdentifiers {

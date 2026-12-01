@@ -49,7 +49,7 @@ public class FileImportingServiceSource: ServiceSource, FileImporting, @unchecke
 				let identifier = try await getIdentifierForItem(at: path)
 				reply(identifier, nil)
 			} catch {
-				reply(nil, error as NSError)
+				reply(nil, XPCErrorHelper.bridgeError(error))
 			}
 		}
 	}
@@ -77,10 +77,11 @@ public class FileImportingServiceSource: ServiceSource, FileImporting, @unchecke
 			do {
 				try await importFile(at: localURL, toParentItemIdentifier: parentItemIdentifier)
 				reply(nil)
-			} catch let error as NSError {
-				var userInfo = error.userInfo
+			} catch {
+				let bridgedError = XPCErrorHelper.bridgeError(error)
+				var userInfo = bridgedError.userInfo
 				userInfo[NSFileProviderErrorItemKey] = nil
-				let modifiedError = NSError(domain: error.domain, code: error.code, userInfo: userInfo)
+				let modifiedError = NSError(domain: bridgedError.domain, code: bridgedError.code, userInfo: userInfo)
 				reply(modifiedError)
 			}
 		}

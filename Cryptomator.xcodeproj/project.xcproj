@@ -168,7 +168,6 @@
             { "path": "FilesAppUtil.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "ListViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "ListViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
-            { "path": "MaintenanceModeError+Localization.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "NSAttributedString+Extension.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "PoppingCloseCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "SingleSectionTableViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },

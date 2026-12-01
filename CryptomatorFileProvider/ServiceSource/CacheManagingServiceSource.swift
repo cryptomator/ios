@@ -32,7 +32,7 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 	public func evictFileFromCache(with identifier: NSFileProviderItemIdentifier, reply: @escaping (NSError?) -> Void) {
 		guard let domainIdentifier = identifier.domainIdentifier else {
 			DDLogError("Evict file from cache no domainIdentifier found for itemIdentifier: \(identifier)")
-			reply(FileProviderXPCConnectorError.domainNotFound as NSError)
+			reply(XPCErrorHelper.bridgeError(FileProviderXPCConnectorError.domainNotFound))
 			return
 		}
 		let domain = NSFileProviderDomain(identifier: domainIdentifier)
@@ -45,7 +45,7 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 			reply(nil)
 		} catch {
 			DDLogError("Evict file from cache failed with error: \(error)")
-			reply(error as NSError)
+			reply(XPCErrorHelper.bridgeError(error))
 		}
 	}
 
@@ -58,7 +58,7 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 				try clearCache(for: domains)
 				reply(nil)
 			} catch {
-				reply(error as NSError)
+				reply(XPCErrorHelper.bridgeError(error))
 			}
 		}
 	}
@@ -72,7 +72,7 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 				let totalCacheSize = try getLocalCacheSizeInBytes(for: domains)
 				reply(totalCacheSize as NSNumber, nil)
 			} catch {
-				reply(nil, error as NSError)
+				reply(nil, XPCErrorHelper.bridgeError(error))
 			}
 		}
 	}

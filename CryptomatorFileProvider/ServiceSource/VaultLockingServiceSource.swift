@@ -28,7 +28,7 @@ public class VaultLockingServiceSource: ServiceSource, VaultLocking {
 			try FileProviderAdapterManager.shared.gracefulLockVault(with: domainIdentifier)
 			reply(nil)
 		} catch {
-			reply(error)
+			reply(XPCErrorHelper.bridgeError(error))
 		}
 	}
 

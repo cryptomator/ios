@@ -32,14 +32,14 @@ public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeH
 			database = try getDatabaseWriter()
 		} catch {
 			DDLogError("Get database failed for enableMaintenanceMode with error: \(error)")
-			reply(error as NSError)
+			reply(XPCErrorHelper.bridgeError(error))
 			return
 		}
 		let maintenanceManager = MaintenanceDBManager(database: database)
 		do {
 			try maintenanceManager.enableMaintenanceMode()
 		} catch {
-			reply(error as NSError)
+			reply(XPCErrorHelper.bridgeError(error))
 			return
 		}
 		reply(nil)
@@ -51,14 +51,14 @@ public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeH
 			database = try getDatabaseWriter()
 		} catch {
 			DDLogError("Get database failed for disableMaintenanceMode with error: \(error)")
-			reply(error as NSError)
+			reply(XPCErrorHelper.bridgeError(error))
 			return
 		}
 		let maintenanceManager = MaintenanceDBManager(database: database)
 		do {
 			try maintenanceManager.disableMaintenanceMode()
 		} catch {
-			reply(error as NSError)
+			reply(XPCErrorHelper.bridgeError(error))
 			return
 		}
 		reply(nil)

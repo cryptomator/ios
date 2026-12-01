@@ -62,7 +62,7 @@ class FileImportingServiceSourceTests: XCTestCase {
 		adapterProvidingMock.getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorThrowableError = UnlockMonitorError.defaultLock
 		let expectedWrappedError = ErrorWrapper.wrapError(UnlockMonitorError.defaultLock, domain: domain)
 		await XCTAssertThrowsAsyncError(try await fileImporting.getIdentifierForItem(at: cloudPath)) { error in
-			XCTAssertEqual(expectedWrappedError._nsError, error as NSError)
+			XCTAssertEqual(XPCErrorHelper.bridgeError(expectedWrappedError), error as NSError)
 		}
 	}
 
@@ -101,7 +101,7 @@ class FileImportingServiceSourceTests: XCTestCase {
 		let localURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 		// Throws a plain filenameCollision error without the itemStub - necessary for XPC as FileProviderItem does not support secure coding
 		await XCTAssertThrowsAsyncError(try await fileImporting.importFile(at: localURL, toParentItemIdentifier: parentItemIdentifier.rawValue)) { error in
-			XCTAssertEqual(NSFileProviderError(.filenameCollision) as NSError, error as NSError)
+			XCTAssertEqual(XPCErrorHelper.bridgeError(NSFileProviderError(.filenameCollision)), error as NSError)
 		}
 		let adapterMockReceivedArguments = adapterMock.importDocumentAtToParentItemIdentifierCompletionHandlerReceivedArguments
 		XCTAssertEqual(1, adapterMock.importDocumentAtToParentItemIdentifierCompletionHandlerCallsCount)
@@ -116,7 +116,7 @@ class FileImportingServiceSourceTests: XCTestCase {
 		adapterProvidingMock.getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorThrowableError = UnlockMonitorError.defaultLock
 		let expectedWrappedError = ErrorWrapper.wrapError(UnlockMonitorError.defaultLock, domain: domain)
 		await XCTAssertThrowsAsyncError(try await fileImporting.importFile(at: localURL, toParentItemIdentifier: parentItemIdentifier.rawValue)) { error in
-			XCTAssertEqual(expectedWrappedError._nsError, error as NSError)
+			XCTAssertEqual(XPCErrorHelper.bridgeError(expectedWrappedError), error as NSError)
 		}
 	}
 

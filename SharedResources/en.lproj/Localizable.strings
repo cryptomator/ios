@@ -100,6 +100,8 @@
 "cloudProvider.error.noInternetConnection" = "Internet connection needed for this operation.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" changed while it was uploaded. Please try again.";
 
+"cloudProviderAccount.error.accountNotFound" = "The credentials for this account could not be found. Sign out and sign in again.";
+
 "cloudProviderType.localFileSystem" = "Other File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
 
@@ -123,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "Progress could not be determined. It may still be running in the background.";
 "fileProvider.uploadProgress.title" = "Uploading…";
 "fileProvider.uploadProgress.missingDomainError" = "Could not find domain.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator could not connect to its Files app extension. Open the Cryptomator app and try again.";
+"fileProviderXPCConnector.error.domainNotFound" = "The vault could not be found in the Files app. Open the Cryptomator app and try again.";
 
 "getFolderIntent.error.missingPath" = "No path was provided. Please provide a valid path for which a folder should be returned.";
 "getFolderIntent.error.noVaultSelected" = "No vault has been selected.";
