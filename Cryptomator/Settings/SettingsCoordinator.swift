@@ -88,6 +88,15 @@ class SettingsCoordinator: Coordinator {
 		child.start()
 	}
 
+	func showRestoreResult(_ result: RestoreTransactionsResult) async {
+		let eligibleForUpgrade = UpgradeChecker.shared.isEligibleForUpgrade()
+		let presentingViewController = await navigationController.settledPresentingViewController()
+		await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: eligibleForUpgrade, on: presentingViewController)
+		if result == .noRestorablePurchases, eligibleForUpgrade {
+			showUnlockFullVersion()
+		}
+	}
+
 	func showUpgradeToLifetime() {
 		let child = SettingsLifetimeUpgradeCoordinator(navigationController: navigationController)
 		childCoordinators.append(child) // TODO: remove missing?

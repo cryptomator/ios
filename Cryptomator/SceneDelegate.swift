@@ -49,7 +49,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	}
 
 	func sceneDidBecomeActive(_: UIScene) {
-		PremiumManager.shared.refreshStatus()
+		Task {
+			await PremiumManager.shared.refreshStatus()
+		}
 	}
 
 	func scene(_: UIScene, continue userActivity: NSUserActivity) {

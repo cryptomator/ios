@@ -11,12 +11,14 @@ import CryptomatorCommonCore
 import Foundation
 import StoreKit
 
-enum ProductIdentifier: String, CaseIterable {
+nonisolated enum ProductIdentifier: String, CaseIterable, Sendable {
 	case fullVersion = "org.cryptomator.ios.iap.full_version"
 	case thirtyDayTrial = "org.cryptomator.ios.iap.30_day_trial"
 	case paidUpgrade = "org.cryptomator.ios.iap.paid_upgrade"
 	case freeUpgrade = "org.cryptomator.ios.iap.free_upgrade"
 	case yearlySubscription = "org.cryptomator.ios.iap.yearly_sub"
+
+	static let lifetimeProducts: Set<ProductIdentifier> = [.fullVersion, .paidUpgrade, .freeUpgrade]
 }
 
 protocol IAPStore {

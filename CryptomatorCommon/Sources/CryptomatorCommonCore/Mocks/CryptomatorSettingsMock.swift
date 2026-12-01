@@ -15,6 +15,8 @@ class CryptomatorSettingsMock: CryptomatorSettings, @unchecked Sendable {
 	var debugModeEnabled: Bool = false
 	var fullVersionUnlocked: Bool = false
 	var hasRunningSubscription: Bool = false
+	var lifetimeMissingSince: Date?
+	var subscriptionMissingSince: Date?
 	var trustedHubAuthorities: Set<String> = []
 	#if !ALWAYS_PREMIUM
 	var december2026BannerDismissed: Bool = false

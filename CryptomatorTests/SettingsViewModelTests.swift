@@ -6,7 +6,9 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import Combine
 import Dependencies
+import StoreKit
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
@@ -45,6 +47,23 @@ class SettingsViewModelTests: XCTestCase {
 				return
 			}
 			XCTAssertEqual(.showUnlockFullVersion, cellViewModel.action)
+		}
+	}
+
+	func testNonPayingUserSeesRestorePurchase() {
+		withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			self.cryptomatorSettingsMock.hasRunningSubscription = false
+			self.cryptomatorSettingsMock.fullVersionUnlocked = false
+			self.settingsViewModel = self.createSettingsViewModel()
+			guard let section = self.getSection(for: .unlockFullVersionSection) else {
+				XCTFail("Missing unlockFullVersionSection")
+				return
+			}
+			let restoreCell = section.elements.compactMap { $0 as? LoadingButtonCellViewModel<SettingsButtonAction> }.first { $0.action == .restorePurchase }
+			XCTAssertNotNil(restoreCell)
 		}
 	}
 
@@ -101,6 +120,56 @@ class SettingsViewModelTests: XCTestCase {
 			let upgradeCell = aboutSection.elements.compactMap { $0 as? ButtonCellViewModel<SettingsButtonAction> }.first { $0.action == .showUpgradeToLifetime }
 			XCTAssertNil(upgradeCell)
 		}
+	}
+
+	func testRestorePurchaseMapsCancelledSignInAndStopsLoading() async {
+		let iapManagerMock = IAPManagerMock()
+		iapManagerMock.restoreThrowableError = StoreKitError.userCancelled
+		settingsViewModel = withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
+		}
+		var isRestoringPurchase = false
+		let subscription = settingsViewModel.isRestoringPurchase.sink { isRestoringPurchase = $0 }
+		await XCTAssertThrowsAsyncError(try await settingsViewModel.restorePurchase().value) { error in
+			XCTAssertEqual(PurchaseError.paymentCancelled as NSError, error as NSError)
+		}
+		XCTAssertFalse(isRestoringPurchase)
+		subscription.cancel()
+	}
+
+	func testRestorePurchaseIsLoadingAndDisablesDebugModeUntilRestoreFinishes() async throws {
+		let iapManagerMock = IAPManagerMock()
+		let restoreStarted = OneShotSignal<Void>()
+		let restoreGate = OneShotSignal<Void>()
+		iapManagerMock.restoreClosure = {
+			restoreStarted.fulfill(())
+			try await restoreGate.value
+			return .restoredFullVersion
+		}
+		settingsViewModel = withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
+		}
+		let debugModeCellViewModel = try XCTUnwrap(getSection(for: .debugSection)?.elements[0] as? SwitchCellViewModel)
+		var isRestoringPurchase = false
+		let subscription = settingsViewModel.isRestoringPurchase.sink { isRestoringPurchase = $0 }
+		let restore = settingsViewModel.restorePurchase()
+		XCTAssertTrue(isRestoringPurchase)
+		XCTAssertFalse(debugModeCellViewModel.isEnabled.value)
+		try await restoreStarted.value
+		XCTAssertTrue(isRestoringPurchase)
+		XCTAssertFalse(debugModeCellViewModel.isEnabled.value)
+		restoreGate.fulfill(())
+		let result = try await restore.value
+		XCTAssertEqual(.restoredFullVersion, result)
+		XCTAssertFalse(isRestoringPurchase)
+		XCTAssertTrue(debugModeCellViewModel.isEnabled.value)
+		subscription.cancel()
 	}
 
 	// - MARK: Cache Section

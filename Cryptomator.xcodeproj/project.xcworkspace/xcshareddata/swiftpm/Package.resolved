@@ -20,15 +20,6 @@
       }
     },
     {
-      "identity" : "asn1swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tikhop/ASN1Swift",
-      "state" : {
-        "revision" : "403cd95194e6a962e16db7c0d373d89fce83e0f7",
-        "version" : "1.2.7"
-      }
-    },
-    {
       "identity" : "bigint",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/leif-ibsen/BigInt",
@@ -161,15 +152,6 @@
       "state" : {
         "revision" : "85c529c9c56b649a8d8edcef60aab3925ab0f69f",
         "version" : "5.5.0"
-      }
-    },
-    {
-      "identity" : "tpinappreceipt",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tikhop/TPInAppReceipt.git",
-      "state" : {
-        "revision" : "5b830d6ce6c34bb4bb976917576ab560e7945037",
-        "version" : "3.3.4"
       }
     },
     {

@@ -15,6 +15,8 @@ public protocol CryptomatorSettings: Sendable {
 	var trialExpirationDate: Date? { get set }
 	var fullVersionUnlocked: Bool { get set }
 	var hasRunningSubscription: Bool { get set }
+	var lifetimeMissingSince: Date? { get set }
+	var subscriptionMissingSince: Date? { get set }
 	var trustedHubAuthorities: Set<String> { get set }
 	#if !ALWAYS_PREMIUM
 	var december2026BannerDismissed: Bool {
@@ -117,6 +119,16 @@ extension CryptomatorUserDefaults: CryptomatorSettings {
 
 	public var hasRunningSubscription: Bool {
 		get { read() ?? false }
+		set { write(value: newValue) }
+	}
+
+	public var lifetimeMissingSince: Date? {
+		get { read() }
+		set { write(value: newValue) }
+	}
+
+	public var subscriptionMissingSince: Date? {
+		get { read() }
 		set { write(value: newValue) }
 	}
 

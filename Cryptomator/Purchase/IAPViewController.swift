@@ -166,7 +166,7 @@ class IAPViewController: BaseUITableViewController {
 	}
 
 	private func buyProduct(_ productIdentifier: ProductIdentifier) {
-		if [.fullVersion, .paidUpgrade, .freeUpgrade].contains(productIdentifier), CryptomatorUserDefaults.shared.hasRunningSubscription {
+		if ProductIdentifier.lifetimeProducts.contains(productIdentifier), CryptomatorUserDefaults.shared.hasRunningSubscription {
 			Task {
 				if await PurchaseAlert.showForSubscriptionWarning(on: self) {
 					executePurchase(productIdentifier)
@@ -251,7 +251,7 @@ class BaseIAPViewModel {
 		do {
 			return try await iapManager.buy(product)
 		} catch {
-			throw mapPurchaseError(error)
+			throw PurchaseError.map(error)
 		}
 	}
 
@@ -320,19 +320,7 @@ class BaseIAPViewModel {
 		do {
 			return try await iapManager.restore()
 		} catch {
-			throw mapPurchaseError(error)
-		}
-	}
-
-	private func mapPurchaseError(_ error: Error) -> Error {
-		if (error as? SKError)?.code == .paymentCancelled {
-			return PurchaseError.paymentCancelled
-		} else if (error as? SKError)?.code == .paymentNotAllowed {
-			return PurchaseError.paymentNotAllowed
-		} else if (error as? SKError)?.code == .unknown {
-			return PurchaseError.unknown
-		} else {
-			return error
+			throw PurchaseError.map(error)
 		}
 	}
 
