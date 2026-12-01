@@ -200,6 +200,7 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 				self?.setDebugMode(enabled: false)
 			}
 		}.store(in: &subscribers)
+		restorePurchaseCellViewModel.isLoading.$value.map { !$0 }.assign(to: \.isEnabled.value, on: viewModel).store(in: &subscribers)
 	}
 
 	private func notifyFileProviderAboutLogLevelUpdate() {

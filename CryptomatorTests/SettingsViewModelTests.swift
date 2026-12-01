@@ -140,7 +140,7 @@ class SettingsViewModelTests: XCTestCase {
 		subscription.cancel()
 	}
 
-	func testRestorePurchaseIsLoadingUntilRestoreFinishes() async throws {
+	func testRestorePurchaseIsLoadingAndDisablesDebugModeUntilRestoreFinishes() async throws {
 		let iapManagerMock = IAPManagerMock()
 		let restoreStarted = OneShotSignal<Void>()
 		let restoreGate = OneShotSignal<Void>()
@@ -155,16 +155,20 @@ class SettingsViewModelTests: XCTestCase {
 		} operation: {
 			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
 		}
+		let debugModeCellViewModel = try XCTUnwrap(getSection(for: .debugSection)?.elements[0] as? SwitchCellViewModel)
 		var isRestoringPurchase = false
 		let subscription = settingsViewModel.isRestoringPurchase.sink { isRestoringPurchase = $0 }
 		let restore = settingsViewModel.restorePurchase()
 		XCTAssertTrue(isRestoringPurchase)
+		XCTAssertFalse(debugModeCellViewModel.isEnabled.value)
 		try await restoreStarted.value
 		XCTAssertTrue(isRestoringPurchase)
+		XCTAssertFalse(debugModeCellViewModel.isEnabled.value)
 		restoreGate.fulfill(())
 		let result = try await restore.value
 		XCTAssertEqual(.restoredFullVersion, result)
 		XCTAssertFalse(isRestoringPurchase)
+		XCTAssertTrue(debugModeCellViewModel.isEnabled.value)
 		subscription.cancel()
 	}
 

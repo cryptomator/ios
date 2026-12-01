@@ -24,6 +24,7 @@ class SwitchCell: TableViewCell {
 			return
 		}
 		switchControl.setOn(switchCellViewModel.isOn.value, animated: false)
+		switchCellViewModel.isEnabled.$value.assign(to: \.isEnabled, on: switchControl).store(in: &subscribers)
 		twoWayBinding(viewModel: switchCellViewModel)
 	}
 
