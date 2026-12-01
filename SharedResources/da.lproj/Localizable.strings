@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Mappenavn";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Mappenavn må ikke være tomt.";
 "chooseFolder.createNewFolder.progress" = "Opretter mappe…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" kunne ikke findes.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" findes allerede.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" har en uventet type.";
