@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Назва папки";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Поле «Назва папки» не може бути порожнім.";
 "chooseFolder.createNewFolder.progress" = "Створення папки…";
-
 "cloudProvider.error.itemNotFound" = "«%@» не знайдено.";
 "cloudProvider.error.itemAlreadyExists" = "«%@» вже існує.";
 "cloudProvider.error.itemTypeMismatch" = "«%@» має неочікуваний тип об’єкта.";
