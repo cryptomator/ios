@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "フォルダー名";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "フォルダ名は空にできません。";
 "chooseFolder.createNewFolder.progress" = "フォルダーを作成中...";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" が見つかりませんでした。";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" が既に存在します。";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" に予期しないファイルがあります。";
