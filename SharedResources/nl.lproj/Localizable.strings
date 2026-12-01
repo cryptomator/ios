@@ -100,6 +100,8 @@
 "cloudProvider.error.noInternetConnection" = "Internet verbinding nodig voor deze actie.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" wijzigde terwijl het werd geüpload. Probeer het opnieuw.";
 
+"cloudProviderAccount.error.accountNotFound" = "De inloggegevens van dit account konden niet worden gevonden. Log uit en log opnieuw in.";
+
 "cloudProviderType.localFileSystem" = "Andere File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
 
@@ -123,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "De vooruitgang kon niet worden bepaald. Misschien wordt deze nog steeds op de achtergrond uitgevoerd.";
 "fileProvider.uploadProgress.title" = "Uploaden…";
 "fileProvider.uploadProgress.missingDomainError" = "Kan domein niet vinden.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator kon geen verbinding maken met zijn Bestanden app extensie. Open de Cryptomator app en probeer het opnieuw.";
+"fileProviderXPCConnector.error.domainNotFound" = "De kluis kon niet worden gevonden in de Bestanden app. Open de Cryptomator app en probeer het opnieuw.";
 
 "getFolderIntent.error.missingPath" = "Er is geen pad opgegeven. Geef een geldig pad om de folder weer te geven.";
 "getFolderIntent.error.noVaultSelected" = "Er is geen kluis geselecteerd.";
@@ -299,6 +304,7 @@
 "unlockVault.button.unlock" = "Ontgrendel";
 "unlockVault.button.unlockVia" = "Ontgrendel via %@";
 "unlockVault.password.footer" = "Voer wachtwoord voor \"%@\" in.";
+"unlockVault.error.incorrectPassword" = "Onjuist wachtwoord. Probeer het opnieuw.";
 "unlockVault.enableBiometricalUnlock.switch" = "%@ inschakelen";
 "unlockVault.enableBiometricalUnlock.footer" = "In plaats van je kluis te ontgrendelen met je wachtwoord, kun je het ontgrendelen via %@.";
 "unlockVault.evaluatePolicy.reason" = "Ontgrendel je kluis";
