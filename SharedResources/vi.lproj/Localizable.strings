@@ -71,7 +71,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Tên thư mục";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Tên thư mục không được để trống.";
 "chooseFolder.createNewFolder.progress" = "Đang tạo thư mục…";
-
 "cloudProvider.error.itemNotFound" = "Không thể tìm thấy \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" đã tồn tại.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Thư mục mẹ \"%@\" không tồn tại.";
