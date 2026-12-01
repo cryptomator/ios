@@ -100,6 +100,8 @@
 "cloudProvider.error.noInternetConnection" = "Internetové pripojenie je potrebné k tejto operácii.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "Súbor „%@“ sa zmenil počas nahrávania. Skúste to znova.";
 
+"cloudProviderAccount.error.accountNotFound" = "Prihlasovacie údaje pre tento účet sa nepodarilo nájsť. Odhláste sa a znova sa prihláste.";
+
 "cloudProviderType.localFileSystem" = "Iný súborový prehliadač";
 "cloudProviderType.sharePoint.secondary" = "vrátane Microsoft Teams";
 
@@ -123,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "Pokrok nebol spozorovaný. Môže však stále prebiehať na pozadí.";
 "fileProvider.uploadProgress.title" = "Nahrávanie…";
 "fileProvider.uploadProgress.missingDomainError" = "Nepodarilo sa nájsť doménu.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator sa nepodarilo pripojiť k rozšíreniu aplikácie Súbory. Otvorte aplikáciu Cryptomator a skúste to znova.";
+"fileProviderXPCConnector.error.domainNotFound" = "Trezor sa v aplikácii Súbory nenašiel. Otvorte aplikáciu Cryptomator a skúste to znova.";
 
 "getFolderIntent.error.missingPath" = "Nebola poskytnutá žiadna cesta. Prosím poskytnite platnú cestu pre adresár, ktorý by mal byť vrátený.";
 "getFolderIntent.error.noVaultSelected" = "Nebol zvolený žiaden trezor.";
@@ -280,6 +285,7 @@
 "unlockVault.button.unlock" = "Odomknúť";
 "unlockVault.button.unlockVia" = "Odomknúť prostredníctvom %@";
 "unlockVault.password.footer" = "Zadajte heslo pre \"%@\".";
+"unlockVault.error.incorrectPassword" = "Nesprávne heslo. Skúste to znova.";
 "unlockVault.enableBiometricalUnlock.switch" = "Povoliť %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Namiesto odomknutia Vášho trezora s Vašim heslom, môžte ho odomknúť cez %@.";
 "unlockVault.evaluatePolicy.reason" = "Odomknúť Váš trezor";
