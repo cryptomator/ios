@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Каталог исеме";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Каталог исеме буш була алмай.";
 "chooseFolder.createNewFolder.progress" = "Каталог яһау…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" табылманы.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" бар инде.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" көтөлмәгән элемент төрөнә эйә.";
