@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome della Cartella";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Il nome della cartella non può essere vuoto.";
 "chooseFolder.createNewFolder.progress" = "Creando la Cartella…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" non è stato trovato.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" esiste già.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ha un tipo di elemento inatteso.";
