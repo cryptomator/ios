@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Όνομα Φακέλου";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Το όνομα φακέλου δεν μπορεί να είναι κενό.";
 "chooseFolder.createNewFolder.progress" = "Δημιουργία Φακέλου…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" δεν βρέθηκε.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" υπάρχει ήδη.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" έχει έναν μη αναμενόμενο τύπο στοιχείου.";
