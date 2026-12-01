@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Ordnername";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Ordnername darf nicht leer sein.";
 "chooseFolder.createNewFolder.progress" = "Ordner wird erstellt …";
-
 "cloudProvider.error.itemNotFound" = "„%@“ konnte nicht gefunden werden.";
 "cloudProvider.error.itemAlreadyExists" = "„%@“ existiert bereits.";
 "cloudProvider.error.itemTypeMismatch" = "„%@“ hat einen unerwarteten Dateityp.";
