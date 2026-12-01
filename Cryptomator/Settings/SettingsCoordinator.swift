@@ -90,7 +90,8 @@ class SettingsCoordinator: Coordinator {
 
 	func showRestoreResult(_ result: RestoreTransactionsResult) async {
 		let eligibleForUpgrade = UpgradeChecker.shared.isEligibleForUpgrade()
-		await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: eligibleForUpgrade, on: navigationController)
+		let presentingViewController = await navigationController.settledPresentingViewController()
+		await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: eligibleForUpgrade, on: presentingViewController)
 		if result == .noRestorablePurchases, eligibleForUpgrade {
 			showUnlockFullVersion()
 		}
