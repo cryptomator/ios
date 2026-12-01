@@ -78,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Jina la Kabrasha";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Jina la Kuba haliwezi kuwa tupu.";
 "chooseFolder.createNewFolder.progress" = "Kuunda kabrasha…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" haikuweza kupatikana.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" tayari ipo.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ina aina ya kipengee kisichotarajiwa.";
