@@ -179,7 +179,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Acum poți folosi versiunea completă a Criptomatorului pentru o perioadă limitată de timp. Perioada ta de probă expiră la %@. După aceasta data, seifurile dumneavoastră vor fi accesibile doar în modul de citire.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restabilirea licenței a fost efectuată cu succes";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Versiunea completă nu a fost găsită";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nu am putut găsi o versiune completă achiziționată anterior. Vă rugăm să alegeți o altă opțiune.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Eligibil pentru tranziție";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Se pare că încercați să faceți tranziția de la o versiune mai veche a Criptomatorului. În acest caz, va rugăm să alegeți opțiunea \"Ofertă de tranziție\".";
 "purchase.retry.button" = "Încercați din nou";
