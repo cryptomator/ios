@@ -211,7 +211,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Teraz môžte používať plnú verziu Cryptomator-a na obmedzeny čas. Vaša skúšobná doba expiruje %@. Potom Vaše trezory zostanú naďalej dostupné v read-only móde.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnovenie úspešné";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nie Plná Verzia";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nevieme nájsť predchádzajúcu zakúpenú plnú verziu čo by mohla byť obnovená. Prosím skúste inú možnosť.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Vhodný pre aktualizáciu";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdá sa že sa pokúšate o aktualizáciu zo staršej verzie Cryptomator-a. V tomto prípade prosím radšej vyberte voľbu \"Aktualizačná ponuka\".";
 "purchase.retry.button" = "Skúsiť znovu";
