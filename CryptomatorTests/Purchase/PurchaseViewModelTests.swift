@@ -134,6 +134,13 @@ class PurchaseViewModelTests: IAPViewModelTestCase {
 		try await assertRestoredPurchase(viewModel: viewModel, expectedResult: .noRestorablePurchases)
 	}
 
+	func testRestoreCancelledSignInMapsToPaymentCancelled() async {
+		iapManagerMock.restoreThrowableError = StoreKitError.userCancelled
+		await XCTAssertThrowsAsyncError(try await viewModel.restorePurchase()) { error in
+			XCTAssertEqual(PurchaseError.paymentCancelled as NSError, error as NSError)
+		}
+	}
+
 	// MARK: Internal
 
 	private func setUpIAPManagerMockForFullVersionPurchase() {
@@ -150,7 +157,7 @@ class PurchaseViewModelTests: IAPViewModelTestCase {
 
 	private var purchaseTrialCell: Item {
 		return .purchaseCell(.init(productName: LocalizedString.getValue("purchase.product.trial"),
-		                           productDetail: nil,
+		                           productDetail: LocalizedString.getValue("purchase.product.trial.hint"),
 		                           price: LocalizedString.getValue("purchase.product.pricing.free"),
 		                           purchaseDetail: LocalizedString.getValue("purchase.product.trial.duration"),
 		                           productIdentifier: .thirtyDayTrial))

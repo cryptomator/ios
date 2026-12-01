@@ -51,15 +51,6 @@
       "zh-Hant",
     ],
   },
-  "packages": [
-    {
-      "kind": "remote",
-      "repository": "https://github.com/tikhop/TPInAppReceipt.git",
-      "version": {
-        "up-to-next-minor-version": "3.3.0",
-      },
-    },
-  ],
   "files": [
     { "path": "CryptomatorCommon" },
     {
@@ -304,6 +295,7 @@
           "kind": "group",
           "path": "Purchase",
           "children": [
+            { "path": "EntitlementSource.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "IAPHeaderView.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "IAPViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "LifetimeUpgradeViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -873,6 +865,7 @@
           "kind": "group",
           "path": "Mocks",
           "children": [
+            { "path": "EntitlementSourceMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "IAPManagerMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "IAPStoreMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "PaymentQueuingMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -885,7 +878,10 @@
           "kind": "group",
           "path": "Purchase",
           "children": [
+            { "path": "EntitlementMappingTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "IAPViewModelTestCase.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "PremiumManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "PurchaseErrorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "PurchaseViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "StoreObserverTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "UpgradeViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -1179,10 +1175,6 @@
       "package-product-members": [
         {
           "product-name": "CryptomatorCommon",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "TPInAppReceipt",
-          "product-name": "TPInAppReceipt",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

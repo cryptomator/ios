@@ -52,6 +52,10 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		return LocalizedString.getValue("settings.aboutCryptomator.hasFullVersion.footer")
 	}
 
+	var isRestoringPurchase: Bool {
+		restorePurchaseCellViewModel.isLoading.value
+	}
+
 	var showDebugModeWarning: AnyPublisher<Void, Never> {
 		return showDebugModeWarningPublisher.eraseToAnyPublisher()
 	}
@@ -63,7 +67,7 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 	private var _sections: [Section<SettingsSection>] {
 		var sections: [Section<SettingsSection>] = []
 		if !hasFullVersion {
-			sections.append(Section(id: .unlockFullVersionSection, elements: [unlockFullVersionCellViewModel]))
+			sections.append(Section(id: .unlockFullVersionSection, elements: [unlockFullVersionCellViewModel, restorePurchaseCellViewModel]))
 		}
 		sections.append(contentsOf: [
 			Section(id: .cloudServiceSection, elements: [
@@ -116,9 +120,11 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		return ButtonCellViewModel.createDisclosureButton(action: .showUnlockFullVersion, title: LocalizedString.getValue("settings.unlockFullVersion"), detailTitle: detailTitle, image: image, cellStyle: .subtitle)
 	}
 
+	private let restorePurchaseCellViewModel = LoadingButtonCellViewModel<SettingsButtonAction>(action: .restorePurchase, title: LocalizedString.getValue("purchase.restorePurchase.button"))
 	private let cacheSizeCellViewModel = LoadingWithLabelCellViewModel(title: LocalizedString.getValue("settings.cacheSize"))
 	private let clearCacheButtonCellViewModel = ButtonCellViewModel<SettingsButtonAction>(action: .clearCache, title: LocalizedString.getValue("settings.clearCache"), isEnabled: false)
 	private var cryptomatorSettings: CryptomatorSettings
+	private let iapManager: IAPManager
 
 	private lazy var debugModeViewModel: SwitchCellViewModel = {
 		let viewModel = SwitchCellViewModel(title: LocalizedString.getValue("settings.debugMode"), isOn: cryptomatorSettings.debugModeEnabled)
@@ -132,8 +138,9 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 	private var subscribers = Set<AnyCancellable>()
 	private lazy var showDebugModeWarningPublisher = PassthroughSubject<Void, Never>()
 
-	init(cryptomatorSettings: CryptomatorSettings = CryptomatorUserDefaults.shared) {
+	init(cryptomatorSettings: CryptomatorSettings = CryptomatorUserDefaults.shared, iapManager: IAPManager = StoreObserver.shared) {
 		self.cryptomatorSettings = cryptomatorSettings
+		self.iapManager = iapManager
 	}
 
 	func refreshCacheSize() async throws {
@@ -156,8 +163,18 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		try await refreshCacheSize()
 	}
 
-	func restorePurchase() async throws -> RestoreTransactionsResult {
-		return try await StoreObserver.shared.restore()
+	func restorePurchase() -> Task<RestoreTransactionsResult, Error> {
+		restorePurchaseCellViewModel.isLoading.value = true
+		return Task {
+			defer {
+				restorePurchaseCellViewModel.isLoading.value = false
+			}
+			do {
+				return try await iapManager.restore()
+			} catch {
+				throw PurchaseError.map(error)
+			}
+		}
 	}
 
 	func enableDebugMode() {

@@ -193,7 +193,9 @@
 "onboarding.button.continue" = "Continue";
 
 "purchase.beginFreeTrial.alert.title" = "Trial Unlocked";
+"purchase.beginFreeTrial.alert.message" = "You can now use the full version of Cryptomator until %@. This is not a subscription: the trial ends on its own and nothing is charged. After that, your vaults stay accessible in read-only mode.";
 "purchase.expiredTrial" = "Your trial has expired.";
+"purchase.footer.platformInfo" = "Unlocks Cryptomator on your iPhone and iPad.";
 "purchase.footer.privacyPolicy" = "Privacy Policy";
 "purchase.footer.termsOfUse" = "Terms of Use";
 "purchase.header.feature.familySharing" = "Family sharing";
@@ -207,6 +209,7 @@
 "purchase.product.trial" = "30-Day Trial";
 "purchase.product.trial.expirationDate" = "Expiration Date: %@";
 "purchase.product.trial.duration" = "for 30 days";
+"purchase.product.trial.hint" = "Try all features risk-free.";
 "purchase.product.yearlySubscription" = "Yearly Subscription";
 "purchase.product.yearlySubscription.duration" = "yearly";
 "purchase.readOnlyMode.alert.title" = "Read-Only Mode";
@@ -216,7 +219,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "You can now use the full version of Cryptomator for a limited time. Your trial expires on %@. After that, your vaults will still be accessible in read-only mode.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restore Successful";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "No Full Version";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "We were unable to find a previously purchased full version that could be restored. Please try another option.";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "We couldn't find a full version purchase for your Apple Account. Common reasons:\n\n• You bought the separate app \"Cryptomator: Full Version\". Its purchase doesn't carry over, so keep using that app.\n• You bought it with a different Apple Account. Check Settings > [your name] > Media & Purchases.\n• A purchase shared through Family Sharing can take a while to arrive. Try again later.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Eligible for Upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "It seems like that you are trying to upgrade from an older version of Cryptomator. In that case, please select the \"Upgrade Offer\" option instead.";
 "purchase.retry.button" = "Retry";

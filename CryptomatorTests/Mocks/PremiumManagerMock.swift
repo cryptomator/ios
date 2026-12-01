@@ -9,6 +9,7 @@
 import Foundation
 @testable import Cryptomator
 
+@MainActor
 final class PremiumManagerTypeMock: PremiumManagerType {
 	// MARK: - refreshStatus
 
@@ -17,11 +18,29 @@ final class PremiumManagerTypeMock: PremiumManagerType {
 		refreshStatusCallsCount > 0
 	}
 
-	var refreshStatusClosure: (() -> Void)?
+	var refreshStatusClosure: (() async -> Void)?
 
-	func refreshStatus() {
+	func refreshStatus() async {
 		refreshStatusCallsCount += 1
-		refreshStatusClosure?()
+		await refreshStatusClosure?()
+	}
+
+	// MARK: - restoreFromAppStore
+
+	var restoreFromAppStoreThrowableError: Error?
+	var restoreFromAppStoreCallsCount = 0
+	var restoreFromAppStoreCalled: Bool {
+		restoreFromAppStoreCallsCount > 0
+	}
+
+	var restoreFromAppStoreReturnValue: RestoreTransactionsResult!
+
+	func restoreFromAppStore() async throws -> RestoreTransactionsResult {
+		if let error = restoreFromAppStoreThrowableError {
+			throw error
+		}
+		restoreFromAppStoreCallsCount += 1
+		return restoreFromAppStoreReturnValue
 	}
 
 	// MARK: - trialExpirationDate

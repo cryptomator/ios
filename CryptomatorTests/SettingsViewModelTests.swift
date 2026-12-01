@@ -7,6 +7,7 @@
 //
 
 import Dependencies
+import StoreKit
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
@@ -45,6 +46,23 @@ class SettingsViewModelTests: XCTestCase {
 				return
 			}
 			XCTAssertEqual(.showUnlockFullVersion, cellViewModel.action)
+		}
+	}
+
+	func testNonPayingUserSeesRestorePurchase() {
+		withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			self.cryptomatorSettingsMock.hasRunningSubscription = false
+			self.cryptomatorSettingsMock.fullVersionUnlocked = false
+			self.settingsViewModel = self.createSettingsViewModel()
+			guard let section = self.getSection(for: .unlockFullVersionSection) else {
+				XCTFail("Missing unlockFullVersionSection")
+				return
+			}
+			let restoreCell = section.elements.compactMap { $0 as? LoadingButtonCellViewModel<SettingsButtonAction> }.first { $0.action == .restorePurchase }
+			XCTAssertNotNil(restoreCell)
 		}
 	}
 
@@ -101,6 +119,46 @@ class SettingsViewModelTests: XCTestCase {
 			let upgradeCell = aboutSection.elements.compactMap { $0 as? ButtonCellViewModel<SettingsButtonAction> }.first { $0.action == .showUpgradeToLifetime }
 			XCTAssertNil(upgradeCell)
 		}
+	}
+
+	func testRestorePurchaseMapsCancelledSignInAndStopsLoading() async {
+		let iapManagerMock = IAPManagerMock()
+		iapManagerMock.restoreThrowableError = StoreKitError.userCancelled
+		settingsViewModel = withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
+		}
+		await XCTAssertThrowsAsyncError(try await settingsViewModel.restorePurchase().value) { error in
+			XCTAssertEqual(PurchaseError.paymentCancelled as NSError, error as NSError)
+		}
+		XCTAssertFalse(settingsViewModel.isRestoringPurchase)
+	}
+
+	func testRestorePurchaseIsLoadingUntilRestoreFinishes() async throws {
+		let iapManagerMock = IAPManagerMock()
+		let restoreStarted = OneShotSignal<Void>()
+		let restoreGate = OneShotSignal<Void>()
+		iapManagerMock.restoreClosure = {
+			restoreStarted.fulfill(())
+			try await restoreGate.value
+			return .restoredFullVersion
+		}
+		settingsViewModel = withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
+		}
+		let restore = settingsViewModel.restorePurchase()
+		XCTAssertTrue(settingsViewModel.isRestoringPurchase)
+		try await restoreStarted.value
+		XCTAssertTrue(settingsViewModel.isRestoringPurchase)
+		restoreGate.fulfill(())
+		let result = try await restore.value
+		XCTAssertEqual(.restoredFullVersion, result)
+		XCTAssertFalse(settingsViewModel.isRestoringPurchase)
 	}
 
 	// - MARK: Cache Section

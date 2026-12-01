@@ -121,49 +121,38 @@ extension MainCoordinator: RemoveVaultDelegate {
 extension MainCoordinator: StoreObserverDelegate {
 	func purchaseDidSucceed(transaction: PurchaseTransaction) {
 		switch transaction {
-		case .fullVersion, .yearlySubscription:
+		case .fullVersion:
 			showFullVersionAlert()
-			// Temporarily added for December 2026 Sale
-			NotificationCenter.default.post(name: .purchasedFullVersionNotification, object: nil)
 		case let .freeTrial(expiresOn):
 			showTrialAlert(expirationDate: expiresOn)
-		case .unknown:
+		case .yearlySubscription, .unknown:
 			break
 		}
 	}
 
 	private func showFullVersionAlert() {
-		showAlert { [weak self] in
-			guard let navigationController = self?.navigationController else {
-				return
-			}
-			Task {
-				await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: navigationController)
-				if let windowScene = navigationController.view.window?.windowScene {
-					SKStoreReviewController.requestReview(in: windowScene)
-				}
+		let presentingViewController = topmostPresentingViewController()
+		Task {
+			await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: presentingViewController)
+			if let windowScene = presentingViewController.view.window?.windowScene {
+				AppStore.requestReview(in: windowScene)
 			}
 		}
 	}
 
 	private func showTrialAlert(expirationDate: Date) {
-		showAlert { [weak self] in
-			guard let navigationController = self?.navigationController else {
-				return
-			}
-			Task {
-				await PurchaseAlert.showForTrial(title: LocalizedString.getValue("purchase.beginFreeTrial.alert.title"), expirationDate: expirationDate, on: navigationController)
-			}
+		let presentingViewController = topmostPresentingViewController()
+		Task {
+			await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: presentingViewController)
 		}
 	}
 
-	private func showAlert(_ showAlertCall: @escaping @MainActor @Sendable () -> Void) {
-		guard navigationController.presentedViewController == nil else {
-			DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-				self?.showAlert(showAlertCall)
-			}
-			return
+	private func topmostPresentingViewController() -> UIViewController {
+		var presentingViewController: UIViewController = navigationController
+		while let presentedViewController = presentingViewController.presentedViewController, !presentedViewController.isBeingDismissed {
+			presentingViewController = presentedViewController
 		}
+		return presentingViewController
 	}
 }
 

@@ -15,11 +15,32 @@ enum PurchaseAlert {
 		await presentingViewController.presentAlert(title: title, message: LocalizedString.getValue("purchase.unlockedFullVersion.message"))
 	}
 
-	static func showForTrial(title: String, expirationDate: Date, on presentingViewController: UIViewController) async {
+	static func showForTrialStarted(expirationDate: Date, on presentingViewController: UIViewController) async {
+		await showForTrial(title: LocalizedString.getValue("purchase.beginFreeTrial.alert.title"),
+		                   messageKey: "purchase.beginFreeTrial.alert.message",
+		                   expirationDate: expirationDate,
+		                   on: presentingViewController)
+	}
+
+	private static func showForTrial(title: String, messageKey: String, expirationDate: Date, on presentingViewController: UIViewController) async {
 		let formatter = DateFormatter()
 		formatter.dateStyle = .short
-		let message = String(format: LocalizedString.getValue("purchase.restorePurchase.validTrialFound.alert.message"), formatter.string(from: expirationDate))
+		let message = String(format: LocalizedString.getValue(messageKey), formatter.string(from: expirationDate))
 		await presentingViewController.presentAlert(title: title, message: message)
+	}
+
+	static func showForRestoreResult(_ result: RestoreTransactionsResult, eligibleForUpgrade: Bool, on presentingViewController: UIViewController) async {
+		switch result {
+		case .restoredFullVersion:
+			await showForFullVersion(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionFound.alert.title"), on: presentingViewController)
+		case let .restoredFreeTrial(expiresOn):
+			await showForTrial(title: LocalizedString.getValue("purchase.restorePurchase.validTrialFound.alert.title"),
+			                   messageKey: "purchase.restorePurchase.validTrialFound.alert.message",
+			                   expirationDate: expiresOn,
+			                   on: presentingViewController)
+		case .noRestorablePurchases:
+			await showForNoRestorablePurchases(on: presentingViewController, eligibleForUpgrade: eligibleForUpgrade)
+		}
 	}
 
 	static func showForNoRestorablePurchases(on presentingViewController: UIViewController, eligibleForUpgrade: Bool) async {
@@ -28,7 +49,7 @@ enum PurchaseAlert {
 			                                            message: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.message"))
 		} else {
 			await presentingViewController.presentAlert(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.title"),
-			                                            message: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.message"))
+			                                            message: LocalizedString.getValue("purchase.restorePurchase.noPurchaseFound.alert.message"))
 		}
 	}
 

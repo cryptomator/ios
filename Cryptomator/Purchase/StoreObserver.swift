@@ -16,7 +16,6 @@ protocol PaymentQueuing {
 	func add(_ observer: SKPaymentTransactionObserver)
 	func remove(_ observer: SKPaymentTransactionObserver)
 	func add(_ payment: SKPayment)
-	func restoreCompletedTransactions()
 	func finishTransaction(_ transaction: SKPaymentTransaction)
 }
 
@@ -51,7 +50,7 @@ enum PurchaseTransaction: Equatable, Sendable {
 }
 
 class StoreObserver: NSObject, IAPManager {
-	static let shared = StoreObserver(cryptomatorSettings: CryptomatorUserDefaults.shared, premiumManager: PremiumManager.shared)
+	static let shared = StoreObserver(premiumManager: PremiumManager.shared)
 
 	var isAuthorizedForPayments: Bool {
 		return SKPaymentQueue.canMakePayments()
@@ -60,14 +59,11 @@ class StoreObserver: NSObject, IAPManager {
 	weak var fallbackDelegate: StoreObserverDelegate?
 
 	private var runningPayments = [String: OneShotSignal<PurchaseTransaction>]()
-	private var runningRestore: OneShotSignal<RestoreTransactionsResult>?
-	private var cryptomatorSettings: CryptomatorSettings
 	private let premiumManager: PremiumManagerType
 	private let queue: PaymentQueuing
 
-	init(queue: PaymentQueuing = SKPaymentQueue.default(), cryptomatorSettings: CryptomatorSettings, premiumManager: PremiumManagerType) {
+	init(queue: PaymentQueuing = SKPaymentQueue.default(), premiumManager: PremiumManagerType) {
 		self.queue = queue
-		self.cryptomatorSettings = cryptomatorSettings
 		self.premiumManager = premiumManager
 	}
 
@@ -81,13 +77,10 @@ class StoreObserver: NSObject, IAPManager {
 	}
 
 	func restore() async throws -> RestoreTransactionsResult {
-		let result = OneShotSignal<RestoreTransactionsResult>()
-		runningRestore = result
-		queue.restoreCompletedTransactions()
-		return try await result.value
+		return try await premiumManager.restoreFromAppStore()
 	}
 
-	fileprivate func handlePurchased(_ transaction: SKPaymentTransaction) {
+	fileprivate func handlePurchased(_ transaction: SKPaymentTransaction, runningPayment: OneShotSignal<PurchaseTransaction>?) {
 		DDLogInfo("Purchased \(transaction.payment.productIdentifier)")
 
 		let maybeProductIdentifier = ProductIdentifier(rawValue: transaction.payment.productIdentifier)
@@ -108,8 +101,14 @@ class StoreObserver: NSObject, IAPManager {
 			transactionType = .unknown
 		}
 		queue.finishTransaction(transaction)
-		guard let runningPayment = runningPayments.removeValue(forKey: transaction.payment.productIdentifier) else {
-			fallbackDelegate?.purchaseDidSucceed(transaction: transactionType)
+		guard let runningPayment else {
+			switch transactionType {
+			case .fullVersion, .freeTrial:
+				fallbackDelegate?.purchaseDidSucceed(transaction: transactionType)
+			case .yearlySubscription, .unknown:
+				// Every subscription renewal arrives as an unsolicited purchase, so it is finished without an alert
+				break
+			}
 			return
 		}
 		runningPayment.fulfill(transactionType)
@@ -183,63 +182,44 @@ extension StoreObserver: SKPaymentTransactionObserver {
 		}
 	}
 
-	nonisolated func paymentQueue(_ queue: SKPaymentQueue, restoreCompletedTransactionsFailedWithError error: Error) {
-		DDLogError("Restoring completed transactions failed with error: \(error)")
-		DispatchQueue.main.async {
-			guard let runningRestore = self.runningRestore else {
-				DDLogError("Missing running restore to reject")
-				return
-			}
-			runningRestore.reject(error)
-		}
-	}
-
-	nonisolated func paymentQueueRestoreCompletedTransactionsFinished(_ queue: SKPaymentQueue) {
-		DDLogInfo("Restoring completed transactions finished")
-		DispatchQueue.main.async {
-			self.handleRestoreCompletedTransactionsFinished()
-		}
-	}
-
 	nonisolated func paymentQueue(_ queue: SKPaymentQueue, didRevokeEntitlementsForProductIdentifiers productIdentifiers: [String]) {
 		DDLogInfo("Revoke entitlements for product identifiers: \(productIdentifiers)")
-		DispatchQueue.main.async {
-			self.premiumManager.refreshStatus()
+		Task { @MainActor in
+			await self.premiumManager.refreshStatus()
 		}
 	}
 
 	private func handleUpdatedTransactions(_ transactions: [SKPaymentTransaction]) {
-		premiumManager.refreshStatus()
+		var purchasedTransactions = [(transaction: SKPaymentTransaction, runningPayment: OneShotSignal<PurchaseTransaction>?)]()
 		var restoredTransactions = [SKPaymentTransaction]()
 		for transaction in transactions {
 			switch transaction.transactionState {
 			case .purchasing:
 				break
 			case .purchased:
-				handlePurchased(transaction)
+				purchasedTransactions.append((transaction, runningPayments.removeValue(forKey: transaction.payment.productIdentifier)))
 			case .failed:
 				handleFailed(transaction)
 			case .restored:
-				restoredTransactions.append(transaction) // handled below in bulk
+				restoredTransactions.append(transaction)
 			case .deferred:
 				handleDeferred(transaction)
 			@unknown default:
 				fatalError("Unknown payment transaction case")
 			}
 		}
-		if !restoredTransactions.isEmpty {
-			handleRestored(restoredTransactions)
+		guard !purchasedTransactions.isEmpty || !restoredTransactions.isEmpty else {
+			return
 		}
-	}
-
-	private func handleRestoreCompletedTransactionsFinished() {
-		premiumManager.refreshStatus()
-		if cryptomatorSettings.hasRunningSubscription || cryptomatorSettings.fullVersionUnlocked {
-			runningRestore?.fulfill(.restoredFullVersion)
-		} else if let trialExpirationDate = cryptomatorSettings.trialExpirationDate, trialExpirationDate > Date() {
-			runningRestore?.fulfill(.restoredFreeTrial(expiresOn: trialExpirationDate))
-		} else {
-			runningRestore?.fulfill(.noRestorablePurchases)
+		// Callers read the premium status right after a purchase completes, so it is written before the transactions are handled
+		Task { [purchasedTransactions, restoredTransactions] in
+			await premiumManager.refreshStatus()
+			for (transaction, runningPayment) in purchasedTransactions {
+				handlePurchased(transaction, runningPayment: runningPayment)
+			}
+			if !restoredTransactions.isEmpty {
+				handleRestored(restoredTransactions)
+			}
 		}
 	}
 }

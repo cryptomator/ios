@@ -17,6 +17,17 @@ class PurchaseFooterView: UITableViewHeaderFooterView {
 		return button
 	}()
 
+	private lazy var platformInfoLabel: UILabel = {
+		let label = UILabel()
+		label.text = LocalizedString.getValue("purchase.footer.platformInfo")
+		label.font = font
+		label.textColor = .secondaryLabel
+		label.textAlignment = .center
+		label.numberOfLines = 0
+		label.adjustsFontForContentSizeCategory = true
+		return label
+	}()
+
 	private lazy var purchaseActionStack: UIStackView = {
 		let stack = UIStackView(arrangedSubviews: [restorePurchaseButton])
 		stack.alignment = .center
@@ -58,7 +69,7 @@ class PurchaseFooterView: UITableViewHeaderFooterView {
 	}
 
 	func setupViews() {
-		let stack = UIStackView(arrangedSubviews: [purchaseActionStack, legalInfoStack])
+		let stack = UIStackView(arrangedSubviews: [platformInfoLabel, purchaseActionStack, legalInfoStack])
 		stack.axis = .vertical
 		stack.alignment = .center
 		stack.spacing = 32

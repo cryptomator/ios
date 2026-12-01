@@ -46,7 +46,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 			DDLogError("Setting up OneDrive failed with error: \(error)")
 		}
 
-		// Set up payment queue
+		// Set up purchase observers
+		PremiumManager.shared.startObservingTransactionUpdates()
 		SKPaymentQueue.default().add(StoreObserver.shared)
 		return true
 	}

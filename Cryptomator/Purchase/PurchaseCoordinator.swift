@@ -42,7 +42,7 @@ class PurchaseCoordinator: Coordinator {
 
 	func freeTrialStarted(expirationDate: Date) {
 		Task {
-			await PurchaseAlert.showForTrial(title: LocalizedString.getValue("purchase.beginFreeTrial.alert.title"), expirationDate: expirationDate, on: navigationController)
+			await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: navigationController)
 			unlockedPro()
 		}
 	}
@@ -51,34 +51,20 @@ class PurchaseCoordinator: Coordinator {
 		Task {
 			await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: navigationController)
 			if let windowScene = navigationController.view.window?.windowScene {
-				SKStoreReviewController.requestReview(in: windowScene)
+				AppStore.requestReview(in: windowScene)
 			}
 			if transaction == .fullVersion, CryptomatorUserDefaults.shared.hasRunningSubscription {
 				await PurchaseAlert.showForSubscriptionCancelGuide(on: navigationController)
 			}
 			unlockedPro()
 		}
-		// Temporarily added for December 2026 Sale
-		NotificationCenter.default.post(name: .purchasedFullVersionNotification, object: nil)
 	}
 
 	func handleRestoreResult(_ result: RestoreTransactionsResult) {
-		switch result {
-		case .restoredFullVersion:
-			Task {
-				await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionFound.alert.title"), on: navigationController)
+		Task {
+			await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: UpgradeChecker.shared.isEligibleForUpgrade(), on: navigationController)
+			if result != .noRestorablePurchases {
 				unlockedPro()
-			}
-		case let .restoredFreeTrial(expiresOn):
-			Task {
-				await PurchaseAlert.showForTrial(title: LocalizedString.getValue("purchase.restorePurchase.validTrialFound.alert.title"),
-				                                 expirationDate: expiresOn,
-				                                 on: navigationController)
-				unlockedPro()
-			}
-		case .noRestorablePurchases:
-			Task {
-				await PurchaseAlert.showForNoRestorablePurchases(on: navigationController, eligibleForUpgrade: UpgradeChecker.shared.isEligibleForUpgrade())
 			}
 		}
 	}

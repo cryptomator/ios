@@ -17,7 +17,7 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 
 	private let viewModel: SettingsViewModel
 	private var observer: NSObjectProtocol?
-	private var subscriber: AnyCancellable?
+	private var subscribers = Set<AnyCancellable>()
 
 	init(viewModel: SettingsViewModel) {
 		self.viewModel = viewModel
@@ -34,9 +34,12 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 				self?.refreshCacheSize()
 			}
 		}
-		subscriber = viewModel.showDebugModeWarning.sink { [weak self] in
+		viewModel.showDebugModeWarning.sink { [weak self] in
 			self?.showDebugModeAlert()
-		}
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .premiumStatusDidRefresh, object: PremiumManager.shared).sink { [weak self] _ in
+			self?.refreshRows()
+		}.store(in: &subscribers)
 	}
 
 	override func viewWillAppear(_ animated: Bool) {
@@ -93,6 +96,20 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 		coordinator?.openRateApp()
 	}
 
+	func restorePurchase() {
+		let restore = viewModel.restorePurchase()
+		Task {
+			do {
+				let result = try await restore.value
+				await coordinator?.showRestoreResult(result)
+			} catch PurchaseError.paymentCancelled {
+				return
+			} catch {
+				coordinator?.handleError(error, for: self)
+			}
+		}
+	}
+
 	func showDebugModeAlert() {
 		let alertController = UIAlertController(title: LocalizedString.getValue("common.alert.attention.title"), message: LocalizedString.getValue("settings.debugMode.alert.message"), preferredStyle: .alert)
 		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.enable"), style: .default) { _ in
@@ -140,12 +157,10 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 		case .showManageSubscriptions:
 			coordinator?.showManageSubscriptions()
 		case .restorePurchase:
-			Task {
-				guard (try? await viewModel.restorePurchase()) != nil else {
-					return
-				}
-				refreshRows()
+			guard !viewModel.isRestoringPurchase else {
+				return
 			}
+			restorePurchase()
 		case .showShortcutsGuide:
 			coordinator?.openShortcutsGuide()
 		case .none:
@@ -154,7 +169,6 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 	}
 
 	private func refreshRows() {
-		PremiumManager.shared.refreshStatus()
 		applySnapshot(sections: viewModel.sections, animatingDifferences: false)
 	}
 }
