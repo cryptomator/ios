@@ -77,7 +77,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Ime mape";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Ime mape ne može biti prazno.";
 "chooseFolder.createNewFolder.progress" = "Izrada mape…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nije mogao biti pronađen.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" već postoji.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ima neočekivanu vrstu stavke.";
