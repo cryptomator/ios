@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nama Folder";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Nama Folder tidak boleh kosong.";
 "chooseFolder.createNewFolder.progress" = "Membuat Folder…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" tidak ditemukan.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" sudah ada.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" memiliki jenis item yang tidak terduga.";
