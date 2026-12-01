@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Mapes nosaukums";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Mapes nosaukums nevar būt tukšs.";
 "chooseFolder.createNewFolder.progress" = "Izveido mapi…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nevarēja atrast.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" jau pastāv.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ir neparedzēts vienuma veids.";
