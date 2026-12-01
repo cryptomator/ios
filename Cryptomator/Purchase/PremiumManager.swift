@@ -142,9 +142,10 @@ class PremiumManager: PremiumManagerType {
 		                                removesMissingGrantAtOnce: removesMissingGrantsAtOnce)
 		cryptomatorSettings.hasRunningSubscription = subscription.isGranted
 		cryptomatorSettings.subscriptionMissingSince = subscription.missingSince
-		if scan.isComplete {
-			let trial = scan.entitlements.first { $0.productIdentifier == .thirtyDayTrial }
-			cryptomatorSettings.trialExpirationDate = trial.flatMap { trialExpirationDate(for: $0.originalPurchaseDate) }
+		if let trial = scan.entitlements.first(where: { $0.productIdentifier == .thirtyDayTrial }) {
+			cryptomatorSettings.trialExpirationDate = trialExpirationDate(for: trial.originalPurchaseDate)
+		} else if scan.isComplete {
+			cryptomatorSettings.trialExpirationDate = nil
 		}
 	}
 

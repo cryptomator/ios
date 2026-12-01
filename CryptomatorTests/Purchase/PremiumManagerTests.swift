@@ -73,6 +73,13 @@ class PremiumManagerTests: XCTestCase {
 		XCTAssertNil(settings.trialExpirationDate)
 	}
 
+	func testIncompleteScanWithVerifiedTrialSetsTrial() async throws {
+		source.currentEntitlementsScans = [scan([.thirtyDayTrial], isComplete: false)]
+		await manager.refreshStatus()
+		let expectedDate = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 30, to: currentDate))
+		XCTAssertEqual(expectedDate, settings.trialExpirationDate)
+	}
+
 	func testIncompleteScanLeavesTrial() async {
 		let trialExpirationDate = currentDate.addingTimeInterval(24 * hour)
 		settings.trialExpirationDate = trialExpirationDate
