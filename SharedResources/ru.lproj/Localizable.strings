@@ -36,8 +36,10 @@
 
 "accountList.header.title" = "Аутентификации";
 "accountList.emptyList.message" = "Нажмите, чтобы добавить аккаунт";
+"accountList.missingCredential" = "Нет учётных данных";
 "accountList.signOut.alert.title" = "Удалить связанные хранилища?";
 "accountList.signOut.alert.message" = "При выходе из системы все связанные хранилища будут удалены из списка. Сами зашифрованные данные не удаляются. Позже вы можете опять войти и снова добавить хранилища.";
+"accountList.signOut.error.cleanupFailed" = "При выходе не удалось удалить учётную запись и её хранилища полностью. Для завершения выйдите снова.";
 
 "addVault.title" = "Добавить хранилище";
 "addVault.createNewVault.title" = "Создать хранилище";
@@ -80,9 +82,13 @@
 "chooseFolder.createNewFolder.cells.name" = "Имя папки";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Имя папки не может быть пустым.";
 "chooseFolder.createNewFolder.progress" = "Создание папки…";
+
+"cloudProvider.error.deletionIncomplete" = "\"%@\" не удалось удалить полностью.";
+"cloudProvider.error.invalidPath" = "\"%@\" не является допустимым путём.";
 "cloudProvider.error.itemNotFound" = "Не удалось найти \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" уже существует.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" содержит неподдерживаемый тип.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "Перемещение \"%@\" выполнено, но на прежнем месте есть остатки.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Родительская папка \"%@\" не существует.";
 "cloudProvider.error.pageTokenInvalid" = "Не удалось продолжить загрузку содержимого папки.";
 "cloudProvider.error.quotaInsufficient" = "Недостаточно места на устройстве хранения данных.";
@@ -92,6 +98,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Вход";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Вы вошли с помощью другой учётной записи. Попробуйте ещё раз, войдя с оригинальной учётной записью %@.";
 "cloudProvider.error.noInternetConnection" = "Для этой операции требуется подключение к Интернету.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "В \"%@\" произошли изменения при отправке. Повторите попытку.";
+
+"cloudProviderAccount.error.accountNotFound" = "Не найдены данные для этой учётной записи. Выйдите и войдите снова.";
 
 "cloudProviderType.localFileSystem" = "Другой файловый провайдер";
 "cloudProviderType.sharePoint.secondary" = "вкл. Microsoft Teams";
@@ -106,6 +115,7 @@
 "fileProvider.error.defaultLock.title" = "Требуется разблокировка";
 "fileProvider.error.defaultLock.message" = "Хранилище должно быть разблокировано, чтобы получить доступ к его содержимому.";
 "fileprovider.error.unauthorized.text" = "Отказано в доступе к хранилищу \"%@\". Откройте главное приложение, чтобы проверить соединение и при необходимости заново авторизоваться.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" удалить невозможно, поскольку при более раннем перемещении в этом хранилище файлы могли остаться в облаке. Удаление папок может привести к удалению файлов из перемещённой папки. Обратитесь за помощью в службу поддержки Cryptomator.";
 "fileProvider.error.unlockButton" = "Разблокировать";
 "fileProvider.clearFileFromCache.title" = "Удалить файл из кэша";
 "fileProvider.clearFileFromCache.message" = "Эта операция удаляет только локальный файл с вашего устройства, но не из облака.";
@@ -115,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "Невозможно определить прогресс. Он может продолжаться в фоновом режиме.";
 "fileProvider.uploadProgress.title" = "Загрузка…";
 "fileProvider.uploadProgress.missingDomainError" = "Домен не найден.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator не смог подключиться к расширению приложения \"Файлы\". Откройте приложение Cryptomator и повторите попытку.";
+"fileProviderXPCConnector.error.domainNotFound" = "Хранилище не найдено в приложении \"Файлы\". Откройте приложение Cryptomator и повторите попытку.";
 
 "getFolderIntent.error.missingPath" = "Не указан путь. Укажите правильный путь, по которому должна быть возвращена папка.";
 "getFolderIntent.error.noVaultSelected" = "Не выбрано хранилище.";
@@ -294,6 +307,7 @@
 "unlockVault.button.unlock" = "Разблокировать";
 "unlockVault.button.unlockVia" = "Разблокировать через %@";
 "unlockVault.password.footer" = "Введите пароль для \"%@\".";
+"unlockVault.error.incorrectPassword" = "Неверный пароль. Попробуйте ещё раз.";
 "unlockVault.enableBiometricalUnlock.switch" = "Использовать %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Вместо разблокирования хранилища с помощью пароля, его можно разблокировать через %@.";
 "unlockVault.evaluatePolicy.reason" = "Разблокировка хранилища";
@@ -337,6 +351,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Разблокировка потребуется, если хранилище остаётся неактивным в течение %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Разблокировка потребуется только при блокировке вручную.";
 "vaultDetail.locked.footer" = "Хранилище сейчас заблокировано.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Хранилище перемещено, но некоторые его файлы не могут быть удалены из \"%@\". Эту папку можно удалить в облачном хранилище.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator обнаружил существующее хранилище в этом месте.\nЧтобы переместить хранилище, вернитесь и выберите другую папку.";
 "vaultDetail.moveVault.progress" = "Перемещение…";
 "vaultDetail.removeVault.footer" = "Будет удалено только хранилище из списка, но не зашифрованные файлы.";
