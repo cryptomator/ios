@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "اسم المجلد";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "اسم المجلد لا يمكن أن يكون فارغاً.";
 "chooseFolder.createNewFolder.progress" = "جاري إنشاء مجلد…";
-
 "cloudProvider.error.itemNotFound" = "تعذر العثور على \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "%@\" موجود مسبقاً.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" يحتوي على نوع عنصر غير متوقع.";
