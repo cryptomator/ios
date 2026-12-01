@@ -169,7 +169,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sasa unaweza kutumia toleo kamili la Cryptomator kwa muda mdogo. Jaribio lako linaisha kwenye %@. Baada ya hapo, vaults zako bado zitapatikana katika hali ya kusoma-tu.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Urejeshi Imefanikiwa";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Hakuna Toleo Kamili";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Hatukuweza kupata toleo kamili lililonunuliwa hapo awali ambalo linaweza kurejeshwa. Tafadhali jaribu chaguo jingine.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Inastahiki kwa Kuboresha";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Inaonekana kama kwamba unajaribu kuboresha kutoka kwa toleo la zamani la Cryptomator. Katika kesi hiyo, tafadhali chagua chaguo la \"Boresha Ofa\" badala yake.";
 "purchase.retry.button" = "Jaribu tena";
