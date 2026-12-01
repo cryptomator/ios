@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nombre de la carpeta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "El nombre de la carpeta no puede estar vacío.";
 "chooseFolder.createNewFolder.progress" = "Creando carpeta…";
-
 "cloudProvider.error.itemNotFound" = "No se pudo encontrar \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" ya existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tiene un tipo de elemento inesperado.";
