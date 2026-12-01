@@ -216,7 +216,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Du kan nu bruge den fulde version af Cryptomator i en begrænset periode. Din prøveperiode udløber %@. Derefter vil dine bokse stadig være tilgængelige i skrivebeskyttet tilstand.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Gendannelse lykkedes";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Ingen fuld version";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Vi kunne ikke finde en tidligere købt fuld version, som vi kunne gendanne. Prøv venligst en anden mulighed.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Kvalificeret til opgradering";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Det ser ud til du prøver at opgradere fra en ældre version af Cryptomator. I så fald skal du vælge \"Tilbud på opgradering\"-muligheden i stedet.";
 "purchase.retry.button" = "Prøv igen";
