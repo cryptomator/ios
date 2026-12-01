@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "資料夾名稱";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "資料夾名稱不得為空。";
 "chooseFolder.createNewFolder.progress" = "建立資料夾中…";
-
 "cloudProvider.error.itemNotFound" = "找不到「%@」。";
 "cloudProvider.error.itemAlreadyExists" = "「%@」已經存在。";
 "cloudProvider.error.itemTypeMismatch" = "「%@」為非預期的文件類型。";
