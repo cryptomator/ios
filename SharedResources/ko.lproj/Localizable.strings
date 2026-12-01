@@ -80,7 +80,6 @@
 "chooseFolder.createNewFolder.cells.name" = "폴더 이름";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "폴더 이름은 비워둘 수 없습니다.";
 "chooseFolder.createNewFolder.progress" = "폴더 생성 중...";
-
 "cloudProvider.error.itemNotFound" = "\"%@\"을(를) 찾을 수 없습니다.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\"이(가) 이미 존재합니다.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\"의 파일 타입이 올바르지 않습니다.";
