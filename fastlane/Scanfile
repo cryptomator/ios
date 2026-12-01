@@ -1,5 +1,5 @@
 scheme("AllTests")
-device("iPhone 17")
+device("iPhone 18 Pro")
 clean(true)
 output_types("html")
 skip_slack(true)

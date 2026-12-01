@@ -1,10 +1,9 @@
-# Workaround: https://www.jessesquires.com/blog/2024/01/04/simctl-status_bar-still-broken/
-ios_version("16.0")
+ios_version("27.2")
 
-# A list of devices you want to take the screenshots from
+# The largest iPhone and iPad sizes are the ones App Store Connect requires; it scales them down for smaller devices.
 devices([
-  "iPhone 14 Pro Max",
-  "iPad Pro (12.9-inch) (5th generation)",
+  "iPhone 18 Pro Max",
+  "iPad Pro 13-inch (M5)",
 ])
 
 languages([
