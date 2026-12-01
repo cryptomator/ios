@@ -194,7 +194,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Cryptomatorのフルバージョンを期間限定で使用できるようになりました。試用期間は %@までです。 その後も、金庫は読み取り専用モードでアクセスすることができます。";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "正常に復元されました";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "フルバージョンではありません";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "以前購入したフルバージョンが見つかりませんでした。別のオプションをお試しください。";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "アップグレード可能";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "古いバージョンの Cryptomator からアップグレードしようとしているようです。その場合は、代わりに「Upgrade Offer」オプションを選択してください。";
 "purchase.retry.button" = "再試行";
