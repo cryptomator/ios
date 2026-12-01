@@ -52,8 +52,8 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		return LocalizedString.getValue("settings.aboutCryptomator.hasFullVersion.footer")
 	}
 
-	var isRestoringPurchase: Bool {
-		restorePurchaseCellViewModel.isLoading.value
+	var isRestoringPurchase: AnyPublisher<Bool, Never> {
+		return restorePurchaseCellViewModel.isLoading.$value.eraseToAnyPublisher()
 	}
 
 	var showDebugModeWarning: AnyPublisher<Void, Never> {

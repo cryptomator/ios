@@ -37,6 +37,11 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 		viewModel.showDebugModeWarning.sink { [weak self] in
 			self?.showDebugModeAlert()
 		}.store(in: &subscribers)
+		viewModel.isRestoringPurchase.sink { [weak self] isRestoringPurchase in
+			self?.isModalInPresentation = isRestoringPurchase
+			self?.navigationItem.rightBarButtonItem?.isEnabled = !isRestoringPurchase
+			self?.tableView.allowsSelection = !isRestoringPurchase
+		}.store(in: &subscribers)
 		NotificationCenter.default.publisher(for: .premiumStatusDidRefresh, object: PremiumManager.shared).sink { [weak self] _ in
 			self?.refreshRows()
 		}.store(in: &subscribers)
@@ -157,9 +162,6 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 		case .showManageSubscriptions:
 			coordinator?.showManageSubscriptions()
 		case .restorePurchase:
-			guard !viewModel.isRestoringPurchase else {
-				return
-			}
 			restorePurchase()
 		case .showShortcutsGuide:
 			coordinator?.openShortcutsGuide()

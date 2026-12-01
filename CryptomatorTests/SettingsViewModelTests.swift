@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import Combine
 import Dependencies
 import StoreKit
 import XCTest
@@ -130,10 +131,13 @@ class SettingsViewModelTests: XCTestCase {
 		} operation: {
 			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
 		}
+		var isRestoringPurchase = false
+		let subscription = settingsViewModel.isRestoringPurchase.sink { isRestoringPurchase = $0 }
 		await XCTAssertThrowsAsyncError(try await settingsViewModel.restorePurchase().value) { error in
 			XCTAssertEqual(PurchaseError.paymentCancelled as NSError, error as NSError)
 		}
-		XCTAssertFalse(settingsViewModel.isRestoringPurchase)
+		XCTAssertFalse(isRestoringPurchase)
+		subscription.cancel()
 	}
 
 	func testRestorePurchaseIsLoadingUntilRestoreFinishes() async throws {
@@ -151,14 +155,17 @@ class SettingsViewModelTests: XCTestCase {
 		} operation: {
 			SettingsViewModel(cryptomatorSettings: cryptomatorSettingsMock, iapManager: iapManagerMock)
 		}
+		var isRestoringPurchase = false
+		let subscription = settingsViewModel.isRestoringPurchase.sink { isRestoringPurchase = $0 }
 		let restore = settingsViewModel.restorePurchase()
-		XCTAssertTrue(settingsViewModel.isRestoringPurchase)
+		XCTAssertTrue(isRestoringPurchase)
 		try await restoreStarted.value
-		XCTAssertTrue(settingsViewModel.isRestoringPurchase)
+		XCTAssertTrue(isRestoringPurchase)
 		restoreGate.fulfill(())
 		let result = try await restore.value
 		XCTAssertEqual(.restoredFullVersion, result)
-		XCTAssertFalse(settingsViewModel.isRestoringPurchase)
+		XCTAssertFalse(isRestoringPurchase)
+		subscription.cancel()
 	}
 
 	// - MARK: Cache Section
