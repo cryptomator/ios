@@ -21,23 +21,19 @@ class SaveFileIntentHandler: NSObject, SaveFileIntentHandling {
 		guard let vaultFolder = intent.folder, let vaultIdentifier = vaultFolder.vaultIdentifier, let folderIdentifier = vaultFolder.identifier else {
 			return SaveFileIntentResponse(failureReason: LocalizedString.getValue("intents.saveFile.invalidFolder"))
 		}
-		guard let fileURL = intent.file?.fileURL else {
+		guard let file = intent.file, let filename = file.validFilename else {
 			return SaveFileIntentResponse(failureReason: LocalizedString.getValue("intents.saveFile.missingFile"))
 		}
 		guard let tmpFolderURL = FileManager.default.appGroupCacheDirectory?.appendingPathComponent(UUID().uuidString) else {
 			return SaveFileIntentResponse(failureReason: LocalizedString.getValue("intents.saveFile.missingTemporaryFolder"))
 		}
-		let tmpFileURL = tmpFolderURL.appendingPathComponent(fileURL.lastPathComponent)
-		let shouldStopAccess = fileURL.startAccessingSecurityScopedResource()
+		let tmpFileURL = tmpFolderURL.appendingPathComponent(filename)
 		defer {
-			if shouldStopAccess {
-				fileURL.stopAccessingSecurityScopedResource()
-			}
 			try? FileManager.default.removeItem(at: tmpFolderURL)
 		}
 		do {
 			try FileManager.default.createDirectory(at: tmpFolderURL, withIntermediateDirectories: true, attributes: nil)
-			try FileManager.default.copyItem(at: fileURL, to: tmpFileURL)
+			try copy(file, to: tmpFileURL)
 		} catch {
 			DDLogError("Copy item to shared tmp folder failed with error: \(error)")
 			return SaveFileIntentResponse(error: error)
@@ -84,6 +80,20 @@ class SaveFileIntentHandler: NSObject, SaveFileIntentHandling {
 	func provideFileOptionsCollection(for intent: SaveFileIntent, with completion: @escaping ([INFile]?, Error?) -> Void) {
 		// Returns an empty collection, since dynamic options are only supported to use the magic variable in the Shortcuts app
 		completion([], nil)
+	}
+
+	private func copy(_ file: INFile, to destinationURL: URL) throws {
+		guard let fileURL = file.fileURL else {
+			try file.data.write(to: destinationURL)
+			return
+		}
+		let shouldStopAccess = fileURL.startAccessingSecurityScopedResource()
+		defer {
+			if shouldStopAccess {
+				fileURL.stopAccessingSecurityScopedResource()
+			}
+		}
+		try FileManager.default.copyItem(at: fileURL, to: destinationURL)
 	}
 
 	private func importFile(at localURL: URL, toParentItemIdentifier parentItemIdentifier: String, domainIdentifier: NSFileProviderDomainIdentifier) async throws {
@@ -168,6 +178,16 @@ extension INImage {
 extension SaveFileIntent {
 	var shouldIgnoreExisting: Bool {
 		return ignoreExisting as? Bool ?? false
+	}
+}
+
+extension INFile {
+	var validFilename: String? {
+		let name = fileURL?.lastPathComponent ?? filename
+		guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else {
+			return nil
+		}
+		return name
 	}
 }
 
