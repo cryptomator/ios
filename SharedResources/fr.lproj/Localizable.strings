@@ -203,7 +203,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Vous pouvez maintenant utiliser la version complète de Cryptomator pour une durée limitée. Votre essai expire le %@. Après cela, vos coffres seront toujours accessibles en mode lecture seule.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restauration réussie";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Pas de version complète";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nous n'avons pas pu trouver une version complète précédemment achetée qui pourrait être restaurée. Veuillez essayer une autre option.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Éligible pour une mise à jour";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Il semble que vous essayiez de mettre à jour depuis une ancienne version de Cryptomator. Veuillez sélectionner l'option \"Offre de mise à niveau\" à la place.";
 "purchase.retry.button" = "Réessayer";
