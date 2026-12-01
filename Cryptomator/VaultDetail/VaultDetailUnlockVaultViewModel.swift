@@ -31,6 +31,7 @@ class VaultDetailUnlockVaultViewModel: SingleSectionTableViewModel, ReturnButton
 	}
 
 	let passwordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
+	var showsIncorrectPasswordError = false
 	private var password: String {
 		return passwordCellViewModel.input.value
 	}
@@ -53,10 +54,7 @@ class VaultDetailUnlockVaultViewModel: SingleSectionTableViewModel, ReturnButton
 		try passwordManager.setPassword(password, forVaultUID: vault.vaultUID)
 	}
 
-	override func getFooterTitle(for section: Int) -> String? {
-		guard section == 0 else {
-			return nil
-		}
+	var passwordFooterHint: String {
 		return String(format: LocalizedString.getValue("vaultDetail.unlockVault.footer"), vault.vaultName, biometryTypeName)
 	}
 }

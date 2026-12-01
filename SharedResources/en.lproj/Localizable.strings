@@ -302,6 +302,7 @@
 "unlockVault.button.unlock" = "Unlock";
 "unlockVault.button.unlockVia" = "Unlock via %@";
 "unlockVault.password.footer" = "Enter password for \"%@\".";
+"unlockVault.error.incorrectPassword" = "Incorrect password. Please try again.";
 "unlockVault.enableBiometricalUnlock.switch" = "Enable %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Instead of unlocking your vault with your password, you can unlock it via %@.";
 "unlockVault.evaluatePolicy.reason" = "Unlock your vault";

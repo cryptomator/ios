@@ -65,10 +65,16 @@ class OpenExistingVaultPasswordViewController: SingleSectionStaticUITableViewCon
 		}
 	}
 
+	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+		return tableView.dequeuePasswordFooterView(hint: viewModel.passwordFooterHint, showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
+	}
+
 	// MARK: - Internal
 
 	private func handleError(_ error: Error) {
 		if case MasterkeyFileError.invalidPassphrase = error {
+			viewModel.showsIncorrectPasswordError = true
+			tableView.showIncorrectPasswordFooter()
 			viewToShake?.shake()
 		} else {
 			coordinator?.handleError(error, for: self)
@@ -92,17 +98,14 @@ private class OpenExistingVaultMasterkeyProcessingViewModelMock: SingleSectionTa
 	let vaultUID = ""
 
 	var password: String?
-	var footerTitle: String {
+	var showsIncorrectPasswordError = false
+	var passwordFooterHint: String {
 		"Enter password for \"\(vaultName)\""
 	}
 
 	let vaultName = "Work"
 
 	func addVault() async throws {}
-
-	override func getFooterTitle(for section: Int) -> String? {
-		return footerTitle
-	}
 }
 
 struct OpenExistingVaultMasterkeyProcessingVC_Preview: PreviewProvider {

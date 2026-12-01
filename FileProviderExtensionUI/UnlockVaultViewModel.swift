@@ -67,6 +67,8 @@ class UnlockVaultViewModel {
 		return biometricalUnlockEnabled && !wrongBiometricalPassword
 	}
 
+	var showsIncorrectPasswordError = false
+
 	private let domain: NSFileProviderDomain
 	private var vaultName: String {
 		return domain.displayName
@@ -174,18 +176,24 @@ class UnlockVaultViewModel {
 		}
 	}
 
+	var passwordFooterHint: String {
+		return String(format: LocalizedString.getValue("unlockVault.password.footer"), vaultName)
+	}
+
+	func isPasswordSection(_ section: Int) -> Bool {
+		return sections[section] == .passwordSection
+	}
+
 	func getFooterTitle(for section: Int) -> String? {
 		let unlockSection = sections[section]
 		switch unlockSection {
-		case .passwordSection:
-			return String(format: LocalizedString.getValue("unlockVault.password.footer"), vaultName)
+		case .passwordSection, .biometricalUnlockSection:
+			return nil
 		case .enableBiometricalSection:
 			guard let biometryName = context.biometryType.localizedName() else {
 				return nil
 			}
 			return String(format: LocalizedString.getValue("unlockVault.enableBiometricalUnlock.footer"), biometryName)
-		case .biometricalUnlockSection:
-			return nil
 		}
 	}
 

@@ -15,6 +15,8 @@ protocol OpenExistingVaultPasswordViewModelProtocol: SingleSectionTableViewModel
 	var vaultName: String { get }
 	var vaultUID: String { get }
 	var enableVerifyButton: AnyPublisher<Bool, Never> { get }
+	var showsIncorrectPasswordError: Bool { get set }
+	var passwordFooterHint: String { get }
 	func addVault() async throws
 }
 

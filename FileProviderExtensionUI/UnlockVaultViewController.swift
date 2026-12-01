@@ -115,6 +115,8 @@ class UnlockVaultViewController: UITableViewController {
 	func handleError(_ error: Error) {
 		switch error {
 		case let error as NSError where error.code == (MasterkeyFileError.invalidPassphrase as NSError).code && error.domain == (MasterkeyFileError.invalidPassphrase as NSError).domain:
+			viewModel.showsIncorrectPasswordError = true
+			tableView.showIncorrectPasswordFooter()
 			viewToShake?.shake()
 		default:
 			coordinator?.handleError(error, for: self)
@@ -123,6 +125,13 @@ class UnlockVaultViewController: UITableViewController {
 
 	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
 		return viewModel.getFooterTitle(for: section)
+	}
+
+	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+		guard viewModel.isPasswordSection(section) else {
+			return nil
+		}
+		return tableView.dequeuePasswordFooterView(hint: viewModel.passwordFooterHint, showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 
 	// MARK: - UITableViewDataSource

@@ -44,6 +44,8 @@ class OpenExistingLegacyVaultPasswordViewModel: SingleSectionTableViewModel, Ope
 		return passwordCellViewModel.input.value
 	}
 
+	var showsIncorrectPasswordError = false
+
 	let downloadedMasterkeyFile: DownloadedMasterkeyFile
 
 	private lazy var subscribers = Set<AnyCancellable>()
@@ -60,10 +62,7 @@ class OpenExistingLegacyVaultPasswordViewModel: SingleSectionTableViewModel, Ope
 		try await VaultDBManager.shared.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultItem: vault, password: password, storePasswordInKeychain: false)
 	}
 
-	override func getFooterTitle(for section: Int) -> String? {
-		guard section == 0 else {
-			return nil
-		}
+	var passwordFooterHint: String {
 		return String(format: LocalizedString.getValue("addVault.openExistingVault.password.footer"), vaultName)
 	}
 }
