@@ -203,7 +203,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Mostmár használhatja a Cryptomator teljes verzióját korlátozott időre. A próbaidője lejár ekkor: %@. Azután a tárolóit továbbra is elérheti csak olvasható módban.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Sikeres visszaállítás";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nincs teljes verzió";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nem találtunk egy előzőleg megvásárolt teljes verziót, melyet visszaállíthattunk volna. Kérjük, próbáljon meg egy másik opciót.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Frissítésre jogosult";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Úgy tűnik, hogy a Cryptomator egy régebbi verziójáról próbál meg frissíteni. Ebben az esetben, kérjük válassza a \"Frissítési ajánlat\" opciót.";
 "purchase.retry.button" = "Újra";
