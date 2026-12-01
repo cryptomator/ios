@@ -106,6 +106,31 @@ class AccountListViewModelTests: XCTestCase {
 		try assertAccountWithMissingCredentialStaysListed(cloudProviderType: .webDAV(type: .custom))
 	}
 
+	func testDatabaseChangeDuringSignOutKeepsRowRemoved() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())
+		// S3 fetches nothing online after a database change.
+		let accountListViewModel = AccountListViewModelMock(with: .s3(type: .custom), dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		_ = accountListViewModel.startListenForChanges()
+		try accountListViewModel.refreshItems()
+		let deauthenticated = XCTestExpectation()
+		cloudAuthenticatorMock.onDeauthenticate = {
+			// A database change arrives while the database still holds the signing-out account.
+			dbManagerMock.onChange?([])
+			deauthenticated.fulfill()
+		}
+
+		try accountListViewModel.removeRow(at: 0)
+
+		await fulfillment(of: [deauthenticated], timeout: 5.0)
+		XCTAssertEqual(["account2"], accountListViewModel.accountInfos.map { $0.accountUID })
+		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+
+		// Once the sign-out has ended, a database change shows whatever the database holds again.
+		dbManagerMock.onChange?([])
+		XCTAssertEqual(["account1", "account2"], accountListViewModel.accountInfos.map { $0.accountUID })
+	}
+
 	func testKeptAccountRestoresRow() async throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())

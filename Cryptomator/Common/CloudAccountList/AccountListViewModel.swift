@@ -28,6 +28,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let cachedUsername: (CloudProviderType, String) throws -> String?
 	private let fetchUsername: (CloudProviderType, String) async throws -> String
 	private var removedRow = false
+	private var signingOutAccountUIDs = Set<String>()
 	private var cancellable: AnyCancellable?
 
 	init(with cloudProviderType: CloudProviderType,
@@ -54,7 +55,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	}
 
 	func refreshItems() throws {
-		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType)
+		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType).filter { !signingOutAccountUIDs.contains($0.accountUID) }
 		accounts = try refreshedAccountInfos.map { accountInfo in
 			do {
 				return try createAccountCellContent(from: accountInfo)
@@ -204,13 +205,17 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		removedRow = true
 		_ = accounts.remove(at: index)
 		let removedAccountInfo = accountInfos.remove(at: index)
+		signingOutAccountUIDs.insert(removedAccountInfo.accountUID)
 		Task {
 			do {
-				if try await !cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount) {
+				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount)
+				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
+				if !accountWasRemoved {
 					restoreRows()
 				}
 			} catch {
 				DDLogError("Signing out of account \(removedAccountInfo.accountUID) failed with error: \(error)")
+				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
 				restoreRows()
 				signOutErrorSubject.send(error)
 			}
