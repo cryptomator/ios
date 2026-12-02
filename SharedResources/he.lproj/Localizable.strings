@@ -67,7 +67,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "הסיסמה הנוכחית שגויה. אנא נסה שנית.";
 "changePassword.header.currentPassword.title" = "הזן סיסמה נוכחית.";
 "changePassword.header.newPassword.title" = "בחירת סיסמה חדשה.";
 "changePassword.header.newPasswordConfirmation.title" = "אישור סיסמה חדשה.";
