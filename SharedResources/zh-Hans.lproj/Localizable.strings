@@ -69,7 +69,6 @@
 "biometryType.faceID" = "面部 ID";
 "biometryType.touchID" = "触控 ID";
 
-"changePassword.error.invalidOldPassword" = "当前密码错误，请重试。";
 "changePassword.header.currentPassword.title" = "请输入当前密码。";
 "changePassword.header.newPassword.title" = "输入新密码";
 "changePassword.header.newPasswordConfirmation.title" = "确认新密码。";
