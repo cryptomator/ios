@@ -66,7 +66,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Trenutna lozinka je neispravna. Molimo pokušajte ponovno.";
 "changePassword.header.currentPassword.title" = "Unesite trenutnu lozinku.";
 "changePassword.header.newPassword.title" = "Unesite novu lozinku.";
 "changePassword.header.newPasswordConfirmation.title" = "Potvrdite novu lozinku.";
