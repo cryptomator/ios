@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Parola curentă este incorectă. Vă rugăm să încercați din nou.";
 "changePassword.header.currentPassword.title" = "Introduceți parola curentă.";
 "changePassword.header.newPassword.title" = "Introduceți o parolă nouă.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirmați noua parolă.";
