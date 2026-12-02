@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Kata Sandi salah. Silahkan coba lagi.";
 "changePassword.header.currentPassword.title" = "Masukkan kata sandi.";
 "changePassword.header.newPassword.title" = "Masukkan kata sandi baru.";
 "changePassword.header.newPasswordConfirmation.title" = "Konfirmasi kata sandi baru.";
