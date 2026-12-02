@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Pirksta nospieduma ID";
 
-"changePassword.error.invalidOldPassword" = "Pašreizējā parole ir nepareiza. Lūgums mēģināt vēlreiz.";
 "changePassword.header.currentPassword.title" = "Jāievada pašreizējā parole.";
 "changePassword.header.newPassword.title" = "Jāievada jaunā parole.";
 "changePassword.header.newPasswordConfirmation.title" = "Apstiprināt jauno paroli.";
