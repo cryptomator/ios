@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "現在のパスワードが異なります。もう一度やり直してください。";
 "changePassword.header.currentPassword.title" = "現在のパスワードを入力してください。";
 "changePassword.header.newPassword.title" = "新しいパスワードを入力してください。";
 "changePassword.header.newPasswordConfirmation.title" = "新しいパスワードを確認します";
