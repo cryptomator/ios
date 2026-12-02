@@ -192,7 +192,9 @@
 "onboarding.button.continue" = "Далее";
 
 "purchase.beginFreeTrial.alert.title" = "Пробная версия разблокирована";
+"purchase.beginFreeTrial.alert.message" = "Вам доступна полная версия Cryptomator до %@. Это не подписка: пробный период заканчивается сам по себе, никакая плата не взимается. После этого ваши хранилища остаются доступными в режиме только для чтения.";
 "purchase.expiredTrial" = "Пробный период истёк.";
+"purchase.footer.platformInfo" = "Разблокирует Cryptomator на iPhone и iPad.";
 "purchase.footer.privacyPolicy" = "Политика конфиденциальности";
 "purchase.footer.termsOfUse" = "Условия использования";
 "purchase.header.feature.familySharing" = "Семейный доступ";
@@ -206,6 +208,7 @@
 "purchase.product.trial" = "30-дневная пробная версия";
 "purchase.product.trial.expirationDate" = "Истекает: %@";
 "purchase.product.trial.duration" = "на 30 дней";
+"purchase.product.trial.hint" = "Попробуйте все функции без риска.";
 "purchase.product.yearlySubscription" = "Годовая подписка";
 "purchase.product.yearlySubscription.duration" = "ежегодно";
 "purchase.readOnlyMode.alert.title" = "Режим \"Только чтение\"";
@@ -215,6 +218,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Теперь вы можете использовать полную версию Cryptomator в течение ограниченного времени. Пробная версия истекает %@. После этого ваши хранилища по-прежнему будут доступны в режиме только для чтения.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успешно восстановлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Полной версии нет";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Не удалось обнаружить покупку полной версии для вашей учётной записи Apple. Типичные причины:\n\n• Вы купили отдельное приложение \"Cryptomator: Full Version\". Это самостоятельная покупка, продолжайте использовать данное приложение.\n• Вы купили его из другой учётной записи Apple. Проверьте это, перейдя в \"Настройки > [ваше имя] > Контент и покупки\".\n• Покупка через Семейный доступ может занять некоторое время. Повторите попытку позже.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Доступно для обновления";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Похоже, вы пытаетесь выполнить обновление со старой версии Cryptomator. В этом случае выберите опцию предложения по обновлению.";
 "purchase.retry.button" = "Повторить";
