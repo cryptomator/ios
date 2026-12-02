@@ -78,15 +78,15 @@ class UnlockVaultViewModelTests: XCTestCase {
 
 	// MARK: - Failure path (should still surface)
 
-	func testUnlockRejectsLocalizedCloudProviderUnauthorized() async throws {
+	func testUnlockFailsOnLocalizedCloudProviderUnauthorized() async throws {
 		try await assertUnlockFails(withRefreshError: LocalizedCloudProviderError.unauthorized)
 	}
 
-	func testUnlockRejectsNonTransientNSURLError() async throws {
+	func testUnlockFailsOnNonTransientNSURLError() async throws {
 		try await assertUnlockFails(withRefreshError: NSError(domain: NSURLErrorDomain, code: NSURLErrorUserCancelledAuthentication))
 	}
 
-	func testUnlockRejectsUnrelatedError() async throws {
+	func testUnlockFailsOnUnrelatedError() async throws {
 		try await assertUnlockFails(withRefreshError: NSError(domain: "TestDomain", code: 42))
 	}
 
@@ -121,8 +121,8 @@ class UnlockVaultViewModelTests: XCTestCase {
 		vaultCacheMock.refreshVaultCacheForWithThrowableError = refreshError
 		let viewModel = makeViewModel()
 
-		await XCTAssertThrowsAsyncError(try await viewModel.unlock(withPassword: passphrase, storePasswordInKeychain: false), "Expected unlock to reject with refresh error \(refreshError), but it resolved", file: file, line: line)
-		XCTAssertEqual(0, vaultUnlockingMock.unlockVaultKekCallsCount, "XPC unlock must not run on reject path", file: file, line: line)
+		await XCTAssertThrowsAsyncError(try await viewModel.unlock(withPassword: passphrase, storePasswordInKeychain: false), "Expected unlock to throw refresh error \(refreshError), but it succeeded", file: file, line: line)
+		XCTAssertEqual(0, vaultUnlockingMock.unlockVaultKekCallsCount, "XPC unlock must not run on failure path", file: file, line: line)
 	}
 }
 

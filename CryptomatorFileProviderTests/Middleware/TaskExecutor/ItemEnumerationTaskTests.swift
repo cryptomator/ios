@@ -163,7 +163,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: enumerationTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 			XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
@@ -696,7 +696,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: enumerationTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 			XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")

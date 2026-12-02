@@ -36,7 +36,7 @@ class ConcurrencyLimiterTests: XCTestCase {
 		cancelledWaiter.cancel()
 		await assertFinishes {
 			await self.XCTAssertThrowsAsyncError(try await cancelledWaiter.value) { error in
-				XCTAssert(error is CancellationError, "Rejected with the wrong error: \(error)")
+				XCTAssert(error is CancellationError, "Threw the wrong error: \(error)")
 			}
 		}
 		gate.fulfill(())

@@ -149,7 +149,7 @@ class MaintenanceManagerTests: XCTestCase {
 	func checkThrowsRunningTaskError<T>(_ expression: @autoclosure () throws -> T) {
 		XCTAssertThrowsError(try expression()) { error in
 			guard case MaintenanceModeError.runningCloudTask = error else {
-				XCTFail("Promise rejected with wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

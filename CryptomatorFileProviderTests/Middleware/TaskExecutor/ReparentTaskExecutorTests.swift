@@ -74,7 +74,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: reparentTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}
@@ -97,7 +97,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: reparentTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}
@@ -234,7 +234,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type))) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

@@ -158,13 +158,13 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 
 	class GraphWorkflowSchedulerMock: WorkflowScheduler {
 		/// Off for tests whose injected failure makes a scheduled workflow throw.
-		var failsTestOnRejection = true
+		var failsTestOnError = true
 
 		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
 			do {
 				return try await super.schedule(workflow)
 			} catch {
-				if failsTestOnRejection {
+				if failsTestOnError {
 					XCTFail("failed with error: \(error)")
 				}
 				throw error

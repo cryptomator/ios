@@ -211,7 +211,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let packageURL = try createPackage()
 		let provider = CloudProviderGraphMock()
 		let scheduler = GraphWorkflowSchedulerMock()
-		scheduler.failsTestOnRejection = false
+		scheduler.failsTestOnError = false
 		let adapter = createPackageAdapter(provider: provider, scheduler: scheduler)
 		provider.failureByCloudPath[CloudPath("/Design Notes.rtfd")] = CloudProviderError.noInternetConnection
 
@@ -460,7 +460,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let packageURL = try createNestedPackage()
 		let provider = CloudProviderGraphMock()
 		let scheduler = GraphWorkflowSchedulerMock()
-		scheduler.failsTestOnRejection = false
+		scheduler.failsTestOnError = false
 		let adapter = createPackageAdapter(provider: provider, scheduler: scheduler)
 
 		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
@@ -523,7 +523,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let packageURL = try createNestedPackage()
 		let provider = CloudProviderGraphMock()
 		let scheduler = GraphWorkflowSchedulerMock()
-		scheduler.failsTestOnRejection = false
+		scheduler.failsTestOnError = false
 		let adapter = createPackageAdapter(provider: provider, scheduler: scheduler)
 		provider.failureByCloudPath[CloudPath("/Design Notes.rtfd/Attachments")] = CloudProviderError.itemAlreadyExists
 

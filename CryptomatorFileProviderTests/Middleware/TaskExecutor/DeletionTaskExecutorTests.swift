@@ -54,7 +54,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		let taskExecutor = DeletionTaskExecutor(provider: errorCloudProviderMock, itemMetadataManager: metadataManagerMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}
@@ -73,7 +73,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		let taskExecutor = DeletionTaskExecutor(provider: errorCloudProviderMock, itemMetadataManager: metadataManagerMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}
@@ -94,7 +94,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
 			guard case MoveLeftoverLockError.folderDeletionLocked(name: "TestFolder") = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

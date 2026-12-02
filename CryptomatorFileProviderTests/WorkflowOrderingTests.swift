@@ -250,7 +250,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		_ = try await move.value
 		await XCTAssertThrowsAsyncError(try await deletion.value) { error in
 			guard case MoveLeftoverLockError.folderDeletionLocked(name: "x") = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

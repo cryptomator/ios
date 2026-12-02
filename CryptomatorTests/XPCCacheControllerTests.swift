@@ -36,7 +36,7 @@ class XPCCacheControllerTests: XCTestCase {
 		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
-	func testClearCacheRejectsWhenGetXPCFails() async {
+	func testClearCacheThrowsWhenGetXPCFails() async {
 		// Leave fileProviderConnectorMock.proxy unset so getCastedProxy throws typeMismatch.
 		await XCTAssertThrowsAsyncError(try await makeXPCCacheController().clearCache()) { error in
 			XCTAssertEqual(FileProviderXPCConnectorError.typeMismatch, error as? FileProviderXPCConnectorError)
@@ -46,7 +46,7 @@ class XPCCacheControllerTests: XCTestCase {
 		XCTAssertEqual(0, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
-	func testClearCacheRejectsWhenServiceRepliesWithError() async {
+	func testClearCacheThrowsWhenServiceRepliesWithError() async {
 		xpcCacheManagingMock.clearCacheReplyClosure = { reply in
 			reply(Self.serviceError)
 		}
@@ -75,7 +75,7 @@ class XPCCacheControllerTests: XCTestCase {
 		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
-	func testGetLocalCacheSizeInBytesRejectsWhenGetXPCFails() async {
+	func testGetLocalCacheSizeInBytesThrowsWhenGetXPCFails() async {
 		// Leave fileProviderConnectorMock.proxy unset so getCastedProxy throws typeMismatch.
 		await XCTAssertThrowsAsyncError(try await makeXPCCacheController().getLocalCacheSizeInBytes()) { error in
 			XCTAssertEqual(FileProviderXPCConnectorError.typeMismatch, error as? FileProviderXPCConnectorError)
@@ -85,7 +85,7 @@ class XPCCacheControllerTests: XCTestCase {
 		XCTAssertEqual(0, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
-	func testGetLocalCacheSizeInBytesRejectsWhenServiceRepliesWithError() async {
+	func testGetLocalCacheSizeInBytesThrowsWhenServiceRepliesWithError() async {
 		xpcCacheManagingMock.getLocalCacheSizeInBytesReplyClosure = { reply in
 			reply(nil, Self.serviceError)
 		}

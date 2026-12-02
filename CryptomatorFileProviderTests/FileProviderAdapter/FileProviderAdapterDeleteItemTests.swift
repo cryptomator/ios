@@ -144,7 +144,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 
 		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: itemIdentifier)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

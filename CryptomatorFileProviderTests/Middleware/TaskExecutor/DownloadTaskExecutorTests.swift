@@ -75,7 +75,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: downloadTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}
@@ -103,7 +103,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		download.cancel()
 
 		await XCTAssertThrowsAsyncError(try await download.value) { error in
-			XCTAssert(error is CancellationError, "Rejected with the wrong error: \(error)")
+			XCTAssert(error is CancellationError, "Threw the wrong error: \(error)")
 		}
 		XCTAssertNotEqual(.suspended, urlSessionTask.state)
 	}

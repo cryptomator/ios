@@ -58,7 +58,7 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		let provider = CloudProviderGraphMock()
 		provider.failureByCloudPath[CloudPath("/Design Notes.rtfd/Attachments")] = CancellationError()
 		let scheduler = GraphWorkflowSchedulerMock()
-		scheduler.failsTestOnRejection = false
+		scheduler.failsTestOnError = false
 		let adapter = createPackageAdapter(provider: provider, scheduler: scheduler)
 		let rootNode = try importPackage(adapter: adapter)
 		let attachments = try XCTUnwrap(rootNode.children.first { $0.itemMetadata.name == "Attachments" })
