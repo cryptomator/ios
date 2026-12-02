@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "你輸入的密碼錯誤，請再試一次。";
 "changePassword.header.currentPassword.title" = "請輸入入前的密碼";
 "changePassword.header.newPassword.title" = "輸入新密碼.";
 "changePassword.header.newPasswordConfirmation.title" = "確認新密碼.";
