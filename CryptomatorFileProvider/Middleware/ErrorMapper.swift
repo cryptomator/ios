@@ -49,7 +49,7 @@ extension Error {
 		case .itemNotFound, .parentFolderDoesNotExist:
 			return NSFileProviderError(.noSuchItem)
 		case .invalidPath:
-			DDLogError("A cloud path was rejected as invalid, which is a programming error")
+			DDLogInfo("The cloud provider refused a path with \(cloudProviderError)")
 			return NSFileProviderError(.noSuchItem)
 		case .itemAlreadyExists, .itemTypeMismatch:
 			return NSFileProviderError(.filenameCollision)

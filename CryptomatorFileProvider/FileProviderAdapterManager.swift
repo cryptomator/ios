@@ -19,7 +19,7 @@ protocol FileProviderAdapterProviding {
 	func getAdapter(forDomain domain: NSFileProviderDomain, dbPath: URL, delegate: LocalURLProviderType, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> FileProviderAdapterType
 }
 
-/// @unchecked Sendable: every stored property is immutable, and `queue` serializes all operations on the adapter cache
+/// @unchecked Sendable: `queue` serializes all operations on the adapter cache and on `moveLeftoverLocks`, and every other stored property is immutable
 public final class FileProviderAdapterManager: FileProviderAdapterProviding, @unchecked Sendable {
 	public static let shared = FileProviderAdapterManager()
 	public typealias FileProviderAdapterDelegate = LocalURLProviderType
@@ -33,6 +33,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	private let notificatorManager: FileProviderNotificatorManagerType
 	private let queue = DispatchQueue(label: "FileProviderAdapterManager", qos: .userInitiated)
 	private let providerIdentifier: String
+	/// One lock per vault for the life of the process, so that its mutex spans adapter generations.
+	private var moveLeftoverLocks = [MoveLeftoverLockKey: VaultMoveLeftoverLock]()
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	convenience init() {
@@ -80,6 +82,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 				DDLogDebug("Try to automatically unlock \(domain.displayName) - \(domain.identifier)")
 				let autoUnlockItem = try autoUnlockVault(withVaultUID: vaultUID, domainIdentifier: domain.identifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 				adapterCache.cacheItem(autoUnlockItem, identifier: domain.identifier)
+				activateMoveLeftoverLock(of: autoUnlockItem)
 				adapter = autoUnlockItem.adapter
 			}
 			try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: vaultUID)
@@ -121,10 +124,11 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	private func unlockVaultPostProcessing(provider: CloudProvider, domainIdentifier: NSFileProviderDomainIdentifier, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
-		let moveLeftoverLock = try createMoveLeftoverLock(forVaultUID: domainIdentifier.rawValue)
-		let item = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLock: moveLeftoverLock, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
+		let moveLeftoverLockActivation = try makeMoveLeftoverLockActivation(forVaultUID: domainIdentifier.rawValue, provider: provider)
+		let item = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLockActivation: moveLeftoverLockActivation, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 		try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: domainIdentifier.rawValue)
 		adapterCache.cacheItem(item, identifier: domainIdentifier)
+		activateMoveLeftoverLock(of: item)
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))
 		notificator.refreshWorkingSet()
 	}
@@ -171,19 +175,66 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			throw unlockMonitor.getUnlockError(forVaultUID: vaultUID)
 		}
 		let provider = try vaultManager.createVaultProvider(withUID: vaultUID, masterkey: cachedMasterkey)
-		let moveLeftoverLock = try createMoveLeftoverLock(forVaultUID: vaultUID)
-		let adapterCacheItem = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLock: moveLeftoverLock, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
+		let moveLeftoverLockActivation = try makeMoveLeftoverLockActivation(forVaultUID: vaultUID, provider: provider)
+		let adapterCacheItem = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLockActivation: moveLeftoverLockActivation, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 		notificator.refreshWorkingSet()
 		return adapterCacheItem
 	}
 
-	/// Throws rather than opening the vault without its lock, because the lock is what keeps a folder delete from erasing a moved folder's content.
-	private func createMoveLeftoverLock(forVaultUID vaultUID: String) throws -> VaultMoveLeftoverLock? {
-		return try vaultManager.moveLeftoverLockBinding(forVaultUID: vaultUID).map { VaultMoveLeftoverLock(binding: $0) }
+	/**
+	 Must run on `queue`. Returns `nil` for a vault without a lock binding, and leaves the lock inactive until the adapter is cached.
+
+	 Throws rather than opening the vault without its lock, because the lock is what keeps a folder delete from erasing a moved folder's content.
+	 */
+	private func makeMoveLeftoverLockActivation(forVaultUID vaultUID: String, provider: CloudProvider) throws -> MoveLeftoverLockActivation? {
+		guard let binding = try vaultManager.moveLeftoverLockBinding(forVaultUID: vaultUID) else {
+			return nil
+		}
+		guard let vaultProvider = provider as? VaultProvider else {
+			throw MoveLeftoverLockError.missingVaultProvider
+		}
+		return MoveLeftoverLockActivation(generation: MoveLeftoverLockGeneration(lock: unsynchronizedMoveLeftoverLock(for: binding), token: UUID()), provider: vaultProvider)
+	}
+
+	/// Gets or creates the vault's lock without activating it.
+	func moveLeftoverLock(forVaultUID vaultUID: String) throws -> VaultMoveLeftoverLock? {
+		guard let binding = try vaultManager.moveLeftoverLockBinding(forVaultUID: vaultUID) else {
+			return nil
+		}
+		return queue.sync {
+			unsynchronizedMoveLeftoverLock(for: binding)
+		}
+	}
+
+	private func unsynchronizedMoveLeftoverLock(for binding: MoveLeftoverLockBinding) -> VaultMoveLeftoverLock {
+		let key = MoveLeftoverLockKey(binding)
+		if let lock = moveLeftoverLocks[key] {
+			return lock
+		}
+		let lock = VaultMoveLeftoverLock(binding: binding)
+		moveLeftoverLocks[key] = lock
+		return lock
+	}
+
+	/// Activates the lock as soon as its adapter is cached, so that a cached adapter always has an active provider.
+	private func activateMoveLeftoverLock(of item: AdapterCacheItem) {
+		guard let activation = item.moveLeftoverLockActivation else {
+			return
+		}
+		let maintenanceManager = item.maintenanceManager
+		activation.generation.lock.activate(token: activation.generation.token, provider: activation.provider) {
+			do {
+				return try maintenanceManager.isMaintenanceModeEnabled()
+			} catch {
+				DDLogError("Reading the maintenance mode failed with error: \(error), so it counts as enabled")
+				return true
+			}
+		}
+		activation.generation.lock.scheduleCleanUp()
 	}
 
 	// swiftlint:disable:next function_parameter_count
-	private func createAdapterCacheItem(domainIdentifier: NSFileProviderDomainIdentifier, cloudProvider: CloudProvider, moveLeftoverLock: VaultMoveLeftoverLock?, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> AdapterCacheItem {
+	private func createAdapterCacheItem(domainIdentifier: NSFileProviderDomainIdentifier, cloudProvider: CloudProvider, moveLeftoverLockActivation: MoveLeftoverLockActivation?, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> AdapterCacheItem {
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
 		let cachedFileManager = CachedFileDBManager(database: database,
@@ -211,7 +262,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                  notificator: notificator,
 		                                  localURLProvider: delegate,
 		                                  taskRegistrator: taskRegistrator,
-		                                  moveLeftoverLock: moveLeftoverLock)
+		                                  moveLeftoverLock: moveLeftoverLockActivation?.generation)
 
 		let workingSetObserver = WorkingSetObserver(domainIdentifier: domainIdentifier,
 		                                            database: database,
@@ -220,7 +271,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                            cachedFileManager: cachedFileManager)
 		workingSetObserver.startObservation()
 		adapter.recoverStuckUploads()
-		return AdapterCacheItem(adapter: adapter, maintenanceManager: maintenanceManager, workingSetObserver: workingSetObserver)
+		return AdapterCacheItem(adapter: adapter, maintenanceManager: maintenanceManager, workingSetObserver: workingSetObserver, moveLeftoverLockActivation: moveLeftoverLockActivation)
 	}
 
 	/**
@@ -230,6 +281,9 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	 Additionally an update of the working set is triggered to invalidate the working set cache.
 	 */
 	private func lockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
+		if let generation = adapterCache.getItem(identifier: domainIdentifier)?.moveLeftoverLockActivation?.generation {
+			generation.lock.deactivate(token: generation.token)
+		}
 		adapterCache.removeItem(identifier: domainIdentifier)
 		try masterkeyCacheManager.removeCachedMasterkey(forVaultUID: domainIdentifier.rawValue)
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))
@@ -280,6 +334,23 @@ struct AdapterCacheItem {
 	let adapter: FileProviderAdapterType
 	let maintenanceManager: MaintenanceManager
 	let workingSetObserver: WorkingSetObserving
+	var moveLeftoverLockActivation: MoveLeftoverLockActivation?
+}
+
+struct MoveLeftoverLockActivation {
+	let generation: MoveLeftoverLockGeneration
+	let provider: VaultProvider
+}
+
+/// Keys a vault by the bytes that the lock table stores, so that two canonically equivalent but byte-different paths stay apart, as in SQLite.
+struct MoveLeftoverLockKey: Hashable {
+	let accountUID: String
+	let vaultPath: Data
+
+	init(_ binding: MoveLeftoverLockBinding) {
+		self.accountUID = binding.accountUID
+		self.vaultPath = Data(MoveLeftoverLockDBManager.normalizedVaultPathKey(binding.vaultPath).utf8)
+	}
 }
 
 protocol FileProviderAdapterCacheType {

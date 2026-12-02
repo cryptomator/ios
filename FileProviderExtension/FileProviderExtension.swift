@@ -231,7 +231,7 @@ class FileProviderExtension: NSFileProviderExtension {
 			try? self?.item(for: itemIdentifier)
 		}
 		serviceSources.append(cacheManagingServiceSource)
-		serviceSources.append(VaultLockingServiceSource())
+		serviceSources.append(VaultLockingServiceSource(domain: domain))
 		serviceSources.append(LogLevelUpdatingServiceSource())
 		if let domain, let manager = NSFileProviderManager(for: domain) {
 			let maintenanceServiceSource = MaintenanceModeHelperServiceSource(

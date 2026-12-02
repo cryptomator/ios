@@ -107,7 +107,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 	func testGetAdapterNotCachedAutoUnlockReadsLockBinding() throws {
 		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
-		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = VaultProviderMock()
 		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
 		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
 		_ = try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
@@ -117,7 +117,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 	func testGetAdapterOfLockedVaultRefusesFolderDelete() throws {
 		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
-		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = createUnresolvingVaultProvider()
 		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
 		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
 		let adapter = try withDependencies {
@@ -129,7 +129,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	}
 
 	func testUnlockVaultOfLockedVaultRefusesFolderDelete() throws {
-		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
 		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
 		try withDependencies {
 			$0.database = lockDatabase
@@ -138,6 +138,129 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		let adapter = try XCTUnwrap(adapterCacheMock.cacheItemIdentifierReceivedArguments).item.adapter
 		assertFolderDeleteIsRefused(by: adapter, folderID: folderID)
+	}
+
+	func testAutoUnlockActivatesLockAndItsCleanupResolvesEntry() async throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		try await assertUnlockCleansUpSeededEntry(providing: { self.vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = $0 }, unlock: {
+			_ = try self.fileProviderAdapterManager.getAdapter(forDomain: self.domain, dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock)
+		})
+	}
+
+	func testManualUnlockActivatesLockAndItsCleanupResolvesEntry() async throws {
+		try await assertUnlockCleansUpSeededEntry(providing: { self.vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = $0 }, unlock: {
+			try self.fileProviderAdapterManager.unlockVault(with: self.domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock)
+		})
+	}
+
+	private func assertUnlockCleansUpSeededEntry(providing setProvider: (VaultProviderMock) -> Void, unlock: () throws -> Void) async throws {
+		let provider = VaultProviderMock()
+		let cleanupStarted = XCTestExpectation(description: "Cleanup started")
+		provider.responses.cleanupMoveSource = { _ in
+			cleanupStarted.fulfill()
+			return .resolved
+		}
+		setProvider(provider)
+		let (lockDatabase, _) = try seedLockedVaultWithFolder()
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try unlock()
+		}
+		let lock = try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID))
+		XCTAssert(lock.hasActiveProvider)
+		XCTAssertNotNil(adapterCacheMock.cacheItemIdentifierReceivedArguments?.item.moveLeftoverLockActivation)
+		await fulfillment(of: [cleanupStarted], timeout: 5.0)
+		let binding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		let manager = withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			MoveLeftoverLockDBManager()
+		}
+		let deadline = Date().addingTimeInterval(5.0)
+		while try !manager.entries(accountUID: binding.accountUID, vaultPath: binding.vaultPath).isEmpty, Date() < deadline {
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		XCTAssert(try manager.entries(accountUID: binding.accountUID, vaultPath: binding.vaultPath).isEmpty)
+	}
+
+	func testUnlockInMaintenanceSkipsCleanup() async throws {
+		let provider = VaultProviderMock()
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = provider
+		let (lockDatabase, _) = try seedLockedVaultWithFolder()
+		try MaintenanceDBManager(database: DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)).enableMaintenanceMode()
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		}
+		let lock = try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID))
+		// Queues behind the cleanup that the unlock scheduled.
+		let outcome = await lock.cleanUp()
+		XCTAssertEqual(.failed, outcome)
+		XCTAssert(provider.calls.isEmpty)
+	}
+
+	func testFailedLastUsedDateOnAutoUnlockLeavesCachedAdapterActive() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = createUnresolvingVaultProvider()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDThrowableError = ErrorMock.test
+		XCTAssertThrowsError(try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock))
+		XCTAssertEqual(1, adapterCacheMock.cacheItemIdentifierCallsCount)
+		XCTAssert(try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID)).hasActiveProvider)
+	}
+
+	func testUnlockFailingToOpenDatabaseLeavesLockInactive() throws {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		// A directory can't be opened as a database.
+		XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: tmpURL, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock))
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+		XCTAssertFalse(try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID)).hasActiveProvider)
+	}
+
+	func testUnlockOfBoundVaultWithoutVaultProviderFails() {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+			guard case MoveLeftoverLockError.missingVaultProvider = error else {
+				XCTFail("Threw the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
+	func testRelockAndUnlockKeepsLockWithNewToken() throws {
+		var cache = [NSFileProviderDomainIdentifier: AdapterCacheItem]()
+		adapterCacheMock.getItemIdentifierClosure = { return cache[$0] }
+		adapterCacheMock.cacheItemIdentifierClosure = { cache[$1] = $0 }
+		adapterCacheMock.removeItemIdentifierClosure = { cache[$0] = nil }
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		let unlock = {
+			try self.fileProviderAdapterManager.unlockVault(with: self.domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock)
+		}
+
+		try unlock()
+		let firstGeneration = try XCTUnwrap(cache[domain.identifier]?.moveLeftoverLockActivation?.generation)
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertFalse(firstGeneration.lock.hasActiveProvider)
+		try unlock()
+		let secondGeneration = try XCTUnwrap(cache[domain.identifier]?.moveLeftoverLockActivation?.generation)
+
+		XCTAssert(firstGeneration.lock === secondGeneration.lock)
+		XCTAssertNotEqual(firstGeneration.token, secondGeneration.token)
+		XCTAssert(secondGeneration.lock.hasActiveProvider)
+	}
+
+	private func createUnresolvingVaultProvider() -> VaultProviderMock {
+		let provider = VaultProviderMock()
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		return provider
 	}
 
 	/// Seeds a folder into the adapter's database and a lock entry for the vault's binding into the returned main database.
@@ -152,7 +275,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			$0.database = lockDatabase
 		} operation: {
 			try CloudProviderAccountDBManager().saveNewAccount(CloudProviderAccount(accountUID: binding.accountUID, cloudProviderType: .s3(type: .custom)))
-			_ = try MoveLeftoverLockDBManager().addEntry(accountUID: binding.accountUID, vaultPath: binding.vaultPath)
+			_ = try MoveLeftoverLockDBManager().addEntry(accountUID: binding.accountUID, vaultPath: binding.vaultPath, receipt: VaultProviderMock.encodedReceipt())
 		}
 		return try (lockDatabase, XCTUnwrap(folderMetadata.id))
 	}

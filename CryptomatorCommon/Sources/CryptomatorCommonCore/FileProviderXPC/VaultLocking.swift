@@ -13,6 +13,15 @@ import Foundation
 	func lockVault(domainIdentifier: NSFileProviderDomainIdentifier)
 	func gracefulLockVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Error?) -> Void)
 	func getIsUnlockedVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Bool) -> Void)
+	/// Replies with the raw value of a `MoveLeftoverCheckStatus`.
+	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Int) -> Void)
+}
+
+public enum MoveLeftoverCheckStatus: Int, Sendable {
+	case noEntries = 0
+	case entriesRemain = 1
+	case checkFailed = 2
+	case vaultLocked = 3
 }
 
 public extension NSFileProviderServiceName {
@@ -38,6 +47,14 @@ public extension VaultLocking {
 		await withCheckedContinuation { continuation in
 			self.getIsUnlockedVault(domainIdentifier: domainIdentifier, reply: { isUnlocked in
 				continuation.resume(returning: isUnlocked)
+			})
+		}
+	}
+
+	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier) async -> MoveLeftoverCheckStatus {
+		await withCheckedContinuation { continuation in
+			self.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier, reply: { status in
+				continuation.resume(returning: MoveLeftoverCheckStatus(rawValue: status) ?? .checkFailed)
 			})
 		}
 	}

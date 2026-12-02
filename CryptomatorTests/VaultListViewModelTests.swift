@@ -261,6 +261,14 @@ class VaultLockingMock: VaultLocking {
 		reply(unlockedVaults.contains(domainIdentifier))
 	}
 
+	var cleanUpMoveLeftoversReturnValue = MoveLeftoverCheckStatus.noEntries
+	var cleanUpMoveLeftoversReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
+
+	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Int) -> Void) {
+		cleanUpMoveLeftoversReceivedDomainIdentifiers.append(domainIdentifier)
+		reply(cleanUpMoveLeftoversReturnValue.rawValue)
+	}
+
 	let serviceName = NSFileProviderServiceName("org.cryptomator.ios.vault-locking")
 
 	func makeListenerEndpoint() throws -> NSXPCListenerEndpoint {

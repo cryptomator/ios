@@ -106,149 +106,131 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	// MARK: - Move Leftover Lock
 
-	func testFileMoveLocksOtherInstancesOnlyWhileRunning() async throws {
-		try await assertMoveLocksOtherInstancesOnlyWhileRunning(type: .file)
+	func testFileMoveNeverTouchesTheLock() async throws {
+		let provider = VaultProviderMock()
+		let reparentTask = try createReparentTask(type: .file)
+
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertEqual(["moveFile /Test /Folder/Test"], provider.calls)
+		XCTAssert(moveLeftoverLockManagerMock.calls.isEmpty)
 	}
 
-	func testFolderMoveLocksOtherInstancesOnlyWhileRunning() async throws {
-		try await assertMoveLocksOtherInstancesOnlyWhileRunning(type: .folder)
-	}
-
-	func testFileMoveWithSourceRemainingKeepsLockAndFinalizes() async throws {
-		try await assertMoveWithSourceRemainingKeepsLockAndFinalizes(type: .file)
-	}
-
-	func testFolderMoveWithSourceRemainingKeepsLockAndFinalizes() async throws {
-		try await assertMoveWithSourceRemainingKeepsLockAndFinalizes(type: .folder)
-	}
-
-	func testFailedFileMoveKeepsItsLock() async throws {
-		try await assertFailedMoveKeepsItsLock(type: .file, failure: CloudProviderError.noInternetConnection)
-	}
-
-	func testFailedFolderMoveKeepsItsLock() async throws {
-		try await assertFailedMoveKeepsItsLock(type: .folder, failure: CloudProviderError.noInternetConnection)
-	}
-
-	func testCancelledFileMoveKeepsItsLock() async throws {
-		try await assertFailedMoveKeepsItsLock(type: .file, failure: CancellationError())
-	}
-
-	func testCancelledFolderMoveKeepsItsLock() async throws {
-		try await assertFailedMoveKeepsItsLock(type: .folder, failure: CancellationError())
-	}
-
-	func testFileMoveRejectedBeforeCopyingRemovesItsLock() async throws {
-		try await assertMoveRejectedBeforeCopyingRemovesItsLock(type: .file)
-	}
-
-	func testFolderMoveRejectedBeforeCopyingRemovesItsLock() async throws {
-		try await assertMoveRejectedBeforeCopyingRemovesItsLock(type: .folder)
-	}
-
-	func testFileMoveIsNotDispatchedWithoutItsLock() async throws {
-		try await assertMoveIsNotDispatchedWithoutItsLock(type: .file)
-	}
-
-	func testFolderMoveIsNotDispatchedWithoutItsLock() async throws {
-		try await assertMoveIsNotDispatchedWithoutItsLock(type: .folder)
-	}
-
-	func testFolderMoveKeepsLockWhoseRemovalFailed() async throws {
-		let lockManagerMock = try XCTUnwrap(moveLeftoverLockManagerMock)
-		let provider = createProvider(movingWith: .folder) {
-			lockManagerMock.failRemoveEntry(with: CloudTaskTestError.correctPassthrough)
-		}
+	func testCleanFolderMoveRemovesItsEntry() async throws {
+		let provider = VaultProviderMock()
 		let reparentTask = try createReparentTask(type: .folder)
 
-		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: reparentTask)
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertEqual(["addEntry", "removeEntry"], moveLeftoverLockManagerMock.calls)
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
+	}
+
+	func testCleanFolderMoveKeepsEntryWhoseRemovalFailedAndSchedulesCleanup() async throws {
+		let provider = VaultProviderMock()
+		let cleanupScheduled = XCTestExpectation(description: "Cleanup scheduled")
+		provider.responses.cleanupMoveSource = { _ in
+			cleanupScheduled.fulfill()
+			return .unresolved
+		}
+		moveLeftoverLockManagerMock.failRemoveEntry(with: CloudTaskTestError.correctPassthrough)
+		let reparentTask = try createReparentTask(type: .folder)
+
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
+		await fulfillment(of: [cleanupScheduled], timeout: 5.0)
+	}
+
+	func testFileMoveWithSourceRemainingFinalizes() async throws {
+		try await assertMoveWithSourceRemainingFinalizesWithoutLock(type: .file, bound: true)
+	}
+
+	func testUnboundFolderMoveWithSourceRemainingFinalizes() async throws {
+		try await assertMoveWithSourceRemainingFinalizesWithoutLock(type: .folder, bound: false)
+	}
+
+	func testFolderMoveRefusedBeforeCommitPutsItemBack() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.moveFolder = { _, _, _ in
+			throw CloudProviderError.itemAlreadyExists
+		}
+		let reparentTask = try createReparentTask(type: .folder)
+		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
+		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
+
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
+	}
+
+	func testFolderMoveTakenAfterCommitKeepsItemAndEntry() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.moveFolder = { _, _, onCommit in
+			try await onCommit(VaultProviderMock.receipt())
+			throw CloudProviderError.itemAlreadyExists
+		}
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		let reparentTask = try createReparentTask(type: .folder)
+		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
+		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
+		let moveLeftoverLock = createMoveLeftoverLockGeneration(provider: provider)
+
+		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: moveLeftoverLock).execute(task: reparentTask)) { error in
+			XCTAssertEqual(.itemAlreadyExists, error as? CloudProviderError)
+		}
+		XCTAssertNotNil(reparentTaskManagerMock.reparentTasks[2])
+		XCTAssertEqual("Test", reparentTask.itemMetadata.name)
 		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
 	}
 
-	func testMoveWithSourceRemainingFinalizesInUnboundVault() async throws {
-		let provider = createProvider(movingWith: .folder) {
+	func testFolderMoveRefusedAtExecutionPutsItemBack() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		moveLeftoverLockManagerMock.seedEntry()
+		let reparentTask = try createReparentTask(type: .folder)
+		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
+		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
+
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+		XCTAssertEqual(["cleanupMoveSource"], provider.calls)
+	}
+
+	func testCommittedConnectionLossReachesErrorMapperUnwrapped() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.moveFolder = { _, _, onCommit in
+			try await onCommit(VaultProviderMock.receipt())
+			throw CloudProviderError.noInternetConnection
+		}
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		let reparentTask = try createReparentTask(type: .folder)
+		let workflowFactory = WorkflowFactory(provider: provider, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, maxParallelUploads: 1, maxParallelDownloads: 1, domainIdentifier: .test, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: reparentTask))) { error in
+			XCTAssertEqual(NSFileProviderErrorDomain, (error as NSError).domain)
+			XCTAssertEqual(NSFileProviderError.serverUnreachable.rawValue, (error as NSError).code)
+		}
+		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
+	}
+
+	private func assertMoveWithSourceRemainingFinalizesWithoutLock(type: CloudItemType, bound: Bool) async throws {
+		let provider = VaultProviderMock()
+		provider.responses.moveFile = { _, _ in
 			throw CloudProviderError.moveCompletedWithSourceRemaining
 		}
-		let reparentTask = try createReparentTask(type: .folder)
-
-		let item = try await createExecutor(provider: provider, moveLeftoverLock: nil).execute(task: reparentTask)
-		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		XCTAssertEqual([reparentTask.taskRecord], reparentTaskManagerMock.removedReparentTasks)
-		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
-	}
-
-	private func assertMoveLocksOtherInstancesOnlyWhileRunning(type: CloudItemType) async throws {
-		let moveLeftoverLock = createMoveLeftoverLock()
-		let otherLock = createMoveLeftoverLock()
-		let observedLocks = OSAllocatedUnfairLock(initialState: [Bool]())
-		let provider = createProvider(movingWith: type) {
-			observedLocks.withLock { $0 = [moveLeftoverLock.isLocked(), otherLock.isLocked()] }
-		}
-
-		_ = try await createExecutor(provider: provider, moveLeftoverLock: moveLeftoverLock).execute(task: createReparentTask(type: type))
-		XCTAssertEqual([false, true], observedLocks.withLock { $0 })
-		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
-	}
-
-	private func assertMoveWithSourceRemainingKeepsLockAndFinalizes(type: CloudItemType) async throws {
-		let provider = createProvider(movingWith: type) {
+		provider.responses.moveFolder = { _, _, _ in
 			throw CloudProviderError.moveCompletedWithSourceRemaining
 		}
 		let reparentTask = try createReparentTask(type: type)
 
-		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: reparentTask)
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: bound ? createMoveLeftoverLockGeneration(provider: provider) : nil).execute(task: reparentTask)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
 		try assertPersisted(reparentTask.itemMetadata, statusCode: .isUploaded)
 		XCTAssertEqual([reparentTask.taskRecord], reparentTaskManagerMock.removedReparentTasks)
-		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
-		XCTAssert(createMoveLeftoverLock().isLocked())
-	}
-
-	private func assertFailedMoveKeepsItsLock(type: CloudItemType, failure: any Error & Sendable) async throws {
-		let provider = createProvider(movingWith: type) {
-			throw failure
-		}
-
-		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type)))
-		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
-		XCTAssert(createMoveLeftoverLock().isLocked())
-		XCTAssert(reparentTaskManagerMock.removedReparentTasks.isEmpty)
-	}
-
-	private func assertMoveRejectedBeforeCopyingRemovesItsLock(type: CloudItemType) async throws {
-		let provider = createProvider(movingWith: type) {
-			throw CloudProviderError.itemAlreadyExists
-		}
-
-		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type)))
 		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
-	}
-
-	private func assertMoveIsNotDispatchedWithoutItsLock(type: CloudItemType) async throws {
-		moveLeftoverLockManagerMock.failAddEntry(with: CloudTaskTestError.correctPassthrough)
-		let moveDispatched = OSAllocatedUnfairLock(initialState: false)
-		let provider = createProvider(movingWith: type) {
-			moveDispatched.withLock { $0 = true }
-		}
-
-		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLock()).execute(task: createReparentTask(type: type))) { error in
-			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Threw the wrong error: \(error)")
-				return
-			}
-		}
-		XCTAssertFalse(moveDispatched.withLock { $0 })
-	}
-
-	private func createProvider(movingWith type: CloudItemType, response: @escaping @Sendable () async throws -> Void) -> CloudProvider {
-		let provider = CloudProviderErrorMock()
-		if type == .folder {
-			provider.moveFolderResponse = { _, _ in try await response() }
-		} else {
-			provider.moveFileResponse = { _, _ in try await response() }
-		}
-		return provider
 	}
 
 	private func createReparentTask(type: CloudItemType) throws -> ReparentTask {
@@ -260,7 +242,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		return ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
 	}
 
-	private func createExecutor(provider: CloudProvider, moveLeftoverLock: VaultMoveLeftoverLock?) -> ReparentTaskExecutor {
+	private func createExecutor(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration?) -> ReparentTaskExecutor {
 		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: moveLeftoverLock)
 	}
 }

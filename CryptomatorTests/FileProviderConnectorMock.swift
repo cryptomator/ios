@@ -23,9 +23,14 @@ final class FileProviderConnectorMock: FileProviderConnector, @unchecked Sendabl
 	var passedDomain: NSFileProviderDomain?
 	var doneHandler: (() -> Void)?
 	var xpcInvalidationCallCount = 0
+	/// Makes `getXPC(serviceName:domainIdentifier:)` hang, as when the File Provider extension doesn't respond.
+	var hangs = false
 	private let passedDomainIdentifiersLock = OSAllocatedUnfairLock(initialState: [NSFileProviderDomainIdentifier]())
 
 	func getXPC<T>(serviceName: NSFileProviderServiceName, domainIdentifier: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
+		if hangs {
+			try await Task.sleep(for: .seconds(3600))
+		}
 		passedServiceName = serviceName
 		passedDomainIdentifier = domainIdentifier
 		passedDomainIdentifiersLock.withLock { $0.append(domainIdentifier) }

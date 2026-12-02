@@ -114,7 +114,9 @@
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
 "fileprovider.error.unauthorized.text" = "Access to your vault \"%@\" was denied. Open the main app to check your connection and re-authenticate if needed.";
-"fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault may have left files behind in the cloud. Deleting folders could erase the moved folder's files. Please contact Cryptomator Support for help.";
+"fileProvider.error.moveIntoOwnSubfolder" = "A folder can't be moved into itself or one of its subfolders.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault may have left files behind in the cloud. Deleting folders could erase the moved folder's files. Open the vault in Cryptomator to see what to do.";
+"fileProvider.error.moveLeftoverLock.move" = "\"%@\" can't be renamed or moved, because an earlier move in this vault may have left files behind in the cloud. Changing folders could erase the moved folder's files. Open the vault in Cryptomator to see what to do.";
 "fileProvider.error.unlockButton" = "Unlock";
 "fileProvider.clearFileFromCache.title" = "Clear File from Cache";
 "fileProvider.clearFileFromCache.message" = "This only removes the local file from your device and does not delete the file in the cloud.";
@@ -353,6 +355,11 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Unlock will be required when your vault has been idle for %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "No unlock will be required unless manually locked.";
 "vaultDetail.locked.footer" = "Your vault is currently locked.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Check Again";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Deleting, renaming, and moving folders in this vault is paused, because an earlier move may have left files behind in the cloud. The check didn't finish. Please try again when you're online.";
+"vaultDetail.moveLeftovers.footer.locked" = "Deleting, renaming, and moving folders in this vault is paused, because an earlier move may have left files behind in the cloud. Cryptomator checks again the next time you unlock the vault.";
+"vaultDetail.moveLeftovers.footer.paused" = "Deleting, renaming, and moving folders in this vault is paused, because an earlier move may have left files behind in the cloud. Cryptomator removes them as soon as it can verify the move.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Deleting, renaming, and moving folders in this vault is paused, because an earlier move may have left files behind in the cloud that Cryptomator can't remove on its own. Please contact Cryptomator Support for help.";
 "vaultDetail.moveVault.alert.sourceRemaining" = "The vault was moved, but some of its files couldn't be removed from \"%@\". You can delete that folder in your cloud storage.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator detected an existing vault at this location.\nIn order to move your vault, please go back and choose a different folder.";
 "vaultDetail.moveVault.progress" = "Moving…";

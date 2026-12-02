@@ -34,6 +34,11 @@ class VaultDetailViewController: BaseUITableViewController {
 			.sink(receiveValue: { [weak self] result in
 				self?.handleActionResult(result)
 			}).store(in: &subscriber)
+		// Reloads synchronously, because a footer update queued on the main queue would otherwise run against the old number of sections.
+		viewModel.sectionsDidChange
+			.sink { [weak self] in
+				self?.tableView.reloadData()
+			}.store(in: &subscriber)
 		observer = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
 			MainActor.assumeIsolated {
 				self?.refreshVaultLockStatus()
@@ -67,6 +72,10 @@ class VaultDetailViewController: BaseUITableViewController {
 
 	private func handleAction(_ action: VaultDetailButtonAction) {
 		switch action {
+		case .checkMoveLeftovers:
+			Task {
+				await viewModel.checkMoveLeftovers()
+			}
 		case .openVaultInFilesApp:
 			FilesAppUtil.showFilesApp(forVaultUID: viewModel.vaultUID)
 		case .lockVault:

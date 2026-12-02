@@ -25,7 +25,7 @@ struct WorkflowFactory {
 	/// Many sibling folders, as in a package, would otherwise be requested all at once.
 	private let folderCreationLimiter = ConcurrencyLimiter(label: "FolderCreation", maxConcurrentOperations: 2)
 	let domainIdentifier: NSFileProviderDomainIdentifier
-	let moveLeftoverLock: VaultMoveLeftoverLock?
+	let moveLeftoverLock: MoveLeftoverLockGeneration?
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -37,7 +37,7 @@ struct WorkflowFactory {
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
 	                 domainIdentifier: NSFileProviderDomainIdentifier,
-	                 moveLeftoverLock: VaultMoveLeftoverLock?) {
+	                 moveLeftoverLock: MoveLeftoverLockGeneration?) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager

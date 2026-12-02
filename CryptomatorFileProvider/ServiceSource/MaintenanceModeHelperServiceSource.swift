@@ -12,37 +12,56 @@ import FileProvider
 import Foundation
 import GRDB
 
-public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeHelper {
+/// @unchecked Sendable: nothing is mutated after init
+public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeHelper, @unchecked Sendable {
 	private let databaseHelper: DatabaseHelping
 	private let providerIdentifier: String
 	private let domain: NSFileProviderDomain
+	private let moveLeftoverLockLookup: @Sendable (String) throws -> VaultMoveLeftoverLock?
 
-	public init(databaseHelper: DatabaseHelping, providerIdentifier: String, domain: NSFileProviderDomain) {
+	public convenience init(databaseHelper: DatabaseHelping, providerIdentifier: String, domain: NSFileProviderDomain) {
+		self.init(databaseHelper: databaseHelper, providerIdentifier: providerIdentifier, domain: domain, moveLeftoverLockLookup: { try FileProviderAdapterManager.shared.moveLeftoverLock(forVaultUID: $0) })
+	}
+
+	init(databaseHelper: DatabaseHelping, providerIdentifier: String, domain: NSFileProviderDomain, moveLeftoverLockLookup: @escaping @Sendable (String) throws -> VaultMoveLeftoverLock?) {
 		self.databaseHelper = databaseHelper
 		self.providerIdentifier = providerIdentifier
 		self.domain = domain
+		self.moveLeftoverLockLookup = moveLeftoverLockLookup
 		super.init(serviceName: .maintenanceModeHelper, exportedInterface: .init(with: MaintenanceModeHelper.self))
 	}
 
 	// MARK: - MaintenanceModeHelper
 
 	public func enableMaintenanceMode(reply: @escaping (NSError?) -> Void) {
+		// nonisolated(unsafe): XPC reply block, invoked once from any thread
+		nonisolated(unsafe) let reply = reply
+		Task {
+			do {
+				try await enableMaintenanceMode()
+				reply(nil)
+			} catch {
+				reply(XPCErrorHelper.bridgeError(error))
+			}
+		}
+	}
+
+	func enableMaintenanceMode() async throws {
 		let database: DatabaseWriter
 		do {
 			database = try getDatabaseWriter()
 		} catch {
 			DDLogError("Get database failed for enableMaintenanceMode with error: \(error)")
-			reply(XPCErrorHelper.bridgeError(error))
-			return
+			throw error
 		}
 		let maintenanceManager = MaintenanceDBManager(database: database)
-		do {
+		guard let moveLeftoverLock = try moveLeftoverLockLookup(domain.identifier.rawValue) else {
 			try maintenanceManager.enableMaintenanceMode()
-		} catch {
-			reply(XPCErrorHelper.bridgeError(error))
 			return
 		}
-		reply(nil)
+		try await moveLeftoverLock.drainForMaintenance {
+			try maintenanceManager.enableMaintenanceMode()
+		}
 	}
 
 	public func disableMaintenanceMode(reply: @escaping (NSError?) -> Void) {

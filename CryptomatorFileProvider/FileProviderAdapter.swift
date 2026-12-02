@@ -67,7 +67,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let fileCoordinatorPurposeIdentifier: String
 	private let taskRegistrator: SessionTaskRegistrator
 	private let deleteItemHelper: DeleteItemHelper
-	private let moveLeftoverLock: VaultMoveLeftoverLock?
+	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 	@Dependency(\.permissionProvider) private var permissionProvider
 	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, isDownload: Bool, task: Task<Void, Never>)]()
 
@@ -87,7 +87,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	                 notificator: FileProviderItemUpdateDelegate? = nil,
 	                 localURLProvider: LocalURLProviderType,
 	                 taskRegistrator: SessionTaskRegistrator,
-	                 moveLeftoverLock: VaultMoveLeftoverLock?) {
+	                 moveLeftoverLock: MoveLeftoverLockGeneration?) {
 		self.lastUnlockedDate = Date()
 		self.domainIdentifier = domainIdentifier
 		self.uploadTaskManager = uploadTaskManager
@@ -811,46 +811,30 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	public nonisolated func renameItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toName itemName: String, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void) {
 		submit {
-			let result: MoveItemLocallyResult
-			do {
-				result = try self.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: itemName)
-			} catch {
-				return completionHandler(nil, error)
-			}
-
-			let reparentTask: ReparentTask
-			do {
-				reparentTask = try self.reparentTaskManager.getTask(for: result.reparentTaskRecord)
-			} catch {
-				return completionHandler(nil, error)
-			}
-			let workflow = self.workflowFactory.createWorkflow(for: reparentTask)
-			completionHandler(result.item, nil)
-			self.startWorkflow(workflow, for: itemIdentifier) {
-				self.releaseTaskRecord(afterFailedMove: result.reparentTaskRecord)
-			}
+			self.moveItem(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: itemName, completionHandler: completionHandler)
 		}
 	}
 
 	public nonisolated func reparentItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier, newName: String?, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void) {
 		submit {
-			let result: MoveItemLocallyResult
-			do {
-				result = try self.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName)
-			} catch {
-				return completionHandler(nil, error)
-			}
+			self.moveItem(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName, completionHandler: completionHandler)
+		}
+	}
 
-			let reparentTask: ReparentTask
-			do {
-				reparentTask = try self.reparentTaskManager.getTask(for: result.reparentTaskRecord)
-			} catch {
-				return completionHandler(nil, error)
-			}
-			completionHandler(result.item, nil)
-			self.startWorkflow(self.workflowFactory.createWorkflow(for: reparentTask), for: itemIdentifier) {
-				self.releaseTaskRecord(afterFailedMove: result.reparentTaskRecord)
-			}
+	private func moveItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void) {
+		runAdmittedFolderOperation(forItemWithIdentifier: itemIdentifier, lockError: MoveLeftoverLockError.folderMoveLocked(name:), onError: { completionHandler(nil, $0) }, operation: {
+			try self.moveItemAndStartWorkflow(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName, completionHandler: completionHandler)
+		})
+	}
+
+	/// Reports to `completionHandler` only on success, so that its caller reports a thrown error.
+	private func moveItemAndStartWorkflow(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?, completionHandler: @Sendable (NSFileProviderItem?, Error?) -> Void) throws {
+		let result = try moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName)
+		let reparentTask = try reparentTaskManager.getTask(for: result.reparentTaskRecord)
+		let workflow = workflowFactory.createWorkflow(for: reparentTask)
+		completionHandler(result.item, nil)
+		startWorkflow(workflow, for: itemIdentifier) {
+			self.releaseTaskRecord(afterFailedMove: result.reparentTaskRecord)
 		}
 	}
 
@@ -903,6 +887,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 		let sourceCloudPath = try itemMetadataManager.getCloudPath(for: itemMetadata.id!)
 		let targetCloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID, type: itemMetadata.type)
+		if itemMetadata.type == .folder, targetCloudPath.deletingLastPathComponent().contains(sourceCloudPath) {
+			throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.moveIntoOwnSubfolder"), NSLocalizedFailureReasonErrorKey: ""])
+		}
 		try checkLocalItemCollision(for: targetCloudPath)
 		let taskRecord = try reparentTaskManager.createTaskRecord(for: itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: parentID)
 
@@ -928,53 +915,48 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	public nonisolated func deleteItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @escaping @Sendable (Error?) -> Void) {
 		submit {
-			let taskRecord: DeletionTaskRecord
+			self.runAdmittedFolderOperation(forItemWithIdentifier: itemIdentifier, lockError: MoveLeftoverLockError.folderDeletionLocked(name:), onError: { self.reportDeletionFailure($0, completionHandler: completionHandler) }, operation: {
+				self.deleteItemAndStartWorkflow(withIdentifier: itemIdentifier, completionHandler: completionHandler)
+			})
+		}
+	}
+
+	private func deleteItemAndStartWorkflow(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @Sendable (Error?) -> Void) {
+		let taskRecord: DeletionTaskRecord
+		do {
+			taskRecord = try deleteItemLocally(withIdentifier: itemIdentifier)
+		} catch {
+			return reportDeletionFailure(error, completionHandler: completionHandler)
+		}
+		let deletionTask: DeletionTask
+		do {
+			deletionTask = try deletionTaskManager.getTask(for: taskRecord)
+		} catch {
+			completionHandler(error)
+			return
+		}
+		let workflow = workflowFactory.createWorkflow(for: deletionTask)
+		completionHandler(nil)
+		start(for: itemIdentifier) {
 			do {
-				try self.checkFolderDeletionLock(forItemWithIdentifier: itemIdentifier)
-				taskRecord = try self.deleteItemLocally(withIdentifier: itemIdentifier)
-			} catch let error as NSError {
-				if error.domain == NSFileProviderErrorDomain, error.code == NSFileProviderError.noSuchItem.rawValue {
-					DDLogInfo("Delete Item called for nonexistent item")
-					completionHandler(nil)
-					return
-				}
-				completionHandler(error)
-				return
-			}
-			let deletionTask: DeletionTask
-			do {
-				deletionTask = try self.deletionTaskManager.getTask(for: taskRecord)
+				try await self.scheduler.schedule(workflow)
+				DDLogVerbose("DeleteItem success")
 			} catch {
-				completionHandler(error)
-				return
-			}
-			let workflow = self.workflowFactory.createWorkflow(for: deletionTask)
-			completionHandler(nil)
-			self.start(for: itemIdentifier) {
-				do {
-					try await self.scheduler.schedule(workflow)
-					DDLogVerbose("DeleteItem success")
-				} catch {
-					let error = error as NSError
-					DDLogError("DeleteItem failed with \(error.domain) \(error.code)")
-					self.restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
-				}
+				let error = error as NSError
+				DDLogError("DeleteItem failed with \(error.domain) \(error.code)")
+				self.restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
 			}
 		}
 	}
 
-	private func checkFolderDeletionLock(forItemWithIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws {
-		guard let moveLeftoverLock = moveLeftoverLock else {
+	private func reportDeletionFailure(_ error: Error, completionHandler: @Sendable (Error?) -> Void) {
+		let error = error as NSError
+		if error.domain == NSFileProviderErrorDomain, error.code == NSFileProviderError.noSuchItem.rawValue {
+			DDLogInfo("Delete Item called for nonexistent item")
+			completionHandler(nil)
 			return
 		}
-		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
-		guard itemMetadata.type == .folder, moveLeftoverLock.isLocked() else {
-			return
-		}
-		DDLogInfo("Refused to delete folder \(itemMetadata.id ?? -1), because a move may have left leftovers in this vault")
-		// fileproviderd drops errors outside the Cocoa and File Provider domains. Files on iOS 27 shows no error for a failed delete, so this text only reaches fileproviderd's log.
-		let lockError = MoveLeftoverLockError.folderDeletionLocked(name: itemMetadata.name)
-		throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: lockError.localizedDescription, NSLocalizedFailureReasonErrorKey: ""])
+		completionHandler(error)
 	}
 
 	/// Deletion tasks are never retried, and a pending record hides the item until the next unlock. Restoring it now shows the item again at once.
@@ -1009,6 +991,64 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let cloudPath = try itemMetadataManager.getCloudPath(for: itemMetadata.id!)
 		try deleteItemHelper.removeItemFromCache(itemMetadata)
 		return try deletionTaskManager.createTaskRecord(for: itemMetadata, cloudPath: cloudPath)
+	}
+
+	// MARK: Move Leftover Lock
+
+	private struct MoveLeftoverAdmission {
+		let lock: VaultMoveLeftoverLock
+		let ticket: VaultMoveLeftoverLock.AdmissionTicket
+		let itemID: Int64
+		let itemName: String
+	}
+
+	/// Reserves the admission synchronously in submission order, so that later folder operations in the vault wait behind it. A file operation never waits.
+	private func reserveMoveLeftoverAdmission(forItemWithIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws -> MoveLeftoverAdmission? {
+		guard let moveLeftoverLock = moveLeftoverLock else {
+			return nil
+		}
+		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+		guard itemMetadata.type == .folder, moveLeftoverLock.lock.requiresAdmission() else {
+			return nil
+		}
+		let ticket = moveLeftoverLock.lock.reserveAdmission(token: moveLeftoverLock.token)
+		return MoveLeftoverAdmission(lock: moveLeftoverLock.lock, ticket: ticket, itemID: itemMetadata.id ?? -1, itemName: itemMetadata.name)
+	}
+
+	/// Runs the operation at once, or once its admission is granted, and refuses it otherwise.
+	private func runAdmittedFolderOperation(forItemWithIdentifier itemIdentifier: NSFileProviderItemIdentifier, lockError: @escaping (String) -> MoveLeftoverLockError, onError: @escaping (Error) -> Void, operation: @escaping () throws -> Void) {
+		let admission: MoveLeftoverAdmission?
+		do {
+			admission = try reserveMoveLeftoverAdmission(forItemWithIdentifier: itemIdentifier)
+		} catch {
+			return onError(error)
+		}
+		guard let admission = admission else {
+			do {
+				try operation()
+			} catch {
+				onError(error)
+			}
+			return
+		}
+		start(for: itemIdentifier) {
+			do {
+				try await admission.lock.withAdmission(admission.ticket) { isGranted in
+					guard isGranted else {
+						throw self.refusal(lockError(admission.itemName), forItemWithID: admission.itemID)
+					}
+					try operation()
+				}
+			} catch {
+				onError(error)
+			}
+		}
+	}
+
+	private func refusal(_ lockError: MoveLeftoverLockError, forItemWithID itemID: Int64) -> CocoaError {
+		DDLogInfo("Refused to change folder \(itemID), because a move may have left leftovers in this vault")
+		// fileproviderd drops errors outside the Cocoa and File Provider domains. For a refused delete, Files on iOS 27 shows no error, so its text only reaches fileproviderd's log.
+		return CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: lockError.localizedDescription, NSLocalizedFailureReasonErrorKey: ""])
 	}
 
 	// MARK: Start Providing Item

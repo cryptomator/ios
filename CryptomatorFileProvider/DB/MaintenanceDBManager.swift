@@ -25,6 +25,8 @@ public protocol MaintenanceManager: Sendable {
 	 Disables the maintenance mode for the FileProviderAdapter.
 	 */
 	func disableMaintenanceMode() throws
+
+	func isMaintenanceModeEnabled() throws -> Bool
 }
 
 public final class MaintenanceDBManager: MaintenanceManager {
@@ -40,6 +42,12 @@ public final class MaintenanceDBManager: MaintenanceManager {
 
 	public func disableMaintenanceMode() throws {
 		try updateMaintenanceMode(enabled: false)
+	}
+
+	public func isMaintenanceModeEnabled() throws -> Bool {
+		try database.read { db in
+			try MaintenanceModeEntry.fetchOne(db)?.flag ?? false
+		}
 	}
 
 	private func updateMaintenanceMode(enabled: Bool) throws {

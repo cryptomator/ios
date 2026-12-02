@@ -6,8 +6,10 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
+import os
 import XCTest
 @testable import CryptomatorFileProvider
 
@@ -22,6 +24,19 @@ class ErrorMapperTests: XCTestCase {
 		await compareCloudProviderErrorMapping(for: .unauthorized, expectedMappedError: NSFileProviderError(.notAuthenticated) as Error)
 		await compareCloudProviderErrorMapping(for: .noInternetConnection, expectedMappedError: NSFileProviderError(.serverUnreachable) as Error)
 		await compareCloudProviderErrorMapping(for: .invalidPath, expectedMappedError: NSFileProviderError(.noSuchItem) as Error)
+	}
+
+	func testInvalidPathIsNotLoggedAsProgrammingError() async {
+		let logger = RecordingLogger()
+		DDLog.add(logger)
+		defer {
+			DDLog.remove(logger)
+		}
+		await compareCloudProviderErrorMapping(for: .invalidPath, expectedMappedError: NSFileProviderError(.noSuchItem) as Error)
+		DDLog.flushLog()
+		let messages = logger.messages
+		XCTAssert(messages.contains { $0.contains("invalidPath") }, "No line names the error: \(messages)")
+		XCTAssertFalse(messages.contains { $0.contains("programming error") })
 	}
 
 	func testPartialFailureErrorsPassThrough() async {
@@ -67,5 +82,18 @@ class ErrorMapperTests: XCTestCase {
 		var cloudPath: CloudPath {
 			fatalError("not implemented")
 		}
+	}
+}
+
+/// @unchecked Sendable: the only state it adds, `recordedMessages`, is an `OSAllocatedUnfairLock`
+private final class RecordingLogger: DDAbstractLogger, @unchecked Sendable {
+	private let recordedMessages = OSAllocatedUnfairLock(initialState: [String]())
+
+	var messages: [String] {
+		recordedMessages.withLock { $0 }
+	}
+
+	override func log(message logMessage: DDLogMessage) {
+		recordedMessages.withLock { $0.append(logMessage.message) }
 	}
 }

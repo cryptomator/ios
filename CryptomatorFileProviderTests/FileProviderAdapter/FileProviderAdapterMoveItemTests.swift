@@ -356,25 +356,252 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(["download /a", "move /a /b"], providerCalls.withLock { $0 })
 	}
 
-	func testFolderMoveWithSourceRemainingLocksVaultOfAdapter() async throws {
-		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try metadataManagerMock.cacheMetadata(rootItemMetadata)
-		let itemID: Int64 = 2
-		metadataManagerMock.cachedMetadata[itemID] = ItemMetadata(id: itemID, name: "a", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let folderMoved = OSAllocatedUnfairLock(initialState: false)
-		let provider = CloudProviderErrorMock()
-		provider.moveFolderResponse = { _, _ in
-			folderMoved.withLock { $0 = true }
+	// MARK: - Move Leftover Lock
+
+	func testFolderMoveWithSourceRemainingKeepsEntryUntilCleanupResolves() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		let provider = VaultProviderMock()
+		provider.responses.moveFolder = { _, _, onCommit in
+			try await onCommit(VaultProviderMock.receipt())
 			throw CloudProviderError.moveCompletedWithSourceRemaining
 		}
-		let moveLeftoverLock = createMoveLeftoverLock()
-		let adapter = createAdapter(provider: provider, moveLeftoverLock: moveLeftoverLock)
+		let cleanedUp = XCTestExpectation(description: "Cleanup ran")
+		provider.responses.cleanupMoveSource = { _ in
+			cleanedUp.fulfill()
+			return .resolved
+		}
+		let generation = createMoveLeftoverLockGeneration(provider: provider)
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: generation)
 
-		_ = try await adapter.renameItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID), toName: "b")
+		_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
 		await adapter.awaitWorkflows()
-		XCTAssert(folderMoved.withLock { $0 })
-		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
-		XCTAssert(moveLeftoverLock.isLocked())
+		await fulfillment(of: [cleanedUp], timeout: 5.0)
+		// Queues behind the scheduled cleanup, which still holds the mutex.
+		let outcome = await generation.lock.cleanUp()
+		XCTAssertEqual(.noEntries, outcome)
+		XCTAssertEqual(["addEntry", "removeEntry"], moveLeftoverLockManagerMock.calls)
+	}
+
+	func testFolderRenameProceedsOnceCleanupResolves() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+
+		let item = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
+		await adapter.awaitWorkflows()
+		XCTAssertEqual("b", item?.filename)
+		XCTAssertEqual(["cleanupMoveSource", "moveFolder /a /b"], provider.calls)
+	}
+
+	func testFolderRenameIsRefusedWhileCleanupStaysUnresolved() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+
+		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")) { error in
+			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError).domain)
+			XCTAssertEqual(CocoaError.Code.fileWriteNoPermission.rawValue, (error as NSError).code)
+			XCTAssertEqual(MoveLeftoverLockError.folderMoveLocked(name: "a").localizedDescription, error.localizedDescription)
+		}
+		XCTAssertEqual("a", metadataManagerMock.cachedMetadata[2]?.name)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+		XCTAssertEqual(["cleanupMoveSource"], provider.calls)
+	}
+
+	func testFileRenameIsNeverPaused() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		metadataManagerMock.cachedMetadata[2] = ItemMetadata(id: 2, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+
+		_ = try await adapter.renameItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), toName: "b.txt")
+		await adapter.awaitWorkflows()
+		XCTAssertEqual(["moveFile /a.txt /b.txt"], provider.calls)
+	}
+
+	func testFolderMoveIntoOwnSubfolderIsRefused() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "sub", type: .folder, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let adapter = createAdapter(provider: VaultProviderMock())
+
+		await XCTAssertThrowsAsyncError(try await adapter.reparentItem(withIdentifier: folderIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3))) { error in
+			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError).domain)
+			XCTAssertEqual(CocoaError.Code.fileWriteNoPermission.rawValue, (error as NSError).code)
+		}
+		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, metadataManagerMock.cachedMetadata[2]?.parentID)
+		XCTAssertEqual(CloudPath("/a"), try metadataManagerMock.getCloudPath(for: 2))
+		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty)
+	}
+
+	func testFolderMoveIntoSiblingWithSharedPrefixIsAllowed() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "ab", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let provider = VaultProviderMock()
+		let adapter = createAdapter(provider: provider)
+
+		_ = try await adapter.reparentItem(withIdentifier: folderIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3))
+		await adapter.awaitWorkflows()
+		XCTAssertEqual(["moveFolder /a /ab/a"], provider.calls)
+	}
+
+	func testFolderRenamesWaitingOnCleanupKeepSubmissionOrder() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		moveLeftoverLockManagerMock.seedEntry()
+		let heldCleanup = HeldCleanup()
+		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
+		generation.lock.scheduleCleanUp()
+		await fulfillment(of: [heldCleanup.started], timeout: 5.0)
+		let adapter = createAdapter(provider: heldCleanup.provider, moveLeftoverLock: generation)
+		let completedNames = OSAllocatedUnfairLock(initialState: [String]())
+
+		await withCheckedContinuation { continuation in
+			DispatchQueue.global().async {
+				adapter.renameItem(withIdentifier: folderIdentifier, toName: "b") { item, _ in
+					let name = item?.filename ?? "error"
+					completedNames.withLock { $0.append(name) }
+				}
+				adapter.renameItem(withIdentifier: folderIdentifier, toName: "c") { item, _ in
+					let name = item?.filename ?? "error"
+					completedNames.withLock { $0.append(name) }
+				}
+				continuation.resume()
+			}
+		}
+		await drainMainQueue()
+		XCTAssert(completedNames.withLock { $0 }.isEmpty)
+		heldCleanup.release()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["b", "c"], completedNames.withLock { $0 })
+		XCTAssertEqual(["moveFolder /a /b", "moveFolder /b /c"], heldCleanup.provider.calls.filter { $0.hasPrefix("moveFolder") })
+	}
+
+	/// The entries clear before the first rename's admission task can run, so only an admission reserved in `submit` keeps the second rename waiting.
+	func testAdmissionIsReservedBeforeItsTaskStarts() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		moveLeftoverLockManagerMock.seedEntry()
+		let heldCleanup = HeldCleanup()
+		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
+		generation.lock.scheduleCleanUp()
+		await fulfillment(of: [heldCleanup.started], timeout: 5.0)
+		let adapter = createAdapter(provider: heldCleanup.provider, moveLeftoverLock: generation)
+		let lockManager = try XCTUnwrap(moveLeftoverLockManagerMock)
+		let completedNames = OSAllocatedUnfairLock(initialState: [String]())
+
+		// Enqueued in one main-actor turn, so the main queue runs the first submission, the clear and the second submission before the first admission task.
+		await MainActor.run {
+			adapter.renameItem(withIdentifier: folderIdentifier, toName: "b") { item, _ in
+				let name = item?.filename ?? "error"
+				completedNames.withLock { $0.append(name) }
+			}
+			DispatchQueue.main.async {
+				lockManager.clearEntries()
+			}
+			adapter.renameItem(withIdentifier: folderIdentifier, toName: "c") { item, _ in
+				let name = item?.filename ?? "error"
+				completedNames.withLock { $0.append(name) }
+			}
+		}
+		await drainMainQueue()
+		XCTAssert(completedNames.withLock { $0 }.isEmpty)
+		heldCleanup.release()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["b", "c"], completedNames.withLock { $0 })
+	}
+
+	func testFolderRenameWaitsBehindPendingAdmissionAfterEntriesClear() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		moveLeftoverLockManagerMock.seedEntry()
+		let heldCleanup = HeldCleanup()
+		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
+		generation.lock.scheduleCleanUp()
+		await fulfillment(of: [heldCleanup.started], timeout: 5.0)
+		let adapter = createAdapter(provider: heldCleanup.provider, moveLeftoverLock: generation)
+		let completedNames = OSAllocatedUnfairLock(initialState: [String]())
+
+		adapter.renameItem(withIdentifier: folderIdentifier, toName: "b") { item, _ in
+			let name = item?.filename ?? "error"
+			completedNames.withLock { $0.append(name) }
+		}
+		await drainMainQueue()
+		moveLeftoverLockManagerMock.clearEntries()
+		adapter.renameItem(withIdentifier: folderIdentifier, toName: "c") { item, _ in
+			let name = item?.filename ?? "error"
+			completedNames.withLock { $0.append(name) }
+		}
+		await drainMainQueue()
+		XCTAssert(completedNames.withLock { $0 }.isEmpty)
+		heldCleanup.release()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["b", "c"], completedNames.withLock { $0 })
+	}
+
+	func testThrowingLocalMoveReleasesItsAdmission() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "taken", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		let generation = createMoveLeftoverLockGeneration(provider: provider)
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: generation)
+
+		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "taken"))
+		moveLeftoverLockManagerMock.seedEntry()
+		_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
+		await adapter.awaitWorkflows()
+		await assertFinishes {
+			try await generation.lock.drainForMaintenance {}
+		}
+	}
+
+	/// A provider whose first cleanup holds the vault's mutex until `release()`.
+	private final class HeldCleanup: Sendable {
+		let provider = VaultProviderMock()
+		let started = XCTestExpectation(description: "Cleanup started")
+		private let releaseSignal = OneShotSignal<Void>()
+
+		init() {
+			let isFirstCleanup = OSAllocatedUnfairLock(initialState: true)
+			let started = started
+			let releaseSignal = releaseSignal
+			provider.responses.cleanupMoveSource = { _ in
+				if isFirstCleanup.withLock({ isFirst in
+					defer { isFirst = false }
+					return isFirst
+				}) {
+					started.fulfill()
+					try await releaseSignal.value
+				}
+				return .resolved
+			}
+		}
+
+		func release() {
+			releaseSignal.fulfill(())
+		}
+	}
+
+	/// Lets the submissions already on the main queue run, without waiting for the tasks they start.
+	private func drainMainQueue() async {
+		await withCheckedContinuation { continuation in
+			DispatchQueue.main.async {
+				continuation.resume()
+			}
+		}
+	}
+
+	private func cacheFolder(named name: String) throws -> NSFileProviderItemIdentifier {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		metadataManagerMock.cachedMetadata[2] = ItemMetadata(id: 2, name: name, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)
 	}
 
 	func testFailedMoveReleasesItsTaskRecord() async throws {
