@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Pindutin ang ID";
 
-"changePassword.error.invalidOldPassword" = "Mali ang kasalukuyang password. Pakisubukang muli.";
 "changePassword.header.currentPassword.title" = "Ipasok ang kasalukuyang password.";
 "changePassword.header.newPassword.title" = "Maglagay ng bagong password.";
 "changePassword.header.newPasswordConfirmation.title" = "Kumpirmahin ang bagong password.";
