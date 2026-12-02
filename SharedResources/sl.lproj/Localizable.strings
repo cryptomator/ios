@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Trenutno geslo je napačno. Prosimo poskusite ponovno.";
 "changePassword.header.currentPassword.title" = "Vnesite trenutno geslo.";
 "changePassword.header.newPassword.title" = "Vnesite novo geslo.";
 "changePassword.header.newPasswordConfirmation.title" = "Potrdite novo geslo.";
