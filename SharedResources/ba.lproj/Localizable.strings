@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Хәҙерге серһүҙ дөрөҫ түгел. Яңынан ҡабатлағыҙ.";
 "changePassword.header.currentPassword.title" = "Хәҙерге серһүҙҙе яҙығыҙ.";
 "changePassword.header.newPassword.title" = "Яңы серһүҙ яҙығыҙ.";
 "changePassword.header.newPasswordConfirmation.title" = "Яңы серһүҙҙе раҫлағыҙ.";
