@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import Combine
 import CryptomatorCloudAccessCore
 import Dependencies
 import GRDB
@@ -142,6 +143,36 @@ class VaultListViewModelTests: XCTestCase {
 		XCTAssertEqual(2, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
+	func testRefreshVaultLockStatesUpdatesRelinkNeed() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		try vaultListViewModel.refreshItems()
+		vaultManagerMock.relinkNeeds = ["vault1": .folderNotFound, "vault2": .folderAccessLost]
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+
+		await withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			await vaultListViewModel.refreshVaultLockStates()
+		}
+		let vault1 = try XCTUnwrap(vaultListViewModel.getVaults().first(where: { $0.vaultUID == "vault1" }))
+		let vault2 = try XCTUnwrap(vaultListViewModel.getVaults().first(where: { $0.vaultUID == "vault2" }))
+		XCTAssertEqual(.folderNotFound, vault1.relinkNeed.value)
+		XCTAssertEqual(.folderAccessLost, vault2.relinkNeed.value)
+
+		vaultManagerMock.relinkNeeds["vault1"] = nil
+		let relinkNeedCleared = XCTestExpectation()
+		let subscriber = vault1.relinkNeed.$value.dropFirst().sink { relinkNeed in
+			if relinkNeed == nil {
+				relinkNeedCleared.fulfill()
+			}
+		}
+		NotificationCenter.default.post(name: .vaultRelinkDidFinish, object: "vault1")
+		await fulfillment(of: [relinkNeedCleared], timeout: 1.0)
+		subscriber.cancel()
+		XCTAssertEqual(.folderAccessLost, vault2.relinkNeed.value)
+	}
+
 	private func createVaultListViewModel(dbManager: DatabaseManager) -> VaultListViewModel {
 		return withDependencies {
 			$0.fileProviderConnector = FileProviderConnectorMock()
@@ -207,6 +238,7 @@ private class VaultAccountManagerMock: VaultAccountManager {
 private final class VaultDBManagerMock: VaultDBManager, @unchecked Sendable {
 	var removedFileProviderDomains = [String]()
 	var removalTasks = [Task<Void, Never>]()
+	var relinkNeeds = [String: VaultRelinkNeed]()
 
 	override func removeVault(withUID vaultUID: String) throws -> Task<Void, Never> {
 		let removalTask = try super.removeVault(withUID: vaultUID)
@@ -216,6 +248,10 @@ private final class VaultDBManagerMock: VaultDBManager, @unchecked Sendable {
 
 	override func removeFileProviderDomain(withVaultUID vaultUID: String) async throws {
 		removedFileProviderDomains.append(vaultUID)
+	}
+
+	override func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed? {
+		return relinkNeeds[vaultUID]
 	}
 }
 

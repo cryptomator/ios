@@ -19,7 +19,36 @@ public enum VaultManagerError: Error {
 	case vaultVersionNotSupported
 	case fileProviderDomainNotFound
 	case moveVaultInsideItself
-	case missingVaultConfigToken
+	case vaultFolderNotFound
+	case hubVaultFolderNotFound
+}
+
+public enum VaultRelinkNeed: CaseIterable, Sendable {
+	case folderAccessLost
+	case folderNotFound
+	case hubVaultFolderNotFound
+
+	var error: Error {
+		switch self {
+		case .folderAccessLost:
+			return LocalFileSystemBookmarkError.bookmarkNotFound
+		case .folderNotFound:
+			return VaultManagerError.vaultFolderNotFound
+		case .hubVaultFolderNotFound:
+			return VaultManagerError.hubVaultFolderNotFound
+		}
+	}
+}
+
+public enum VaultRelinkMatch: Sendable {
+	case match
+	case mismatch
+}
+
+public struct VaultRelinkTarget: Sendable {
+	public let match: VaultRelinkMatch
+	let configToken: Data?
+	let masterkeyFileData: Data?
 }
 
 public protocol VaultManager: Sendable {
@@ -37,6 +66,11 @@ public protocol VaultManager: Sendable {
 	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider
 	/// - Returns: `nil` unless the vault is on S3, the only provider whose folder moves can leave leftovers that refer to the moved folder's directory.
 	func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding?
+	func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed?
+	func checkRelinkTarget(forVaultUID vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?) async throws -> VaultRelinkTarget
+	func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws
+	func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws
+	func providerShouldUpdate(forLocalVaultUID vaultUID: String)
 }
 
 public struct MoveLeftoverLockBinding: Equatable, Sendable {
@@ -436,6 +470,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 The masterkey gets cached in the keychain if the corresponding Auto-Lock timeout is not `KeepUnlockedDuration.off`.
 	 */
 	public func manualUnlockVault(withUID vaultUID: String, kek: [UInt8]) throws -> CloudProvider {
+		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
 		let masterkey = try masterkeyFile.unlock(kek: kek)
@@ -443,10 +478,11 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	public func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider {
+		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 
 		guard let vaultConfigToken = cachedVault.vaultConfigToken else {
-			throw VaultManagerError.missingVaultConfigToken
+			throw VaultManagerError.vaultFolderNotFound
 		}
 		let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
@@ -463,6 +499,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	public func createVaultProvider(withUID vaultUID: String, masterkey: Masterkey) throws -> CloudProvider {
+		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
 		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, masterkeyFile: masterkeyFile)
@@ -484,6 +521,266 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try masterkeyCacheManager.cacheMasterkey(masterkey, forVaultUID: vaultUID)
 		}
 		return decorator
+	}
+
+	// MARK: - Relink Vault
+
+	public func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed? {
+		do {
+			let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+			if try isOnLocalFileSystem(accountUID: vaultAccount.delegateAccountUID) {
+				do {
+					_ = try LocalFileSystemBookmarkManager.resolveBookmarkedRootURL(for: vaultAccount.delegateAccountUID)
+				} catch LocalFileSystemBookmarkError.bookmarkNotFound {
+					return .folderAccessLost
+				}
+			}
+			let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+			guard cachedVault.vaultConfigToken == nil else {
+				return nil
+			}
+			switch VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData) {
+			case let .masterkeyFile(version, _):
+				return version > 7 ? .folderNotFound : nil
+			case .hubJWE:
+				return .hubVaultFolderNotFound
+			case .unknown:
+				return nil
+			}
+		} catch {
+			DDLogError("Checking whether vault \(vaultUID) needs a relink failed with error: \(error)")
+			return nil
+		}
+	}
+
+	public func checkRelinkTarget(forVaultUID vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?) async throws -> VaultRelinkTarget {
+		let account = try vaultAccountManager.getAccount(with: vaultUID)
+		try checkNoOtherVaultUsesRelinkTarget(account: account, vaultPath: vaultPath, localRootURL: localRootURL)
+		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		let provider = LocalizedCloudProviderDecorator(delegate: provider)
+		if let cachedConfigToken = cachedVault.vaultConfigToken {
+			let configToken = try await downloadVaultConfigToken(vaultPath: vaultPath, provider: provider)?.token
+			let match: VaultRelinkMatch = configToken == cachedConfigToken ? .match : .mismatch
+			return VaultRelinkTarget(match: match, configToken: configToken, masterkeyFileData: nil)
+		}
+		switch VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData) {
+		case let .masterkeyFile(version, versionMac):
+			let masterkeyFileData = try await downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+			guard let masterkeyFileData, VaultDBManager.parseCachedKey(masterkeyFileData) == .masterkeyFile(version: version, versionMac: versionMac) else {
+				return VaultRelinkTarget(match: .mismatch, configToken: nil, masterkeyFileData: nil)
+			}
+			guard version > 7 else {
+				let configData = try await downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+				return VaultRelinkTarget(match: configData == nil ? .match : .mismatch, configToken: nil, masterkeyFileData: masterkeyFileData)
+			}
+			let vaultConfig = try await downloadVaultConfigToken(vaultPath: vaultPath, provider: provider)
+			let isSupportedMasterkeyFileVault = vaultConfig.map { VaultConfigHelper.getType(for: $0.config) == .masterkeyFile && VaultProviderFactory.isSupported(unverifiedVaultConfig: $0.config) } ?? false
+			return VaultRelinkTarget(match: isSupportedMasterkeyFileVault ? .match : .mismatch, configToken: vaultConfig?.token, masterkeyFileData: masterkeyFileData)
+		case .hubJWE, .unknown:
+			return VaultRelinkTarget(match: .mismatch, configToken: nil, masterkeyFileData: nil)
+		}
+	}
+
+	public func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws {
+		let accountUID = account.delegateAccountUID
+		let previousCachedVault = try vaultCache.getCachedVault(withVaultUID: account.vaultUID)
+		var writes = [RelinkWrite]()
+		if try isOnS3(accountUID: accountUID) {
+			// The source entries stay, because a copy of the vault may still exist at the old path.
+			writes.append {
+				let copiedOperationIDs = try self.moveLeftoverLockManager.copyEntries(accountUID: accountUID, from: account.vaultPath, to: targetVaultPath)
+				return { try self.moveLeftoverLockManager.removeEntries(copiedOperationIDs, accountUID: accountUID, vaultPath: targetVaultPath) }
+			}
+		}
+		writes.append {
+			try self.updateVaultAccount(account, vaultPath: targetVaultPath, vaultName: targetVaultPath.lastPathComponent)
+			return { try self.vaultAccountManager.updateAccount(account) }
+		}
+		writes.append {
+			try self.cacheRelinkedVault(previousCachedVault, validated: validated)
+		}
+		try performRelinkWrites(writes)
+		DDLogInfo("Relinked vault \(account.vaultUID) to \(targetVaultPath.path)")
+		await updateFileProviderDomainAfterRelink(forVaultUID: account.vaultUID, displayName: targetVaultPath.lastPathComponent)
+	}
+
+	public func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws {
+		let accountUID = account.delegateAccountUID
+		let previousCachedVault = try vaultCache.getCachedVault(withVaultUID: account.vaultUID)
+		let previousBookmarkData = try LocalFileSystemBookmarkManager.getBookmarkData(for: accountUID)
+		let vaultName = rootURL.lastPathComponent
+		try performRelinkWrites([
+			{
+				try LocalFileSystemBookmarkManager.saveBookmarkForRootURL(rootURL, for: accountUID)
+				return {
+					if let previousBookmarkData {
+						try LocalFileSystemBookmarkManager.restoreBookmarkData(previousBookmarkData, for: accountUID)
+					} else {
+						try LocalFileSystemBookmarkManager.removeBookmarkedRootURL(for: accountUID)
+					}
+				}
+			},
+			{
+				// The bookmark now points at the vault folder itself, which rebases a vault created in the app from "/<name>" to "/".
+				try self.updateVaultAccount(account, vaultPath: CloudPath("/"), vaultName: vaultName)
+				return { try self.vaultAccountManager.updateAccount(account) }
+			},
+			{
+				try self.cacheRelinkedVault(previousCachedVault, validated: validated)
+			}
+		])
+		DDLogInfo("Relinked local vault \(account.vaultUID)")
+		providerManager.providerShouldUpdate(with: accountUID)
+		do {
+			let localFileSystemType = LocalFileSystemBookmarkManager.getLocalFileSystemType(for: rootURL)
+			try providerManager.accountManager.saveNewAccount(CloudProviderAccount(accountUID: accountUID, cloudProviderType: .localFileSystem(type: localFileSystemType)))
+		} catch {
+			DDLogError("Updating the type of local account \(accountUID) after a relink failed with error: \(error)")
+		}
+		await updateFileProviderDomainAfterRelink(forVaultUID: account.vaultUID, displayName: vaultName)
+	}
+
+	/**
+	 Evicts the cached provider of a local vault, because a relink in another process may have replaced its bookmark. A cloud relink keeps the account, so cloud providers stay cached. Evicting one would also re-create a background `URLSession` with an identifier that already exists in this process.
+	 */
+	public func providerShouldUpdate(forLocalVaultUID vaultUID: String) {
+		guard let delegateAccountUID = try? vaultAccountManager.getAccount(with: vaultUID).delegateAccountUID,
+		      (try? isOnLocalFileSystem(accountUID: delegateAccountUID)) == true else {
+			return
+		}
+		providerManager.providerShouldUpdate(with: delegateAccountUID)
+	}
+
+	private func checkNoOtherVaultUsesRelinkTarget(account: VaultAccount, vaultPath: CloudPath, localRootURL: URL?) throws {
+		let otherAccounts = try vaultAccountManager.getAllAccounts().filter { $0.vaultUID != account.vaultUID }
+		if otherAccounts.contains(where: { $0.delegateAccountUID == account.delegateAccountUID && $0.vaultPath == vaultPath }) {
+			throw VaultAccountManagerError.vaultAccountAlreadyExists
+		}
+		guard let localRootURL else {
+			return
+		}
+		for otherAccount in otherAccounts {
+			guard (try? isOnLocalFileSystem(accountUID: otherAccount.delegateAccountUID)) == true,
+			      let otherRootURL = try? LocalFileSystemBookmarkManager.resolveBookmarkedRootURL(for: otherAccount.delegateAccountUID) else {
+				continue
+			}
+			let otherVaultURL = otherRootURL.appending(cloudPath: otherAccount.vaultPath)
+			if VaultDBManager.isSameFileSystemObject(localRootURL, otherVaultURL, securityScopedRootURL: otherRootURL) {
+				throw VaultAccountManagerError.vaultAccountAlreadyExists
+			}
+		}
+	}
+
+	private static func isSameFileSystemObject(_ url: URL, _ otherURL: URL, securityScopedRootURL: URL) -> Bool {
+		let stopAccess = securityScopedRootURL.startAccessingSecurityScopedResource()
+		defer {
+			if stopAccess {
+				securityScopedRootURL.stopAccessingSecurityScopedResource()
+			}
+		}
+		if let identifier = fileResourceIdentifier(of: url), let otherIdentifier = fileResourceIdentifier(of: otherURL) {
+			return identifier.isEqual(otherIdentifier)
+		}
+		return url.resolvingSymlinksInPath().standardizedFileURL.path == otherURL.resolvingSymlinksInPath().standardizedFileURL.path
+	}
+
+	private static func fileResourceIdentifier(of url: URL) -> (any NSCopying & NSSecureCoding & NSObjectProtocol)? {
+		return try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+	}
+
+	private func downloadVaultConfigToken(vaultPath: CloudPath, provider: CloudProvider) async throws -> (token: Data, config: UnverifiedVaultConfig)? {
+		let token = try await downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+		guard let token, let config = try? UnverifiedVaultConfig(token: token) else {
+			return nil
+		}
+		return (token, config)
+	}
+
+	private func downloadData(at cloudPath: CloudPath, provider: CloudProvider) async throws -> Data? {
+		let localURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: false)
+		defer {
+			try? FileManager.default.removeItem(at: localURL)
+		}
+		do {
+			_ = try await provider.downloadFile(from: cloudPath, to: localURL)
+		} catch CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound {
+			return nil
+		}
+		return try Data(contentsOf: localURL)
+	}
+
+	private typealias RelinkWrite = () throws -> (() throws -> Void)
+
+	private func performRelinkWrites(_ writes: [RelinkWrite]) throws {
+		var undos = [() throws -> Void]()
+		do {
+			for write in writes {
+				try undos.append(write())
+			}
+		} catch {
+			for undo in undos.reversed() {
+				do {
+					try undo()
+				} catch {
+					DDLogError("Undoing a relink write failed with error: \(error)")
+					// Undoing earlier writes past a failed undo would leave a state the forward path never passes through.
+					break
+				}
+			}
+			throw error
+		}
+	}
+
+	private func cacheRelinkedVault(_ previousCachedVault: CachedVault, validated: VaultRelinkTarget) throws -> (() throws -> Void) {
+		let relinkedCachedVault = CachedVault(vaultUID: previousCachedVault.vaultUID,
+		                                      masterkeyFileData: validated.masterkeyFileData ?? previousCachedVault.masterkeyFileData,
+		                                      vaultConfigToken: validated.configToken ?? previousCachedVault.vaultConfigToken,
+		                                      lastUpToDateCheck: Date(),
+		                                      masterkeyFileLastModifiedDate: nil,
+		                                      vaultConfigLastModifiedDate: nil)
+		try vaultCache.cache(relinkedCachedVault)
+		return { try self.vaultCache.cache(previousCachedVault) }
+	}
+
+	private func updateFileProviderDomainAfterRelink(forVaultUID vaultUID: String, displayName: String) async {
+		do {
+			try await addFileProviderDomain(forVaultUID: vaultUID, displayName: displayName)
+		} catch {
+			DDLogError("Updating the File Provider domain of vault \(vaultUID) after a relink failed with error: \(error)")
+		}
+	}
+
+	private func throwIfRelinkNeeded(forVaultUID vaultUID: String) throws {
+		if let relinkNeed = relinkNeed(forVaultUID: vaultUID) {
+			throw relinkNeed.error
+		}
+	}
+
+	static func parseCachedKey(_ data: Data) -> CachedKeyKind {
+		if (try? MasterkeyFile.withContentFromData(data: data)) != nil,
+		   let header = try? JSONDecoder().decode(MasterkeyFileVersionHeader.self, from: data),
+		   let versionMac = decodeVersionMac(header.versionMac) {
+			return .masterkeyFile(version: header.version, versionMac: versionMac)
+		}
+		if (try? JWE(compactSerialization: data)) != nil {
+			return .hubJWE
+		}
+		return .unknown
+	}
+
+	/**
+	 Decodes with the rules cryptolib-swift applies to `versionMac` when unlocking, which accept any number of trailing `=`.
+	 */
+	private static func decodeVersionMac(_ base64String: String) -> Data? {
+		var unpadded = Substring(base64String)
+		while unpadded.last == "=" {
+			unpadded = unpadded.dropLast()
+		}
+		let padding = String(repeating: "=", count: (4 - unpadded.count % 4) % 4)
+		guard let versionMac = Data(base64Encoded: unpadded + padding), versionMac.count == SHA256.byteCount else {
+			return nil
+		}
+		return versionMac
 	}
 
 	// MARK: - Move Vault
@@ -532,12 +829,16 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	private func updateMovedVault(_ account: VaultAccount, to targetVaultPath: CloudPath) async throws {
+		try updateVaultAccount(account, vaultPath: targetVaultPath, vaultName: targetVaultPath.lastPathComponent)
+		try await addFileProviderDomain(forVaultUID: account.vaultUID, displayName: targetVaultPath.lastPathComponent)
+	}
+
+	private func updateVaultAccount(_ account: VaultAccount, vaultPath: CloudPath, vaultName: String) throws {
 		let updatedVaultAccount = VaultAccount(vaultUID: account.vaultUID,
 		                                       delegateAccountUID: account.delegateAccountUID,
-		                                       vaultPath: targetVaultPath,
-		                                       vaultName: targetVaultPath.lastPathComponent)
+		                                       vaultPath: vaultPath,
+		                                       vaultName: vaultName)
 		try vaultAccountManager.updateAccount(updatedVaultAccount)
-		try await addFileProviderDomain(forVaultUID: updatedVaultAccount.vaultUID, displayName: updatedVaultAccount.vaultName)
 	}
 
 	// MARK: - Move Leftover Lock
@@ -552,6 +853,13 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	private func isOnS3(accountUID: String) throws -> Bool {
 		guard case .s3 = try providerManager.accountManager.getAccount(for: accountUID).cloudProviderType else {
+			return false
+		}
+		return true
+	}
+
+	private func isOnLocalFileSystem(accountUID: String) throws -> Bool {
+		guard case .localFileSystem = try providerManager.accountManager.getAccount(for: accountUID).cloudProviderType else {
 			return false
 		}
 		return true
@@ -683,6 +991,24 @@ public struct DownloadedMasterkeyFile {
 	let masterkeyFile: MasterkeyFile
 	let metadata: CloudItemMetadata
 	let masterkeyFileData: Data
+}
+
+enum CachedKeyKind: Equatable {
+	case masterkeyFile(version: Int, versionMac: Data)
+	case hubJWE
+	case unknown
+}
+
+public extension CachedVault {
+	/// A moved Hub vault has no cached config, but its cached key still identifies it as a Hub vault.
+	var holdsHubKey: Bool {
+		return VaultDBManager.parseCachedKey(masterkeyFileData) == .hubJWE
+	}
+}
+
+private struct MasterkeyFileVersionHeader: Decodable {
+	let version: Int
+	let versionMac: String
 }
 
 struct PayloadMasterkey: Codable {

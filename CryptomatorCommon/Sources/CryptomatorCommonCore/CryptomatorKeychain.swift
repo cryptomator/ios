@@ -6,6 +6,7 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import Foundation
 import LocalAuthentication
 
@@ -79,6 +80,14 @@ class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 		return getAsDataMaskedError(query: query)
 	}
 
+	/**
+	 Returns `nil` only if there is no item for `key`, unlike `getAsData(_:)`, which also returns `nil` for an unreadable keychain.
+	 */
+	func getAsDataThrowing(_ key: String) throws -> Data? {
+		let query = getQuery(key: key) as CFDictionary
+		return try getAsDataThrowing(query: query)
+	}
+
 	func delete(_ key: String) throws {
 		let query = deleteQuery(key: key) as CFDictionary
 		let status = SecItemDelete(query)
@@ -111,7 +120,18 @@ class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 	}
 
 	func getAsDataMaskedError(query: CFDictionary) -> Data? {
-		return try? getAsData(query: query)
+		return try? getAsDataThrowing(query: query)
+	}
+
+	func getAsDataThrowing(query: CFDictionary) throws -> Data? {
+		do {
+			return try getAsData(query: query)
+		} catch let CryptomatorKeychainError.unhandledError(status) where status == errSecItemNotFound {
+			return nil
+		} catch let CryptomatorKeychainError.unhandledError(status) {
+			logReadFailure(status: status)
+			throw CryptomatorKeychainError.unhandledError(status: status)
+		}
 	}
 
 	func getAsData(query: CFDictionary) throws -> Data? {
@@ -122,6 +142,11 @@ class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 			throw CryptomatorKeychainError.unhandledError(status: status)
 		}
 		return dataResult as? Data
+	}
+
+	private func logReadFailure(status: OSStatus) {
+		// CocoaLumberjack formats `Int32` with `%li`, which garbles a negative `OSStatus` on 64-bit platforms.
+		DDLogError("Reading from keychain service \(prefixedService) failed with status \(Int(status))")
 	}
 
 	private func update(data: Data, query: CFDictionary) throws {

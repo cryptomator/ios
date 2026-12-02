@@ -114,7 +114,21 @@ public final class VaultDBCache: VaultCache {
 				try await updateVaultConfigCacheForVault(at: vault.vaultPath, vaultUID: vault.vaultUID, provider: provider, lastModifiedDate: metadata.lastModifiedDate)
 			}
 		} catch CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound {
-			try setVaultConfigData(nil, forVaultUID: vault.vaultUID, lastModifiedDate: nil)
+			try clearVaultConfigIfVaultPathUnchanged(for: vault)
+		}
+	}
+
+	/**
+	 A relink can change the vault path while a refresh of the previous path is still running, thus a missing config only counts for the path the account still has.
+	 */
+	private func clearVaultConfigIfVaultPathUnchanged(for vault: VaultAccount) throws {
+		try database.write { db in
+			guard try VaultAccount.fetchOne(db, key: vault.vaultUID)?.vaultPath == vault.vaultPath else {
+				return
+			}
+			_ = try CachedVault.filter(CachedVault.Columns.vaultUID == vault.vaultUID).updateAll(db,
+			                                                                                     CachedVault.Columns.vaultConfigToken.set(to: nil),
+			                                                                                     CachedVault.Columns.vaultConfigLastModifiedDate.set(to: nil))
 		}
 	}
 
@@ -131,7 +145,7 @@ public final class VaultDBCache: VaultCache {
 		return try await provider.fetchItemMetadata(at: vaultConfigPath)
 	}
 
-	private func setVaultConfigData(_ data: Data?, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws {
+	private func setVaultConfigData(_ data: Data, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws {
 		_ = try database.write { db in
 			try CachedVault.filter(CachedVault.Columns.vaultUID == vaultUID).updateAll(db,
 			                                                                           CachedVault.Columns.vaultConfigToken.set(to: data),

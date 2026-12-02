@@ -21,6 +21,7 @@ protocol VaultDetailViewModelProtocol {
 	var vaultName: String { get }
 	var title: Bindable<String> { get }
 	var actionPublisher: AnyPublisher<Result<VaultDetailButtonAction, Error>, Never> { get }
+	var sectionsDidChange: AnyPublisher<Void, Never> { get }
 
 	func numberOfRows(in section: Int) -> Int
 	func cellViewModel(for indexPath: IndexPath) -> BindableTableViewCellViewModel
@@ -33,6 +34,7 @@ protocol VaultDetailViewModelProtocol {
 }
 
 enum VaultDetailButtonAction {
+	case relinkVault
 	case openVaultInFilesApp
 	case lockVault
 	case removeVault
@@ -45,6 +47,7 @@ enum VaultDetailButtonAction {
 }
 
 private enum VaultDetailSection {
+	case relinkVaultSection
 	case vaultInfoSection
 	case lockingSection
 	case shareVaultSection
@@ -73,6 +76,12 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private let _actionPublisher = PassthroughSubject<Result<VaultDetailButtonAction, Error>, Never>()
 
+	var sectionsDidChange: AnyPublisher<Void, Never> {
+		return sectionsDidChangeSubject.eraseToAnyPublisher()
+	}
+
+	private let sectionsDidChangeSubject = PassthroughSubject<Void, Never>()
+
 	private let vaultInfo: VaultInfo
 	private let vaultManager: VaultManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
@@ -85,17 +94,8 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private var subscribers = Set<AnyCancellable>()
 
-	private lazy var sections: [VaultDetailSection] = {
-		var sections: [VaultDetailSection] = [.vaultInfoSection, .lockingSection, .shareVaultSection]
-		if vaultIsEligibleToMove() {
-			sections.append(.moveVaultSection)
-		}
-		if vaultInfo.vaultConfigType == .masterkeyFile {
-			sections.append(.changeVaultPasswordSection)
-		}
-		sections.append(.removeVaultSection)
-		return sections
-	}()
+	private var sections = [VaultDetailSection]()
+	private var displayedRelinkNeed: VaultRelinkNeed?
 
 	private lazy var lockButton: ButtonCellViewModel<VaultDetailButtonAction> = .init(action: .lockVault, title: LocalizedString.getValue("vaultDetail.button.lock"), isEnabled: vaultInfo.vaultIsUnlocked.value)
 
@@ -103,6 +103,9 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private var cells: [VaultDetailSection: [BindableTableViewCellViewModel]] {
 		return [
+			.relinkVaultSection: displayedRelinkNeed == .hubVaultFolderNotFound ? [] : [
+				ButtonCellViewModel<VaultDetailButtonAction>(action: .relinkVault, title: LocalizedString.getValue("vaultDetail.button.relinkVault"))
+			],
 			.vaultInfoSection: [
 				vaultInfoCellViewModel,
 				ButtonCellViewModel<VaultDetailButtonAction>(action: .openVaultInFilesApp, title: LocalizedString.getValue("common.cells.openInFilesApp"))
@@ -180,6 +183,14 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			self?.title.value = vaultAccount.vaultName
 			self?.updateViewModels()
 		})
+		self.sections = makeSections()
+		self.displayedRelinkNeed = vaultInfo.relinkNeed.value
+		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultUID else {
+				return
+			}
+			self.refreshRelinkNeed()
+		}.store(in: &subscribers)
 		setupBinding()
 	}
 
@@ -202,6 +213,9 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	func footerViewModel(for section: Int) -> HeaderFooterViewModel? {
 		let vaultDetailSection = sections[section]
+		if vaultDetailSection == .relinkVaultSection, let displayedRelinkNeed {
+			return BaseHeaderFooterViewModel(title: VaultDetailViewModel.getRelinkFooterText(for: displayedRelinkNeed))
+		}
 		return sectionFooter[vaultDetailSection]
 	}
 
@@ -225,6 +239,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	func refreshVaultStatus() async throws {
+		refreshRelinkNeed()
 		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
 		switchCellViewModel?.isOn.value = biometricalUnlockEnabled
 		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking, domainIdentifier: domainIdentifier)
@@ -256,8 +271,56 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		return viewModel
 	}
 
+	private func refreshRelinkNeed() {
+		vaultInfo.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vaultUID)
+		updateSections()
+	}
+
+	private func updateSections() {
+		let updatedSections = makeSections()
+		let relinkNeed = vaultInfo.relinkNeed.value
+		guard updatedSections != sections || relinkNeed != displayedRelinkNeed else {
+			return
+		}
+		sections = updatedSections
+		displayedRelinkNeed = relinkNeed
+		sectionsDidChangeSubject.send()
+	}
+
+	private func makeSections() -> [VaultDetailSection] {
+		var sections = [VaultDetailSection]()
+		if vaultInfo.relinkNeed.value != nil {
+			sections.append(.relinkVaultSection)
+		}
+		sections.append(contentsOf: [.vaultInfoSection, .lockingSection])
+		// Sharing a Hub vault needs its config, which a moved Hub vault no longer has.
+		if vaultInfo.relinkNeed.value != .hubVaultFolderNotFound {
+			sections.append(.shareVaultSection)
+		}
+		if vaultIsEligibleToMove() {
+			sections.append(.moveVaultSection)
+		}
+		if vaultInfo.vaultConfigType == .masterkeyFile {
+			sections.append(.changeVaultPasswordSection)
+		}
+		sections.append(.removeVaultSection)
+		return sections
+	}
+
+	private static func getRelinkFooterText(for relinkNeed: VaultRelinkNeed) -> String {
+		switch relinkNeed {
+		case .folderAccessLost:
+			return LocalizedString.getValue("vaultDetail.relinkVault.folderAccessLost.footer")
+		case .folderNotFound:
+			return LocalizedString.getValue("vaultDetail.relinkVault.folderNotFound.footer")
+		case .hubVaultFolderNotFound:
+			return LocalizedString.getValue("vaultDetail.relinkVault.hubVaultFolderNotFound.footer")
+		}
+	}
+
 	private func updateViewModels() {
 		vaultInfoCellViewModel.title.value = vaultName
+		vaultInfoCellViewModel.detailTitle.value = vaultPath.path
 		renameVaultCellViewModel.detailTitle.value = vaultName
 		moveVaultCellViewModel.detailTitle.value = vaultPath.path
 	}

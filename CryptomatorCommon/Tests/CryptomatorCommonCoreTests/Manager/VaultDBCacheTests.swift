@@ -138,6 +138,23 @@ class VaultDBCacheTests: XCTestCase {
 		assertDownloadedOnlyMasterkey()
 	}
 
+	func testRefreshCacheMissingVaultConfigKeepsCacheForStaleVaultAccount() async throws {
+		try vaultCache.cache(defaultCachedVault)
+		let staleVaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: CloudPath("/OldVault"), vaultName: "OldVault")
+		let masterkeyFileLastModifiedDate = defaultCachedVault.masterkeyFileLastModifiedDate
+		cloudProviderMock.fetchItemMetadataAtClosure = { cloudPath in
+			if cloudPath.lastPathComponent == "masterkey.cryptomator" {
+				return CloudItemMetadata(name: "masterkey.cryptomator", cloudPath: cloudPath, itemType: .file, lastModifiedDate: masterkeyFileLastModifiedDate, size: 100)
+			} else {
+				throw CloudProviderError.itemNotFound
+			}
+		}
+		try await vaultCache.refreshVaultCache(for: staleVaultAccount, with: cloudProviderMock)
+		let fetchedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		XCTAssertEqual(defaultCachedVault, fetchedVault)
+		XCTAssertFalse(cloudProviderMock.downloadFileFromToCalled)
+	}
+
 	func testRefreshVaultCacheOnlyMasterkeyUpdated() async throws {
 		try vaultCache.cache(defaultCachedVault)
 		let updatedMasterkeyFileLastModifiedDate = updatedMasterkeyFileLastModifiedDate

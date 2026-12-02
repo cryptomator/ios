@@ -18,6 +18,7 @@ import XCTest
 private final class VaultManagerMock: VaultDBManager, @unchecked Sendable {
 	var removedVaultUIDs = [String]()
 	var addedFileProviderDomainDisplayName = [String: String]()
+	var addFileProviderDomainError: Error?
 
 	override func exportMasterkey(_ masterkey: Masterkey, vaultVersion: Int, password: String) throws -> Data {
 		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: vaultVersion, passphrase: password, pepper: [UInt8](), scryptCostParam: 2)
@@ -32,6 +33,9 @@ private final class VaultManagerMock: VaultDBManager, @unchecked Sendable {
 	}
 
 	override func addFileProviderDomain(forVaultUID vaultUID: String, displayName: String) async throws {
+		if let addFileProviderDomainError {
+			throw addFileProviderDomainError
+		}
 		addedFileProviderDomainDisplayName[vaultUID] = displayName
 	}
 }
@@ -637,7 +641,346 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(newPassphrase, passwordManagerMock.savedPasswords[vaultUID])
 	}
 
+	// MARK: - Moved Vault Backstop
+
+	func testUnlockThrowsVaultFolderNotFoundForMovedVault() throws {
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: nil)
+		let kek = try MasterkeyFile.withContentFromData(data: masterkeyFileData).deriveKey(passphrase: passphrase)
+
+		XCTAssertThrowsError(try manager.manualUnlockVault(withUID: vaultUID, kek: kek)) { error in
+			XCTAssertVaultFolderNotFound(error)
+		}
+		XCTAssertThrowsError(try manager.createVaultProvider(withUID: vaultUID, masterkey: masterkey)) { error in
+			XCTAssertVaultFolderNotFound(error)
+		}
+	}
+
+	func testUnlockThrowsHubVaultFolderNotFoundForMovedHubVault() throws {
+		try saveVaultAccount()
+		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: nil)
+
+		XCTAssertThrowsError(try manager.createVaultProvider(withUID: vaultUID, masterkey: masterkey)) { error in
+			XCTAssertEqual(.hubVaultFolderNotFound, error as? VaultManagerError)
+		}
+		XCTAssertThrowsError(try manager.manualUnlockVault(withUID: vaultUID, rawKey: masterkey.rawKey)) { error in
+			XCTAssertEqual(.hubVaultFolderNotFound, error as? VaultManagerError)
+		}
+	}
+
+	// MARK: - Relink Need
+
+	func testRelinkNeedForMovedVault() throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
+		XCTAssertEqual(.folderNotFound, manager.relinkNeed(forVaultUID: vaultUID))
+
+		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: nil)
+		XCTAssertEqual(.hubVaultFolderNotFound, manager.relinkNeed(forVaultUID: vaultUID))
+	}
+
+	func testNoRelinkNeedForHealthyOrLegacyVault() throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 7), vaultConfigToken: nil)
+		XCTAssertNil(manager.relinkNeed(forVaultUID: vaultUID))
+
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+		XCTAssertNil(manager.relinkNeed(forVaultUID: vaultUID))
+
+		cacheVault(masterkeyFileData: Data("neither JSON nor JWE".utf8), vaultConfigToken: nil)
+		XCTAssertNil(manager.relinkNeed(forVaultUID: vaultUID))
+	}
+
+	// MARK: - Check Relink Target
+
+	func testCheckRelinkTargetMatchesEqualConfig() async throws {
+		try saveVaultAccount()
+		let vaultConfigToken = try createVaultConfigToken()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: vaultConfigToken)
+		serveTargetFile("vault.cryptomator", data: vaultConfigToken)
+
+		let target = try await checkRelinkTarget()
+		XCTAssertEqual(.match, target.match)
+		XCTAssertEqual(vaultConfigToken, target.configToken)
+	}
+
+	func testCheckRelinkTargetRefusesOtherOrMissingConfig() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+
+		try serveTargetFile("vault.cryptomator", data: createVaultConfigToken(id: UUID().uuidString))
+		var target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		serveTargetFile("vault.cryptomator", data: Data("not a token".utf8))
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		cloudProviderMock.filesToDownload.removeAll()
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+	}
+
+	func testCheckRelinkTargetMatchesSameKeyWithOtherPassword() async throws {
+		try saveVaultAccount()
+		let cachedMasterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 7, passphrase: "old")
+		cacheVault(masterkeyFileData: cachedMasterkeyFileData, vaultConfigToken: nil)
+		let targetMasterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 7, passphrase: "new")
+		XCTAssertNotEqual(cachedMasterkeyFileData, targetMasterkeyFileData)
+		serveTargetFile("masterkey.cryptomator", data: targetMasterkeyFileData)
+
+		let target = try await checkRelinkTarget()
+		XCTAssertEqual(.match, target.match)
+		XCTAssertEqual(targetMasterkeyFileData, target.masterkeyFileData)
+	}
+
+	func testCheckRelinkTargetRefusesLegacyMasterkeyNextToVaultConfig() async throws {
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 7)
+		cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: nil)
+		serveTargetFile("masterkey.cryptomator", data: masterkeyFileData)
+
+		serveTargetFile("vault.cryptomator", data: Data("not a token".utf8))
+		var target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		try serveTargetFile("vault.cryptomator", data: createVaultConfigToken())
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+	}
+
+	func testCheckRelinkTargetMatchesVersionMacWithoutPadding() async throws {
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 7)
+		cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: nil)
+		var content = try XCTUnwrap(JSONSerialization.jsonObject(with: masterkeyFileData) as? [String: Any])
+		let versionMac = try XCTUnwrap(content["versionMac"] as? String)
+		XCTAssert(versionMac.hasSuffix("="))
+		content["versionMac"] = versionMac.trimmingCharacters(in: CharacterSet(charactersIn: "="))
+		try serveTargetFile("masterkey.cryptomator", data: JSONSerialization.data(withJSONObject: content))
+
+		let target = try await checkRelinkTarget()
+		XCTAssertEqual(.match, target.match)
+	}
+
+	func testCheckRelinkTargetRefusesOtherOrIncompleteMasterkey() async throws {
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 7)
+		cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: nil)
+
+		try serveTargetFile("masterkey.cryptomator", data: exportMasterkey(Masterkey.createNew(), vaultVersion: 7))
+		var target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		let content = try XCTUnwrap(JSONSerialization.jsonObject(with: masterkeyFileData) as? [String: Any])
+		let incompleteContent: [String: Any] = try ["version": XCTUnwrap(content["version"]), "versionMac": XCTUnwrap(content["versionMac"])]
+		try serveTargetFile("masterkey.cryptomator", data: JSONSerialization.data(withJSONObject: incompleteContent))
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+	}
+
+	func testCheckRelinkTargetRequiresMasterkeyFileConfigForFormat8() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "old"), vaultConfigToken: nil)
+		try serveTargetFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "new"))
+
+		var target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		try serveTargetFile("vault.cryptomator", data: createVaultConfigToken(keyId: "hub+https://example.com/vaults/1"))
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		try serveTargetFile("vault.cryptomator", data: createVaultConfigToken(keyId: "unknown"))
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+
+		let vaultConfigToken = try createVaultConfigToken()
+		serveTargetFile("vault.cryptomator", data: vaultConfigToken)
+		target = try await checkRelinkTarget()
+		XCTAssertEqual(.match, target.match)
+		XCTAssertEqual(vaultConfigToken, target.configToken)
+	}
+
+	func testCheckRelinkTargetRefusesUnsupportedVaultConfigForFormat8() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
+		try serveTargetFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999))
+		try serveTargetFile("vault.cryptomator", data: createVaultConfigToken(format: 7))
+
+		let target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+	}
+
+	func testCheckRelinkTargetRefusesHubVault() async throws {
+		try saveVaultAccount()
+		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: nil)
+		serveTargetFile("vault.cryptomator", data: Data(HubTestFixtures.vaultConfigToken.utf8))
+
+		let target = try await checkRelinkTarget()
+		XCTAssertEqual(.mismatch, target.match)
+		XCTAssertFalse(cloudProviderMock.downloadFileFromToCalled)
+	}
+
+	func testCheckRelinkTargetRefusesFolderOfOtherVault() async throws {
+		try saveVaultAccount()
+		try accountManager.saveNewAccount(VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: delegateAccountUID, vaultPath: relinkTargetPath, vaultName: "Moved"))
+		let vaultConfigToken = try createVaultConfigToken()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: vaultConfigToken)
+		serveTargetFile("vault.cryptomator", data: vaultConfigToken)
+
+		await XCTAssertThrowsAsyncError(try await checkRelinkTarget()) { error in
+			guard case VaultAccountManagerError.vaultAccountAlreadyExists = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertFalse(cloudProviderMock.downloadFileFromToCalled)
+	}
+
+	// MARK: - Relink Cloud Vault
+
+	func testRelinkCloudVault() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "old"), vaultConfigToken: nil)
+		let targetMasterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "new")
+		let vaultConfigToken = try createVaultConfigToken()
+		serveTargetFile("masterkey.cryptomator", data: targetMasterkeyFileData)
+		serveTargetFile("vault.cryptomator", data: vaultConfigToken)
+		let target = try await checkRelinkTarget()
+		let downloadCallsCount = cloudProviderMock.downloadFileFromToCallsCount
+
+		try await manager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target)
+		let updatedAccount = try accountManager.getAccount(with: vaultUID)
+		XCTAssertEqual(relinkTargetPath, updatedAccount.vaultPath)
+		XCTAssertEqual("Moved", updatedAccount.vaultName)
+		XCTAssertEqual(1, vaultCacheMock.cacheCallsCount)
+		let cachedVault = try XCTUnwrap(vaultCacheMock.cacheReceivedEntry)
+		XCTAssertEqual(vaultConfigToken, cachedVault.vaultConfigToken)
+		XCTAssertEqual(targetMasterkeyFileData, cachedVault.masterkeyFileData)
+		XCTAssertNil(cachedVault.masterkeyFileLastModifiedDate)
+		XCTAssertNil(cachedVault.vaultConfigLastModifiedDate)
+		let managerMock = try XCTUnwrap(manager as? VaultManagerMock)
+		XCTAssertEqual("Moved", managerMock.addedFileProviderDomainDisplayName[vaultUID])
+		XCTAssertEqual(downloadCallsCount, cloudProviderMock.downloadFileFromToCallsCount)
+		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = cachedVault
+		XCTAssertNil(manager.relinkNeed(forVaultUID: vaultUID))
+	}
+
+	func testRelinkCloudVaultKeepsCachedMasterkeyWithoutTargetMasterkey() async throws {
+		try saveVaultAccount()
+		let target = try cacheMovedVaultAndServeTarget()
+		let cachedMasterkeyFileData = try XCTUnwrap(vaultCacheMock.getCachedVaultWithVaultUIDReturnValue).masterkeyFileData
+
+		try await manager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target)
+		XCTAssertEqual(cachedMasterkeyFileData, vaultCacheMock.cacheReceivedEntry?.masterkeyFileData)
+	}
+
+	func testRelinkCloudVaultIgnoresFailedDomainUpdate() async throws {
+		try saveVaultAccount()
+		let target = try cacheMovedVaultAndServeTarget()
+		let managerMock = try XCTUnwrap(manager as? VaultManagerMock)
+		managerMock.addFileProviderDomainError = CocoaError(.fileWriteUnknown)
+
+		try await manager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target)
+		XCTAssertEqual(relinkTargetPath, try accountManager.getAccount(with: vaultUID).vaultPath)
+		XCTAssertEqual(1, vaultCacheMock.cacheCallsCount)
+	}
+
+	func testRelinkCloudVaultCopiesLockEntriesOnS3() async throws {
+		try saveVaultAccount(cloudProviderType: .s3(type: .custom))
+		let operationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		let target = try cacheMovedVaultAndServeTarget()
+
+		try await manager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target)
+		XCTAssertEqual([operationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath))
+		XCTAssertEqual([operationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: relinkTargetPath))
+	}
+
+	func testFailedAccountUpdateUndoesCopiedLockEntries() async throws {
+		try saveVaultAccount(cloudProviderType: .s3(type: .custom))
+		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		let existingTargetOperationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: relinkTargetPath)
+		let target = try cacheMovedVaultAndServeTarget()
+		let failingManager = createManager(vaultAccountManager: UpdateFailingVaultAccountManager(wrapped: accountManager))
+
+		await XCTAssertThrowsAsyncError(try await failingManager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target))
+		XCTAssertEqual([existingTargetOperationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: relinkTargetPath))
+		XCTAssertEqual(vaultAccount, try accountManager.getAccount(with: vaultUID))
+		XCTAssertFalse(vaultCacheMock.cacheCalled)
+	}
+
+	func testFailedCacheWriteUndoesEarlierWrites() async throws {
+		try saveVaultAccount(cloudProviderType: .s3(type: .custom))
+		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		let target = try cacheMovedVaultAndServeTarget()
+		vaultCacheMock.cacheThrowableError = CocoaError(.fileWriteUnknown)
+
+		await XCTAssertThrowsAsyncError(try await manager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target))
+		XCTAssertEqual(vaultAccount, try accountManager.getAccount(with: vaultUID))
+		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: relinkTargetPath).isEmpty)
+		XCTAssertFalse(vaultCacheMock.cacheCalled)
+	}
+
+	func testFailedUndoStopsUndoingEarlierWrites() async throws {
+		try saveVaultAccount(cloudProviderType: .s3(type: .custom))
+		let operationID = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath)
+		let target = try cacheMovedVaultAndServeTarget()
+		vaultCacheMock.cacheThrowableError = CocoaError(.fileWriteUnknown)
+		let failingManager = createManager(vaultAccountManager: UpdateFailingVaultAccountManager(wrapped: accountManager, succeedingUpdates: 1))
+
+		await XCTAssertThrowsAsyncError(try await failingManager.relinkCloudVault(account: vaultAccount, to: relinkTargetPath, validated: target))
+		XCTAssertEqual(relinkTargetPath, try accountManager.getAccount(with: vaultUID).vaultPath)
+		XCTAssertEqual([operationID], try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: relinkTargetPath))
+	}
+
 	// MARK: Helper
+
+	private let relinkTargetPath = CloudPath("/Moved")
+
+	private func saveVaultAccount(cloudProviderType: CloudProviderType = .dropbox) throws {
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: cloudProviderType))
+		try accountManager.saveNewAccount(vaultAccount)
+	}
+
+	private func cacheVault(masterkeyFileData: Data, vaultConfigToken: Data?) {
+		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
+	}
+
+	private func cacheMovedVaultAndServeTarget() throws -> VaultRelinkTarget {
+		let vaultConfigToken = try createVaultConfigToken()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: vaultConfigToken)
+		return VaultRelinkTarget(match: .match, configToken: vaultConfigToken, masterkeyFileData: nil)
+	}
+
+	private func exportMasterkey(_ masterkey: Masterkey, vaultVersion: Int, passphrase: String = "PW") throws -> Data {
+		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: vaultVersion, passphrase: passphrase, pepper: [UInt8](), scryptCostParam: 2)
+	}
+
+	private func createVaultConfigToken(keyId: String = "masterkeyfile:masterkey.cryptomator", id: String = "ABB9F673-F3E8-41A7-A43B-D29F5DA65068", format: Int = 8) throws -> Data {
+		let vaultConfig = VaultConfig(id: id, format: format, cipherCombo: .sivCtrMac, shorteningThreshold: 220)
+		return try vaultConfig.toToken(keyId: keyId, rawKey: masterkey.rawKey)
+	}
+
+	private func serveTargetFile(_ name: String, data: Data) {
+		cloudProviderMock.filesToDownload[relinkTargetPath.appendingPathComponent(name).path] = data
+	}
+
+	private func checkRelinkTarget() async throws -> VaultRelinkTarget {
+		return try await manager.checkRelinkTarget(forVaultUID: vaultUID, provider: cloudProviderMock, vaultPath: relinkTargetPath, localRootURL: nil)
+	}
+
+	private func createManager(vaultAccountManager: VaultAccountManager) -> VaultDBManager {
+		return VaultManagerMock(providerManager: providerManager, vaultAccountManager: vaultAccountManager, vaultCache: vaultCacheMock, passwordManager: passwordManagerMock, masterkeyCacheManager: masterkeyCacheManagerMock, masterkeyCacheHelper: masterkeyCacheHelperMock, moveLeftoverLockManager: moveLeftoverLockManager)
+	}
+
+	private func XCTAssertVaultFolderNotFound(_ error: Error, file: StaticString = #filePath, line: UInt = #line) {
+		guard case VaultManagerError.vaultFolderNotFound = error else {
+			XCTFail("Throws the wrong error: \(error)", file: file, line: line)
+			return
+		}
+	}
 
 	private func manualUnlockVaultV8() throws {
 		let kek = try setupManualUnlockTest(vaultVersion: 8)
@@ -714,6 +1057,46 @@ class VaultManagerTests: XCTestCase {
 			.map { cloudProviderMock.tmpDir.appending(cloudPath: $0.cloudPath) }
 			.first
 		return try Data(contentsOf: XCTUnwrap(uploadedFileURL))
+	}
+}
+
+private final class UpdateFailingVaultAccountManager: VaultAccountManager {
+	private let wrapped: VaultAccountManager
+	private let succeedingUpdates: Int
+	private var updateCallsCount = 0
+
+	init(wrapped: VaultAccountManager, succeedingUpdates: Int = 0) {
+		self.wrapped = wrapped
+		self.succeedingUpdates = succeedingUpdates
+	}
+
+	func saveNewAccount(_ account: VaultAccount) throws {
+		try wrapped.saveNewAccount(account)
+	}
+
+	func removeAccount(with vaultUID: String) throws {
+		try wrapped.removeAccount(with: vaultUID)
+	}
+
+	func removeAccounts(with vaultUIDs: [String]) throws {
+		try wrapped.removeAccounts(with: vaultUIDs)
+	}
+
+	func getAccount(with vaultUID: String) throws -> VaultAccount {
+		return try wrapped.getAccount(with: vaultUID)
+	}
+
+	func getAllAccounts() throws -> [VaultAccount] {
+		return try wrapped.getAllAccounts()
+	}
+
+	func updateAccount(_ account: VaultAccount) throws {
+		updateCallsCount += 1
+		guard updateCallsCount > succeedingUpdates else {
+			try wrapped.updateAccount(account)
+			return
+		}
+		throw CocoaError(.fileWriteUnknown)
 	}
 }
 

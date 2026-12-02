@@ -34,6 +34,19 @@ public extension Error {
 		return false
 	}
 
+	var relinkNeed: VaultRelinkNeed? {
+		return VaultRelinkNeed.allCases.first { hasSameDomainAndCode(as: $0.error) }
+	}
+
+	/**
+	 An error bridged over XPC arrives as a plain `NSError`, which a typed cast would miss.
+	 */
+	private func hasSameDomainAndCode(as expectedError: Error) -> Bool {
+		let error = self as NSError
+		let expectedError = expectedError as NSError
+		return error.domain == expectedError.domain && error.code == expectedError.code
+	}
+
 	var isTransientConnectivityError: Bool {
 		if isNoInternetConnectionError {
 			return true

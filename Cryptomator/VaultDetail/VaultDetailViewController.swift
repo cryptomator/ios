@@ -34,6 +34,11 @@ class VaultDetailViewController: BaseUITableViewController {
 			.sink(receiveValue: { [weak self] result in
 				self?.handleActionResult(result)
 			}).store(in: &subscriber)
+		viewModel.sectionsDidChange
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] in
+				self?.tableView.reloadData()
+			}.store(in: &subscriber)
 		observer = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
 			MainActor.assumeIsolated {
 				self?.refreshVaultLockStatus()
@@ -67,6 +72,8 @@ class VaultDetailViewController: BaseUITableViewController {
 
 	private func handleAction(_ action: VaultDetailButtonAction) {
 		switch action {
+		case .relinkVault:
+			coordinator?.relinkVault()
 		case .openVaultInFilesApp:
 			FilesAppUtil.showFilesApp(forVaultUID: viewModel.vaultUID)
 		case .lockVault:
