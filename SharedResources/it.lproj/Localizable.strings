@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Password attuale è errata. Riprova.";
 "changePassword.header.currentPassword.title" = "Inserisci la password corrente.";
 "changePassword.header.newPassword.title" = "Inserisci una nuova password.";
 "changePassword.header.newPasswordConfirmation.title" = "Conferma la nuova password.";
