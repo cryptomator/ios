@@ -32,7 +32,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	let itemMetadataManager: ItemMetadataManager
 	let uploadTaskManager: UploadTaskManager
 	let domainIdentifier: NSFileProviderDomainIdentifier
-	let progressManager: ProgressManager
+	let progressManager: ProgressManagerType
 	private let limiter: ConcurrencyLimiter
 	@Dependency(\.permissionProvider) private var permissionProvider
 
@@ -42,7 +42,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	     itemMetadataManager: ItemMetadataManager,
 	     uploadTaskManager: UploadTaskManager,
 	     limiter: ConcurrencyLimiter,
-	     progressManager: ProgressManager = InMemoryProgressManager.shared) {
+	     progressManager: ProgressManagerType = InMemoryProgressManager.shared) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.cachedFileManager = cachedFileManager

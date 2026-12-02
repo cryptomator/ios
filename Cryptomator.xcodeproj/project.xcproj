@@ -689,7 +689,7 @@
             { "path": "NSFileProviderDomainProviderMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "NSFileProviderEnumerationObserverMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "PermissionProviderMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
-            { "path": "ProgressManagerMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "ProgressManagerTypeMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "SessionTaskRegistratorMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UnlockMonitorTaskExecutorMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UploadTaskManagerMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },

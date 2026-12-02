@@ -16,7 +16,7 @@ public class UploadRetryingServiceSource: ServiceSource, UploadRetrying {
 	private let notificator: FileProviderNotificatorType
 	private let dbPath: URL
 	private let localURLProvider: LocalURLProviderType
-	private let progressManager: ProgressManager
+	private let progressManager: ProgressManagerType
 	private let taskRegistrator: SessionTaskRegistrator
 
 	public convenience init(domain: NSFileProviderDomain, notificator: FileProviderNotificatorType, dbPath: URL, delegate: LocalURLProviderType, taskRegistrator: SessionTaskRegistrator) {
@@ -28,7 +28,7 @@ public class UploadRetryingServiceSource: ServiceSource, UploadRetrying {
 		          taskRegistrator: taskRegistrator)
 	}
 
-	init(domain: NSFileProviderDomain, notificator: FileProviderNotificatorType, dbPath: URL, delegate: LocalURLProviderType, adapterManager: FileProviderAdapterProviding = FileProviderAdapterManager.shared, progressManager: ProgressManager = InMemoryProgressManager.shared, taskRegistrator: SessionTaskRegistrator) {
+	init(domain: NSFileProviderDomain, notificator: FileProviderNotificatorType, dbPath: URL, delegate: LocalURLProviderType, adapterManager: FileProviderAdapterProviding = FileProviderAdapterManager.shared, progressManager: ProgressManagerType = InMemoryProgressManager.shared, taskRegistrator: SessionTaskRegistrator) {
 		self.domain = domain
 		self.notificator = notificator
 		self.dbPath = dbPath

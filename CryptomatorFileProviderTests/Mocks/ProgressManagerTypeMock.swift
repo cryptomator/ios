@@ -1,5 +1,5 @@
 //
-//  ProgressManagerMock.swift
+//  ProgressManagerTypeMock.swift
 //  CryptomatorFileProviderTests
 //
 //  Created by Philipp Schmid on 09.05.22.
@@ -11,7 +11,7 @@ import Foundation
 @testable import CryptomatorFileProvider
 
 /// @unchecked Sendable: test double, never touched concurrently
-final class ProgressManagerMock: CryptomatorFileProvider.ProgressManager, @unchecked Sendable {
+final class ProgressManagerTypeMock: ProgressManagerType, @unchecked Sendable {
 	// MARK: - getProgress
 
 	var getProgressForCallsCount = 0
