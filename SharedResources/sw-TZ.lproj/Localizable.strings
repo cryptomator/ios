@@ -67,7 +67,6 @@
 "biometryType.faceID" = "Kitambulisho cha Uso";
 "biometryType.touchID" = "Kitambulisho cha kugusa";
 
-"changePassword.error.invalidOldPassword" = "Neno la siri la sasa si sahihi. Tafadhali jaribu tena.";
 "changePassword.header.currentPassword.title" = "Ingiza neno la siri la sasa.";
 "changePassword.header.newPassword.title" = "Weka neno la siri jipya.";
 "changePassword.header.newPasswordConfirmation.title" = "Thibitisha neno la siri jipya.";
