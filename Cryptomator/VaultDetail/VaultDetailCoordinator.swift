@@ -85,6 +85,13 @@ class VaultDetailCoordinator: Coordinator {
 		child.start()
 	}
 
+	func relinkVault() {
+		let child = RelinkVaultCoordinator(vaultInfo: vaultInfo, navigationController: navigationController)
+		child.parentCoordinator = self
+		childCoordinators.append(child)
+		child.start()
+	}
+
 	func removedVault() {
 		removedVaultDelegate?.removedVault(vaultInfo)
 	}

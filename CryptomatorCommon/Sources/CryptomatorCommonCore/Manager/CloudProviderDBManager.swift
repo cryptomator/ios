@@ -75,9 +75,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			let credential = try GoogleDriveCredential(userID: accountUID, setup: CloudAccessSetups.googleDrive)
 			provider = try GoogleDriveCloudProvider(credential: credential, maxPageSize: .max)
 		case .localFileSystem:
-			guard let rootURL = try LocalFileSystemBookmarkManager.getBookmarkedRootURL(for: accountUID) else {
-				throw CloudProviderAccountError.accountNotFoundError
-			}
+			let rootURL = try LocalFileSystemBookmarkManager.getBookmarkedRootURL(for: accountUID)
 			provider = try LocalFileSystemProvider(rootURL: rootURL, maxPageSize: .max)
 		case let .microsoftGraph(type):
 			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountUID)
@@ -123,9 +121,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			let credential = try GoogleDriveCredential(userID: accountUID, setup: CloudAccessSetups.googleDrive)
 			provider = try GoogleDriveCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		case .localFileSystem:
-			guard let rootURL = try LocalFileSystemBookmarkManager.getBookmarkedRootURL(for: accountUID) else {
-				throw CloudProviderAccountError.accountNotFoundError
-			}
+			let rootURL = try LocalFileSystemBookmarkManager.getBookmarkedRootURL(for: accountUID)
 			provider = try LocalFileSystemProvider(rootURL: rootURL, maxPageSize: maxPageSizeForFileProvider)
 		case let .microsoftGraph(type):
 			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountUID)

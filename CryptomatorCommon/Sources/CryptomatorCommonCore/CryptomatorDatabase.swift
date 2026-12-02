@@ -106,6 +106,9 @@ public class CryptomatorDatabase {
 		migrator.registerMigration("moveLeftoverLocks") { db in
 			try moveLeftoverLocksMigration(db)
 		}
+		migrator.registerMigration("vaultFolderNotFound") { db in
+			try vaultFolderNotFoundMigration(db)
+		}
 		return migrator
 	}
 
@@ -272,6 +275,15 @@ public class CryptomatorDatabase {
 			table.column("vaultPath", .text).notNull()
 			table.column("operationID", .text).notNull()
 			table.primaryKey(["accountUID", "vaultPath", "operationID"])
+		}
+	}
+
+	/**
+	 Adds the marker for a vault without a config whose folder a refresh found missing. It stays set until a refresh finds the masterkey again. A legacy vault has no config by design, so a missing config cannot tell that its folder moved.
+	 */
+	class func vaultFolderNotFoundMigration(_ db: Database) throws {
+		try db.alter(table: "cachedVaults") { table in
+			table.add(column: "vaultFolderNotFound", .boolean).notNull().defaults(to: false)
 		}
 	}
 

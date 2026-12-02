@@ -1,0 +1,22 @@
+//
+//  VaultManagerError+Localization.swift
+//  CryptomatorCommonCore
+//
+//  Created by Tobias Hagemann on 02.12.26.
+//  Copyright © 2026 Skymatic GmbH. All rights reserved.
+//
+
+import Foundation
+
+extension VaultManagerError: LocalizedError {
+	public var errorDescription: String? {
+		switch self {
+		case .vaultFolderNotFound:
+			return LocalizedString.getValue("vaultManager.error.vaultFolderNotFound")
+		case .hubVaultFolderNotFound:
+			return LocalizedString.getValue("vaultManager.error.hubVaultFolderNotFound")
+		case .vaultAlreadyExists, .vaultVersionNotSupported, .fileProviderDomainNotFound, .moveVaultInsideItself:
+			return nil
+		}
+	}
+}

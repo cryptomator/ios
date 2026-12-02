@@ -226,10 +226,11 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	/**
 	 Locks the vault.
 
-	 Locks the vault associated with the `domainIdentifier` by removing the adapter and, if present, the cached masterkey from the cache.
+	 Locks the vault associated with the `domainIdentifier` by evicting the cached provider of a local vault and removing the adapter and, if present, the cached masterkey from the cache.
 	 Additionally an update of the working set is triggered to invalidate the working set cache.
 	 */
 	private func lockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
+		vaultManager.providerShouldUpdate(forLocalVaultUID: domainIdentifier.rawValue)
 		adapterCache.removeItem(identifier: domainIdentifier)
 		try masterkeyCacheManager.removeCachedMasterkey(forVaultUID: domainIdentifier.rawValue)
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))

@@ -114,6 +114,9 @@
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
 "fileprovider.error.unauthorized.text" = "Access to your vault \"%@\" was denied. Open the main app to check your connection and re-authenticate if needed.";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator lost access to the folder of your vault \"%@\", for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
+"fileProvider.error.vaultFolderNotFound.text" = "The folder of your vault \"%@\" could not be found. It may have been moved or renamed. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
+"fileProvider.error.hubVaultFolderNotFound.text" = "The folder of your Hub vault \"%@\" could not be found. It may have been moved or renamed. Open Cryptomator, remove the vault from the vault list, and add it again from its new location.";
 "fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault may have left files behind in the cloud. Deleting folders could erase the moved folder's files. Please contact Cryptomator Support for help.";
 "fileProvider.error.unlockButton" = "Unlock";
 "fileProvider.clearFileFromCache.title" = "Clear File from Cache";
@@ -179,6 +182,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "The selected folder is not a vault. Please try again with a different folder.";
 "localFileSystemAuthentication.info.footer" = "File providers that are grayed out don't support \"picking folders\". This is not a limitation of Cryptomator.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator lost access to the vault folder, for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
+
 "maintenanceModeError.runningCloudTask" = "Operation cannot be performed because other background operations for this vault have to finish first. Please try again later.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "The necessary permissions to access the resources couldn't be obtained. Please try using a different account.";
@@ -234,6 +239,11 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Lifetime License Activated";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "To stop future subscription charges, please cancel your yearly subscription.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Manage Subscription";
+
+"relinkVault.detectedVault.relink" = "Link This Folder";
+"relinkVault.detectedVault.text" = "Cryptomator detected the vault \"%@\".\nWould you like to link your vault to this folder?";
+"relinkVault.error.differentVault" = "The selected folder contains a different vault. If you want to use the vault in this folder, remove this vault from the vault list and add it again.";
+"relinkVault.progress" = "Linking…";
 
 "settings.title" = "Settings";
 "settings.aboutCryptomator" = "About Cryptomator";
@@ -339,6 +349,7 @@
 "vaultDetail.button.changeVaultPassword" = "Change Password";
 "vaultDetail.button.lock" = "Lock Now";
 "vaultDetail.button.moveVault" = "Move";
+"vaultDetail.button.relinkVault" = "Locate Vault Folder";
 "vaultDetail.button.removeVault" = "Remove from Vault List";
 "vaultDetail.button.renameVault" = "Rename";
 "vaultDetail.button.shareVault" = "Share Vault";
@@ -356,6 +367,9 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "The vault was moved, but some of its files couldn't be removed from \"%@\". You can delete that folder in your cloud storage.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator detected an existing vault at this location.\nIn order to move your vault, please go back and choose a different folder.";
 "vaultDetail.moveVault.progress" = "Moving…";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator lost access to the vault folder, for example after setting up a new iPhone. Locate the vault folder to access your vault again.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "The vault folder could not be found. It may have been moved or renamed. Locate the vault folder to access your vault again.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "The vault folder could not be found. It may have been moved or renamed. To access this Hub vault again, remove it from the vault list and add it again from its new location.";
 "vaultDetail.removeVault.footer" = "This will only remove the vault from the vault list and not delete any encrypted files.";
 "vaultDetail.renameVault.progress" = "Renaming…";
 "vaultDetail.unlocked.footer" = "Your vault is currently unlocked in the Files app.";
@@ -365,6 +379,10 @@
 "vaultList.emptyList.message" = "Tap here to add a vault";
 "vaultList.remove.alert.title" = "Remove Vault?";
 "vaultList.remove.alert.message" = "This will only remove the vault from the vault list. No encrypted data will be deleted. You can re-add the vault later.";
+"vaultList.cell.vaultFolderNotFound" = "Vault folder not found";
+
+"vaultManager.error.vaultFolderNotFound" = "The vault folder could not be found. It may have been moved or renamed. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
+"vaultManager.error.hubVaultFolderNotFound" = "The vault folder could not be found. It may have been moved or renamed. Open Cryptomator, remove the vault from the vault list, and add it again from its new location.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Vault configuration is unsupported. Please make sure that you are running the latest version of Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault version %ld is unsupported. This vault has been created with an older or newer version of Cryptomator.";

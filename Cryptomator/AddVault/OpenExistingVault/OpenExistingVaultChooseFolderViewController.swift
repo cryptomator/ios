@@ -12,11 +12,24 @@ import UIKit
 
 class OpenExistingVaultChooseFolderViewController: ChooseFolderViewController {
 	private var vault: VaultDetailItem?
-	private lazy var addVaultButtonViewModel = ButtonCellViewModel(action: "addVault", title: LocalizedString.getValue("addVault.openExistingVault.detectedMasterkey.add"))
+	private let screenTitle: String
+	private let detectedVaultTextFormat: String
+	private let actionButtonTitle: String
+	private lazy var addVaultButtonViewModel = ButtonCellViewModel(action: "addVault", title: actionButtonTitle)
+
+	init(with viewModel: ChooseFolderViewModelProtocol,
+	     title: String = LocalizedString.getValue("addVault.openExistingVault.title"),
+	     detectedVaultTextFormat: String = LocalizedString.getValue("addVault.openExistingVault.detectedMasterkey.text"),
+	     actionButtonTitle: String = LocalizedString.getValue("addVault.openExistingVault.detectedMasterkey.add")) {
+		self.screenTitle = title
+		self.detectedVaultTextFormat = detectedVaultTextFormat
+		self.actionButtonTitle = actionButtonTitle
+		super.init(with: viewModel)
+	}
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		title = LocalizedString.getValue("addVault.openExistingVault.title")
+		title = screenTitle
 	}
 
 	override func showDetectedVault(_ vault: VaultDetailItem) {
@@ -57,7 +70,7 @@ class OpenExistingVaultChooseFolderViewController: ChooseFolderViewController {
 
 	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
 		if viewModel.foundMasterkey, let vault = vault {
-			return SuccessView(vaultName: vault.name)
+			return SuccessView(text: String(format: detectedVaultTextFormat, vault.name))
 		} else {
 			return super.tableView(tableView, viewForHeaderInSection: section)
 		}
@@ -74,9 +87,8 @@ class OpenExistingVaultChooseFolderViewController: ChooseFolderViewController {
 }
 
 private class SuccessView: LargeHeaderFooterView {
-	convenience init(vaultName: String) {
+	convenience init(text: String) {
 		let botVaultImage = UIImage(named: "bot-vault")
-		let text = String(format: LocalizedString.getValue("addVault.openExistingVault.detectedMasterkey.text"), vaultName)
 		self.init(image: botVaultImage, infoText: text)
 	}
 }

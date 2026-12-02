@@ -42,6 +42,9 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		self.dbManager = dbManager
 		self.vaultManager = vaultManager
 		self.vaultCellViewModels = [VaultCellViewModel]()
+		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] _ in
+			self?.startRefreshingVaultLockStates()
+		}.store(in: &subscribers)
 	}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
@@ -67,7 +70,6 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	func refreshItems() throws {
 		var vaults = try dbManager.getAllVaults()
 		vaults.sort { $0.listPosition < $1.listPosition }
-		startRefreshingVaultLockStates()
 		vaultCellViewModels = vaults.map { VaultCellViewModel(vault: $0) }
 	}
 
@@ -100,6 +102,10 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	}
 
 	func refreshVaultLockStates() async {
+		for vaultCellViewModel in vaultCellViewModels {
+			let vault = vaultCellViewModel.vault
+			vault.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vault.vaultUID)
+		}
 		await withTaskGroup(of: Void.self) { group in
 			for vaultCellViewModel in vaultCellViewModels {
 				group.addTask {

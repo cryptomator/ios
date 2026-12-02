@@ -29,7 +29,6 @@ class LocalFileSystemAuthenticationViewModel: SingleSectionTableViewModel, Local
 		return [openDocumentPickerCellViewModel]
 	}
 
-	private static let iCloudDrivePrefix = "/private/var/mobile/Library/Mobile Documents/"
 	let documentPickerButtonText: String
 	let headerText: String
 	lazy var openDocumentPickerCellViewModel = ButtonCellViewModel(action: "openDocumentPicker", title: documentPickerButtonText)
@@ -75,20 +74,9 @@ class LocalFileSystemAuthenticationViewModel: SingleSectionTableViewModel, Local
 
 	private func save(credential: LocalFileSystemCredential) throws -> CloudProviderAccount {
 		try LocalFileSystemBookmarkManager.saveBookmarkForRootURL(credential.rootURL, for: credential.identifier)
-		let account = CloudProviderAccount(accountUID: credential.identifier, cloudProviderType: .localFileSystem(type: getLocalFileSystemType(for: credential.rootURL)))
+		let account = CloudProviderAccount(accountUID: credential.identifier, cloudProviderType: .localFileSystem(type: LocalFileSystemBookmarkManager.getLocalFileSystemType(for: credential.rootURL)))
 		try accountManager.saveNewAccount(account)
 		return account
-	}
-
-	/**
-
-	 */
-	private func getLocalFileSystemType(for url: URL) -> LocalFileSystemType {
-		if url.path.hasPrefix(LocalFileSystemAuthenticationViewModel.iCloudDrivePrefix) {
-			return .iCloudDrive
-		} else {
-			return .custom
-		}
 	}
 }
 

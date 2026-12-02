@@ -304,6 +304,116 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 		}
 		return moveLeftoverLockBindingForVaultUIDReturnValue
 	}
+
+	// MARK: - relinkNeed
+
+	var relinkNeedForVaultUIDCallsCount = 0
+	var relinkNeedForVaultUIDCalled: Bool {
+		relinkNeedForVaultUIDCallsCount > 0
+	}
+
+	var relinkNeedForVaultUIDReceivedVaultUID: String?
+	var relinkNeedForVaultUIDReceivedInvocations: [String] = []
+	var relinkNeedForVaultUIDReturnValue: VaultRelinkNeed?
+	var relinkNeedForVaultUIDClosure: ((String) -> VaultRelinkNeed?)?
+
+	func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed? {
+		relinkNeedForVaultUIDCallsCount += 1
+		relinkNeedForVaultUIDReceivedVaultUID = vaultUID
+		relinkNeedForVaultUIDReceivedInvocations.append(vaultUID)
+		if let relinkNeedForVaultUIDClosure = relinkNeedForVaultUIDClosure {
+			return relinkNeedForVaultUIDClosure(vaultUID)
+		}
+		return relinkNeedForVaultUIDReturnValue
+	}
+
+	// MARK: - checkRelinkTarget
+
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLThrowableError: Error?
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLCallsCount = 0
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLCalled: Bool {
+		checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLCallsCount > 0
+	}
+
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLReceivedArguments: (vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?)?
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLReceivedInvocations: [(vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?)] = []
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLReturnValue: VaultRelinkTarget!
+	var checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLClosure: ((String, CloudProvider, CloudPath, URL?) async throws -> VaultRelinkTarget)?
+
+	func checkRelinkTarget(forVaultUID vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?) async throws -> VaultRelinkTarget {
+		if let error = checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLThrowableError {
+			throw error
+		}
+		checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLCallsCount += 1
+		checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLReceivedArguments = (vaultUID: vaultUID, provider: provider, vaultPath: vaultPath, localRootURL: localRootURL)
+		checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLReceivedInvocations.append((vaultUID: vaultUID, provider: provider, vaultPath: vaultPath, localRootURL: localRootURL))
+		if let checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLClosure = checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLClosure {
+			return try await checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLClosure(vaultUID, provider, vaultPath, localRootURL)
+		}
+		return checkRelinkTargetForVaultUIDProviderVaultPathLocalRootURLReturnValue
+	}
+
+	// MARK: - relinkCloudVault
+
+	var relinkCloudVaultAccountToValidatedThrowableError: Error?
+	var relinkCloudVaultAccountToValidatedCallsCount = 0
+	var relinkCloudVaultAccountToValidatedCalled: Bool {
+		relinkCloudVaultAccountToValidatedCallsCount > 0
+	}
+
+	var relinkCloudVaultAccountToValidatedReceivedArguments: (account: VaultAccount, targetVaultPath: CloudPath, validated: VaultRelinkTarget)?
+	var relinkCloudVaultAccountToValidatedReceivedInvocations: [(account: VaultAccount, targetVaultPath: CloudPath, validated: VaultRelinkTarget)] = []
+	var relinkCloudVaultAccountToValidatedClosure: ((VaultAccount, CloudPath, VaultRelinkTarget) async throws -> Void)?
+
+	func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws {
+		if let error = relinkCloudVaultAccountToValidatedThrowableError {
+			throw error
+		}
+		relinkCloudVaultAccountToValidatedCallsCount += 1
+		relinkCloudVaultAccountToValidatedReceivedArguments = (account: account, targetVaultPath: targetVaultPath, validated: validated)
+		relinkCloudVaultAccountToValidatedReceivedInvocations.append((account: account, targetVaultPath: targetVaultPath, validated: validated))
+		try await relinkCloudVaultAccountToValidatedClosure?(account, targetVaultPath, validated)
+	}
+
+	// MARK: - relinkLocalVault
+
+	var relinkLocalVaultAccountRootURLValidatedThrowableError: Error?
+	var relinkLocalVaultAccountRootURLValidatedCallsCount = 0
+	var relinkLocalVaultAccountRootURLValidatedCalled: Bool {
+		relinkLocalVaultAccountRootURLValidatedCallsCount > 0
+	}
+
+	var relinkLocalVaultAccountRootURLValidatedReceivedArguments: (account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget)?
+	var relinkLocalVaultAccountRootURLValidatedReceivedInvocations: [(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget)] = []
+	var relinkLocalVaultAccountRootURLValidatedClosure: ((VaultAccount, URL, VaultRelinkTarget) async throws -> Void)?
+
+	func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws {
+		if let error = relinkLocalVaultAccountRootURLValidatedThrowableError {
+			throw error
+		}
+		relinkLocalVaultAccountRootURLValidatedCallsCount += 1
+		relinkLocalVaultAccountRootURLValidatedReceivedArguments = (account: account, rootURL: rootURL, validated: validated)
+		relinkLocalVaultAccountRootURLValidatedReceivedInvocations.append((account: account, rootURL: rootURL, validated: validated))
+		try await relinkLocalVaultAccountRootURLValidatedClosure?(account, rootURL, validated)
+	}
+
+	// MARK: - providerShouldUpdate
+
+	var providerShouldUpdateForLocalVaultUIDCallsCount = 0
+	var providerShouldUpdateForLocalVaultUIDCalled: Bool {
+		providerShouldUpdateForLocalVaultUIDCallsCount > 0
+	}
+
+	var providerShouldUpdateForLocalVaultUIDReceivedVaultUID: String?
+	var providerShouldUpdateForLocalVaultUIDReceivedInvocations: [String] = []
+	var providerShouldUpdateForLocalVaultUIDClosure: ((String) -> Void)?
+
+	func providerShouldUpdate(forLocalVaultUID vaultUID: String) {
+		providerShouldUpdateForLocalVaultUIDCallsCount += 1
+		providerShouldUpdateForLocalVaultUIDReceivedVaultUID = vaultUID
+		providerShouldUpdateForLocalVaultUIDReceivedInvocations.append(vaultUID)
+		providerShouldUpdateForLocalVaultUIDClosure?(vaultUID)
+	}
 }
 
 // swiftlint: enable all
