@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Yüz kimliği";
 "biometryType.touchID" = "Dokunmatik kimlik";
 
-"changePassword.error.invalidOldPassword" = "Mevcut parola yanlış. Lütfen tekrar deneyin.";
 "changePassword.header.currentPassword.title" = "Mevcut parolayı girin.";
 "changePassword.header.newPassword.title" = "Yeni bir parola girin.";
 "changePassword.header.newPasswordConfirmation.title" = "Yeni parolayı onaylayın.";
