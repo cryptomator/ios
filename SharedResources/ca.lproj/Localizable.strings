@@ -69,7 +69,6 @@
 "biometryType.faceID" = "ID de cara";
 "biometryType.touchID" = "ID tàctil";
 
-"changePassword.error.invalidOldPassword" = "La contrasenya actual és errònia. Per favor, torneu a intentar-ho.";
 "changePassword.header.currentPassword.title" = "Introduïu la contrasenya actual.";
 "changePassword.header.newPassword.title" = "Introduïu una nova contrasenya.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirma la nova contrasenya.";
