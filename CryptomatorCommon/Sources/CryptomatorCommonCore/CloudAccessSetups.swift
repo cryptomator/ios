@@ -9,6 +9,7 @@
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import Foundation
+import MSAL
 import os
 
 public enum CloudAccessSetupsError: Error {
@@ -48,8 +49,15 @@ public enum CloudAccessSetups {
 	private static let microsoftGraphSetup = OSAllocatedUnfairLock<MicrosoftGraphSetup?>(initialState: nil)
 
 	/// Each process registers its own MSAL application, because the redirect URI contains the process's bundle identifier.
-	public static func setUpMicrosoftGraph(_ setup: MicrosoftGraphSetup) {
-		microsoftGraphSetup.withLock { $0 = setup }
+	public static func setUpMicrosoftGraph(redirectURI: String = "msauth.\(Bundle.main.bundleIdentifier!)://auth") {
+		do {
+			let configuration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: redirectURI, authority: nil)
+			configuration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
+			let setup = try MicrosoftGraphSetup(clientApplication: MSALPublicClientApplication(configuration: configuration))
+			microsoftGraphSetup.withLock { $0 = setup }
+		} catch {
+			DDLogError("Setting up Microsoft Graph failed with error: \(error)")
+		}
 	}
 
 	public static func microsoftGraph() throws -> MicrosoftGraphSetup {

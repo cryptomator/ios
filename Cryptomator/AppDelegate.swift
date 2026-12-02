@@ -11,7 +11,6 @@ import CryptomatorCloudAccessCore
 import CryptomatorCommon
 import CryptomatorCommonCore
 import Dependencies
-import MSAL
 import StoreKit
 import UIKit
 
@@ -37,14 +36,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		cleanup()
 
 		// Set up cloud storage services
-		do {
-			let microsoftGraphConfiguration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: CloudAccessSecrets.microsoftGraphRedirectURI, authority: nil)
-			microsoftGraphConfiguration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
-			let microsoftGraphClientApplication = try MSALPublicClientApplication(configuration: microsoftGraphConfiguration)
-			CloudAccessSetups.setUpMicrosoftGraph(MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication))
-		} catch {
-			DDLogError("Setting up OneDrive failed with error: \(error)")
-		}
+		CloudAccessSetups.setUpMicrosoftGraph(redirectURI: CloudAccessSecrets.microsoftGraphRedirectURI)
 
 		// Set up purchase observers
 		PremiumManager.shared.startObservingTransactionUpdates()

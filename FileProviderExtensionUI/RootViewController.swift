@@ -12,7 +12,6 @@ import CryptomatorCommonCore
 import CryptomatorFileProvider
 import Dependencies
 import FileProviderUI
-import MSAL
 import UIKit
 
 class RootViewController: FPUIActionExtensionViewController {
@@ -61,15 +60,7 @@ class RootViewController: FPUIActionExtensionViewController {
 		LoggerSetup.oneTimeSetup()
 
 		// Set up cloud storage services
-		do {
-			let microsoftGraphRedirectURI = "msauth.\(Bundle.main.bundleIdentifier!)://auth"
-			let microsoftGraphConfiguration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: microsoftGraphRedirectURI, authority: nil)
-			microsoftGraphConfiguration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
-			let microsoftGraphClientApplication = try MSALPublicClientApplication(configuration: microsoftGraphConfiguration)
-			CloudAccessSetups.setUpMicrosoftGraph(MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication))
-		} catch {
-			DDLogError("Setting up OneDrive failed with error: \(error)")
-		}
+		CloudAccessSetups.setUpMicrosoftGraph()
 		return {}
 	}()
 

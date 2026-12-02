@@ -12,7 +12,6 @@ import CryptomatorCommonCore
 import CryptomatorFileProvider
 import Dependencies
 import FileProvider
-import MSAL
 
 class FileProviderExtension: NSFileProviderExtension {
 	var observation: NSKeyValueObservation?
@@ -275,15 +274,7 @@ class FileProviderExtension: NSFileProviderExtension {
 	}
 
 	private static let setUpCloudAccess: @Sendable () -> Void = {
-		do {
-			let microsoftGraphRedirectURI = "msauth.\(Bundle.main.bundleIdentifier!)://auth"
-			let microsoftGraphConfiguration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: microsoftGraphRedirectURI, authority: nil)
-			microsoftGraphConfiguration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
-			let microsoftGraphClientApplication = try MSALPublicClientApplication(configuration: microsoftGraphConfiguration)
-			CloudAccessSetups.setUpMicrosoftGraph(MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication))
-		} catch {
-			DDLogError("Setting up Microsoft Graph failed with error: \(error)")
-		}
+		CloudAccessSetups.setUpMicrosoftGraph()
 		return {}
 	}()
 
