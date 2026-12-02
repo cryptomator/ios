@@ -79,6 +79,7 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome da pasta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "O nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criando a pasta…";
+"cloudProvider.error.invalidPath" = "\"%@\" não é um caminho válido.";
 "cloudProvider.error.itemNotFound" = "\"%@\" não encontrado.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
