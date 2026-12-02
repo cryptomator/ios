@@ -69,7 +69,6 @@
 "biometryType.faceID" = "بصمة الوجه";
 "biometryType.touchID" = "بصمة الإصبع";
 
-"changePassword.error.invalidOldPassword" = "كلمة المرور الحالية خاطئة. الرجاء المحاولة مرة أخرى.";
 "changePassword.header.currentPassword.title" = "أدخل كلمة المرور الحالية.";
 "changePassword.header.newPassword.title" = "أدخل كلمة مرور جديدة.";
 "changePassword.header.newPasswordConfirmation.title" = "تأكيد كلمة المرور الجديدة.";
