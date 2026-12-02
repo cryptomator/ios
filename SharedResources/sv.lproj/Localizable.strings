@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Det nuvarande lösenordet är felaktigt, försök igen.";
 "changePassword.header.currentPassword.title" = "Ange nuvarande lösenord.";
 "changePassword.header.newPassword.title" = "Ange ett nytt lösenord.";
 "changePassword.header.newPasswordConfirmation.title" = "Bekräfta det nya lösenordet.";
