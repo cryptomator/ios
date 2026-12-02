@@ -64,7 +64,7 @@ open class LargeHeaderFooterView: UITableViewHeaderFooterView {
 	func configureContents() {
 		let stack = UIStackView(arrangedSubviews: [imageView, infoLabel])
 		stack.spacing = 20
-		stack.distribution = .fillProportionally
+		stack.distribution = .fill
 		stack.axis = .vertical
 		stack.translatesAutoresizingMaskIntoConstraints = false
 		contentView.addSubview(stack)
