@@ -71,7 +71,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Поточний пароль неправильний. Будь ласка, спробуйте ще раз.";
 "changePassword.header.currentPassword.title" = "Введіть поточний пароль.";
 "changePassword.header.newPassword.title" = "Введіть новий пароль.";
 "changePassword.header.newPasswordConfirmation.title" = "Підтвердьте новий пароль.";
