@@ -60,7 +60,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Mật khẩu hiện tại sai. Vui lòng thử lại.";
 "changePassword.header.currentPassword.title" = "Nhập mật khẩu hiện tại.";
 "changePassword.header.newPassword.title" = "Nhập mật khẩu mới.";
 "changePassword.header.newPasswordConfirmation.title" = "Xác nhận mật khẩu mới.";
