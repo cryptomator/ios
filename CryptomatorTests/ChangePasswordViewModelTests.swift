@@ -131,7 +131,10 @@ class ChangePasswordViewModelTests: XCTestCase {
 			self.setNewPasswordConfirmation(newPassword)
 
 			await XCTAssertThrowsAsyncError(try await self.viewModel.changePassword()) { error in
-				XCTAssertEqual(.invalidOldPassword, error as? ChangePasswordViewModelError)
+				guard case MasterkeyFileError.invalidPassphrase = error else {
+					XCTFail("Threw the wrong error: \(error)")
+					return
+				}
 			}
 
 			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
