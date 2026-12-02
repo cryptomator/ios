@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Ο τρέχων κωδικός πρόσβασης είναι λάθος. Παρακαλώ προσπαθήστε ξανά.";
 "changePassword.header.currentPassword.title" = "Εισάγετε τον τρέχοντα κωδικό πρόσβασης.";
 "changePassword.header.newPassword.title" = "Εισάγετε ένα νέο κωδικό.";
 "changePassword.header.newPasswordConfirmation.title" = "Επιβεβαιώστε το νέο κωδικό.";
