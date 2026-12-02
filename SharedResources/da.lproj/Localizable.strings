@@ -71,7 +71,6 @@
 "biometryType.faceID" = "Ansigts ID";
 "biometryType.touchID" = "Fingeraftryk ID";
 
-"changePassword.error.invalidOldPassword" = "Nuværende adgangskode er forkert. Prøv venligst igen.";
 "changePassword.header.currentPassword.title" = "Indtast den nuværende adgangskode.";
 "changePassword.header.newPassword.title" = "Indtast en ny adgangskode.";
 "changePassword.header.newPasswordConfirmation.title" = "Gentag den nye adgangskode.";
