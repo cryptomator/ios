@@ -36,8 +36,10 @@
 
 "accountList.header.title" = "Авторизація";
 "accountList.emptyList.message" = "Натисніть тут, щоб додати обліковий запис";
+"accountList.missingCredential" = "Немає облікових даних";
 "accountList.signOut.alert.title" = "Вилучити пов’язані сховища?";
 "accountList.signOut.alert.message" = "Після виходу з облікового запису всі пов’язані сховища буде вилучено зі списку сховищ. Зашифровані дані не будуть видалені. Ви зможете знову увійти та повторно додати сховища пізніше.";
+"accountList.signOut.error.cleanupFailed" = "Під час виходу не вдалося повністю видалити обліковий запис і його сховища. Вийдіть ще раз, щоб завершити.";
 
 "addVault.title" = "Додати сховище";
 "addVault.createNewVault.title" = "Створити нове сховище";
@@ -80,9 +82,13 @@
 "chooseFolder.createNewFolder.cells.name" = "Назва папки";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Поле «Назва папки» не може бути порожнім.";
 "chooseFolder.createNewFolder.progress" = "Створення папки…";
+
+"cloudProvider.error.deletionIncomplete" = "Не вдалося повністю видалити «%@».";
+"cloudProvider.error.invalidPath" = "«%@» — неприпустимий шлях.";
 "cloudProvider.error.itemNotFound" = "«%@» не знайдено.";
 "cloudProvider.error.itemAlreadyExists" = "«%@» вже існує.";
 "cloudProvider.error.itemTypeMismatch" = "«%@» має неочікуваний тип об’єкта.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "«%@» переміщено, але в попередньому розташуванні залишилися невидалені елементи.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Батьківська папка «%@» не існує.";
 "cloudProvider.error.pageTokenInvalid" = "Не вдалося продовжити завантаження вмісту каталогу.";
 "cloudProvider.error.quotaInsufficient" = "Недостатньо місця у вашому сховищі даних.";
@@ -92,6 +98,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Увійти";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Ви увійшли за допомогою іншого облікового запису. Спробуйте ще раз, використавши початковий обліковий запис %@.";
 "cloudProvider.error.noInternetConnection" = "Для цієї операції потрібне з’єднання з інтернетом.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "Вміст «%@» змінився під час вивантаження. Спробуйте ще раз.";
+
+"cloudProviderAccount.error.accountNotFound" = "Не вдалося знайти облікові дані для цього облікового запису. Вийдіть і увійдіть знову.";
 
 "cloudProviderType.localFileSystem" = "Інший файловий провайдер";
 "cloudProviderType.sharePoint.secondary" = "включно з Microsoft Teams";
@@ -106,6 +115,7 @@
 "fileProvider.error.defaultLock.title" = "Потрібно розблокувати";
 "fileProvider.error.defaultLock.message" = "Щоб отримати доступ та переглянути вміст сховища, його потрібно розблокувати.";
 "fileprovider.error.unauthorized.text" = "Доступ до вашого сховища «%@» заборонено. Відкрийте основну програму, щоб перевірити підключення та, за потреби, пройти автентифікацію знову.";
+"fileProvider.error.moveLeftoverLock" = "Неможливо видалити «%@», оскільки після попереднього переміщення в цьому сховищі у хмарі могли залишитися файли. Видалення тек може стерти файли переміщеної папки. Зверніться по допомогу до служби підтримки Cryptomator.";
 "fileProvider.error.unlockButton" = "Розблокувати";
 "fileProvider.clearFileFromCache.title" = "Очистити файл з кешу";
 "fileProvider.clearFileFromCache.message" = "Це лише видаляє локальний файл з вашого пристрою, але не видаляє його з хмари.";
@@ -115,6 +125,9 @@
 "fileProvider.uploadProgress.missing" = "Не вдалося визначити прогрес. Завантаження може все ще виконуватися у фоновому режимі.";
 "fileProvider.uploadProgress.title" = "Завантаження…";
 "fileProvider.uploadProgress.missingDomainError" = "Не вдалося знайти домен.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator не вдалося під’єднатися до свого розширення для застосунку «Файли». Відкрийте програму Cryptomator і спробуйте ще раз.";
+"fileProviderXPCConnector.error.domainNotFound" = "Не вдалося знайти сховище в застосунку «Файли». Відкрийте програму Cryptomator і спробуйте ще раз.";
 
 "getFolderIntent.error.missingPath" = "Шлях не надано. Будь ласка, надайте дійсний шлях, для якого потрібно повернути папку.";
 "getFolderIntent.error.noVaultSelected" = "Сховище не вибрано.";
@@ -180,7 +193,9 @@
 "onboarding.button.continue" = "Продовжити";
 
 "purchase.beginFreeTrial.alert.title" = "Пробну версію розблоковано";
+"purchase.beginFreeTrial.alert.message" = "Тепер ви можете користуватися повною версією Cryptomator до %@. Це не підписка: пробний період завершиться автоматично, і кошти не списуватимуться. Після цього ваші сховища залишаться доступними в режимі лише для читання.";
 "purchase.expiredTrial" = "Пробний період завершився.";
+"purchase.footer.platformInfo" = "Розблоковує Cryptomator на ваших iPhone та iPad.";
 "purchase.footer.privacyPolicy" = "Політика конфіденційності";
 "purchase.footer.termsOfUse" = "Умови користування";
 "purchase.header.feature.familySharing" = "Сімейний доступ";
@@ -194,6 +209,7 @@
 "purchase.product.trial" = "30-денний пробний період";
 "purchase.product.trial.expirationDate" = "Дата завершення: %@";
 "purchase.product.trial.duration" = "на 30 днів";
+"purchase.product.trial.hint" = "Спробуйте всі можливості без ризику.";
 "purchase.product.yearlySubscription" = "Щорічна підписка";
 "purchase.product.yearlySubscription.duration" = "щорічно";
 "purchase.readOnlyMode.alert.title" = "Режим «лише для читання»";
@@ -203,6 +219,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Тепер ви можете використовувати повну версію Cryptomator протягом обмеженого часу. Термін дії пробної версії закінчується %@. Після цього ваші сховища будуть доступні в режимі «лише для читання».";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успішно відновлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Повна версія відсутня";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Не вдалося знайти покупку повної версії для вашого облікового запису Apple. Поширені причини:\n\n• Ви придбали окрему програму «Cryptomator: Full Version». Ця покупка не переноситься, тому продовжуйте користуватися тим застосунком.\n• Ви придбали її з іншого облікового запису Apple. Перевірте: Параметри > [ваше ім’я] > Медіавміст і покупки.\n• Покупка, надана через «Сімейний доступ», може з’явитися не одразу. Спробуйте пізніше.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Придатний для покращення";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Схоже, ви намагаєтеся оновитися зі старішої версії Cryptomator. У такому разі, замість цього оберіть опцію «Пропозиція оновлення».";
 "purchase.retry.button" = "Повторити";
@@ -293,6 +310,7 @@
 "unlockVault.button.unlock" = "Розблокувати";
 "unlockVault.button.unlockVia" = "Розблокувати через %@";
 "unlockVault.password.footer" = "Введіть пароль для «%@».";
+"unlockVault.error.incorrectPassword" = "Неправильний пароль. Спробуйте ще раз.";
 "unlockVault.enableBiometricalUnlock.switch" = "Увімкнути %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Замість пароля ви можете розблокувати сховище за допомогою %@.";
 "unlockVault.evaluatePolicy.reason" = "Розблокуйте ваше сховище";
@@ -336,6 +354,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Розблокування буде потрібно, якщо ваше сховище простоюватиме більше %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Розблокування не буде потрібне, доки ви не заблокуєте сховище вручну.";
 "vaultDetail.locked.footer" = "Ваше сховище наразі заблоковано.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Сховище переміщено, але деякі його файли не вдалося видалити з «%@». Ви можете видалити цю папку зі свого хмарного сховища.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator виявив наявне сховище в цьому розташуванні.\nЩоб перемістити своє сховище, будь ласка, поверніться та оберіть іншу папку.";
 "vaultDetail.moveVault.progress" = "Переміщення…";
 "vaultDetail.removeVault.footer" = "Це лише вилучить сховище зі списку, але не видалить зашифровані файли.";
