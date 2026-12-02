@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "A jelenlegi jelszó helytelen. Kérjük, próbálja újra.";
 "changePassword.header.currentPassword.title" = "Írja be a jelenlegi jelszót.";
 "changePassword.header.newPassword.title" = "Adjon meg egy új jelszót.";
 "changePassword.header.newPasswordConfirmation.title" = "Erősítse meg az új jelszót.";
