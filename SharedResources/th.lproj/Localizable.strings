@@ -59,7 +59,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "รหัสผ่านปัจจุบันผิด กรุญาลองใหม่อีกครั้ง";
 "changePassword.header.currentPassword.title" = "ใส่รหัสผ่านปัจจุบัน";
 "changePassword.header.newPassword.title" = "ป้อนรหัสผ่านใหม่ของคุณ";
 "changePassword.header.newPasswordConfirmation.title" = "ป้อนรหัสผ่านใหม่ของคุณอีกครั้ง";
