@@ -48,6 +48,22 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertFalse(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut).isUnauthorizedError)
 	}
 
+	// MARK: - isItemNotFoundError
+
+	func testIsItemNotFoundErrorForCloudProviderError() {
+		XCTAssertTrue(CloudProviderError.itemNotFound.isItemNotFoundError)
+	}
+
+	func testIsItemNotFoundErrorForLocalizedCloudProviderError() {
+		let error = LocalizedCloudProviderError.itemNotFound(cloudPath: CloudPath("/Vault"))
+		XCTAssertTrue(error.isItemNotFoundError)
+	}
+
+	func testIsItemNotFoundErrorReturnsFalseForUnrelatedError() {
+		XCTAssertFalse(CloudProviderError.noInternetConnection.isItemNotFoundError)
+		XCTAssertFalse(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut).isItemNotFoundError)
+	}
+
 	// MARK: - relinkNeed
 
 	func testRelinkNeed() {

@@ -34,6 +34,16 @@ public extension Error {
 		return false
 	}
 
+	var isItemNotFoundError: Bool {
+		if let cloudProviderError = self as? CloudProviderError, cloudProviderError == .itemNotFound {
+			return true
+		}
+		if let localizedError = self as? LocalizedCloudProviderError, case .itemNotFound = localizedError {
+			return true
+		}
+		return false
+	}
+
 	var relinkNeed: VaultRelinkNeed? {
 		return VaultRelinkNeed.allCases.first { hasSameDomainAndCode(as: $0.error) }
 	}

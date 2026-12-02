@@ -676,6 +676,9 @@ class VaultManagerTests: XCTestCase {
 		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
 		XCTAssertEqual(.folderNotFound, manager.relinkNeed(forVaultUID: vaultUID))
 
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 7), vaultConfigToken: nil, vaultFolderNotFound: true)
+		XCTAssertEqual(.folderNotFound, manager.relinkNeed(forVaultUID: vaultUID))
+
 		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: nil)
 		XCTAssertEqual(.hubVaultFolderNotFound, manager.relinkNeed(forVaultUID: vaultUID))
 	}
@@ -843,7 +846,7 @@ class VaultManagerTests: XCTestCase {
 
 	func testRelinkCloudVault() async throws {
 		try saveVaultAccount()
-		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "old"), vaultConfigToken: nil)
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "old"), vaultConfigToken: nil, vaultFolderNotFound: true)
 		let targetMasterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "new")
 		let vaultConfigToken = try createVaultConfigToken()
 		serveTargetFile("masterkey.cryptomator", data: targetMasterkeyFileData)
@@ -861,6 +864,7 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(targetMasterkeyFileData, cachedVault.masterkeyFileData)
 		XCTAssertNil(cachedVault.masterkeyFileLastModifiedDate)
 		XCTAssertNil(cachedVault.vaultConfigLastModifiedDate)
+		XCTAssertFalse(cachedVault.vaultFolderNotFound)
 		let managerMock = try XCTUnwrap(manager as? VaultManagerMock)
 		XCTAssertEqual("Moved", managerMock.addedFileProviderDomainDisplayName[vaultUID])
 		XCTAssertEqual(downloadCallsCount, cloudProviderMock.downloadFileFromToCallsCount)
@@ -944,8 +948,8 @@ class VaultManagerTests: XCTestCase {
 		try accountManager.saveNewAccount(vaultAccount)
 	}
 
-	private func cacheVault(masterkeyFileData: Data, vaultConfigToken: Data?) {
-		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
+	private func cacheVault(masterkeyFileData: Data, vaultConfigToken: Data?, vaultFolderNotFound: Bool = false) {
+		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil, vaultFolderNotFound: vaultFolderNotFound)
 	}
 
 	private func cacheMovedVaultAndServeTarget() throws -> VaultRelinkTarget {

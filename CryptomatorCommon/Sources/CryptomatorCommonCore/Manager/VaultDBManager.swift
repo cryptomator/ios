@@ -541,7 +541,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			}
 			switch VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData) {
 			case let .masterkeyFile(version, _):
-				return version > 7 ? .folderNotFound : nil
+				return (version > 7 || cachedVault.vaultFolderNotFound) ? .folderNotFound : nil
 			case .hubJWE:
 				return .hubVaultFolderNotFound
 			case .unknown:
@@ -737,7 +737,8 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		                                      vaultConfigToken: validated.configToken ?? previousCachedVault.vaultConfigToken,
 		                                      lastUpToDateCheck: Date(),
 		                                      masterkeyFileLastModifiedDate: nil,
-		                                      vaultConfigLastModifiedDate: nil)
+		                                      vaultConfigLastModifiedDate: nil,
+		                                      vaultFolderNotFound: false)
 		try vaultCache.cache(relinkedCachedVault)
 		return { try self.vaultCache.cache(previousCachedVault) }
 	}
