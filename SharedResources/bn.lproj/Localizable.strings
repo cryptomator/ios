@@ -67,7 +67,6 @@
 "biometryType.faceID" = "ফেইস আইডি";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "বর্তমান পাসওয়ার্ডটি ভুল. আবার চেষ্টা করুন.";
 "changePassword.header.currentPassword.title" = "বর্তমান পাসওয়ার্ডটি প্রবেশ করান.";
 "changePassword.header.newPassword.title" = "একটি নতুন পাসওয়ার্ড লিখুন.";
 "changePassword.header.newPasswordConfirmation.title" = "নতুন পাসওয়ার্ডটি নিশ্চিত করুন.";
