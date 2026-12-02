@@ -21,7 +21,7 @@ struct S3CredentialVerifier: S3CredentialVerifierType {
 		do {
 			return try await S3Authenticator.verifyCredential(credential)
 		} catch let cloudProviderError as CloudProviderError {
-			throw LocalizedCloudProviderError.convertToLocalized(cloudProviderError, cloudPath: .init("/"))
+			throw LocalizedCloudProviderError.convertToLocalized(cloudProviderError, cloudPath: CloudPath(credential.bucket))
 		}
 	}
 }
