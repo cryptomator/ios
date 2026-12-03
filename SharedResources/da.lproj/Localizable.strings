@@ -114,7 +114,6 @@
 "fileProvider.error.defaultLock.title" = "Oplåsning kræves";
 "fileProvider.error.defaultLock.message" = "For at tilgå, og vise, indholdet af din boks, skal den være låst op.";
 "fileprovider.error.unauthorized.text" = "Adgang til din boks \"%@\" blev nægtet. Åben hovedappen for at tjekke din forbindelse, og gen-godkend hvis nødvendigt.";
-"fileProvider.error.moveLeftoverLock" = "\"%@\" kan ikke slettes, da et tidligere træk i denne boks kan have efterladt filer i skyen. Sletning af mapper kunne slette den flyttede mappes filer. Kontakt Cryptomator Support for at få hjælp.";
 "fileProvider.error.unlockButton" = "Lås op";
 "fileProvider.clearFileFromCache.title" = "Ryd fil fra cache";
 "fileProvider.clearFileFromCache.message" = "Dette fjerner kun den lokale fil fra din enhed og sletter ikke filen i skyen.";
