@@ -13,6 +13,7 @@ import Dependencies
 import FileProvider
 import Foundation
 import Intents
+import UIKit
 
 class SaveFileIntentHandler: NSObject, SaveFileIntentHandling {
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
@@ -124,54 +125,10 @@ extension SaveFileIntentResponse {
 	}
 }
 
-extension CloudProviderType {
-	var assetName: String {
-		switch self {
-		case .box:
-			return "box-vault"
-		case .dropbox:
-			return "dropbox-vault"
-		case .googleDrive:
-			return "google-drive-vault"
-		case let .localFileSystem(type):
-			return type.assetName
-		case let .microsoftGraph(type):
-			return type.assetName
-		case .pCloud:
-			return "pcloud-vault"
-		case .s3:
-			return "s3-vault"
-		case .webDAV:
-			return "webdav-vault"
-		}
-	}
-}
-
-extension LocalFileSystemType {
-	var assetName: String {
-		switch self {
-		case .custom:
-			return "file-provider-vault"
-		case .iCloudDrive:
-			return "icloud-drive-vault"
-		}
-	}
-}
-
-extension MicrosoftGraphType {
-	var assetName: String {
-		switch self {
-		case .oneDrive:
-			return "onedrive-vault"
-		case .sharePoint:
-			return "sharepoint-vault"
-		}
-	}
-}
-
 extension INImage {
+	/// `INImage(named:)` only reads the extension's main bundle, whereas the images live in the package's bundle.
 	convenience init(type: CloudProviderType) {
-		self.init(named: type.assetName)
+		self.init(imageData: UIImage(cryptomatorAsset: type.vaultAssetName)?.pngData() ?? Data())
 	}
 }
 

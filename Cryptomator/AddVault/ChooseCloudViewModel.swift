@@ -6,9 +6,46 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCommonCore
 
-struct ChooseCloudViewModel {
-	let clouds: [CloudProviderType]
-	let headerTitle: String
+class ChooseCloudViewModel {
+	struct Section: Equatable {
+		let title: String?
+		let clouds: [CloudProviderType]
+	}
+
+	private(set) var sections = [Section]()
+	private let builtInClouds: [CloudProviderType]
+	private let questionHeader: String?
+	private let hasAccounts: (CloudProviderType) throws -> Bool
+
+	init(builtInClouds: [CloudProviderType], questionHeader: String?, hasAccounts: @escaping (CloudProviderType) throws -> Bool = { try DatabaseManager.shared.hasAccounts(for: $0) }) {
+		self.builtInClouds = builtInClouds
+		self.questionHeader = questionHeader
+		self.hasAccounts = hasAccounts
+		reload()
+	}
+
+	func reload() {
+		let presets = WebDAVType.presets.map { CloudProviderType.webDAV(type: $0) }
+		let allClouds = builtInClouds + presets
+		let yourClouds = allClouds.filter(isSetUp)
+		let setUpClouds = Set(yourClouds)
+		let builtInTitle = yourClouds.isEmpty ? questionHeader : LocalizedString.getValue("chooseCloud.section.moreCloudServices")
+		sections = [
+			Section(title: questionHeader ?? LocalizedString.getValue("chooseCloud.section.yourServices"), clouds: yourClouds),
+			Section(title: builtInTitle, clouds: builtInClouds.filter { !setUpClouds.contains($0) }),
+			Section(title: LocalizedString.getValue("chooseCloud.section.webDAVServices"), clouds: presets.filter { !setUpClouds.contains($0) })
+		].filter { !$0.clouds.isEmpty }
+	}
+
+	private func isSetUp(_ cloudProviderType: CloudProviderType) -> Bool {
+		do {
+			return try hasAccounts(cloudProviderType)
+		} catch {
+			DDLogError("Checking the accounts of \(cloudProviderType) failed with error: \(error)")
+			return false
+		}
+	}
 }

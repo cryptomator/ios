@@ -56,8 +56,8 @@ class CloudAuthenticator {
 			return try await restoreAccess(to: authenticatePCloud(from: viewController))
 		case .s3:
 			return try await authenticateS3(from: viewController)
-		case .webDAV:
-			return try await authenticateWebDAV(from: viewController)
+		case let .webDAV(type):
+			return try await authenticateWebDAV(type: type, from: viewController)
 		}
 	}
 
@@ -103,11 +103,29 @@ class CloudAuthenticator {
 		return account
 	}
 
-	func authenticateWebDAV(from viewController: UIViewController) async throws -> CloudProviderAccount {
-		let credential = try await WebDAVAuthenticator.authenticate(from: viewController)
-		let account = CloudProviderAccount(accountUID: credential.identifier, cloudProviderType: .webDAV(type: .custom))
-		try accountManager.saveNewAccount(account)
-		return account
+	func authenticateWebDAV(type: WebDAVType, from viewController: UIViewController) async throws -> CloudProviderAccount {
+		let credential = try await WebDAVAuthenticator.authenticate(type: type, from: viewController)
+		return try saveWebDAVAccount(for: credential, type: type)
+	}
+
+	/**
+	 A login with the URL and username of a stored credential reuses that credential's identifier, so its account may exist already. A preset login moves a plain WebDAV account to the preset, while any other match keeps the account as it is.
+	 */
+	func saveWebDAVAccount(for credential: WebDAVCredential, type: WebDAVType) throws -> CloudProviderAccount {
+		let existingAccount: CloudProviderAccount
+		do {
+			existingAccount = try accountManager.getAccount(for: credential.identifier)
+		} catch CloudProviderAccountError.accountNotFoundError {
+			let account = CloudProviderAccount(accountUID: credential.identifier, cloudProviderType: .webDAV(type: type))
+			try accountManager.saveNewAccount(account)
+			return account
+		}
+		guard existingAccount.cloudProviderType == .webDAV(type: .custom), type != .custom else {
+			return existingAccount
+		}
+		let movedAccount = CloudProviderAccount(accountUID: existingAccount.accountUID, cloudProviderType: .webDAV(type: type))
+		try accountManager.moveAccount(with: movedAccount.accountUID, to: movedAccount.cloudProviderType)
+		return movedAccount
 	}
 
 	func authenticateS3(from viewController: UIViewController) async throws -> CloudProviderAccount {

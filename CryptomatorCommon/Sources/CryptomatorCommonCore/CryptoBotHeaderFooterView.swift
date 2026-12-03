@@ -10,6 +10,6 @@ import UIKit
 
 open class CryptoBotHeaderFooterView: LargeHeaderFooterView {
 	public init(infoText: String?) {
-		super.init(image: UIImage(named: "bot"), infoText: infoText)
+		super.init(image: UIImage(cryptomatorAsset: "bot"), infoText: infoText)
 	}
 }

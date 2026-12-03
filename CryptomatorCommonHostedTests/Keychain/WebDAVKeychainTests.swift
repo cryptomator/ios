@@ -8,6 +8,8 @@
 
 import CryptomatorCloudAccess
 import CryptomatorCloudAccessCore
+import Dependencies
+import GRDB
 import XCTest
 @testable import CryptomatorCommonCore
 
@@ -18,6 +20,37 @@ class WebDAVKeychainTests: XCTestCase {
 	override func setUpWithError() throws {
 		keychain = CryptomatorKeychain(service: UUID().uuidString)
 		manager = WebDAVCredentialManager(keychain: keychain)
+	}
+
+	func testRemoveCredentialsWithoutAccountKeepsEveryAccountsCredential() throws {
+		let database = try DatabaseQueue()
+		try CryptomatorDatabase.migrator.migrate(database)
+		let credentials = try (1 ... 4).map { index in
+			try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com/\(index)")), username: "user", password: "pass", allowedCertificate: nil)
+		}
+		for credential in credentials {
+			try manager.saveCredentialToKeychain(credential)
+		}
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			let accountManager = CloudProviderAccountDBManager()
+			try accountManager.saveNewAccount(CloudProviderAccount(accountUID: credentials[0].identifier, cloudProviderType: .webDAV(type: .custom)))
+			try accountManager.saveNewAccount(CloudProviderAccount(accountUID: credentials[1].identifier, cloudProviderType: .webDAV(type: .nextcloud)))
+			try database.write { db in
+				try db.execute(sql: "INSERT INTO cloudProviderAccounts (accountUID, cloudProviderType) VALUES (?, ?)", arguments: [credentials[2].identifier, #"{"webDAV":{"type":{"futureProvider":{}}}}"#])
+			}
+
+			try manager.removeCredentialsWithoutAccount(accountManager: accountManager)
+		}
+
+		XCTAssertNotNil(manager.getCredentialFromKeychain(with: credentials[0].identifier))
+		XCTAssertNotNil(manager.getCredentialFromKeychain(with: credentials[1].identifier))
+		XCTAssertNotNil(manager.getCredentialFromKeychain(with: credentials[2].identifier))
+		XCTAssertNil(manager.getCredentialFromKeychain(with: credentials[3].identifier))
+		for credential in credentials {
+			try? manager.removeCredentialFromKeychain(with: credential.identifier)
+		}
 	}
 
 	func testSaveCredentialToKeychain() throws {

@@ -52,6 +52,7 @@ let package = Package(
 				.product(name: "Dependencies", package: "swift-dependencies"),
 				.product(name: "SwiftECC", package: "SwiftECC")
 			],
+			resources: [.process("Resources")],
 			swiftSettings: swiftSettings
 		),
 		.testTarget(

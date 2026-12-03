@@ -11,15 +11,15 @@ import UIKit
 
 public extension UIColor {
 	static var cryptomatorPrimary: UIColor {
-		return UIColor(named: "primary")!
+		return UIColor(named: "primary", in: .module, compatibleWith: nil)!
 	}
 
 	static var cryptomatorBackground: UIColor {
-		return UIColor(named: "background")!
+		return UIColor(named: "background", in: .module, compatibleWith: nil)!
 	}
 
 	static var cryptomatorYellow: UIColor {
-		return UIColor(named: "yellow")!
+		return UIColor(named: "yellow", in: .module, compatibleWith: nil)!
 	}
 }
 

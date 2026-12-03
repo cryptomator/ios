@@ -76,6 +76,10 @@
 "changePassword.header.newPasswordConfirmation.title" = "Confirm the new password.";
 "changePassword.progress" = "Changing Password…";
 
+"chooseCloud.section.moreCloudServices" = "More Cloud Services";
+"chooseCloud.section.webDAVServices" = "WebDAV Services";
+"chooseCloud.section.yourServices" = "Your Services";
+
 "chooseFolder.emptyFolder.footer" = "Folder is Empty";
 "chooseFolder.createNewFolder.header.title" = "Choose a name for the folder.";
 "chooseFolder.createNewFolder.cells.name" = "Folder Name";
@@ -400,10 +404,29 @@
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Vault configuration is unsupported. Please make sure that you are running the latest version of Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault version %ld is unsupported. This vault has been created with an older or newer version of Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contract";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "Another account already uses this URL and username.";
+"webDAVAuthentication.error.invalidServerAddress" = "The server address is invalid.";
+"webDAVAuthentication.error.invalidSpaceID" = "The space ID is invalid.";
+"webDAVAuthentication.error.notWebDAVFolder" = "This address is not a WebDAV folder. Check the address, or choose your provider from the WebDAV services in the list of cloud services.";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "If two-factor authentication is enabled, create an app password and use it instead of your account password.";
+"webDAVAuthentication.hint.disroot" = "Use your Disroot username, or your email address if you use your own domain. If two-factor authentication is enabled, create an app password and use it instead of your account password.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "If two-factor authentication is enabled, append the current one-time code to your password. The code is valid for 30 minutes.";
+"webDAVAuthentication.hint.hiDriveStrato" = "If two-factor authentication is enabled, append the current one-time code to your password. The code is valid for 60 minutes.";
+"webDAVAuthentication.hint.icedrive" = "WebDAV requires a paid plan. Use the WebDAV access key from your Icedrive account as password.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV isn't available on the free plan.";
+"webDAVAuthentication.hint.koofr" = "Create an app password in your Koofr account and use it instead of your account password.";
+"webDAVAuthentication.hint.magentaCloud" = "Create a WebDAV protocol password in your MagentaCLOUD settings and use it instead of your account password.";
+"webDAVAuthentication.hint.openCloud" = "Create an app token under Settings > App Tokens and use it as password. You find the space ID in the info panel of the space.";
 "webDAVAuthentication.httpConnection.alert.title" = "Use HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "The usage of HTTP is insecure. We recommend to use HTTPS instead. If you know the risks, you can continue with HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Change to HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Keep HTTP";
+"webDAVAuthentication.server" = "Server Address";
+"webDAVAuthentication.spaceID" = "Space ID";
+"webDAVAuthentication.wrongPath.alert.title" = "Not a WebDAV Folder";
+"webDAVAuthentication.wrongPath.alert.message" = "This address belongs to a %@ server, but it is not the server's WebDAV folder. Do you want to connect to its WebDAV folder instead?";
+"webDAVAuthentication.wrongPath.alert.retry" = "Use %@";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Server doesn't seem to be WebDAV compatible. Please check if you've used the correct URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Certificate of this server is untrusted. You may have to re-add this WebDAV connection.";

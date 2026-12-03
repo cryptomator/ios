@@ -26,8 +26,31 @@ public enum LocalFileSystemType: Codable, Sendable {
 	case iCloudDrive
 }
 
-public enum WebDAVType: Codable, Sendable {
+/// The case names are persisted as JSON, so a case must never be renamed.
+public enum WebDAVType: Codable, CaseIterable, Sendable {
 	case custom
+	case oneAndOne
+	case disroot
+	case freenetcloud
+	case gmx
+	case hiDriveIONOS
+	case hiDriveStrato
+	case icedrive
+	case kDrive
+	case koofr
+	case magentaCloud
+	case mailboxOrg
+	case mailRu
+	case nextcloud
+	case openCloud
+	case ownCloud
+	case seafile
+	case stack
+	case switchDrive
+	case syncwerk
+	case webDE
+	case woelkli
+	case yandexDisk
 }
 
 public enum S3Type: Codable, Sendable {

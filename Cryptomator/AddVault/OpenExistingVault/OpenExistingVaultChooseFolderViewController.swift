@@ -88,7 +88,7 @@ class OpenExistingVaultChooseFolderViewController: ChooseFolderViewController {
 
 private class SuccessView: LargeHeaderFooterView {
 	convenience init(text: String) {
-		let botVaultImage = UIImage(named: "bot-vault")
+		let botVaultImage = UIImage(cryptomatorAsset: "bot-vault")
 		self.init(image: botVaultImage, infoText: text)
 	}
 }
