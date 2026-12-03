@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 
@@ -26,6 +27,7 @@ struct WorkflowFactory {
 	private let folderCreationLimiter = ConcurrencyLimiter(label: "FolderCreation", maxConcurrentOperations: 2)
 	let domainIdentifier: NSFileProviderDomainIdentifier
 	let moveLeftoverLock: MoveLeftoverLockGeneration?
+	let signInStatusManager: CloudAccountSignInStatusManager
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -37,7 +39,8 @@ struct WorkflowFactory {
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
 	                 domainIdentifier: NSFileProviderDomainIdentifier,
-	                 moveLeftoverLock: MoveLeftoverLockGeneration?) {
+	                 moveLeftoverLock: MoveLeftoverLockGeneration?,
+	                 signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager
@@ -49,6 +52,7 @@ struct WorkflowFactory {
 		self.downloadLimiter = ConcurrencyLimiter(label: "Download", maxConcurrentOperations: maxParallelDownloads)
 		self.domainIdentifier = domainIdentifier
 		self.moveLeftoverLock = moveLeftoverLock
+		self.signInStatusManager = signInStatusManager
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
@@ -77,7 +81,7 @@ struct WorkflowFactory {
 
 	func createWorkflow(for downloadTask: DownloadTask) -> Workflow<FileProviderItem> {
 		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, limiter: downloadLimiter)
-		let errorMapper = ErrorMapper<FileProviderItem>()
+		let errorMapper = ErrorMapper<FileProviderItem>(signInRequired: markSignInRequired)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -101,8 +105,9 @@ struct WorkflowFactory {
 
 	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask) -> Workflow<FileProviderItemList> {
 		let deleteItemHelper = DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
-		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, deleteItemHelper: deleteItemHelper)
-		let errorMapper = ErrorMapper<FileProviderItemList>()
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, deleteItemHelper: deleteItemHelper, signInStatusManager: signInStatusManager)
+		// A per-object policy can refuse a single file while the account works, thus a file's metadata check reports that file as unreadable instead of marking.
+		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -123,6 +128,12 @@ struct WorkflowFactory {
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 
 		return Workflow(middleware: middleware, task: folderCreationTask)
+	}
+
+	private var markSignInRequired: @Sendable () -> Void {
+		let signInStatusManager = signInStatusManager
+		let vaultUID = domainIdentifier.rawValue
+		return { signInStatusManager.markSignInRequired(forVaultUID: vaultUID) }
 	}
 
 	private func wrapIntoDependencyMiddleware<T>(_ middleware: AnyWorkflowMiddleware<T>, workflowDependency: WorkflowDependency) -> AnyWorkflowMiddleware<T> {

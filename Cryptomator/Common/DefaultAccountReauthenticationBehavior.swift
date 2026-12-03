@@ -34,7 +34,6 @@ extension Coordinator where Self: DefaultAccountReauthenticationBehavior {
 			let reAuthAccount = try await authenticator.authenticate(account.cloudProviderType, from: viewController)
 			switch AccountReauthenticationOutcome(expectedAccountUID: account.accountUID, reAuthAccountUID: reAuthAccount.accountUID, accountUIDsBeforeSignIn: accountUIDsBeforeSignIn) {
 			case .matched:
-				CloudProviderDBManager.shared.providerShouldUpdate(with: reAuthAccount.accountUID)
 				return reAuthAccount
 			case .mismatchedWithNewAccount:
 				await discard(reAuthAccount, with: authenticator)

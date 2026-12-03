@@ -13,7 +13,6 @@ import CryptomatorCommonCore
 import Dependencies
 import GRDB
 import LocalAuthentication
-import os
 import UIKit
 
 protocol VaultDetailViewModelProtocol {
@@ -36,6 +35,8 @@ protocol VaultDetailViewModelProtocol {
 }
 
 enum VaultDetailButtonAction {
+	case signInAgain
+	case editAccount
 	case relinkVault
 	case checkMoveLeftovers
 	case openVaultInFilesApp
@@ -50,6 +51,7 @@ enum VaultDetailButtonAction {
 }
 
 private enum VaultDetailSection {
+	case signInSection
 	case relinkVaultSection
 	case moveLeftoverSection
 	case vaultInfoSection
@@ -88,6 +90,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private let vaultInfo: VaultInfo
 	private let vaultManager: VaultManager
+	private let signInStatusManager: CloudAccountSignInStatusManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private let context = LAContext()
 	private let vaultKeepUnlockedSettings: VaultKeepUnlockedSettings
@@ -111,6 +114,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private var cells: [VaultDetailSection: [BindableTableViewCellViewModel]] {
 		return [
+			.signInSection: [signInButton],
 			.relinkVaultSection: displayedRelinkNeed == .hubVaultFolderNotFound ? [] : [
 				ButtonCellViewModel<VaultDetailButtonAction>(action: .relinkVault, title: LocalizedString.getValue("vaultDetail.button.relinkVault"))
 			],
@@ -130,6 +134,15 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			.changeVaultPasswordSection: [ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showChangeVaultPassword, title: LocalizedString.getValue("vaultDetail.button.changeVaultPassword"))],
 			.removeVaultSection: [ButtonCellViewModel<VaultDetailButtonAction>(action: .removeVault, title: LocalizedString.getValue("vaultDetail.button.removeVault"), titleTextColor: .systemRed)]
 		]
+	}
+
+	private var signInButton: ButtonCellViewModel<VaultDetailButtonAction> {
+		switch vaultInfo.cloudProviderType.accountRecoveryMode {
+		case .editExisting:
+			return ButtonCellViewModel(action: .editAccount, title: LocalizedString.getValue("vaultDetail.button.editAccount"))
+		case .reauthenticate, .unsupported:
+			return ButtonCellViewModel(action: .signInAgain, title: LocalizedString.getValue("vaultDetail.button.signInAgain"))
+		}
 	}
 
 	private var lockSectionCells: [BindableTableViewCellViewModel] {
@@ -189,9 +202,10 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		self.init(vaultInfo: vaultInfo, vaultManager: VaultDBManager.shared, passwordManager: VaultPasswordKeychainManager(), dbManager: DatabaseManager.shared, vaultKeepUnlockedSettings: VaultKeepUnlockedManager.shared)
 	}
 
-	init(vaultInfo: VaultInfo, vaultManager: VaultManager, passwordManager: VaultPasswordManager, dbManager: DatabaseManager, vaultKeepUnlockedSettings: VaultKeepUnlockedSettings, moveLeftoverLockManager: MoveLeftoverLockManager = MoveLeftoverLockDBManager(), moveLeftoverCheckTimeout: Duration = .seconds(60)) {
+	init(vaultInfo: VaultInfo, vaultManager: VaultManager, passwordManager: VaultPasswordManager, dbManager: DatabaseManager, vaultKeepUnlockedSettings: VaultKeepUnlockedSettings, moveLeftoverLockManager: MoveLeftoverLockManager = MoveLeftoverLockDBManager(), moveLeftoverCheckTimeout: Duration = .seconds(60), signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.vaultInfo = vaultInfo
 		self.vaultManager = vaultManager
+		self.signInStatusManager = signInStatusManager
 		self.passwordManager = passwordManager
 		self.moveLeftoverLockManager = moveLeftoverLockManager
 		self.moveLeftoverCheckTimeout = moveLeftoverCheckTimeout
@@ -216,6 +230,19 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			}
 			self.refreshRelinkNeed()
 		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultInfo.delegateAccountUID else {
+				return
+			}
+			self.refreshSignInRequired()
+		}.store(in: &subscribers)
+		// The sign-in sheet and the account editors dismiss without the screen appearing again, thus the lock state comes from the recovery.
+		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultUID, notification.userInfo?[AccountAccessRecovery.vaultLockSucceededKey] as? Bool == true else {
+				return
+			}
+			self.vaultInfo.vaultIsUnlocked.value = false
+		}.store(in: &subscribers)
 		setupBinding()
 	}
 
@@ -238,6 +265,9 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	func footerViewModel(for section: Int) -> HeaderFooterViewModel? {
 		let vaultDetailSection = sections[section]
+		if vaultDetailSection == .signInSection {
+			return BaseHeaderFooterViewModel(title: getSignInFooterText())
+		}
 		if vaultDetailSection == .relinkVaultSection, let displayedRelinkNeed {
 			return BaseHeaderFooterViewModel(title: VaultDetailViewModel.getRelinkFooterText(for: displayedRelinkNeed))
 		}
@@ -265,6 +295,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	func refreshVaultStatus() async throws {
+		refreshSignInRequired()
 		refreshRelinkNeed()
 		refreshMoveLeftoverState()
 		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
@@ -290,42 +321,13 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		refreshMoveLeftoverState()
 	}
 
-	/// Ends at the deadline even if the connection to the File Provider extension never comes up or never replies.
 	private func requestMoveLeftoverCleanup() async -> MoveLeftoverCheckStatus {
 		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
-		let fileProviderConnector = fileProviderConnector
-		let status = OneShotSignal<MoveLeftoverCheckStatus>()
-		let deadlinePassed = OSAllocatedUnfairLock(initialState: false)
-		let timeout = moveLeftoverCheckTimeout
-		let deadline = Task {
-			try await Task.sleep(for: timeout)
-			deadlinePassed.withLock { $0 = true }
-			status.fulfill(.checkFailed)
+		return await fileProviderConnector.callWithDeadline(serviceName: .vaultLocking, domainIdentifier: domainIdentifier, timeout: moveLeftoverCheckTimeout, fallback: MoveLeftoverCheckStatus.checkFailed) { (proxy: VaultLocking, reply) in
+			proxy.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier) { @Sendable rawStatus in
+				reply(MoveLeftoverCheckStatus(rawValue: rawStatus) ?? .checkFailed)
+			}
 		}
-		Task {
-			let xpc: XPC<VaultLocking>
-			do {
-				xpc = try await fileProviderConnector.getXPC(serviceName: .vaultLocking, domainIdentifier: domainIdentifier)
-			} catch {
-				DDLogError("Getting the vault locking service failed with error: \(error)")
-				status.fulfill(.checkFailed)
-				return
-			}
-			defer {
-				fileProviderConnector.invalidateXPC(xpc)
-			}
-			guard !deadlinePassed.withLock({ $0 }) else {
-				return
-			}
-			xpc.proxy.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier) { @Sendable rawStatus in
-				status.fulfill(MoveLeftoverCheckStatus(rawValue: rawStatus) ?? .checkFailed)
-			}
-			// Holds the connection until the reply or the deadline, because a broken connection never replies.
-			_ = try? await status.value
-		}
-		let result = (try? await status.value) ?? .checkFailed
-		deadline.cancel()
-		return result
 	}
 
 	/// Only an S3 vault can have entries, which are read at its persisted lock binding. An empty read always clears the state, whatever a check reported. A failed read counts as an entry.
@@ -395,6 +397,11 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		return viewModel
 	}
 
+	private func refreshSignInRequired() {
+		vaultInfo.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vaultInfo.delegateAccountUID)
+		updateSections()
+	}
+
 	private func refreshRelinkNeed() {
 		vaultInfo.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vaultUID)
 		updateSections()
@@ -415,6 +422,9 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private func makeSections() -> [VaultDetailSection] {
 		var sections = [VaultDetailSection]()
+		if vaultInfo.signInRequired.value {
+			sections.append(.signInSection)
+		}
 		if vaultInfo.relinkNeed.value != nil {
 			sections.append(.relinkVaultSection)
 		}
@@ -429,11 +439,22 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		if vaultIsEligibleToMove() {
 			sections.append(.moveVaultSection)
 		}
-		if vaultInfo.vaultConfigType == .masterkeyFile {
+		// Changing the password rewrites the masterkey file, which a vault without folder access can't reach.
+		if vaultInfo.vaultConfigType == .masterkeyFile, vaultInfo.relinkNeed.value != .folderAccessLost {
 			sections.append(.changeVaultPasswordSection)
 		}
 		sections.append(.removeVaultSection)
 		return sections
+	}
+
+	private func getSignInFooterText() -> String {
+		let providerName = vaultInfo.cloudProviderType.localizedString()
+		switch vaultInfo.cloudProviderType.accountRecoveryMode {
+		case .editExisting:
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.editAccount.footer"), providerName)
+		case .reauthenticate, .unsupported:
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.reauthenticate.footer"), providerName)
+		}
 	}
 
 	private static func getRelinkFooterText(for relinkNeed: VaultRelinkNeed) -> String {

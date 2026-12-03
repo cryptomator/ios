@@ -17,6 +17,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 	var viewModel: S3AuthenticationViewModel!
 	var credentialManagerMock: S3CredentialManagerTypeMock!
 	var credentialVerifierMock: S3CredentialVerifierTypeMock!
+	var cloudProviderUpdatingMock: CloudProviderUpdatingMock!
 	let existingDisplayName = "Foo-1234"
 
 	let defaultDisplayName = "Cryptomator S3"
@@ -31,7 +32,8 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		credentialManagerMock = S3CredentialManagerTypeMock()
 		credentialVerifierMock = S3CredentialVerifierTypeMock()
 		credentialVerifierMock.verifyCredentialClosure = { $0 }
-		viewModel = S3AuthenticationViewModel(verifier: credentialVerifierMock, credentialManager: credentialManagerMock)
+		cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+		viewModel = S3AuthenticationViewModel(verifier: credentialVerifierMock, credentialManager: credentialManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
 		existingCredentialViewModel = S3AuthenticationViewModel(displayName: existingDisplayName, credential: .stub, verifier: credentialVerifierMock, credentialManager: credentialManagerMock)
 	}
 
@@ -100,6 +102,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual(1, credentialManagerMock.saveCredentialDisplayNameCallsCount)
 		let receivedArguments = try XCTUnwrap(credentialManagerMock.saveCredentialDisplayNameReceivedArguments)
 		XCTAssertEqual(credential, receivedArguments.credential)
+		XCTAssertEqual([credential.identifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
 	func testSaveS3CredentialFailIfVerificationFails() {
@@ -114,6 +117,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		let stateChanges = recorder.getElements()
 		let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .verifyingCredentials, .error(S3AuthenticationError.invalidCredentials)]
 		XCTAssertEqual(expectedStateChanges, stateChanges)
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
 	func testSaveS3CredentialFailIfEndpointIsNonValidURL() {

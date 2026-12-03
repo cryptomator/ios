@@ -87,6 +87,9 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 					DDLogDebug("enumerateItems returned \(itemList.items.count) items for identifier: \(self.enumeratedItemIdentifier)")
 					observer.didEnumerate(itemList.items)
 					observer.finishEnumerating(upTo: itemList.nextPageToken)
+				} catch let error as NSFileProviderError where error.code == .notAuthenticated {
+					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the Unauthorized screen.
+					self.handleEnumerateItemsError(error, for: observer)
 				} catch {
 					DDLogError("enumerateItems failed with: \(error) for identifier: \(self.enumeratedItemIdentifier)")
 					observer.finishEnumeratingWithError(error)
@@ -168,12 +171,12 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	 */
 	private func handleEnumerateItemsError(_ error: Error, for observer: NSFileProviderEnumerationObserver) {
 		guard enumeratedItemIdentifier != .workingSet else {
-			DDLogDebug("enumerateItems getAdapter failed with: \(error) -> return empty working set array")
+			DDLogDebug("enumerateItems failed with: \(error) -> return empty working set array")
 			observer.didEnumerate([])
 			observer.finishEnumerating(upTo: nil)
 			return
 		}
-		DDLogError("enumerateItems getAdapter failed with: \(error) for identifier: \(enumeratedItemIdentifier)")
+		DDLogError("enumerateItems failed with: \(error) for identifier: \(enumeratedItemIdentifier)")
 		// nonisolated(unsafe): fileproviderd observer, called once from any thread
 		nonisolated(unsafe) let observer = observer
 		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {

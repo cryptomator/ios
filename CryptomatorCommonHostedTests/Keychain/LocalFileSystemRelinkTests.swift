@@ -125,16 +125,17 @@ class LocalFileSystemRelinkTests: XCTestCase {
 		}
 	}
 
-	func testProviderShouldUpdateEvictsOnlyLocalProvider() throws {
+	func testProviderShouldUpdateEvictsOnlyTheVaultsAccountProviders() throws {
 		let localVaultAccount = try saveLocalVault(bookmarkedFolderName: "Storage", vaultPath: CloudPath("/"))
 		let dropboxVaultAccount = try saveDropboxVault()
 		seedCachedProviders(for: [localVaultAccount.delegateAccountUID, dropboxVaultAccount.delegateAccountUID])
 
-		manager.providerShouldUpdate(forLocalVaultUID: dropboxVaultAccount.vaultUID)
+		manager.providerShouldUpdate(forVaultUID: dropboxVaultAccount.vaultUID)
 		XCTAssert(cachedProviderAccountUIDs().contains(localVaultAccount.delegateAccountUID))
-		XCTAssert(cachedProviderAccountUIDs().contains(dropboxVaultAccount.delegateAccountUID))
+		XCTAssertFalse(cachedProviderAccountUIDs().contains(dropboxVaultAccount.delegateAccountUID))
 
-		manager.providerShouldUpdate(forLocalVaultUID: localVaultAccount.vaultUID)
+		seedCachedProviders(for: [dropboxVaultAccount.delegateAccountUID])
+		manager.providerShouldUpdate(forVaultUID: localVaultAccount.vaultUID)
 		XCTAssertFalse(cachedProviderAccountUIDs().contains(localVaultAccount.delegateAccountUID))
 		XCTAssert(cachedProviderAccountUIDs().contains(dropboxVaultAccount.delegateAccountUID))
 	}

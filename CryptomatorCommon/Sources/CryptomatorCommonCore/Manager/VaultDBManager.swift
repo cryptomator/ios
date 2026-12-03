@@ -70,7 +70,7 @@ public protocol VaultManager: Sendable {
 	func checkRelinkTarget(forVaultUID vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?) async throws -> VaultRelinkTarget
 	func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws
 	func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws
-	func providerShouldUpdate(forLocalVaultUID vaultUID: String)
+	func providerShouldUpdate(forVaultUID vaultUID: String)
 }
 
 public struct MoveLeftoverLockBinding: Equatable, Sendable {
@@ -655,11 +655,12 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	/**
-	 Evicts the cached provider of a local vault, because a relink in another process may have replaced its bookmark. A cloud relink keeps the account, so cloud providers stay cached. Evicting one would also re-create a background `URLSession` with an identifier that already exists in this process.
+	 Evicts the cached providers of the vault's account, because another process may have replaced its bookmark or credential since they were created.
+
+	 Re-creating a background session provider is safe, because cloud-access-swift shares one `URLSession` per identifier for the life of the process and routes the callbacks of a running task to the provider that started it.
 	 */
-	public func providerShouldUpdate(forLocalVaultUID vaultUID: String) {
-		guard let delegateAccountUID = try? vaultAccountManager.getAccount(with: vaultUID).delegateAccountUID,
-		      (try? isOnLocalFileSystem(accountUID: delegateAccountUID)) == true else {
+	public func providerShouldUpdate(forVaultUID vaultUID: String) {
+		guard let delegateAccountUID = try? vaultAccountManager.getAccount(with: vaultUID).delegateAccountUID else {
 			return
 		}
 		providerManager.providerShouldUpdate(with: delegateAccountUID)

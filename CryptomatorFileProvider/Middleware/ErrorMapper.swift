@@ -14,6 +14,11 @@ import Foundation
 
 class ErrorMapper<T>: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<T>?
+	private let signInRequired: (@Sendable () -> Void)?
+
+	init(signInRequired: (@Sendable () -> Void)? = nil) {
+		self.signInRequired = signInRequired
+	}
 
 	func setNext(_ next: AnyWorkflowMiddleware<T>) {
 		self.next = next
@@ -31,6 +36,9 @@ class ErrorMapper<T>: WorkflowMiddleware {
 		do {
 			return try await nextMiddleware.execute(task: task)
 		} catch {
+			if error.isUnauthorizedError {
+				signInRequired?()
+			}
 			throw mapError(error)
 		}
 	}

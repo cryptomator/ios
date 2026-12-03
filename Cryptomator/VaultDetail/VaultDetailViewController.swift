@@ -73,6 +73,10 @@ class VaultDetailViewController: BaseUITableViewController {
 	// swiftlint:disable:next cyclomatic_complexity
 	private func handleAction(_ action: VaultDetailButtonAction) {
 		switch action {
+		case .signInAgain:
+			coordinator?.signInAgain()
+		case .editAccount:
+			coordinator?.editAccount()
 		case .relinkVault:
 			coordinator?.relinkVault()
 		case .checkMoveLeftovers:

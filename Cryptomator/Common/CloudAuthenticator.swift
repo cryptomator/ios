@@ -20,42 +20,51 @@ class CloudAuthenticator {
 	private let microsoftGraphAccountManager: MicrosoftGraphAccountManager
 	private let deauthenticateStoredLogin: (CloudProviderAccount) async throws -> Void
 	private let hasStoredLogin: (CloudProviderAccount) throws -> Bool
+	private let cloudProviderUpdating: CloudProviderUpdating
 
 	init(accountManager: CloudProviderAccountManager,
 	     vaultManager: VaultManager = VaultDBManager.shared,
 	     vaultAccountManager: VaultAccountManager = VaultAccountDBManager.shared,
 	     microsoftGraphAccountManager: MicrosoftGraphAccountManager = MicrosoftGraphAccountDBManager.shared,
 	     deauthenticateStoredLogin: @escaping (CloudProviderAccount) async throws -> Void = { try await OAuthLogins.deauthenticate(for: $0.cloudProviderType, accountUID: $0.accountUID) },
-	     hasStoredLogin: @escaping (CloudProviderAccount) throws -> Bool = { try OAuthLogins.hasStoredLogin(for: $0.cloudProviderType, accountUID: $0.accountUID) }) {
+	     hasStoredLogin: @escaping (CloudProviderAccount) throws -> Bool = { try OAuthLogins.hasStoredLogin(for: $0.cloudProviderType, accountUID: $0.accountUID) },
+	     cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
 		self.accountManager = accountManager
 		self.vaultManager = vaultManager
 		self.vaultAccountManager = vaultAccountManager
 		self.microsoftGraphAccountManager = microsoftGraphAccountManager
 		self.deauthenticateStoredLogin = deauthenticateStoredLogin
 		self.hasStoredLogin = hasStoredLogin
+		self.cloudProviderUpdating = cloudProviderUpdating
 	}
 
 	func authenticate(_ cloudProviderType: CloudProviderType, from viewController: UIViewController) async throws -> CloudProviderAccount {
 		switch cloudProviderType {
 		case .box:
-			return try await authenticateBox(from: viewController)
+			return try await restoreAccess(to: authenticateBox(from: viewController))
 		case .dropbox:
-			return try await authenticateDropbox(from: viewController)
+			return try await restoreAccess(to: authenticateDropbox(from: viewController))
 		case .googleDrive:
-			return try await authenticateGoogleDrive(from: viewController)
+			return try await restoreAccess(to: authenticateGoogleDrive(from: viewController))
 		case .localFileSystem:
 			throw CloudAuthenticatorError.functionNotYetSupported
 		case .microsoftGraph(type: .oneDrive):
-			return try await authenticateOneDrive(from: viewController)
+			return try await restoreAccess(to: authenticateOneDrive(from: viewController))
 		case .microsoftGraph(type: .sharePoint):
-			return try await authenticateSharePoint(from: viewController)
+			return try await restoreAccess(to: authenticateSharePoint(from: viewController))
 		case .pCloud:
-			return try await authenticatePCloud(from: viewController)
+			return try await restoreAccess(to: authenticatePCloud(from: viewController))
 		case .s3:
 			return try await authenticateS3(from: viewController)
 		case .webDAV:
 			return try await authenticateWebDAV(from: viewController)
 		}
+	}
+
+	/// A new sign-in replaces the stored login of an account that may already be in use, so its vaults have to pick it up. The S3 and WebDAV sign-in forms do this themselves.
+	private func restoreAccess(to account: CloudProviderAccount) -> CloudProviderAccount {
+		cloudProviderUpdating.providerShouldUpdate(with: account.accountUID)
+		return account
 	}
 
 	func authenticateDropbox(from viewController: UIViewController) async throws -> CloudProviderAccount {

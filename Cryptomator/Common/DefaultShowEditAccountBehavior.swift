@@ -15,6 +15,10 @@ protocol DefaultShowEditAccountBehavior {}
 
 extension Coordinator where Self: DefaultShowEditAccountBehavior {
 	func showEdit(for account: AccountInfo) {
+		showEdit(for: account.cloudProviderAccount)
+	}
+
+	func showEdit(for account: CloudProviderAccount) {
 		switch account.cloudProviderType {
 		case .s3:
 			showEditForS3Account(account)
@@ -25,7 +29,7 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 		}
 	}
 
-	private func showEditForS3Account(_ account: AccountInfo) {
+	private func showEditForS3Account(_ account: CloudProviderAccount) {
 		let credential: S3Credential
 		let displayName: String
 		do {
@@ -51,7 +55,7 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 		child.start()
 	}
 
-	private func showEditForWebDAVAccount(_ account: AccountInfo) {
+	private func showEditForWebDAVAccount(_ account: CloudProviderAccount) {
 		let credential: WebDAVCredential
 		do {
 			guard let fetchedCredential = WebDAVCredentialManager.shared.getCredentialFromKeychain(with: account.accountUID) else {

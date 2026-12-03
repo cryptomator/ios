@@ -260,7 +260,7 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 		cloudProviderMock.everyOperationShouldFailWithError = CloudProviderError.unauthorized
 		let identifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID)
 		await XCTAssertThrowsAsyncError(try await adapter.localFileIsCurrent(with: identifier)) { error in
-			XCTAssertEqual(NSFileProviderError(.notAuthenticated) as NSError, error as NSError)
+			XCTAssertEqual(CocoaError(.fileReadNoPermission) as NSError, error as NSError)
 		}
 	}
 

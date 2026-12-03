@@ -36,6 +36,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let deleteItemHelper: DeleteItemHelper
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
+	private let signInStatusManager: CloudAccountSignInStatusManager
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
@@ -45,7 +46,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     reparentTaskManager: ReparentTaskManager,
 	     deletionTaskManager: DeletionTaskManager,
 	     itemEnumerationTaskManager: ItemEnumerationTaskManager,
-	     deleteItemHelper: DeleteItemHelper) {
+	     deleteItemHelper: DeleteItemHelper,
+	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
@@ -55,6 +57,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.deletionTaskManager = deletionTaskManager
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.deleteItemHelper = deleteItemHelper
+		self.signInStatusManager = signInStatusManager
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
@@ -91,6 +94,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		do {
 			let itemList = try await provider.fetchItemList(forFolderAt: folderCloudPath, withPageToken: pageToken)
 			if pageToken == nil {
+				// Only a first page proves that the cloud accepted the credential, because a continuation page can come from a cache.
+				signInStatusManager.clearSignInRequired(forVaultUID: domainIdentifier.rawValue)
 				try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: folderMetadata.id!)
 			}
 
@@ -167,7 +172,13 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	}
 
 	func fetchItemMetadata(fileMetadata: ItemMetadata, fileCloudPath: CloudPath) async throws -> FileProviderItemList {
-		let cloudItem = try await provider.fetchItemMetadata(at: fileCloudPath)
+		let cloudItem: CloudItemMetadata
+		do {
+			cloudItem = try await provider.fetchItemMetadata(at: fileCloudPath)
+		} catch where error.isUnauthorizedError {
+			// A refused file doesn't mark the account, so as `notAuthenticated` it would make Files ask for an unlock.
+			throw CocoaError(.fileReadNoPermission)
+		}
 		let fileProviderItemMetadata = ItemMetadata(item: cloudItem, withParentID: fileMetadata.parentID)
 		try itemMetadataManager.cacheMetadata(fileProviderItemMetadata)
 		assert(fileProviderItemMetadata.id == fileMetadata.id)

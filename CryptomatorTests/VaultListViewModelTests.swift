@@ -22,6 +22,7 @@ class VaultListViewModelTests: XCTestCase {
 	private var passwordManagerMock: VaultPasswordManagerMock!
 	private var vaultCacheMock: VaultCacheMock!
 	private var fileProviderConnectorMock: FileProviderConnectorMock!
+	private var signInStatusManagerMock: CloudAccountSignInStatusManagerMock!
 
 	override func setUp() async throws {
 		try await super.setUp()
@@ -31,6 +32,8 @@ class VaultListViewModelTests: XCTestCase {
 		vaultCacheMock = VaultCacheMock()
 		vaultManagerMock = VaultDBManagerMock(providerManager: cloudProviderManager, vaultAccountManager: vaultAccountManagerMock, vaultCache: vaultCacheMock, passwordManager: passwordManagerMock, masterkeyCacheManager: MasterkeyCacheManagerMock(), masterkeyCacheHelper: MasterkeyCacheHelperMock())
 		fileProviderConnectorMock = FileProviderConnectorMock()
+		signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
 	}
 
 	func testRefreshVaultsIsSorted() throws {
@@ -173,11 +176,52 @@ class VaultListViewModelTests: XCTestCase {
 		XCTAssertEqual(.folderAccessLost, vault2.relinkNeed.value)
 	}
 
+	func testRefreshVaultLockStatesReadsSignInRequiredPerAccount() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		dbManagerMock.vaults.append(VaultInfo(vaultAccount: VaultAccount(vaultUID: "vault3", delegateAccountUID: "2", vaultPath: CloudPath("/vault3"), vaultName: "vault3"),
+		                                      cloudProviderAccount: CloudProviderAccount(accountUID: "2", cloudProviderType: .dropbox),
+		                                      vaultListPosition: VaultListPosition(position: 2, vaultUID: "vault3")))
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		try vaultListViewModel.refreshItems()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == "1" }
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+
+		await withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			await vaultListViewModel.refreshVaultLockStates()
+		}
+		let signInRequiredByVaultUID = Dictionary(uniqueKeysWithValues: vaultListViewModel.getVaults().map { ($0.vaultUID, $0.signInRequired.value) })
+		XCTAssertEqual(["vault1": true, "vault2": true, "vault3": false], signInRequiredByVaultUID)
+		XCTAssertEqual(["1", "1", "2"], signInStatusManagerMock.isSignInRequiredForAccountUIDReceivedInvocations.sorted())
+
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { _ in false }
+		NotificationCenter.default.post(name: .accountAccessDidRecover, object: "1")
+		XCTAssert(vaultListViewModel.getVaults().allSatisfy { !$0.signInRequired.value })
+	}
+
+	func testSettledRecoveryLockShowsOnlyThatVaultLocked() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		try vaultListViewModel.refreshItems()
+		let vault1 = try XCTUnwrap(vaultListViewModel.getVaults().first(where: { $0.vaultUID == "vault1" }))
+		let vault2 = try XCTUnwrap(vaultListViewModel.getVaults().first(where: { $0.vaultUID == "vault2" }))
+		vault1.vaultIsUnlocked.value = true
+		vault2.vaultIsUnlocked.value = true
+
+		NotificationCenter.default.post(name: .accountAccessRecoveryVaultLockDidSettle, object: "vault2", userInfo: [AccountAccessRecovery.vaultLockSucceededKey: false])
+		XCTAssert(vault2.vaultIsUnlocked.value)
+
+		NotificationCenter.default.post(name: .accountAccessRecoveryVaultLockDidSettle, object: "vault2", userInfo: [AccountAccessRecovery.vaultLockSucceededKey: true])
+		XCTAssertFalse(vault2.vaultIsUnlocked.value)
+		XCTAssert(vault1.vaultIsUnlocked.value)
+	}
+
 	private func createVaultListViewModel(dbManager: DatabaseManager) -> VaultListViewModel {
 		return withDependencies {
 			$0.fileProviderConnector = FileProviderConnectorMock()
 		} operation: {
-			VaultListViewModel(dbManager: dbManager, vaultManager: vaultManagerMock)
+			VaultListViewModel(dbManager: dbManager, vaultManager: vaultManagerMock, signInStatusManager: signInStatusManagerMock)
 		}
 	}
 }
@@ -190,7 +234,7 @@ extension VaultListViewModel {
 
 private class DatabaseManagerMock: DatabaseManager {
 	var updatedPositions = [VaultListPosition]()
-	let vaults = [VaultInfo(vaultAccount: VaultAccount(vaultUID: "vault1", delegateAccountUID: "1", vaultPath: CloudPath("/vault1"), vaultName: "vault1"),
+	var vaults = [VaultInfo(vaultAccount: VaultAccount(vaultUID: "vault1", delegateAccountUID: "1", vaultPath: CloudPath("/vault1"), vaultName: "vault1"),
 	                        cloudProviderAccount: CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox),
 	                        vaultListPosition: VaultListPosition(position: 1, vaultUID: "vault1")),
 	              VaultInfo(vaultAccount: VaultAccount(vaultUID: "vault2", delegateAccountUID: "1", vaultPath: CloudPath("/vault1"), vaultName: "vautlt1"),
@@ -283,14 +327,24 @@ final class VaultCacheMock: VaultCache, @unchecked Sendable {
 class VaultLockingMock: VaultLocking {
 	var lockedVaults = [NSFileProviderDomainIdentifier]()
 	var unlockedVaults = [NSFileProviderDomainIdentifier]()
+	var forceLockVaultReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
+	var gracefulLockVaultReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
+	var gracefulLockVaultErrors = [NSFileProviderDomainIdentifier: Error]()
+	/// A domain listed here never gets a reply, as when the connection breaks.
+	var gracefulLockVaultSilentDomainIdentifiers = Set<NSFileProviderDomainIdentifier>()
 
 	func lockVault(domainIdentifier: NSFileProviderDomainIdentifier) {
 		lockedVaults.append(domainIdentifier)
+		forceLockVaultReceivedDomainIdentifiers.append(domainIdentifier)
 	}
 
 	func gracefulLockVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Error?) -> Void) {
 		lockedVaults.append(domainIdentifier)
-		reply(nil)
+		gracefulLockVaultReceivedDomainIdentifiers.append(domainIdentifier)
+		guard !gracefulLockVaultSilentDomainIdentifiers.contains(domainIdentifier) else {
+			return
+		}
+		reply(gracefulLockVaultErrors[domainIdentifier])
 	}
 
 	func getIsUnlockedVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Bool) -> Void) {

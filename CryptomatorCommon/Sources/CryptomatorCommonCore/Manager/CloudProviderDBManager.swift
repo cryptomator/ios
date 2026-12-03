@@ -163,6 +163,5 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 
 	public func providerShouldUpdate(with accountUID: String) {
 		CloudProviderDBManager.cachedProvider.withLock { $0.removeAll(where: { $0.accountUID == accountUID }) }
-		// call XPCService for FileProvider
 	}
 }

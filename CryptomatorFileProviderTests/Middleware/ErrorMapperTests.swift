@@ -53,6 +53,23 @@ class ErrorMapperTests: XCTestCase {
 		}
 	}
 
+	func testUnauthorizedErrorReportsSignInRequired() async {
+		let signInRequiredCount = OSAllocatedUnfairLock(initialState: 0)
+		await XCTAssertThrowsAsyncError(try await executeWorkflow(with: CloudProviderError.unauthorized, signInRequired: { signInRequiredCount.withLock { $0 += 1 } })) { mappedError in
+			XCTAssertEqual(NSFileProviderError(.notAuthenticated) as NSError, mappedError as NSError)
+		}
+		XCTAssertEqual(1, signInRequiredCount.withLock { $0 })
+	}
+
+	func testOtherErrorsDoNotReportSignInRequired() async {
+		// A locked vault throws `notAuthenticated` itself, which says nothing about the credential.
+		for error in [CloudProviderError.itemNotFound, NSFileProviderError(.notAuthenticated)] as [Error] {
+			let signInRequiredCount = OSAllocatedUnfairLock(initialState: 0)
+			await XCTAssertThrowsAsyncError(try await executeWorkflow(with: error, signInRequired: { signInRequiredCount.withLock { $0 += 1 } }))
+			XCTAssertEqual(0, signInRequiredCount.withLock { $0 })
+		}
+	}
+
 	func compareErrorMapping(for error: Error, expectedMappedError: Error) async {
 		await XCTAssertThrowsAsyncError(try await executeWorkflow(with: error), "Workflow succeeded, although expected mapped error: \(expectedMappedError) for original error: \(error)") { actualMappedError in
 			XCTAssertEqual(expectedMappedError as NSError, actualMappedError as NSError)
@@ -63,11 +80,11 @@ class ErrorMapperTests: XCTestCase {
 		await compareErrorMapping(for: error, expectedMappedError: expectedMappedError)
 	}
 
-	func executeWorkflow(with error: Error) async throws {
+	func executeWorkflow(with error: Error, signInRequired: (@Sendable () -> Void)? = nil) async throws {
 		let workflowMock = WorkflowMiddlewareMock<Void> { _ in
 			throw error
 		}
-		let errorMapper = ErrorMapper<Void>()
+		let errorMapper = ErrorMapper<Void>(signInRequired: signInRequired)
 		errorMapper.setNext(workflowMock.eraseToAnyWorkflowMiddleware())
 		try await errorMapper.execute(task: DummyTask())
 	}

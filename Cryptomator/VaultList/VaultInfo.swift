@@ -17,6 +17,7 @@ public nonisolated class VaultInfo: Decodable, FetchableRecord {
 	private(set) var vaultListPosition: VaultListPosition
 	let vaultIsUnlocked = Bindable(false)
 	let relinkNeed = Bindable<VaultRelinkNeed?>(nil)
+	let signInRequired = Bindable(false)
 
 	enum CodingKeys: String, CodingKey {
 		case vaultAccount

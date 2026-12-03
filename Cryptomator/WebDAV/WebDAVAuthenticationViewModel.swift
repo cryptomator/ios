@@ -78,7 +78,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 
 	convenience init(credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
-	                 cloudProviderUpdating: CloudProviderUpdating = CloudProviderDBManager.shared) {
+	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
 		self.init(url: "https://",
 		          username: "",
 		          password: "",
@@ -93,7 +93,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	convenience init(credential: WebDAVCredential,
 	                 credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
-	                 cloudProviderUpdating: CloudProviderUpdating = CloudProviderDBManager.shared) {
+	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
 		let components = URLComponents(url: credential.baseURL, resolvingAgainstBaseURL: false)
 		let allowHttpConnection = components?.scheme == "http"
 		self.init(url: credential.baseURL.absoluteString,
@@ -136,7 +136,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 			do {
 				let savedCredential = try await addAccount(credential: credential)
 				state = .authenticated(savedCredential)
-				cloudProviderUpdating.providerShouldUpdate(with: identifier)
+				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
 			} catch let WebDAVAuthenticationError.untrustedCertificate(certificate, url) {
 				state = .untrustedCertificate(certificate: certificate, url: url)
 			} catch {
