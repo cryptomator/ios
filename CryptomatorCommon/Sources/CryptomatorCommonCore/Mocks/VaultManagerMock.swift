@@ -399,20 +399,20 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 
 	// MARK: - providerShouldUpdate
 
-	var providerShouldUpdateForLocalVaultUIDCallsCount = 0
-	var providerShouldUpdateForLocalVaultUIDCalled: Bool {
-		providerShouldUpdateForLocalVaultUIDCallsCount > 0
+	var providerShouldUpdateForVaultUIDCallsCount = 0
+	var providerShouldUpdateForVaultUIDCalled: Bool {
+		providerShouldUpdateForVaultUIDCallsCount > 0
 	}
 
-	var providerShouldUpdateForLocalVaultUIDReceivedVaultUID: String?
-	var providerShouldUpdateForLocalVaultUIDReceivedInvocations: [String] = []
-	var providerShouldUpdateForLocalVaultUIDClosure: ((String) -> Void)?
+	var providerShouldUpdateForVaultUIDReceivedVaultUID: String?
+	var providerShouldUpdateForVaultUIDReceivedInvocations: [String] = []
+	var providerShouldUpdateForVaultUIDClosure: ((String) -> Void)?
 
-	func providerShouldUpdate(forLocalVaultUID vaultUID: String) {
-		providerShouldUpdateForLocalVaultUIDCallsCount += 1
-		providerShouldUpdateForLocalVaultUIDReceivedVaultUID = vaultUID
-		providerShouldUpdateForLocalVaultUIDReceivedInvocations.append(vaultUID)
-		providerShouldUpdateForLocalVaultUIDClosure?(vaultUID)
+	func providerShouldUpdate(forVaultUID vaultUID: String) {
+		providerShouldUpdateForVaultUIDCallsCount += 1
+		providerShouldUpdateForVaultUIDReceivedVaultUID = vaultUID
+		providerShouldUpdateForVaultUIDReceivedInvocations.append(vaultUID)
+		providerShouldUpdateForVaultUIDClosure?(vaultUID)
 	}
 }
 

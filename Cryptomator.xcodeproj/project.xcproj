@@ -141,6 +141,7 @@
           "kind": "group",
           "path": "Common",
           "children": [
+            { "path": "AccountAccessRecovery.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "ActionButton.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "AutoHidingLabel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "BaseNavigationController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -617,6 +618,7 @@
         { "path": "VaultMoveLeftoverLockTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkflowDependencyFactoryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkflowOrderingTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+        { "path": "WorkflowSignInStatusTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkingSetEnumerationTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkingSetObserverTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "XCTestCase+Blocking.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -836,6 +838,7 @@
       "path": "CryptomatorTests",
       "children": [
         { "path": "Info.plist" },
+        { "path": "AccountAccessRecoveryTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountListViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "ChangePasswordViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CloudAuthenticatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -858,6 +861,7 @@
         { "path": "VaultDetailViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CloudProviderType+AccountRecoveryTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "DefaultAccountReauthenticationBehaviorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "VaultCellTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultListViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewModelMoveLeftoverTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

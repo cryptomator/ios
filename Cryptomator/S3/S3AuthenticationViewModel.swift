@@ -33,10 +33,12 @@ class S3AuthenticationViewModel: ObservableObject {
 	let verifier: S3CredentialVerifierType
 	let credentialManager: S3CredentialManagerType
 	let credentialIdentifier: String
+	private let cloudProviderUpdating: CloudProviderUpdating
 
-	init(displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared) {
+	init(displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
 		self.verifier = verifier
 		self.credentialManager = credentialManager
+		self.cloudProviderUpdating = cloudProviderUpdating
 		self.displayName = displayName
 		if let credential = credential {
 			self.secretKey = credential.secretKey
@@ -73,6 +75,7 @@ class S3AuthenticationViewModel: ObservableObject {
 			do {
 				let verifiedCredential = try await verifier.verifyCredential(credential)
 				try credentialManager.save(credential: verifiedCredential, displayName: displayName)
+				cloudProviderUpdating.providerShouldUpdate(with: verifiedCredential.identifier)
 				loginState = .loggedIn(verifiedCredential)
 			} catch {
 				handleError(error)

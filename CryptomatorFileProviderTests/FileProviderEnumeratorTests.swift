@@ -153,6 +153,25 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		assertErrorWrapped(.defaultLock)
 	}
 
+	func testEnumerateItemsRefusedByCloudIsWrappedForUnauthorizedScreen() async throws {
+		let expectation = XCTestExpectation()
+		let enumerator = createFullyMockedEnumerator(for: .rootContainer)
+		let page = NSFileProviderPage(NSFileProviderPage.initialPageSortedByName as Data)
+		adapterProvidingMock.getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorReturnValue = adapterMock
+		adapterMock.enumerateItemsForWithPageTokenClosure = { _, _ in throw NSFileProviderError(.notAuthenticated) }
+		enumerationObserverMock.finishEnumeratingWithErrorClosure = { _ in
+			expectation.fulfill()
+		}
+		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
+		await fulfillment(of: [expectation], timeout: 5.0)
+		let receivedError = try XCTUnwrap(enumerationObserverMock.finishEnumeratingWithErrorReceivedInvocations.first) as NSError
+		XCTAssertEqual(domain.identifier, receivedError.userInfo[DomainIdentifierErrorKey] as? NSFileProviderDomainIdentifier)
+		XCTAssertEqual(domain.displayName, receivedError.userInfo[VaultNameErrorKey] as? String)
+		XCTAssertEqual(domain.pathRelativeToDocumentStorage, receivedError.userInfo[PathRelativeToDocumentStorageErrorKey] as? String)
+		XCTAssertEqual(NSFileProviderError(.notAuthenticated) as NSError, receivedError.userInfo[NSUnderlyingErrorKey] as? NSError)
+		XCTAssertFalse(enumerationObserverMock.finishEnumeratingUpToCalled)
+	}
+
 	// MARK: Enumerate Changes
 
 	func testEnumerateChanges() throws {

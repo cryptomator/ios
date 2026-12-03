@@ -14,7 +14,7 @@ import UIKit
 class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 	private weak var viewModel: VaultCellViewModel?
 	private var buttonSubscriber: AnyCancellable?
-	private var relinkNeedSubscriber: AnyCancellable?
+	private var warningSubscriber: AnyCancellable?
 
 	private lazy var lockButton: ActionButton = {
 		let button = ActionButton()
@@ -53,21 +53,36 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		imageView?.image = UIImage(vaultIconFor: vault.cloudProviderType, state: .normal)
 		imageView?.highlightedImage = UIImage(vaultIconFor: vault.cloudProviderType, state: .highlighted)
 		textLabel?.text = vault.vaultName
-		relinkNeedSubscriber = viewModel.relinkNeed.sink { [weak self] relinkNeed in
-			self?.configureDetailTextLabel(vaultPath: vault.vaultPath, showsRelinkWarning: relinkNeed != nil)
+		warningSubscriber = viewModel.relinkNeed.combineLatest(viewModel.signInRequired).sink { [weak self] relinkNeed, signInRequired in
+			let warning = VaultCell.warning(for: vault.cloudProviderType, relinkNeed: relinkNeed, signInRequired: signInRequired)
+			self?.configureDetailTextLabel(vaultPath: vault.vaultPath, warning: warning)
 			self?.setNeedsLayout()
 		}
 	}
 
-	private func configureDetailTextLabel(vaultPath: CloudPath, showsRelinkWarning: Bool) {
-		guard showsRelinkWarning else {
+	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool) -> String? {
+		if signInRequired {
+			switch cloudProviderType.accountRecoveryMode {
+			case .reauthenticate:
+				return LocalizedString.getValue("vaultList.cell.signInRequired")
+			case .editExisting:
+				return LocalizedString.getValue("vaultList.cell.accountAccessDenied")
+			case .unsupported:
+				break
+			}
+		}
+		return relinkNeed != nil ? LocalizedString.getValue("vaultList.cell.vaultFolderNotFound") : nil
+	}
+
+	private func configureDetailTextLabel(vaultPath: CloudPath, warning: String?) {
+		guard let warning else {
 			detailTextLabel?.attributedText = nil
 			detailTextLabel?.text = vaultPath.path
 			detailTextLabel?.textColor = .secondaryLabel
 			return
 		}
 		detailTextLabel?.attributedText = .textWithLeadingSystemImage("exclamationmark.triangle.fill",
-		                                                              text: LocalizedString.getValue("vaultList.cell.vaultFolderNotFound"),
+		                                                              text: warning,
 		                                                              font: detailTextLabel?.font ?? .preferredFont(forTextStyle: .subheadline),
 		                                                              color: .systemOrange)
 	}

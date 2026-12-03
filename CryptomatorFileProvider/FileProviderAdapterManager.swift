@@ -124,6 +124,11 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	private func unlockVaultPostProcessing(provider: CloudProvider, domainIdentifier: NSFileProviderDomainIdentifier, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
+		// Files can hand over a stale error for a vault that is still unlocked. A new adapter would wipe the task records the cached one still works on.
+		guard adapterCache.getItem(identifier: domainIdentifier) == nil else {
+			try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: domainIdentifier.rawValue)
+			return
+		}
 		let moveLeftoverLockActivation = try makeMoveLeftoverLockActivation(forVaultUID: domainIdentifier.rawValue, provider: provider)
 		let item = try createAdapterCacheItem(domainIdentifier: domainIdentifier, cloudProvider: provider, moveLeftoverLockActivation: moveLeftoverLockActivation, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 		try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: domainIdentifier.rawValue)
@@ -277,14 +282,14 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	/**
 	 Locks the vault.
 
-	 Locks the vault associated with the `domainIdentifier` by evicting the cached provider of a local vault and removing the adapter and, if present, the cached masterkey from the cache.
+	 Locks the vault associated with the `domainIdentifier` by evicting the cached providers of its account and removing the adapter and, if present, the cached masterkey from the cache.
 	 Additionally an update of the working set is triggered to invalidate the working set cache.
 	 */
 	private func lockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
 		if let generation = adapterCache.getItem(identifier: domainIdentifier)?.moveLeftoverLockActivation?.generation {
 			generation.lock.deactivate(token: generation.token)
 		}
-		vaultManager.providerShouldUpdate(forLocalVaultUID: domainIdentifier.rawValue)
+		vaultManager.providerShouldUpdate(forVaultUID: domainIdentifier.rawValue)
 		adapterCache.removeItem(identifier: domainIdentifier)
 		try masterkeyCacheManager.removeCachedMasterkey(forVaultUID: domainIdentifier.rawValue)
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))

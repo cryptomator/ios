@@ -27,6 +27,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	var vaultCellViewModels: [VaultCellViewModel]
 	private let dbManager: DatabaseManager
 	private let vaultManager: VaultDBManager
+	private let signInStatusManager: CloudAccountSignInStatusManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private var observation: DatabaseCancellable?
 	private lazy var subscribers = Set<AnyCancellable>()
@@ -38,12 +39,19 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		self.init(dbManager: DatabaseManager.shared, vaultManager: VaultDBManager.shared)
 	}
 
-	init(dbManager: DatabaseManager, vaultManager: VaultDBManager) {
+	init(dbManager: DatabaseManager, vaultManager: VaultDBManager, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.dbManager = dbManager
 		self.vaultManager = vaultManager
+		self.signInStatusManager = signInStatusManager
 		self.vaultCellViewModels = [VaultCellViewModel]()
 		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] _ in
 			self?.startRefreshingVaultLockStates()
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] _ in
+			self?.refreshSignInRequired()
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
+			self?.vaultLockDidSettle(notification)
 		}.store(in: &subscribers)
 	}
 
@@ -106,6 +114,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 			let vault = vaultCellViewModel.vault
 			vault.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vault.vaultUID)
 		}
+		refreshSignInRequired()
 		await withTaskGroup(of: Void.self) { group in
 			for vaultCellViewModel in vaultCellViewModels {
 				group.addTask {
@@ -113,6 +122,20 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 				}
 			}
 		}
+	}
+
+	private func refreshSignInRequired() {
+		for vaultCellViewModel in vaultCellViewModels {
+			let vault = vaultCellViewModel.vault
+			vault.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vault.delegateAccountUID)
+		}
+	}
+
+	private func vaultLockDidSettle(_ notification: Notification) {
+		guard notification.userInfo?[AccountAccessRecovery.vaultLockSucceededKey] as? Bool == true, let vaultUID = notification.object as? String else {
+			return
+		}
+		vaultCellViewModels.first(where: { $0.vault.vaultUID == vaultUID })?.vault.vaultIsUnlocked.value = false
 	}
 
 	private func startRefreshingVaultLockStates() {

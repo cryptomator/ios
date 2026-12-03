@@ -89,7 +89,7 @@ private class UnauthorizedErrorHeaderView: LargeHeaderFooterView {
 	private static func infoTextKey(for reason: UnauthorizedErrorViewController.Reason) -> String {
 		switch reason {
 		case .unauthorized:
-			return "fileprovider.error.unauthorized.text"
+			return "fileProvider.error.unauthorized.signIn.text"
 		case .relinkNeeded(.folderAccessLost):
 			return "fileProvider.error.vaultFolderAccessLost.text"
 		case .relinkNeeded(.folderNotFound):

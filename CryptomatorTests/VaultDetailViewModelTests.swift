@@ -21,6 +21,7 @@ class VaultDetailViewModelTests: XCTestCase {
 	private let hubVaultKey = Data("eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSIsImVwayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMzg0Iiwia2V5X29wcyI6W10sImV4dCI6dHJ1ZSwieCI6ImNZdlVFZm9LYkJjenZySE5zQjUxOGpycUxPMGJDOW5lZjR4NzFFMUQ5dk95MXRqd1piZzV3cFI0OE5nU1RQdHgiLCJ5IjoiaWRJekhCWERzSzR2NTZEeU9yczJOcDZsSG1zb29fMXV0VTlzX3JNdVVkbkxuVXIzUXdLZkhYMWdaVXREM1RKayJ9LCJhcHUiOiIiLCJhcHYiOiIifQ..0VZqu5ei9U3blGtq.eDvhU6drw7mIwvXu6Q.f05QnhI7JWG3IYHvexwdFQ".utf8)
 	private var database: DatabaseWriter!
 	private var vaultManagerMock: VaultManagerMock!
+	private var signInStatusManagerMock: CloudAccountSignInStatusManagerMock!
 	private var vaultInfo: VaultInfo!
 	private var masterkey: Masterkey!
 
@@ -30,6 +31,8 @@ class VaultDetailViewModelTests: XCTestCase {
 		try CryptomatorDatabase.migrator.migrate(inMemoryDB)
 		database = inMemoryDB
 		vaultManagerMock = VaultManagerMock()
+		signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
 		masterkey = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64))
 		let cloudProviderAccount = CloudProviderAccount(accountUID: UUID().uuidString, cloudProviderType: .dropbox)
 		let vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: cloudProviderAccount.accountUID, vaultPath: CloudPath("/Vault"), vaultName: "Vault")
@@ -93,6 +96,8 @@ class VaultDetailViewModelTests: XCTestCase {
 		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
 		try withTestDatabase {
 			let offeredActions = allActions(createViewModel())
+			XCTAssertFalse(offeredActions.contains("signInAgain"))
+			XCTAssertFalse(offeredActions.contains("editAccount"))
 			XCTAssertFalse(offeredActions.contains("relinkVault"))
 			XCTAssert(offeredActions.contains("showRenameVault"))
 			XCTAssert(offeredActions.contains("showMoveVault"))
@@ -133,7 +138,107 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	// MARK: - Sign-In
+
+	func testSignInSectionOffersRecoveryPerProvider() throws {
+		for (cloudProviderType, action, footerKey) in [(CloudProviderType.dropbox, "signInAgain", "vaultDetail.signIn.reauthenticate.footer"), (.s3(type: .custom), "editAccount", "vaultDetail.signIn.editAccount.footer"), (.webDAV(type: .custom), "editAccount", "vaultDetail.signIn.editAccount.footer")] {
+			vaultInfo = try createVaultInfo(cloudProviderType: cloudProviderType)
+			vaultInfo.signInRequired.value = true
+			try withTestDatabase {
+				let viewModel = createViewModel()
+				XCTAssertEqual([action], actions(viewModel, in: 0), "\(cloudProviderType)")
+				XCTAssertEqual(String(format: LocalizedString.getValue(footerKey), cloudProviderType.localizedString()), try footerTitle(viewModel, in: 0), "\(cloudProviderType)")
+			}
+		}
+	}
+
+	func testSignInSectionComesBeforeRelinkSection() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: nil)
+		vaultInfo.signInRequired.value = true
+		vaultInfo.relinkNeed.value = .folderNotFound
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			XCTAssertEqual(["signInAgain"], actions(viewModel, in: 0))
+			XCTAssertEqual(["relinkVault"], actions(viewModel, in: 1))
+		}
+	}
+
+	func testRefreshVaultStatusShowsSignInSectionOnceTheAccountIsMarked() async throws {
+		let fileProviderConnectorMock = FileProviderConnectorMock()
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+		let delegateAccountUID = vaultInfo.delegateAccountUID
+		try await withDependencies {
+			$0.database = database
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			let viewModel = createViewModel()
+			XCTAssertFalse(allActions(viewModel).contains("signInAgain"))
+
+			signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == delegateAccountUID }
+			try await viewModel.refreshVaultStatus()
+			XCTAssertEqual(["signInAgain"], actions(viewModel, in: 0))
+		}
+	}
+
+	func testAccountAccessDidRecoverRemovesSignInSectionOfItsAccountOnly() throws {
+		vaultInfo.signInRequired.value = true
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			var sectionsDidChangeCount = 0
+			let subscriber = viewModel.sectionsDidChange.sink { sectionsDidChangeCount += 1 }
+
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: UUID().uuidString)
+			XCTAssertEqual(0, sectionsDidChangeCount)
+			XCTAssert(allActions(viewModel).contains("signInAgain"))
+
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: vaultInfo.delegateAccountUID)
+			XCTAssertEqual(1, sectionsDidChangeCount)
+			XCTAssertFalse(allActions(viewModel).contains("signInAgain"))
+			subscriber.cancel()
+		}
+	}
+
+	func testSettledRecoveryLockShowsThisVaultLockedOnlyOnSuccess() throws {
+		vaultInfo.vaultIsUnlocked.value = true
+		try withTestDatabase {
+			let viewModel = createViewModel()
+
+			NotificationCenter.default.post(name: .accountAccessRecoveryVaultLockDidSettle, object: UUID().uuidString, userInfo: [AccountAccessRecovery.vaultLockSucceededKey: true])
+			XCTAssert(vaultInfo.vaultIsUnlocked.value)
+
+			NotificationCenter.default.post(name: .accountAccessRecoveryVaultLockDidSettle, object: vaultInfo.vaultUID, userInfo: [AccountAccessRecovery.vaultLockSucceededKey: false])
+			XCTAssert(vaultInfo.vaultIsUnlocked.value)
+
+			NotificationCenter.default.post(name: .accountAccessRecoveryVaultLockDidSettle, object: vaultInfo.vaultUID, userInfo: [AccountAccessRecovery.vaultLockSucceededKey: true])
+			XCTAssertFalse(vaultInfo.vaultIsUnlocked.value)
+			withExtendedLifetime(viewModel) {}
+		}
+	}
+
+	func testLocalVaultWithoutFolderAccessOffersNoChangePassword() throws {
+		vaultInfo = try createVaultInfo(cloudProviderType: .localFileSystem(type: .custom))
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+		vaultInfo.relinkNeed.value = .folderAccessLost
+		try withTestDatabase {
+			XCTAssertFalse(allActions(createViewModel()).contains("showChangeVaultPassword"))
+		}
+		vaultInfo.relinkNeed.value = .folderNotFound
+		try withTestDatabase {
+			XCTAssert(allActions(createViewModel()).contains("showChangeVaultPassword"))
+		}
+	}
+
 	// MARK: - Helpers
+
+	private func createVaultInfo(cloudProviderType: CloudProviderType) throws -> VaultInfo {
+		let cloudProviderAccount = CloudProviderAccount(accountUID: UUID().uuidString, cloudProviderType: cloudProviderType)
+		let vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: cloudProviderAccount.accountUID, vaultPath: CloudPath("/Vault"), vaultName: "Vault")
+		try withTestDatabase {
+			try CloudProviderAccountDBManager().saveNewAccount(cloudProviderAccount)
+			try VaultAccountDBManager().saveNewAccount(vaultAccount)
+		}
+		return VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: cloudProviderAccount, vaultListPosition: VaultListPosition(id: 1, position: 1, vaultUID: vaultAccount.vaultUID))
+	}
 
 	private func cacheVault(masterkeyFileData: Data, vaultConfigToken: Data?) throws {
 		let cachedVault = CachedVault(vaultUID: vaultInfo.vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
@@ -164,7 +269,7 @@ class VaultDetailViewModelTests: XCTestCase {
 		passwordManagerMock.hasPasswordForVaultUIDReturnValue = false
 		let vaultKeepUnlockedSettingsMock = VaultKeepUnlockedSettingsMock()
 		vaultKeepUnlockedSettingsMock.getKeepUnlockedDurationForVaultUIDReturnValue = .auto
-		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock)
+		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, signInStatusManager: signInStatusManagerMock)
 	}
 
 	/// The case names of the button actions in a section, without associated values.

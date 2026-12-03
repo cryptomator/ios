@@ -208,7 +208,7 @@ private final class PasswordVaultManagerMock: VaultManager, @unchecked Sendable 
 		throw MockError.notMocked
 	}
 
-	func providerShouldUpdate(forLocalVaultUID vaultUID: String) {}
+	func providerShouldUpdate(forVaultUID vaultUID: String) {}
 }
 
 private struct CreatedVault {

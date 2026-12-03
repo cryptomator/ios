@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import UIKit
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
@@ -150,6 +151,36 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssert(removedAccountUIDs.isEmpty)
 	}
 
+	func testOAuthSignInRestoresAccessToTheSavedAccount() async throws {
+		for cloudProviderType in [CloudProviderType.box, .dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud] {
+			let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+			let signedInAccount = CloudProviderAccount(accountUID: "account-2", cloudProviderType: cloudProviderType)
+			let authenticator = SignInStubbingCloudAuthenticator(signInResult: .success(signedInAccount), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+
+			let account = try await authenticator.authenticate(cloudProviderType, from: UIViewController())
+			XCTAssertEqual(signedInAccount, account, "\(cloudProviderType)")
+			XCTAssertEqual(["account-2"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations, "\(cloudProviderType)")
+		}
+	}
+
+	func testCredentialSignInLeavesAccessRestoreToItsEditor() async throws {
+		for cloudProviderType in [CloudProviderType.s3(type: .custom), .webDAV(type: .custom)] {
+			let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+			let authenticator = SignInStubbingCloudAuthenticator(signInResult: .success(CloudProviderAccount(accountUID: "account-2", cloudProviderType: cloudProviderType)), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+
+			_ = try await authenticator.authenticate(cloudProviderType, from: UIViewController())
+			XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled, "\(cloudProviderType)")
+		}
+	}
+
+	func testCancelledSignInRestoresNothing() async {
+		let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+		let authenticator = SignInStubbingCloudAuthenticator(signInResult: .failure(CocoaError(.userCancelled)), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+
+		await XCTAssertThrowsAsyncError(try await authenticator.authenticate(.dropbox, from: UIViewController()))
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+	}
+
 	private func makeAuthenticator(deauthenticateError: Error?, hasStoredLogin: @escaping () throws -> Bool) -> CloudAuthenticator {
 		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
 			removedAccountUIDs.append(accountUID)
@@ -163,6 +194,48 @@ class CloudAuthenticatorTests: XCTestCase {
 		                          	}
 		                          },
 		                          hasStoredLogin: { _ in try hasStoredLogin() })
+	}
+}
+
+/// Stubs only the provider-specific sign-in, so that the dispatcher runs as in production.
+private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
+	private let signInResult: Result<CloudProviderAccount, Error>
+
+	init(signInResult: Result<CloudProviderAccount, Error>, accountManager: CloudProviderAccountManager, cloudProviderUpdating: CloudProviderUpdating) {
+		self.signInResult = signInResult
+		super.init(accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
+	}
+
+	override func authenticateBox(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateDropbox(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateGoogleDrive(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateOneDrive(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateSharePoint(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticatePCloud(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateWebDAV(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateS3(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
 	}
 }
 

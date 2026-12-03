@@ -10,6 +10,7 @@ import CocoaLumberjackSwift
 import Dependencies
 import FileProvider
 import Foundation
+import os
 
 public protocol FileProviderConnector: Sendable {
 	func getXPC<T>(serviceName: NSFileProviderServiceName, domain: NSFileProviderDomain?) async throws -> XPC<T>
@@ -19,6 +20,45 @@ public protocol FileProviderConnector: Sendable {
 public extension FileProviderConnector {
 	func invalidateXPC<T>(_ xpc: XPC<T>) {
 		xpc.doneHandler()
+	}
+
+	/**
+	 Calls a service through its reply API. Returns `fallback` if the connection fails, or at the deadline if it never comes up or the service never replies. An async wrapper can't be bounded like this, because its continuation never resumes without a reply.
+
+	 Runs on the main actor, so that the deadline can't pass between its check and the call.
+	 */
+	@MainActor
+	func callWithDeadline<Service, Value: Sendable>(serviceName: NSFileProviderServiceName, domainIdentifier: NSFileProviderDomainIdentifier, timeout: Duration, fallback: Value, _ call: @escaping @Sendable (Service, @escaping @Sendable (Value) -> Void) -> Void) async -> Value {
+		let reply = OneShotSignal<Value>()
+		let deadlinePassed = OSAllocatedUnfairLock(initialState: false)
+		let deadline = Task {
+			try await Task.sleep(for: timeout)
+			deadlinePassed.withLock { $0 = true }
+			DDLogError("The service \(serviceName.rawValue) for domain \(domainIdentifier.rawValue) didn't reply within \(timeout)")
+			reply.fulfill(fallback)
+		}
+		Task {
+			let xpc: XPC<Service>
+			do {
+				xpc = try await getXPC(serviceName: serviceName, domainIdentifier: domainIdentifier)
+			} catch {
+				DDLogError("Getting the service \(serviceName.rawValue) for domain \(domainIdentifier.rawValue) failed with error: \(error)")
+				reply.fulfill(fallback)
+				return
+			}
+			defer {
+				invalidateXPC(xpc)
+			}
+			guard !deadlinePassed.withLock({ $0 }) else {
+				return
+			}
+			call(xpc.proxy) { reply.fulfill($0) }
+			// Holds the connection until the reply, or until the deadline if the reply never comes.
+			_ = try? await reply.value
+		}
+		let result = (try? await reply.value) ?? fallback
+		deadline.cancel()
+		return result
 	}
 }
 

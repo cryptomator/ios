@@ -31,8 +31,9 @@ class FileProviderCoordinator: Coordinator {
 
 	private let extensionContext: FPUIActionExtensionContext
 	private weak var hostViewController: UIViewController?
-	/// Set when an unlock starts or the relink screen opens, and never cleared, thus it is nil only for an error that precedes both.
+	/// Set when an unlock starts or `UnauthorizedErrorViewController` opens, and never cleared, thus it is nil only for an error that precedes both.
 	private var authenticatingDomain: NSFileProviderDomain?
+	private let signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()
 
 	init(extensionContext: FPUIActionExtensionContext, hostViewController: UIViewController) {
 		self.extensionContext = extensionContext
@@ -65,6 +66,14 @@ class FileProviderCoordinator: Coordinator {
 			startAuthentication(for: domain, unlockError: unlockError)
 		case let error where error.relinkNeed == .folderNotFound || error.relinkNeed == .hubVaultFolderNotFound:
 			startAuthentication(for: domain, unlockError: .defaultLock)
+		case let error as NSError where error.domain == NSFileProviderErrorDomain && error.code == NSFileProviderError.notAuthenticated.rawValue:
+			// A listing of an unlocked vault met an expired session, and the extension marked the account. Files keeps handing over this error until it relaunches. Once the user fixed the credential, the marker is gone, and the vault that the recovery locked needs an unlock instead.
+			if signInStatusManager.isSignInRequired(forVaultUID: domainIdentifier.rawValue) {
+				authenticatingDomain = domain
+				showUnauthorizedErrorScreen(vaultName: vaultName, reason: .unauthorized)
+			} else {
+				startAuthentication(for: domain, unlockError: .defaultLock)
+			}
 		default:
 			showOnboarding()
 		}
@@ -135,7 +144,7 @@ class FileProviderCoordinator: Coordinator {
 
 	func startAuthentication(for domain: NSFileProviderDomain, unlockError: UnlockError) {
 		authenticatingDomain = domain
-		VaultDBManager.shared.providerShouldUpdate(forLocalVaultUID: domain.identifier.rawValue)
+		VaultDBManager.shared.providerShouldUpdate(forVaultUID: domain.identifier.rawValue)
 		let viewModel = UnlockVaultViewModel(domain: domain, wrongBiometricalPassword: unlockError == .biometricalUnlockWrongPassword)
 		if unlockError == .defaultLock, viewModel.canQuickUnlock {
 			performQuickUnlock(viewModel: viewModel, domain: domain)
@@ -278,12 +287,14 @@ class FileProviderCoordinator: Coordinator {
 	 `onOKTapped` applies to the alert only. The dedicated screen ends the request through its own actions, thus it ignores the callback.
 	 */
 	private func showError(_ error: Error, for viewController: UIViewController, onOKTapped: (() -> Void)?) {
-		guard let vaultName = authenticatingDomain?.displayName else {
+		guard let authenticatingDomain else {
 			handleError(error, for: viewController, onOKTapped: onOKTapped)
 			return
 		}
+		let vaultName = authenticatingDomain.displayName
 		if error.isUnauthorizedError {
 			DDLogError("Error: \(error)")
+			signInStatusManager.markSignInRequired(forVaultUID: authenticatingDomain.identifier.rawValue)
 			showUnauthorizedErrorScreen(vaultName: vaultName, reason: .unauthorized)
 		} else if let relinkNeed = error.relinkNeed {
 			DDLogError("Error: \(error)")

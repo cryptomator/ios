@@ -85,6 +85,24 @@ class VaultDetailCoordinator: Coordinator {
 		child.start()
 	}
 
+	func signInAgain() {
+		Task {
+			let hostViewController = await navigationController.settledPresentingViewController()
+			guard (try? await reauthenticate(vaultInfo.cloudProviderAccount, from: hostViewController)) != nil else {
+				return
+			}
+			let presentingViewController = await navigationController.settledPresentingViewController()
+			let hud = ProgressHUD()
+			hud.text = nil
+			hud.show(presentingViewController: presentingViewController)
+			await hud.transformToSelfDismissingSuccess()
+		}
+	}
+
+	func editAccount() {
+		showEdit(for: vaultInfo.cloudProviderAccount)
+	}
+
 	func relinkVault() {
 		let child = RelinkVaultCoordinator(vaultInfo: vaultInfo, navigationController: navigationController)
 		child.parentCoordinator = self
@@ -111,6 +129,8 @@ class VaultDetailCoordinator: Coordinator {
 		child.start()
 	}
 }
+
+extension VaultDetailCoordinator: DefaultAccountReauthenticationBehavior, DefaultShowEditAccountBehavior {}
 
 extension VaultDetailCoordinator: VaultNaming {
 	func setVaultName(_ name: String) {

@@ -116,6 +116,25 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual([savedCredential.identifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
+	func testUpdateAccountMatchingAnotherCredentialRecoversTheSavedAccount() {
+		let otherIdentifier = UUID().uuidString
+		credentialManagerMock.saveCredentialToKeychainClosure = { credential in
+			if credential.identifier != otherIdentifier {
+				throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: otherIdentifier)
+			}
+		}
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.username = "user"
+		viewModel.password = "updatedPassword"
+		viewModel.url = "https://example.com"
+		viewModel.saveAccount()
+
+		wait(for: stateRecorder)
+		XCTAssertEqual([otherIdentifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+	}
+
 	// MARK: - Untrusted Certificate
 
 	func testSaveAccountWithUntrustedCertificate() throws {

@@ -112,6 +112,9 @@ public class CryptomatorDatabase {
 		migrator.registerMigration("moveLeftoverLockReceipts") { db in
 			try moveLeftoverLockReceiptsMigration(db)
 		}
+		migrator.registerMigration("accountSignInRequired") { db in
+			try accountSignInRequiredMigration(db)
+		}
 		return migrator
 	}
 
@@ -303,6 +306,17 @@ public class CryptomatorDatabase {
 			table.column("operationID", .text).notNull()
 			table.column("receipt", .blob).notNull()
 			table.primaryKey(["accountUID", "vaultPath", "operationID"])
+		}
+	}
+
+	/**
+	 Adds the marker for a cloud account whose credential the cloud refused. It stays set until a listing succeeds or the user fixes the credential.
+
+	 `CloudProviderAccount` doesn't encode the column, so saving an account keeps the marker.
+	 */
+	class func accountSignInRequiredMigration(_ db: Database) throws {
+		try db.alter(table: "cloudProviderAccounts") { table in
+			table.add(column: "needsSignIn", .boolean).notNull().defaults(to: false)
 		}
 	}
 

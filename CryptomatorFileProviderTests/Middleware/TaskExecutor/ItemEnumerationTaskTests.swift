@@ -9,6 +9,7 @@
 import CryptomatorCloudAccessCore
 import Dependencies
 import XCTest
+@testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
 
 class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
@@ -703,6 +704,55 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 			XCTAssertEqual(1, itemEnumerationTaskManagerMock.removedTaskRecords.count)
 			XCTAssert(itemEnumerationTaskManagerMock.removedTaskRecords.contains(where: { $0 == enumerationTaskRecord }))
 		}
+	}
+
+	// MARK: Sign-In Status
+
+	func testFirstFolderPageClearsSignInRequired() async throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, _ in CloudItemList(items: [], nextPageToken: nil) }
+
+		_ = try await createSignInStatusExecutor(provider: provider, signInStatusManager: signInStatusManagerMock).execute(task: createFolderEnumerationTask(pageToken: nil))
+		XCTAssertEqual([NSFileProviderDomainIdentifier.test.rawValue], signInStatusManagerMock.clearSignInRequiredForVaultUIDReceivedInvocations)
+	}
+
+	func testContinuationPageDoesNotClearSignInRequired() async throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, _ in CloudItemList(items: [], nextPageToken: nil) }
+
+		_ = try await createSignInStatusExecutor(provider: provider, signInStatusManager: signInStatusManagerMock).execute(task: createFolderEnumerationTask(pageToken: "page2"))
+		XCTAssertFalse(signInStatusManagerMock.clearSignInRequiredForVaultUIDCalled)
+	}
+
+	func testUnauthorizedListingDoesNotClearSignInRequired() async throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, _ in throw CloudProviderError.unauthorized }
+
+		await XCTAssertThrowsAsyncError(try await createSignInStatusExecutor(provider: provider, signInStatusManager: signInStatusManagerMock).execute(task: createFolderEnumerationTask(pageToken: nil)))
+		XCTAssertFalse(signInStatusManagerMock.clearSignInRequiredForVaultUIDCalled)
+	}
+
+	func testOfflineFallbackDoesNotClearSignInRequired() async throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, _ in throw CloudProviderError.noInternetConnection }
+
+		_ = try await createSignInStatusExecutor(provider: provider, signInStatusManager: signInStatusManagerMock).execute(task: createFolderEnumerationTask(pageToken: nil, lastEnumeratedAt: Date()))
+		XCTAssertFalse(signInStatusManagerMock.clearSignInRequiredForVaultUIDCalled)
+	}
+
+	private func createSignInStatusExecutor(provider: CloudProvider, signInStatusManager: CloudAccountSignInStatusManager) -> ItemEnumerationTaskExecutor {
+		return ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper, signInStatusManager: signInStatusManager)
+	}
+
+	private func createFolderEnumerationTask(pageToken: String?, lastEnumeratedAt: Date? = nil) throws -> ItemEnumerationTask {
+		let folderMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, lastEnumeratedAt: lastEnumeratedAt)
+		try metadataManagerMock.cacheMetadata(folderMetadata)
+		let enumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(folderMetadata.id), pageToken: pageToken)
+		return ItemEnumerationTask(taskRecord: enumerationTaskRecord, itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder"))
 	}
 }
 
