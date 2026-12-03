@@ -1,5 +1,5 @@
 {
-  "originHash" : "05dd7fe09e5360567c71cb5dc4929776308c1b93d2227a91135776d5cd61761e",
+  "originHash" : "09a7412269a1f374ae152d20cf6c6a5e4a0e62371cc4fcb9fe75797650595554",
   "pins" : [
     {
       "identity" : "appauth-ios",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cloud-access-swift.git",
       "state" : {
-        "revision" : "f24fb78c0aed872a9d414255a5c2e2b71237eb6a",
-        "version" : "5.0.0"
+        "revision" : "46e202731b4cc5aa22beb70224aec0debd7b60f0",
+        "version" : "5.1.0"
       }
     },
     {
@@ -96,8 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AzureAD/microsoft-authentication-library-for-objc.git",
       "state" : {
-        "revision" : "7eba2116b99ff3b3323574e00de92d60ba556be8",
-        "version" : "2.18.1"
+        "revision" : "30a534e90ee63b62a7031decda4f78f8b592f579",
+        "version" : "2.19.2"
       }
     },
     {

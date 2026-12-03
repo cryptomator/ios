@@ -34,6 +34,14 @@ class MaintenanceManagerTests: XCTestCase {
 		downloadTaskManager = try DownloadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 	}
 
+	func testIsMaintenanceModeEnabledReflectsFlag() throws {
+		XCTAssertFalse(try manager.isMaintenanceModeEnabled())
+		try manager.enableMaintenanceMode()
+		XCTAssert(try manager.isMaintenanceModeEnabled())
+		try manager.disableMaintenanceMode()
+		XCTAssertFalse(try manager.isMaintenanceModeEnabled())
+	}
+
 	func testPreventEnablingMaintenanceModeTwice() throws {
 		try manager.enableMaintenanceMode()
 

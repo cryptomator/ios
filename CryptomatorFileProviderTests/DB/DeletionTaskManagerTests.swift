@@ -78,9 +78,8 @@ class DeletionTaskManagerTests: XCTestCase {
 		let taskRecord = try manager.createTaskRecord(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name))
 		let fetchedTask = try manager.getTask(for: taskRecord)
 		XCTAssertEqual(itemMetadata, fetchedTask.itemMetadata)
-		XCTAssertEqual(itemMetadata.id, fetchedTask.taskRecord.correspondingItem)
-		XCTAssertEqual(itemMetadata.parentID, fetchedTask.taskRecord.parentID)
-		XCTAssertEqual(cloudPath, fetchedTask.taskRecord.cloudPath)
+		XCTAssertEqual(itemMetadata.id, fetchedTask.itemMetadata.id)
+		XCTAssertEqual(cloudPath, fetchedTask.cloudPath)
 	}
 }
 

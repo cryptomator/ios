@@ -109,6 +109,9 @@ public class CryptomatorDatabase {
 		migrator.registerMigration("vaultFolderNotFound") { db in
 			try vaultFolderNotFoundMigration(db)
 		}
+		migrator.registerMigration("moveLeftoverLockReceipts") { db in
+			try moveLeftoverLockReceiptsMigration(db)
+		}
 		return migrator
 	}
 
@@ -284,6 +287,22 @@ public class CryptomatorDatabase {
 	class func vaultFolderNotFoundMigration(_ db: Database) throws {
 		try db.alter(table: "cachedVaults") { table in
 			table.add(column: "vaultFolderNotFound", .boolean).notNull().defaults(to: false)
+		}
+	}
+
+	/**
+	 Stores the receipt of the move with each move leftover lock, so that a cleanup can delete the leftover and remove the entry.
+
+	 The dropped rows came only from unreleased development builds, which had no receipt to clean up with.
+	 */
+	class func moveLeftoverLockReceiptsMigration(_ db: Database) throws {
+		try db.drop(table: "moveLeftoverLocks")
+		try db.create(table: "moveLeftoverLocks") { table in
+			table.column("accountUID", .text).notNull().references("cloudProviderAccounts", onDelete: .cascade)
+			table.column("vaultPath", .text).notNull()
+			table.column("operationID", .text).notNull()
+			table.column("receipt", .blob).notNull()
+			table.primaryKey(["accountUID", "vaultPath", "operationID"])
 		}
 	}
 

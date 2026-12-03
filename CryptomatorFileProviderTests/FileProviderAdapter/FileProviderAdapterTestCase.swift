@@ -232,7 +232,7 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 	}
 
 	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider and it signals updates.
-	func createAdapter(provider: CloudProvider, moveLeftoverLock: VaultMoveLeftoverLock? = nil) -> FileProviderAdapter {
+	func createAdapter(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration? = nil) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {

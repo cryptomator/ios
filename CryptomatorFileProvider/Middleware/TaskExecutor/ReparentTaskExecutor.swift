@@ -31,7 +31,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	private let itemMetadataManager: ItemMetadataManager
 	private let cachedFileManager: CachedFileManager
 	private let domainIdentifier: NSFileProviderDomainIdentifier
-	private let moveLeftoverLock: VaultMoveLeftoverLock?
+	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
@@ -39,7 +39,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	     reparentTaskManager: ReparentTaskManager,
 	     itemMetadataManager: ItemMetadataManager,
 	     cachedFileManager: CachedFileManager,
-	     moveLeftoverLock: VaultMoveLeftoverLock?) {
+	     moveLeftoverLock: MoveLeftoverLockGeneration?) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.reparentTaskManager = reparentTaskManager
@@ -64,11 +64,14 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		}
 		do {
 			try await moveItemInCloud(reparentTask: reparentTask)
-		} catch CloudProviderError.itemAlreadyExists {
-			guard let restoredItemMetadata = try reparentTaskManager.restoreItem(afterRejectedMove: reparentTask.taskRecord) else {
-				throw CloudProviderError.itemAlreadyExists
+		} catch let FolderMoveError.committed(underlying) {
+			DDLogInfo("Moving item \(reparentTask.taskRecord.correspondingItem) failed after it began, so it stays at its target until a cleanup resolves its leftovers")
+			throw underlying
+		} catch {
+			guard Self.isRefusedBeforeMoving(error), let restoredItemMetadata = try reparentTaskManager.restoreItem(afterRejectedMove: reparentTask.taskRecord) else {
+				throw error
 			}
-			DDLogInfo("Moving item \(reparentTask.taskRecord.correspondingItem) was refused because its target is taken, so it was put back at its source")
+			DDLogInfo("Moving item \(reparentTask.taskRecord.correspondingItem) was refused with \(error), so it was put back at its source")
 			let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: restoredItemMetadata)
 			return FileProviderItem(metadata: restoredItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
 		}
@@ -80,38 +83,35 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
 	}
 
-	/**
-	 A move that completed with leftovers at its source counts as done, because its target is complete and usable.
+	/// A provider throws `invalidPath` before sending any request, and a bound folder move rethrows `itemAlreadyExists` unwrapped only before its commit point, so the move copied nothing.
+	private static func isRefusedBeforeMoving(_ error: Error) -> Bool {
+		switch error {
+		case CloudProviderError.itemAlreadyExists, CloudProviderError.invalidPath, MoveLeftoverLockError.folderMoveLocked:
+			return true
+		default:
+			return false
+		}
+	}
 
-	 File moves hold a lock entry as well, because an item cached as a file can be a folder in the cloud under the same shortened name.
-	 */
+	/// A move that completed with leftovers at its source counts as done, because its target is complete and usable.
 	private func moveItemInCloud(reparentTask: ReparentTask) async throws {
 		let sourceCloudPath = reparentTask.taskRecord.sourceCloudPath
 		let targetCloudPath = reparentTask.taskRecord.targetCloudPath
-		let itemType = reparentTask.itemMetadata.type
-		guard itemType == .file || itemType == .folder else {
-			throw FileProviderAdapterError.unsupportedItemType
-		}
-		let operationID = try moveLeftoverLock?.beginMove()
-		var mayHaveLeftovers = true
-		defer {
-			if let operationID = operationID {
-				moveLeftoverLock?.endMove(operationID, mayHaveLeftovers: mayHaveLeftovers)
-			}
-		}
 		do {
-			if itemType == .folder {
-				try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath)
-			} else {
+			switch reparentTask.itemMetadata.type {
+			case .folder:
+				if let moveLeftoverLock = moveLeftoverLock {
+					try await moveLeftoverLock.lock.moveFolder(from: sourceCloudPath, to: targetCloudPath, name: reparentTask.itemMetadata.name, token: moveLeftoverLock.token)
+				} else {
+					try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath)
+				}
+			case .file:
 				try await provider.moveFile(from: sourceCloudPath, to: targetCloudPath)
+			default:
+				throw FileProviderAdapterError.unsupportedItemType
 			}
-			mayHaveLeftovers = false
 		} catch CloudProviderError.moveCompletedWithSourceRemaining {
 			DDLogInfo("Moved item \(reparentTask.taskRecord.correspondingItem), but leftovers remain at its source")
-		} catch {
-			// Only S3 vaults hold a lock, and S3 checks the target before it copies anything, so this error proves that the move copied nothing. Any other error can follow a partial copy. That includes `CancellationError`, which also reports a request the system cancelled mid-copy.
-			mayHaveLeftovers = error as? CloudProviderError != .itemAlreadyExists
-			throw error
 		}
 	}
 }

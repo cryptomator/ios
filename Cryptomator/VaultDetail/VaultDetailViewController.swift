@@ -34,8 +34,8 @@ class VaultDetailViewController: BaseUITableViewController {
 			.sink(receiveValue: { [weak self] result in
 				self?.handleActionResult(result)
 			}).store(in: &subscriber)
+		// Reloads synchronously, because a footer update queued on the main queue would otherwise run against the old number of sections.
 		viewModel.sectionsDidChange
-			.receive(on: DispatchQueue.main)
 			.sink { [weak self] in
 				self?.tableView.reloadData()
 			}.store(in: &subscriber)
@@ -70,10 +70,15 @@ class VaultDetailViewController: BaseUITableViewController {
 		}
 	}
 
+	// swiftlint:disable:next cyclomatic_complexity
 	private func handleAction(_ action: VaultDetailButtonAction) {
 		switch action {
 		case .relinkVault:
 			coordinator?.relinkVault()
+		case .checkMoveLeftovers:
+			Task {
+				await viewModel.checkMoveLeftovers()
+			}
 		case .openVaultInFilesApp:
 			FilesAppUtil.showFilesApp(forVaultUID: viewModel.vaultUID)
 		case .lockVault:

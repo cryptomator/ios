@@ -49,7 +49,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 	/**
 	 Puts the item back at its source after the cloud refused the move, so that the next listing of the target does not hand the item's row to the item that holds the target name.
 
-	 Returns `nil` and changes nothing when a later move of the item replaced the record, or when another row took the item's source name in the meantime.
+	 Returns `nil` and changes nothing when a later move of the item replaced the record, when another row took the item's source name in the meantime, or when the source's parent now lies below the item, which would make the item its own ancestor.
 	 */
 	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
 		return try database.write { db in
@@ -60,7 +60,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			let sourceIsTaken = try ItemMetadata
 				.filter(ItemMetadata.Columns.parentID == taskRecord.oldParentID && ItemMetadata.Columns.name == sourceName && ItemMetadata.Columns.id != taskRecord.correspondingItem)
 				.fetchCount(db) > 0
-			guard !sourceIsTaken else {
+			guard !sourceIsTaken, try !Self.parentChain(startingAt: taskRecord.oldParentID, reaches: taskRecord.correspondingItem, db) else {
 				return nil
 			}
 			itemMetadata.name = sourceName
@@ -69,6 +69,21 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			try itemMetadata.update(db)
 			try taskRecord.delete(db)
 			return itemMetadata
+		}
+	}
+
+	/// A cycle in the chain counts as reaching the item.
+	private static func parentChain(startingAt startID: Int64, reaches itemID: Int64, _ db: Database) throws -> Bool {
+		var visitedIDs = Set<Int64>()
+		var currentID = startID
+		while true {
+			guard currentID != itemID, visitedIDs.insert(currentID).inserted else {
+				return true
+			}
+			guard let itemMetadata = try ItemMetadata.fetchOne(db, key: currentID), itemMetadata.parentID != currentID else {
+				return false
+			}
+			currentID = itemMetadata.parentID
 		}
 	}
 

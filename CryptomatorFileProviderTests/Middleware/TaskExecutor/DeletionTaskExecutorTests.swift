@@ -82,33 +82,76 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	// MARK: - Move Leftover Lock
 
-	func testUnreadableLockLocks() {
-		moveLeftoverLockManagerMock.failEntries(with: CloudTaskTestError.correctPassthrough)
-		XCTAssert(createMoveLeftoverLock().isLocked())
-	}
-
 	func testFolderDeleteIsRefusedWhenLockIsUnreadable() async throws {
 		moveLeftoverLockManagerMock.failEntries(with: CloudTaskTestError.correctPassthrough)
-		let deletionTask = try createFolderDeletionTask()
-		let taskExecutor = DeletionTaskExecutor(provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, moveLeftoverLock: createMoveLeftoverLock())
+		let provider = VaultProviderMock()
+		try await assertFolderDeleteIsRefused(provider: provider)
+		XCTAssert(provider.calls.isEmpty)
+	}
 
-		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
-			guard case MoveLeftoverLockError.folderDeletionLocked(name: "TestFolder") = error else {
-				XCTFail("Threw the wrong error: \(error)")
-				return
-			}
+	func testFolderDeleteInBoundVaultWithoutEntries() async throws {
+		let provider = VaultProviderMock()
+		try await createExecutor(provider: provider).execute(task: createFolderDeletionTask())
+		XCTAssertEqual(["deleteFolder /TestFolder"], provider.calls)
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	}
+
+	func testFolderDeleteProceedsOnceCleanupResolves() async throws {
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		try await createExecutor(provider: provider).execute(task: createFolderDeletionTask())
+		XCTAssertEqual(["cleanupMoveSource", "deleteFolder /TestFolder"], provider.calls)
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	}
+
+	func testFolderDeleteIsRefusedWhileCleanupStaysUnresolved() async throws {
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		try await assertFolderDeleteIsRefused(provider: provider)
+		XCTAssertEqual(["cleanupMoveSource"], provider.calls)
+	}
+
+	func testFolderRemovedByCleanupCountsAsDeleted() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.deleteFolder = { _ in
+			throw CloudProviderError.itemNotFound
 		}
-		XCTAssert(cloudProviderMock.deletedFolders.isEmpty)
+		provider.responses.fetchItemMetadata = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		try await createExecutor(provider: provider).execute(task: createFolderDeletionTask())
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	}
+
+	func testUnlistableFolderIsNotDeleted() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.deleteFolder = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		provider.responses.fetchItemMetadata = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+		}
+		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider).execute(task: createFolderDeletionTask())) { error in
+			XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+		}
 		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
 	}
 
-	func testFolderDeleteInUnlockedBoundVault() async throws {
+	private func assertFolderDeleteIsRefused(provider: VaultProviderMock, file: StaticString = #filePath, line: UInt = #line) async throws {
 		let deletionTask = try createFolderDeletionTask()
-		let taskExecutor = DeletionTaskExecutor(provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, moveLeftoverLock: createMoveLeftoverLock())
+		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider).execute(task: deletionTask), file: file, line: line) { error in
+			guard case MoveLeftoverLockError.folderDeletionLocked(name: "TestFolder") = error else {
+				XCTFail("Threw the wrong error: \(error)", file: file, line: line)
+				return
+			}
+		}
+		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata", file: file, line: line)
+	}
 
-		try await taskExecutor.execute(task: deletionTask)
-		XCTAssertEqual(["/TestFolder"], cloudProviderMock.deletedFolders)
-		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	private func createExecutor(provider: VaultProviderMock) -> DeletionTaskExecutor {
+		return DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
 	}
 
 	private func createFolderDeletionTask() throws -> DeletionTask {

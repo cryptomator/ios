@@ -49,9 +49,22 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		try await super.tearDown()
 	}
 
-	/// Each call binds a new instance, as a relaunched extension or an adapter for the same vault would.
+	nonisolated static let moveLeftoverLockBinding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+
+	/// Each call binds a new instance, as a relaunched extension would.
 	func createMoveLeftoverLock() -> VaultMoveLeftoverLock {
-		return VaultMoveLeftoverLock(binding: MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault")), manager: moveLeftoverLockManagerMock)
+		return VaultMoveLeftoverLock(binding: Self.moveLeftoverLockBinding, manager: moveLeftoverLockManagerMock)
+	}
+
+	/// Activates `lock` for a new generation, as an unlocked adapter would.
+	func activateGeneration(of lock: VaultMoveLeftoverLock, provider: VaultProvider, maintenanceFlag: @escaping @Sendable () -> Bool = { false }) -> MoveLeftoverLockGeneration {
+		let token = UUID()
+		lock.activate(token: token, provider: provider, maintenanceFlag: maintenanceFlag)
+		return MoveLeftoverLockGeneration(lock: lock, token: token)
+	}
+
+	func createMoveLeftoverLockGeneration(provider: VaultProvider) -> MoveLeftoverLockGeneration {
+		return activateGeneration(of: createMoveLeftoverLock(), provider: provider)
 	}
 
 	func makeURLSessionTask() throws -> URLSessionDownloadTask {
@@ -459,7 +472,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard let itemMetadata = associatedItemMetadata[deletionTask.correspondingItem] else {
 				throw DBManagerError.missingItemMetadata
 			}
-			return DeletionTask(taskRecord: deletionTask, itemMetadata: itemMetadata, cloudPath: deletionTask.cloudPath)
+			return DeletionTask(itemMetadata: itemMetadata, cloudPath: deletionTask.cloudPath)
 		}
 	}
 
@@ -559,15 +572,23 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	}
 
 	/// @unchecked Sendable: all state is guarded by `lock`, because a provider call reads it concurrently
+	/// Keys entries by account and normalized vault path bytes, as `MoveLeftoverLockDBManager` does, so that an entry written under another binding stays invisible.
 	final class MoveLeftoverLockManagerMock: MoveLeftoverLockManager, @unchecked Sendable {
 		private let lock = NSLock()
-		private var operationIDs = [String]()
+		private var storedEntries = [(key: MoveLeftoverLockKey, entry: MoveLeftoverLockEntry)]()
+		private var recordedCalls = [String]()
 		private var addEntryError: Error?
 		private var removeEntryError: Error?
 		private var entriesError: Error?
+		private var removeEntryHandler: (() -> Void)?
 
 		var storedOperationIDs: [String] {
-			lock.withLock { operationIDs }
+			lock.withLock { storedEntries.map(\.entry.operationID) }
+		}
+
+		/// The `addEntry` and `removeEntry` calls that didn't throw, in call order.
+		var calls: [String] {
+			lock.withLock { recordedCalls }
 		}
 
 		func failAddEntry(with error: Error) {
@@ -578,36 +599,65 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			lock.withLock { removeEntryError = error }
 		}
 
-		func failEntries(with error: Error) {
+		/// Fails `entries` and `entriesWithReceipts`.
+		func failEntries(with error: Error?) {
 			lock.withLock { entriesError = error }
 		}
 
-		func addEntry(accountUID: String, vaultPath: CloudPath) throws -> String {
+		/// Runs `handler` after each successful `removeEntry`.
+		func onRemoveEntry(_ handler: @escaping () -> Void) {
+			lock.withLock { removeEntryHandler = handler }
+		}
+
+		/// Stores an entry with the receipt of `VaultProviderMock`, as a move's commit would.
+		@discardableResult
+		func seedEntry(receipt: Data = VaultProviderMock.encodedReceipt(), binding: MoveLeftoverLockBinding = CloudTaskExecutorTestCase.moveLeftoverLockBinding) -> String {
+			let operationID = UUID().uuidString
+			let key = MoveLeftoverLockKey(binding)
+			lock.withLock { storedEntries.append((key: key, entry: MoveLeftoverLockEntry(operationID: operationID, receipt: receipt))) }
+			return operationID
+		}
+
+		func addEntry(accountUID: String, vaultPath: CloudPath, receipt: Data) throws -> String {
 			try lock.withLock {
 				if let error = addEntryError {
 					throw error
 				}
+				recordedCalls.append("addEntry")
 				let operationID = UUID().uuidString
-				operationIDs.append(operationID)
+				storedEntries.append((key: Self.key(accountUID: accountUID, vaultPath: vaultPath), entry: MoveLeftoverLockEntry(operationID: operationID, receipt: receipt)))
 				return operationID
 			}
 		}
 
 		func removeEntry(operationID: String, accountUID: String, vaultPath: CloudPath) throws {
-			try lock.withLock {
+			let handler = try lock.withLock {
 				if let error = removeEntryError {
 					throw error
 				}
-				operationIDs.removeAll { $0 == operationID }
+				recordedCalls.append("removeEntry")
+				let key = Self.key(accountUID: accountUID, vaultPath: vaultPath)
+				storedEntries.removeAll { $0.key == key && $0.entry.operationID == operationID }
+				return removeEntryHandler
 			}
+			handler?()
+		}
+
+		func clearEntries() {
+			lock.withLock { storedEntries.removeAll() }
 		}
 
 		func entries(accountUID: String, vaultPath: CloudPath) throws -> [String] {
+			try entriesWithReceipts(accountUID: accountUID, vaultPath: vaultPath).map(\.operationID)
+		}
+
+		func entriesWithReceipts(accountUID: String, vaultPath: CloudPath) throws -> [MoveLeftoverLockEntry] {
 			try lock.withLock {
 				if let error = entriesError {
 					throw error
 				}
-				return operationIDs
+				let key = Self.key(accountUID: accountUID, vaultPath: vaultPath)
+				return storedEntries.filter { $0.key == key }.map(\.entry)
 			}
 		}
 
@@ -621,6 +671,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		func removeAllEntries(accountUID: String, vaultPath: CloudPath) throws {
 			throw MockError.notMocked
+		}
+
+		private static func key(accountUID: String, vaultPath: CloudPath) -> MoveLeftoverLockKey {
+			return MoveLeftoverLockKey(MoveLeftoverLockBinding(accountUID: accountUID, vaultPath: vaultPath))
 		}
 	}
 

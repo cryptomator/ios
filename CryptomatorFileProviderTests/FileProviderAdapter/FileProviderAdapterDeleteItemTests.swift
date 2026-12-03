@@ -98,40 +98,64 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 
 	// MARK: - Move Leftover Lock
 
-	func testLockedVaultRefusesFolderDeleteButNotFileDelete() async throws {
+	func testFolderDeleteProceedsOnceCleanupResolves() async throws {
+		let itemIdentifier = try cacheItem(type: .folder)
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+
+		try await adapter.deleteItem(withIdentifier: itemIdentifier)
+		await adapter.awaitWorkflows()
+		XCTAssertEqual(["cleanupMoveSource", "deleteFolder /Item"], provider.calls)
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	}
+
+	func testUnresolvedCleanupRefusesFolderDeleteButNotFileDelete() async throws {
+		try await assertFolderDeleteIsRefused { provider in
+			provider.responses.cleanupMoveSource = { _ in .unresolved }
+		}
+	}
+
+	func testFailedCleanupRefusesFolderDelete() async throws {
+		try await assertFolderDeleteIsRefused { provider in
+			provider.responses.cleanupMoveSource = { _ in
+				throw CloudProviderError.noInternetConnection
+			}
+		}
+	}
+
+	private func assertFolderDeleteIsRefused(configuring configure: (VaultProviderMock) -> Void, file: StaticString = #filePath, line: UInt = #line) async throws {
 		let folderMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let fileMetadata = ItemMetadata(id: 3, name: "test.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata([folderMetadata, fileMetadata])
-		let moveLeftoverLock = createMoveLeftoverLock()
-		_ = try moveLeftoverLockManagerMock.addEntry(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
-		let provider = CloudProviderErrorMock()
-		provider.deleteFileResponse = { _ in }
-		let adapter = createAdapter(provider: provider, moveLeftoverLock: moveLeftoverLock)
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		configure(provider)
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
 
-		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))) { error in
-			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError).domain)
-			XCTAssertEqual(MoveLeftoverLockError.folderDeletionLocked(name: "Folder").localizedDescription, error.localizedDescription)
+		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)), file: file, line: line) { error in
+			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError).domain, file: file, line: line)
+			XCTAssertEqual(CocoaError.Code.fileWriteNoPermission.rawValue, (error as NSError).code, file: file, line: line)
+			XCTAssertEqual(MoveLeftoverLockError.folderDeletionLocked(name: "Folder").localizedDescription, error.localizedDescription, file: file, line: line)
 		}
-		XCTAssertNil(deletionTaskManagerMock.deletionTasks[2])
-		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
+		XCTAssertNil(deletionTaskManagerMock.deletionTasks[2], file: file, line: line)
+		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2], file: file, line: line)
 
+		let callsBeforeFileDelete = provider.calls.count
 		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3))
 		await adapter.awaitWorkflows()
-		XCTAssertEqual([3], metadataManagerMock.removedMetadataID)
+		XCTAssertEqual(["deleteFile /test.txt"], Array(provider.calls.dropFirst(callsBeforeFileDelete)), file: file, line: line)
+		XCTAssertEqual([3], metadataManagerMock.removedMetadataID, file: file, line: line)
 	}
 
 	func testUnlockedBoundVaultDeletesFolder() async throws {
 		let itemIdentifier = try cacheItem(type: .folder)
-		let folderDeleted = OSAllocatedUnfairLock(initialState: false)
-		let provider = CloudProviderErrorMock()
-		provider.deleteFolderResponse = { _ in
-			folderDeleted.withLock { $0 = true }
-		}
-		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLock())
+		let provider = VaultProviderMock()
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
 
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		await adapter.awaitWorkflows()
-		XCTAssert(folderDeleted.withLock { $0 })
+		XCTAssertEqual(["deleteFolder /Item"], provider.calls)
 		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
 	}
@@ -140,7 +164,8 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		let itemIdentifier = try cacheItem(type: .folder)
 		// Only the first read fails, so a lock check that skipped it would delete the folder with the second read.
 		metadataManagerMock.getCachedMetadataForNextThrowableError = CloudTaskTestError.correctPassthrough
-		let adapter = createAdapter(provider: CloudProviderErrorMock(), moveLeftoverLock: createMoveLeftoverLock())
+		let provider = VaultProviderMock()
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
 
 		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: itemIdentifier)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {

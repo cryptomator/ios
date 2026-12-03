@@ -14,9 +14,9 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<Void>?
 	private let provider: CloudProvider
 	private let itemMetadataManager: ItemMetadataManager
-	private let moveLeftoverLock: VaultMoveLeftoverLock?
+	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 
-	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, moveLeftoverLock: VaultMoveLeftoverLock?) {
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, moveLeftoverLock: MoveLeftoverLockGeneration?) {
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
 		self.moveLeftoverLock = moveLeftoverLock
@@ -38,12 +38,30 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 		case .file:
 			try await provider.deleteFile(at: cloudPath)
 		case .folder:
-			if moveLeftoverLock?.isLocked() == true {
-				throw MoveLeftoverLockError.folderDeletionLocked(name: itemMetadata.name)
+			if let moveLeftoverLock = moveLeftoverLock {
+				try await moveLeftoverLock.lock.withFolderMutation(token: moveLeftoverLock.token, refusal: .folderDeletionLocked(name: itemMetadata.name)) { _ in
+					try await deleteFolderInLockedVault(itemMetadata, at: cloudPath)
+				}
+			} else {
+				try await provider.deleteFolder(at: cloudPath)
 			}
-			try await provider.deleteFolder(at: cloudPath)
 		default:
 			throw FileProviderAdapterError.unsupportedItemType
+		}
+	}
+
+	/// The cleanup that runs before this delete can remove the folder's reference, so `itemNotFound` counts as deleted. A metadata read has to confirm it, because `deleteFolder` also throws `itemNotFound` for a folder that exists but can't be listed.
+	private func deleteFolderInLockedVault(_ itemMetadata: ItemMetadata, at cloudPath: CloudPath) async throws {
+		do {
+			try await provider.deleteFolder(at: cloudPath)
+		} catch CloudProviderError.itemNotFound {
+			do {
+				_ = try await provider.fetchItemMetadata(at: cloudPath)
+			} catch CloudProviderError.itemNotFound {
+				DDLogInfo("Deleted folder \(itemMetadata.id ?? -1) was already gone in the cloud")
+				return
+			}
+			throw CloudProviderError.itemNotFound
 		}
 	}
 

@@ -614,6 +614,7 @@
         { "path": "PermissionProviderImplTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "UnlockMonitorTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "URL+NameCollisionExtensionTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+        { "path": "VaultMoveLeftoverLockTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkflowDependencyFactoryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkflowOrderingTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkingSetEnumerationTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -702,6 +703,7 @@
             { "path": "SessionTaskRegistratorMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UnlockMonitorTaskExecutorMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UploadTaskManagerMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "VaultProviderMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "WorkingSetObservingMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
           ],
         }, {
@@ -710,7 +712,9 @@
           "children": [
             { "path": "CacheManagingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "LogLevelUpdatingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "MaintenanceModeHelperServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UploadRetryingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "VaultLockingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
           ],
         },
       ],
@@ -855,6 +859,8 @@
         { "path": "CloudProviderType+AccountRecoveryTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "DefaultAccountReauthenticationBehaviorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultListViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "VaultDetailViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "VaultDetailViewModelMoveLeftoverTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultUnlockingMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVAuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         {

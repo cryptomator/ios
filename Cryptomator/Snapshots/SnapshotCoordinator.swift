@@ -97,6 +97,10 @@ private nonisolated class SnapshotVaultLockingMock: NSObject, VaultLocking {
 		reply(true)
 	}
 
+	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Int) -> Void) {
+		reply(MoveLeftoverCheckStatus.noEntries.rawValue)
+	}
+
 	var serviceName: NSFileProviderServiceName = .init("org.cryptomator.ios.vault-locking")
 
 	func makeListenerEndpoint() throws -> NSXPCListenerEndpoint {
