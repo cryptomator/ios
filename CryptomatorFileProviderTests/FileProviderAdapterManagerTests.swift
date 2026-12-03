@@ -156,9 +156,9 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 	private func assertUnlockCleansUpSeededEntry(providing setProvider: (VaultProviderMock) -> Void, unlock: () throws -> Void) async throws {
 		let provider = VaultProviderMock()
-		let cleanupStarted = XCTestExpectation(description: "Cleanup started")
+		let cleanupStarted = OneShotSignal<Void>()
 		provider.responses.cleanupMoveSource = { _ in
-			cleanupStarted.fulfill()
+			cleanupStarted.fulfill(())
 			return .resolved
 		}
 		setProvider(provider)
@@ -171,16 +171,19 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let lock = try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID))
 		XCTAssert(lock.hasActiveProvider)
 		XCTAssertNotNil(adapterCacheMock.cacheItemIdentifierReceivedArguments?.item.moveLeftoverLockActivation)
-		await fulfillment(of: [cleanupStarted], timeout: 5.0)
+		let cleanupDrained = XCTestExpectation(description: "Cleanup drained")
+		Task { @MainActor in
+			try await cleanupStarted.value
+			// Queues behind the running cleanup on the vault's mutex instead of polling the database.
+			try await lock.drainForMaintenance {}
+			cleanupDrained.fulfill()
+		}
+		await fulfillment(of: [cleanupDrained], timeout: 5.0)
 		let binding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
 		let manager = withDependencies {
 			$0.database = lockDatabase
 		} operation: {
 			MoveLeftoverLockDBManager()
-		}
-		let deadline = Date().addingTimeInterval(5.0)
-		while try !manager.entries(accountUID: binding.accountUID, vaultPath: binding.vaultPath).isEmpty, Date() < deadline {
-			try await Task.sleep(for: .milliseconds(20))
 		}
 		XCTAssert(try manager.entries(accountUID: binding.accountUID, vaultPath: binding.vaultPath).isEmpty)
 	}

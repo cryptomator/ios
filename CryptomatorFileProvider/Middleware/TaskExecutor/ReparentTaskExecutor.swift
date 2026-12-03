@@ -83,10 +83,10 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
 	}
 
-	/// `itemAlreadyExists` arrives unwrapped only before a bound folder move's commit point, so the move copied nothing.
+	/// A provider throws `invalidPath` before sending any request, and a bound folder move rethrows `itemAlreadyExists` unwrapped only before its commit point, so the move copied nothing.
 	private static func isRefusedBeforeMoving(_ error: Error) -> Bool {
 		switch error {
-		case CloudProviderError.itemAlreadyExists, MoveLeftoverLockError.folderMoveLocked:
+		case CloudProviderError.itemAlreadyExists, CloudProviderError.invalidPath, MoveLeftoverLockError.folderMoveLocked:
 			return true
 		default:
 			return false

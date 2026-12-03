@@ -153,14 +153,14 @@ final class VaultMoveLeftoverLock {
 			DDLogError("Cleaning up move leftover lock \(entry.operationID) failed with error: \(error), so it stays in place")
 			return false
 		}
+		// An evicted provider's result fails the pass, whatever it was. Another provider's directory-ID cache may still name a source it cleaned up, so only the active provider's own cleanup removes an entry.
+		guard isActive(activation.token) else {
+			DDLogInfo("Move leftover lock \(entry.operationID) was checked by an evicted provider, so it stays in place")
+			return false
+		}
 		guard result == .resolved else {
 			DDLogInfo("Move leftover lock \(entry.operationID) is unresolved, so it stays in place")
 			return true
-		}
-		// Another provider's directory-ID cache may still name the cleaned-up source, so only the active provider's own cleanup removes the entry.
-		guard isActive(activation.token) else {
-			DDLogInfo("Move leftover lock \(entry.operationID) was resolved by an evicted provider, so it stays in place")
-			return false
 		}
 		do {
 			try manager.removeEntry(operationID: entry.operationID, accountUID: binding.accountUID, vaultPath: binding.vaultPath)

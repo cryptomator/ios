@@ -180,6 +180,19 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	func testMissingReplyFailsAtDeadlineAndReleasesConnection() async throws {
+		try await withTestDependencies {
+			try self.seedEntry()
+			let viewModel = try await self.createUnlockedViewModelWithEntry(moveLeftoverCheckTimeout: .milliseconds(100))
+			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = nil
+			let connectionReleased = XCTestExpectation(description: "Connection released")
+			self.fileProviderConnectorMock.doneHandler = { connectionReleased.fulfill() }
+			await viewModel.checkMoveLeftovers()
+			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed"), self.moveLeftoverFooter(of: viewModel))
+			await self.fulfillment(of: [connectionReleased], timeout: 1.0)
+		}
+	}
+
 	func testLockStateChangedElsewhereUpdatesSectionBeforeReturning() async throws {
 		try await withTestDependencies {
 			try self.seedEntry()

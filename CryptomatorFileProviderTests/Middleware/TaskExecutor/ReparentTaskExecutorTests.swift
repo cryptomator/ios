@@ -151,18 +151,11 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	func testFolderMoveRefusedBeforeCommitPutsItemBack() async throws {
-		let provider = VaultProviderMock()
-		provider.responses.moveFolder = { _, _, _ in
-			throw CloudProviderError.itemAlreadyExists
-		}
-		let reparentTask = try createReparentTask(type: .folder)
-		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
-		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
+		try await assertFolderMoveRefusedBeforeCommitPutsItemBack(with: .itemAlreadyExists)
+	}
 
-		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
-		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
-		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
+	func testFolderMoveIntoAliasRefusedBeforeCommitPutsItemBack() async throws {
+		try await assertFolderMoveRefusedBeforeCommitPutsItemBack(with: .invalidPath)
 	}
 
 	func testFolderMoveTakenAfterCommitKeepsItemAndEntry() async throws {
@@ -214,6 +207,21 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 			XCTAssertEqual(NSFileProviderError.serverUnreachable.rawValue, (error as NSError).code)
 		}
 		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
+	}
+
+	private func assertFolderMoveRefusedBeforeCommitPutsItemBack(with refusal: CloudProviderError) async throws {
+		let provider = VaultProviderMock()
+		provider.responses.moveFolder = { _, _, _ in
+			throw refusal
+		}
+		let reparentTask = try createReparentTask(type: .folder)
+		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
+		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
+
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
 	}
 
 	private func assertMoveWithSourceRemainingFinalizesWithoutLock(type: CloudItemType, bound: Bool) async throws {

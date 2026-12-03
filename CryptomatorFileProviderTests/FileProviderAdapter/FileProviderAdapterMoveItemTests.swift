@@ -552,7 +552,10 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let generation = createMoveLeftoverLockGeneration(provider: provider)
 		let adapter = createAdapter(provider: provider, moveLeftoverLock: generation)
 
-		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "taken"))
+		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "taken")) { error in
+			XCTAssertEqual(NSFileProviderErrorDomain, (error as NSError).domain)
+			XCTAssertEqual(NSFileProviderError.filenameCollision.rawValue, (error as NSError).code)
+		}
 		moveLeftoverLockManagerMock.seedEntry()
 		_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
 		await adapter.awaitWorkflows()

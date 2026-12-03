@@ -273,7 +273,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		refreshMoveLeftoverState()
 	}
 
-	/// Ends at the deadline even if the connection to the File Provider extension never comes up.
+	/// Ends at the deadline even if the connection to the File Provider extension never comes up or never replies.
 	private func requestMoveLeftoverCleanup() async -> MoveLeftoverCheckStatus {
 		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
 		let fileProviderConnector = fileProviderConnector
@@ -300,7 +300,11 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			guard !deadlinePassed.withLock({ $0 }) else {
 				return
 			}
-			await status.fulfill(xpc.proxy.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier))
+			xpc.proxy.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier) { @Sendable rawStatus in
+				status.fulfill(MoveLeftoverCheckStatus(rawValue: rawStatus) ?? .checkFailed)
+			}
+			// Holds the connection until the reply or the deadline, because a broken connection never replies.
+			_ = try? await status.value
 		}
 		let result = (try? await status.value) ?? .checkFailed
 		deadline.cancel()

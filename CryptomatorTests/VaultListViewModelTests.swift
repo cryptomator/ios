@@ -261,11 +261,15 @@ class VaultLockingMock: VaultLocking {
 		reply(unlockedVaults.contains(domainIdentifier))
 	}
 
-	var cleanUpMoveLeftoversReturnValue = MoveLeftoverCheckStatus.noEntries
+	/// `nil` never replies, as when the connection breaks.
+	var cleanUpMoveLeftoversReturnValue: MoveLeftoverCheckStatus? = .noEntries
 	var cleanUpMoveLeftoversReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
 
 	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Int) -> Void) {
 		cleanUpMoveLeftoversReceivedDomainIdentifiers.append(domainIdentifier)
+		guard let cleanUpMoveLeftoversReturnValue else {
+			return
+		}
 		reply(cleanUpMoveLeftoversReturnValue.rawValue)
 	}
 

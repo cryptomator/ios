@@ -50,12 +50,4 @@ public extension VaultLocking {
 			})
 		}
 	}
-
-	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier) async -> MoveLeftoverCheckStatus {
-		await withCheckedContinuation { continuation in
-			self.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier, reply: { status in
-				continuation.resume(returning: MoveLeftoverCheckStatus(rawValue: status) ?? .checkFailed)
-			})
-		}
-	}
 }

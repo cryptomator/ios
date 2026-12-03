@@ -186,10 +186,9 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(2, moveLeftoverLockManagerMock.storedOperationIDs.count)
 	}
 
-	func testEvictionDuringUnresolvedCleanupSkipsRemainingEntriesAndFails() async {
+	func testEvictionDuringUnresolvedCleanupOfOnlyEntryFails() async {
 		let lock: VaultMoveLeftoverLock = self.lock
-		moveLeftoverLockManagerMock.seedEntry(receipt: VaultProviderMock.encodedReceipt(sourceName: "first"))
-		moveLeftoverLockManagerMock.seedEntry(receipt: VaultProviderMock.encodedReceipt(sourceName: "second"))
+		moveLeftoverLockManagerMock.seedEntry()
 		let evictedToken = generation.token
 		provider.responses.cleanupMoveSource = { _ in
 			lock.deactivate(token: evictedToken)
@@ -197,7 +196,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		}
 		let outcome = await lock.cleanUp()
 		XCTAssertEqual(.failed, outcome)
-		XCTAssertEqual([VaultProviderMock.receipt(sourceName: "first")], provider.cleanedUpReceipts)
+		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
 	}
 
 	// MARK: Mutex
