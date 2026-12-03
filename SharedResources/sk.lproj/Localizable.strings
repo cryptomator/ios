@@ -113,7 +113,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Heslo ktoré bolo uložené pre %@ je nesprávne. Prosím skúste znovu a vložte Vaše heslo pre znovu povolenie %@.";
 "fileProvider.error.defaultLock.title" = "Odomknutie požadované";
 "fileProvider.error.defaultLock.message" = "K prístupu a videniu obsahu Vášho trezora, musí byť odomknutý.";
-"fileprovider.error.unauthorized.text" = "Pristúp k Vášmu trezoru „%@\" bol zamietnutý. Otvorte hlavnú aplikáciu pre kontrolu pripojenia a v prípade potreby znovu sa autentizujte.";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator stratil prístup k priečinku vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "fileProvider.error.vaultFolderNotFound.text" = "Priečinok vášho trezoru „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "fileProvider.error.hubVaultFolderNotFound.text" = "Priečinok vášho úložiska Hub s názvom „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, odstráňte úložisko zo zoznamu úložisk a znova ho pridajte z nového umiestnenia.";
