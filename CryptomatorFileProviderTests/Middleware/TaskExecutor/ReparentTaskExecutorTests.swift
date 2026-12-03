@@ -12,6 +12,8 @@ import XCTest
 @testable import CryptomatorFileProvider
 
 class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
+	private let targetParentID: Int64 = 3
+
 	func testMoveFileInCloud() async throws {
 		let sourceCloudPath = CloudPath("/Test.txt")
 		let targetCloudPath = CloudPath("/Folder/Test.txt")
@@ -112,7 +114,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		XCTAssertEqual(["moveFile /Test /Folder/Test"], provider.calls)
+		XCTAssertEqual(["moveFile /Test /Folder/Moved"], provider.calls)
 		XCTAssert(moveLeftoverLockManagerMock.calls.isEmpty)
 	}
 
@@ -174,7 +176,8 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 			XCTAssertEqual(.itemAlreadyExists, error as? CloudProviderError)
 		}
 		XCTAssertNotNil(reparentTaskManagerMock.reparentTasks[2])
-		XCTAssertEqual("Test", reparentTask.itemMetadata.name)
+		XCTAssertEqual("Moved", reparentTask.itemMetadata.name)
+		XCTAssertEqual(targetParentID, reparentTask.itemMetadata.parentID)
 		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
 	}
 
@@ -187,7 +190,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
 
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
-		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		assertPutBackAtSource(item)
 		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
 		XCTAssertEqual(["cleanupMoveSource"], provider.calls)
 	}
@@ -209,7 +212,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
 	}
 
-	private func assertFolderMoveRefusedBeforeCommitPutsItemBack(with refusal: CloudProviderError) async throws {
+	private func assertFolderMoveRefusedBeforeCommitPutsItemBack(with refusal: CloudProviderError, file: StaticString = #filePath, line: UInt = #line) async throws {
 		let provider = VaultProviderMock()
 		provider.responses.moveFolder = { _, _, _ in
 			throw refusal
@@ -219,9 +222,15 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
 
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
-		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
-		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
+		assertPutBackAtSource(item, file: file, line: line)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2], file: file, line: line)
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty, file: file, line: line)
+	}
+
+	private func assertPutBackAtSource(_ item: FileProviderItem, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode, file: file, line: line)
+		XCTAssertEqual("Test", item.metadata.name, file: file, line: line)
+		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, item.metadata.parentID, file: file, line: line)
 	}
 
 	private func assertMoveWithSourceRemainingFinalizesWithoutLock(type: CloudItemType, bound: Bool) async throws {
@@ -243,10 +252,10 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	private func createReparentTask(type: CloudItemType) throws -> ReparentTask {
 		let sourceCloudPath = CloudPath("/Test")
-		let targetCloudPath = CloudPath("/Folder/Test")
-		let itemMetadata = ItemMetadata(id: 2, name: "Test", type: type, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		let targetCloudPath = CloudPath("/Folder/Moved")
+		let itemMetadata = ItemMetadata(id: 2, name: "Moved", type: type, size: nil, parentID: targetParentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(itemMetadata)
-		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
+		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, newParentID: targetParentID)
 		return ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
 	}
 
