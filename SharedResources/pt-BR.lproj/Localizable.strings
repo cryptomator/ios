@@ -106,7 +106,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A senha salva em %@ está incorreta. Tente novamente e digite sua senha para reativar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para acessar e mostrar o conteúdo do seu cofre, é preciso desbloqueá-lo.";
-"fileprovider.error.unauthorized.text" = "O acesso ao seu cofre \"%@\" foi negado. Abra o aplicativo principal para verificar sua conexão e autenticar novamente, se necessário.";
 "fileProvider.error.moveIntoOwnSubfolder" = "Uma pasta não pode ser movida para dentro dela mesma ou para uma de suas subpastas.";
 "fileProvider.error.moveLeftoverLock" = "\"%@\" não pode ser apagado porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Apagar pastas pode acabar apagando os arquivos da pasta que foi movida. Abra o cofre no Cryptomator para saber o que fazer.";
 "fileProvider.error.moveLeftoverLock.move" = "\"%@\" não pode ser renomeado ou movido porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Alterar pastas pode apagar os arquivos da pasta movida. Abra o cofre no Cryptomator para saber o que fazer.";
