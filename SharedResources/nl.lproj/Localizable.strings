@@ -117,7 +117,6 @@
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator verloor de toegang tot de map van kluis \"%@\", bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 "fileProvider.error.vaultFolderNotFound.text" = "De map van je kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 "fileProvider.error.hubVaultFolderNotFound.text" = "De map van je Hub kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de kluis lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
-"fileProvider.error.moveLeftoverLock" = "\"%@\" kan niet worden verwijderd, omdat een eerdere verplaatsing in deze kluis bestanden in de cloud kan hebben achtergelaten. Verwijderen van mappen kan de bestanden van de verplaatste map wissen. Neem contact op met Cryptomator Support voor hulp.";
 "fileProvider.error.unlockButton" = "Ontgrendel";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
@@ -234,6 +233,9 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement beheren";
 
 "relinkVault.detectedVault.relink" = "Koppel deze map";
+"relinkVault.detectedVault.text" = "Cryptomator detecteerde de kluis \"%@\".\nWil je jouw kluis koppelen aan deze map?";
+"relinkVault.error.differentVault" = "De geselecteerde map bevat een andere kluis. Als je de kluis in deze map wil gebruiken, verwijder deze kluis dan uit de lijst en voeg deze opnieuw toe.";
+"relinkVault.progress" = "Koppelen…";
 
 "settings.title" = "Instellingen";
 "settings.aboutCryptomator" = "Over Cryptomator";
@@ -339,6 +341,7 @@
 "vaultDetail.button.changeVaultPassword" = "Wijzig wachtwoord";
 "vaultDetail.button.lock" = "Nu vergrendelen";
 "vaultDetail.button.moveVault" = "Verplaatsen";
+"vaultDetail.button.relinkVault" = "Kluis map lokaliseren";
 "vaultDetail.button.removeVault" = "Verwijder uit lijst";
 "vaultDetail.button.renameVault" = "Naam wijzigen";
 "vaultDetail.button.shareVault" = "Kluis delen";
@@ -356,6 +359,9 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "De kluis is verplaatst, maar sommige bestanden konden niet worden verwijderd uit \"%@\". Je kunt die map in je cloudopslag verwijderen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator heeft een bestaande kluis gedetecteerd op deze locatie.\nOm uw kluis te verplaatsen, ga terug en kies een andere map.";
 "vaultDetail.moveVault.progress" = "Verplaatsen…";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator verloor de toegang tot de kluismap, bijvoorbeeld na het installeren van een nieuwe iPhone. Zoek de kluismap om weer toegang te krijgen tot je kluis.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Zoek de kluismap om weer toegang te krijgen tot uw kluis.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Om weer toegang te krijgen tot deze Hub kluis, verwijder deze uit de lijst en voeg deze opnieuw toe vanaf de nieuwe locatie.";
 "vaultDetail.removeVault.footer" = "Dit verwijdert alleen de kluis uit de lijst en verwijdert geen versleutelde bestanden.";
 "vaultDetail.renameVault.progress" = "Naam wijzigen…";
 "vaultDetail.unlocked.footer" = "Je kluis is momenteel ontgrendeld in de Bestandenapp.";
@@ -365,6 +371,10 @@
 "vaultList.emptyList.message" = "Klik hier om een kluis toe te voegen";
 "vaultList.remove.alert.title" = "Verwijder Kluis?";
 "vaultList.remove.alert.message" = "Dit verwijdert alleen de kluis uit de lijst. Er worden geen versleutelde gegevens verwijderd. U kunt de kluis later opnieuw toevoegen.";
+"vaultList.cell.vaultFolderNotFound" = "Kluismap niet gevonden";
+
+"vaultManager.error.vaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluismap\".";
+"vaultManager.error.hubVaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "De kluisconfiguratie wordt niet ondersteund. Zorg ervoor dat u de nieuwste versie van Cryptomator gebruikt.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Kluisversie %ld wordt niet ondersteund. Deze kluis is gemaakt met een oudere of nieuwere versie van Cryptomator.";
