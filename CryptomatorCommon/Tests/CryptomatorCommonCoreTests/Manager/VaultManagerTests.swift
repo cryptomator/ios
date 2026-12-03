@@ -133,6 +133,7 @@ class VaultManagerTests: XCTestCase {
 
 		let uploadedRootDirIdFile = try getUploadedData(at: CloudPath(cloudProviderMock.createdFolders[3]).appendingPathComponent("dirid.c9r"))
 		XCTAssertEqual(68, uploadedRootDirIdFile.count)
+		assertLocalFilesInRemovedScratchFolders(expectedFolderCount: 1)
 	}
 
 	func testCreateNewVaultClearsStaleLocks() async throws {
@@ -204,6 +205,46 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(220, savedVaultConfig.shorteningThreshold)
 		XCTAssertEqual(.sivCtrMac, savedVaultConfig.cipherCombo)
 		XCTAssertEqual(8, savedVaultConfig.format)
+		assertLocalFilesInRemovedScratchFolders(expectedFolderCount: 1)
+	}
+
+	func testCreateFromExistingWithWrongPasswordRemovesDownloads() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultPath = CloudPath("/ExistingVault/")
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "pw")
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("vault.cryptomator").path] = try createVaultConfigToken()
+
+		let vaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
+		await XCTAssertThrowsAsyncError(try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails, password: "wrong", storePasswordInKeychain: false)) { error in
+			XCTAssertEqual(.invalidPassphrase, error as? MasterkeyFileError)
+		}
+		XCTAssertEqual(2, cloudProviderMock.downloadFileFromToCallsCount)
+		assertLocalFilesInRemovedScratchFolders()
+	}
+
+	func testGetUnverifiedVaultConfig() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultPath = CloudPath("/ExistingVault/")
+		let token = try createVaultConfigToken()
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("vault.cryptomator").path] = token
+
+		let downloadedVaultConfig = try await manager.getUnverifiedVaultConfig(delegateAccountUID: delegateAccountUID, vaultItem: VaultDetails(name: "ExistingVault", vaultPath: vaultPath))
+		XCTAssertEqual(token, downloadedVaultConfig.token)
+		assertLocalFilesInRemovedScratchFolders()
+	}
+
+	func testDownloadMasterkeyFile() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultPath = CloudPath("/ExistingVault/")
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = masterkeyFileData
+
+		let downloadedMasterkeyFile = try await manager.downloadMasterkeyFile(delegateAccountUID: delegateAccountUID, vaultItem: VaultDetails(name: "ExistingVault", vaultPath: vaultPath))
+		XCTAssertEqual(masterkeyFileData, downloadedMasterkeyFile.masterkeyFileData)
+		assertLocalFilesInRemovedScratchFolders()
 	}
 
 	func testCreateLegacyFromExisting() async throws {
@@ -241,6 +282,7 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(masterkey, savedMasterkey)
 		XCTAssertEqual(1, managerMock.addedFileProviderDomainDisplayName.count)
 		XCTAssertEqual(vaultPath.lastPathComponent, managerMock.addedFileProviderDomainDisplayName[vaultUID])
+		assertLocalFilesInRemovedScratchFolders()
 	}
 
 	// MARK: Manual Unlock
@@ -610,6 +652,7 @@ class VaultManagerTests: XCTestCase {
 
 		try await manager.changePassphrase(oldPassphrase: oldPassphrase, newPassphrase: newPassphrase, forVaultUID: vaultUID)
 		try assertChangedPassphrase(from: oldPassphrase, to: newPassphrase)
+		assertLocalFilesInRemovedScratchFolders()
 	}
 
 	func testChangePassphraseWithSavedPassword() async throws {
@@ -736,6 +779,8 @@ class VaultManagerTests: XCTestCase {
 		let target = try await checkRelinkTarget()
 		XCTAssertEqual(.match, target.match)
 		XCTAssertEqual(targetMasterkeyFileData, target.masterkeyFileData)
+		XCTAssertEqual(["masterkey.cryptomator", "vault.cryptomator"], cloudProviderMock.downloadFileFromToReceivedInvocations.map(\.cloudPath.lastPathComponent))
+		assertLocalFilesInRemovedScratchFolders(expectedFolderCount: 2)
 	}
 
 	func testCheckRelinkTargetRefusesLegacyMasterkeyNextToVaultConfig() async throws {
@@ -1045,6 +1090,19 @@ class VaultManagerTests: XCTestCase {
 		}
 		XCTAssertEqual(masterkey.rawKey, uploadedMasterkey.rawKey)
 		try assertUpdatedVaultCache(with: uploadedMasterkeyFileData)
+	}
+
+	private func assertLocalFilesInRemovedScratchFolders(expectedFolderCount: Int? = nil, file: StaticString = #filePath, line: UInt = #line) {
+		let localURLs = cloudProviderMock.uploadFileFromToReplaceExistingReceivedInvocations.map(\.localURL) + cloudProviderMock.downloadFileFromToReceivedInvocations.map(\.localURL)
+		XCTAssertFalse(localURLs.isEmpty, file: file, line: line)
+		let scratchFolders = Set(localURLs.map { $0.deletingLastPathComponent() })
+		if let expectedFolderCount {
+			XCTAssertEqual(expectedFolderCount, scratchFolders.count, file: file, line: line)
+		}
+		for scratchFolder in scratchFolders {
+			XCTAssertEqual(AppTemporaryDirectory.url().path, scratchFolder.deletingLastPathComponent().path, file: file, line: line)
+			XCTAssertFalse(FileManager.default.fileExists(atPath: scratchFolder.path), file: file, line: line)
+		}
 	}
 
 	private func getUploadedMasterkeyFileData() throws -> Data {

@@ -102,6 +102,7 @@ class VaultDBCacheTests: XCTestCase {
 		XCTAssertEqual(2, cloudProviderMock.downloadFileFromToCallsCount)
 		assertFetchItemMetadataCalledForVaultConfigAndMasterkey()
 		assertDownloadedVaultConfigAndMasterkey()
+		assertDownloadsInRemovedScratchFolders()
 	}
 
 	func testRefreshCacheUpdatedMasterkeyMissingVaultConfig() async throws {
@@ -372,6 +373,15 @@ class VaultDBCacheTests: XCTestCase {
 
 	private func assertDownloadedOnlyVaultConfig() {
 		XCTAssertEqual([CloudPath("/Vault/vault.cryptomator")], cloudProviderMock.downloadFileFromToReceivedInvocations.map { $0.cloudPath })
+	}
+
+	private func assertDownloadsInRemovedScratchFolders() {
+		let scratchFolders = cloudProviderMock.downloadFileFromToReceivedInvocations.map { $0.localURL.deletingLastPathComponent() }
+		XCTAssertEqual(2, Set(scratchFolders).count)
+		for scratchFolder in scratchFolders {
+			XCTAssertEqual(AppTemporaryDirectory.url().path, scratchFolder.deletingLastPathComponent().path)
+			XCTAssertFalse(FileManager.default.fileExists(atPath: scratchFolder.path))
+		}
 	}
 
 	private func assertDownloadedOnlyMasterkey() {

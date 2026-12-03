@@ -847,6 +847,7 @@
         { "path": "MoveVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RenameVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "S3AuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "SettingsCoordinatorLogArchiveTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "XPCCacheControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SetVaultNameViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
