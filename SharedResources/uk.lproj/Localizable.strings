@@ -114,6 +114,12 @@
 "fileProvider.error.defaultLock.title" = "Потрібно розблокувати";
 "fileProvider.error.defaultLock.message" = "Щоб отримати доступ та переглянути вміст сховища, його потрібно розблокувати.";
 "fileprovider.error.unauthorized.text" = "Доступ до вашого сховища «%@» заборонено. Відкрийте основну програму, щоб перевірити підключення та, за потреби, пройти автентифікацію знову.";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator втратив доступ до папки вашого сховища «%@», наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
+"fileProvider.error.vaultFolderNotFound.text" = "Не вдалося знайти папку вашого сховища «%@». Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
+"fileProvider.error.hubVaultFolderNotFound.text" = "Не вдалося знайти папку вашого сховища Hub «%@». Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, видаліть сховище зі списку та додайте його знову з нового розташування.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Папку не можна перемістити до неї самої або до однієї з її вкладених папок.";
+"fileProvider.error.moveLeftoverLock" = "Не вдалося видалити «%@», оскільки під час попереднього переміщення в цьому сховищі деякі файли могли залишитися в хмарному сховищі. Видалення папок може призвести до втрати файлів переміщеної папки. Відкрийте сховище в Cryptomator, щоб дізнатися, що робити далі.";
+"fileProvider.error.moveLeftoverLock.move" = "Не вдалося перейменувати або перемістити «%@», оскільки під час попереднього переміщення в цьому сховищі деякі файли могли залишитися в хмарному сховищі. Зміна папок може призвести до втрати файлів переміщеної папки. Відкрийте сховище в Cryptomator, щоб дізнатися, що робити далі.";
 "fileProvider.error.unlockButton" = "Розблокувати";
 "fileProvider.clearFileFromCache.title" = "Очистити файл з кешу";
 "fileProvider.clearFileFromCache.message" = "Це лише видаляє локальний файл з вашого пристрою, але не видаляє його з хмари.";
@@ -178,6 +184,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Обрана папка не є сховищем. Будь ласка, спробуйте ще раз, вибравши іншу папку.";
 "localFileSystemAuthentication.info.footer" = "Файлові провайдери, які затінено, не підтримують «вибір папок». Це не є обмеженням Cryptomator.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator втратив доступ до папки сховища, наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
+
 "maintenanceModeError.runningCloudTask" = "Операцію неможливо виконати, оскільки спочатку мають завершитися інші фонові операції для цього сховища. Будь ласка, спробуйте пізніше.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Не вдалося отримати необхідні дозволи для доступу до ресурсів. Будь ласка, спробуйте використати інший обліковий запис.";
@@ -233,6 +241,11 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Безстрокова ліцензія активована";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Щоб припинити подальше списання коштів, будь ласка, скасуйте свою річну підписку.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Керувати підпискою";
+
+"relinkVault.detectedVault.relink" = "Прив’язати цю папку";
+"relinkVault.detectedVault.text" = "Cryptomator виявив сховище «%@».\nБажаєте прив’язати сховище до цієї папки?";
+"relinkVault.error.differentVault" = "Вибрана папка містить інше сховище. Якщо ви хочете використовувати сховище в цій папці, видаліть це сховище зі списку та додайте його знову.";
+"relinkVault.progress" = "Прив’язування…";
 
 "settings.title" = "Налаштування";
 "settings.aboutCryptomator" = "Про Cryptomator";
@@ -338,6 +351,7 @@
 "vaultDetail.button.changeVaultPassword" = "Змінити пароль";
 "vaultDetail.button.lock" = "Заблокувати зараз";
 "vaultDetail.button.moveVault" = "Перемістити";
+"vaultDetail.button.relinkVault" = "Знайти папку сховища";
 "vaultDetail.button.removeVault" = "Вилучити зі списку сховищ";
 "vaultDetail.button.renameVault" = "Перейменувати";
 "vaultDetail.button.shareVault" = "Поділитися сховищем";
@@ -352,9 +366,17 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Розблокування буде потрібно, якщо ваше сховище простоюватиме більше %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Розблокування не буде потрібне, доки ви не заблокуєте сховище вручну.";
 "vaultDetail.locked.footer" = "Ваше сховище наразі заблоковано.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Перевірити знову";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Видалення, перейменування та переміщення папок у цьому сховищі призупинено, оскільки під час попереднього переміщення деякі файли могли залишитися в хмарному сховищі. Не вдалося завершити перевірку. Спробуйте ще раз, коли будете в мережі.";
+"vaultDetail.moveLeftovers.footer.locked" = "Видалення, перейменування та переміщення папок у цьому сховищі призупинено, оскільки під час попереднього переміщення деякі файли могли залишитися в хмарному сховищі. Cryptomator повторить перевірку під час наступного розблокування сховища.";
+"vaultDetail.moveLeftovers.footer.paused" = "Видалення, перейменування та переміщення папок у цьому сховищі призупинено, оскільки під час попереднього переміщення деякі файли могли залишитися в хмарному сховищі. Cryptomator видалить їх, щойно зможе підтвердити, що переміщення завершено.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Видалення, перейменування та переміщення папок у цьому сховищі призупинено, оскільки під час попереднього переміщення деякі файли могли залишитися в хмарному сховищі, і Cryptomator не може видалити їх самостійно. Зверніться до служби підтримки Cryptomator по допомогу.";
 "vaultDetail.moveVault.alert.sourceRemaining" = "Сховище переміщено, але деякі його файли не вдалося видалити з «%@». Ви можете видалити цю папку зі свого хмарного сховища.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator виявив наявне сховище в цьому розташуванні.\nЩоб перемістити своє сховище, будь ласка, поверніться та оберіть іншу папку.";
 "vaultDetail.moveVault.progress" = "Переміщення…";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator втратив доступ до папки сховища, наприклад, після налаштування нового iPhone. Знайдіть папку сховища, щоб знову отримати доступ до нього.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Знайдіть папку сховища, щоб знову отримати доступ до нього.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Щоб знову отримати доступ до цього сховища Hub, видаліть його зі списку та додайте знову з нового розташування.";
 "vaultDetail.removeVault.footer" = "Це лише вилучить сховище зі списку, але не видалить зашифровані файли.";
 "vaultDetail.renameVault.progress" = "Перейменування…";
 "vaultDetail.unlocked.footer" = "Ваше сховище наразі розблоковано в програмі «Файли».";
@@ -364,6 +386,10 @@
 "vaultList.emptyList.message" = "Натисніть тут, щоб додати сховище";
 "vaultList.remove.alert.title" = "Вилучити сховище?";
 "vaultList.remove.alert.message" = "Це лише вилучить сховище зі списку. Зашифровані дані не будуть видалені. Ви зможете додати сховище знову пізніше.";
+"vaultList.cell.vaultFolderNotFound" = "Папку сховища не знайдено";
+
+"vaultManager.error.vaultFolderNotFound" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
+"vaultManager.error.hubVaultFolderNotFound" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, видаліть сховище зі списку та додайте його знову з нового розташування.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Конфігурація сховища не підтримується. Переконайтеся, що ви використовуєте останню версію Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Версія сховища %ld не підтримується. Це сховище було створено за допомогою старішої або новішої версії Cryptomator.";
