@@ -114,7 +114,6 @@
 "fileProvider.error.defaultLock.title" = "Потрібно розблокувати";
 "fileProvider.error.defaultLock.message" = "Щоб отримати доступ та переглянути вміст сховища, його потрібно розблокувати.";
 "fileprovider.error.unauthorized.text" = "Доступ до вашого сховища «%@» заборонено. Відкрийте основну програму, щоб перевірити підключення та, за потреби, пройти автентифікацію знову.";
-"fileProvider.error.moveLeftoverLock" = "Неможливо видалити «%@», оскільки після попереднього переміщення в цьому сховищі у хмарі могли залишитися файли. Видалення тек може стерти файли переміщеної папки. Зверніться по допомогу до служби підтримки Cryptomator.";
 "fileProvider.error.unlockButton" = "Розблокувати";
 "fileProvider.clearFileFromCache.title" = "Очистити файл з кешу";
 "fileProvider.clearFileFromCache.message" = "Це лише видаляє локальний файл з вашого пристрою, але не видаляє його з хмари.";
