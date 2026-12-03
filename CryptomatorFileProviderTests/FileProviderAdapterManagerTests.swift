@@ -388,6 +388,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 	func testLockVault() {
 		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertEqual([vaultUID], vaultManagerMock.providerShouldUpdateForLocalVaultUIDReceivedInvocations)
 		XCTAssertEqual([domain.identifier], adapterCacheMock.removeItemIdentifierReceivedInvocations)
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 		XCTAssertEqual(1, notificatorManagerMock.getFileProviderNotificatorForCallsCount)
@@ -404,6 +405,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		XCTAssertEqual(1, maintenanceManagerMock.enableMaintenanceModeCallsCount)
 		XCTAssertEqual(1, maintenanceManagerMock.disableMaintenanceModeCallsCount)
+		XCTAssertEqual([vaultUID], vaultManagerMock.providerShouldUpdateForLocalVaultUIDReceivedInvocations)
 	}
 
 	func testGracefulLockVaultAdapterNotCached() throws {

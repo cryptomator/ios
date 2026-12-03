@@ -6,19 +6,29 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import Foundation
 
+public enum LocalFileSystemBookmarkError: Error {
+	case bookmarkNotFound
+}
+
 public enum LocalFileSystemBookmarkManager {
-	public static func getBookmarkedRootURL(for accountUID: String) throws -> URL? {
-		guard let bookmarkData = CryptomatorKeychain.localFileSystem.getAsData(accountUID) else {
-			return nil
-		}
-		var isStale = false
-		let url = try URL(resolvingBookmarkData: bookmarkData, bookmarkDataIsStale: &isStale)
+	private static let iCloudDrivePrefix = "/private/var/mobile/Library/Mobile Documents/"
+
+	public static func getBookmarkedRootURL(for accountUID: String) throws -> URL {
+		let (url, isStale) = try resolveBookmark(for: accountUID)
 		if isStale {
 			try saveBookmarkForRootURL(url, for: accountUID)
 		}
 		return url
+	}
+
+	/**
+	 Never renews a stale bookmark, thus never writes to the keychain.
+	 */
+	public static func resolveBookmarkedRootURL(for accountUID: String) throws -> URL {
+		return try resolveBookmark(for: accountUID).url
 	}
 
 	public static func saveBookmarkForRootURL(_ url: URL, for accountUID: String) throws {
@@ -34,5 +44,35 @@ public enum LocalFileSystemBookmarkManager {
 
 	public static func removeBookmarkedRootURL(for accountUID: String) throws {
 		try CryptomatorKeychain.localFileSystem.delete(accountUID)
+	}
+
+	public static func getLocalFileSystemType(for url: URL) -> LocalFileSystemType {
+		if url.path.hasPrefix(iCloudDrivePrefix) {
+			return .iCloudDrive
+		} else {
+			return .custom
+		}
+	}
+
+	static func getBookmarkData(for accountUID: String) throws -> Data? {
+		return try CryptomatorKeychain.localFileSystem.getAsDataThrowing(accountUID)
+	}
+
+	static func restoreBookmarkData(_ bookmarkData: Data, for accountUID: String) throws {
+		try CryptomatorKeychain.localFileSystem.set(accountUID, value: bookmarkData)
+	}
+
+	private static func resolveBookmark(for accountUID: String) throws -> (url: URL, isStale: Bool) {
+		guard let bookmarkData = try getBookmarkData(for: accountUID) else {
+			throw LocalFileSystemBookmarkError.bookmarkNotFound
+		}
+		var isStale = false
+		do {
+			let url = try URL(resolvingBookmarkData: bookmarkData, bookmarkDataIsStale: &isStale)
+			return (url, isStale)
+		} catch {
+			DDLogError("Resolving the bookmark for local account \(accountUID) failed with error: \(error)")
+			throw LocalFileSystemBookmarkError.bookmarkNotFound
+		}
 	}
 }

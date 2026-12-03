@@ -278,8 +278,14 @@ class UnlockVaultViewModel {
 	private func refreshVaultCache() async throws {
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: vaultAccount.delegateAccountUID))
+		try await vaultCache.refreshVaultCacheIfReachable(for: vaultAccount, with: provider)
+	}
+}
+
+extension VaultCache {
+	func refreshVaultCacheIfReachable(for vault: VaultAccount, with provider: CloudProvider) async throws {
 		do {
-			try await vaultCache.refreshVaultCache(for: vaultAccount, with: provider)
+			try await refreshVaultCache(for: vault, with: provider)
 		} catch {
 			switch error {
 			case CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound:
@@ -288,7 +294,7 @@ class UnlockVaultViewModel {
 				guard error.isTransientConnectivityError else {
 					throw error
 				}
-				DDLogInfo("UnlockVaultViewModel: refreshVaultCache unreachable, using cached masterkey (\(error))")
+				DDLogInfo("Refreshing the cache of vault \(vault.vaultUID) failed, using the cached vault instead (\(error))")
 			}
 		}
 	}

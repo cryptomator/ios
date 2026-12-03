@@ -26,12 +26,13 @@ public struct CachedVault: Codable, Equatable {
 	let lastUpToDateCheck: Date
 	var masterkeyFileLastModifiedDate: Date?
 	var vaultConfigLastModifiedDate: Date?
+	var vaultFolderNotFound = false
 }
 
 extension CachedVault: FetchableRecord, TableRecord, PersistableRecord {
 	public static let databaseTableName = "cachedVaults"
 	public enum Columns: String, ColumnExpression {
-		case vaultUID, masterkeyFileData, vaultConfigToken, lastUpToDateCheck, masterkeyFileLastModifiedDate, vaultConfigLastModifiedDate
+		case vaultUID, masterkeyFileData, vaultConfigToken, lastUpToDateCheck, masterkeyFileLastModifiedDate, vaultConfigLastModifiedDate, vaultFolderNotFound
 	}
 
 	public func encode(to container: inout PersistenceContainer) throws {
@@ -41,6 +42,7 @@ extension CachedVault: FetchableRecord, TableRecord, PersistableRecord {
 		container[Columns.lastUpToDateCheck] = lastUpToDateCheck
 		container[Columns.masterkeyFileLastModifiedDate] = masterkeyFileLastModifiedDate
 		container[Columns.vaultConfigLastModifiedDate] = vaultConfigLastModifiedDate
+		container[Columns.vaultFolderNotFound] = vaultFolderNotFound
 	}
 }
 
@@ -86,7 +88,18 @@ public final class VaultDBCache: VaultCache {
 	}
 
 	private func refreshMasterkeyFileCache(for vault: VaultAccount, currentCachedVault: CachedVault, provider: CloudProvider) async throws {
-		let metadata = try await fetchMasterkeyMetadataForVault(at: vault.vaultPath, provider: provider)
+		let metadata: CloudItemMetadata
+		do {
+			metadata = try await fetchMasterkeyMetadataForVault(at: vault.vaultPath, provider: provider)
+		} catch let error where error.isItemNotFoundError {
+			if currentCachedVault.vaultConfigToken == nil, !currentCachedVault.vaultFolderNotFound, await isVaultFolderNotFound(at: vault.vaultPath, provider: provider) {
+				try updateCachedVaultIfVaultPathUnchanged(for: vault, CachedVault.Columns.vaultFolderNotFound.set(to: true))
+			}
+			throw error
+		}
+		if currentCachedVault.vaultFolderNotFound {
+			try updateCachedVaultIfVaultPathUnchanged(for: vault, CachedVault.Columns.vaultFolderNotFound.set(to: false))
+		}
 		if currentCachedVault.masterkeyFileLastModifiedDate != metadata.lastModifiedDate || metadata.lastModifiedDate == nil {
 			try await updateMasterkeyFileCacheForVault(at: vault.vaultPath, vaultUID: currentCachedVault.vaultUID, provider: provider, lastModifiedDate: metadata.lastModifiedDate)
 		}
@@ -105,6 +118,15 @@ public final class VaultDBCache: VaultCache {
 		return try await provider.fetchItemMetadata(at: masterkeyPath)
 	}
 
+	private func isVaultFolderNotFound(at vaultPath: CloudPath, provider: CloudProvider) async -> Bool {
+		do {
+			_ = try await provider.fetchItemMetadata(at: vaultPath)
+			return false
+		} catch {
+			return error.isItemNotFoundError
+		}
+	}
+
 	private func refreshVaultConfig(for vault: VaultAccount, provider: CloudProvider) async throws {
 		let cachedVault = try getCachedVault(withVaultUID: vault.vaultUID)
 		let vaultConfigLastModifiedDate = cachedVault.vaultConfigLastModifiedDate
@@ -113,8 +135,20 @@ public final class VaultDBCache: VaultCache {
 			if vaultConfigLastModifiedDate != metadata.lastModifiedDate || metadata.lastModifiedDate == nil {
 				try await updateVaultConfigCacheForVault(at: vault.vaultPath, vaultUID: vault.vaultUID, provider: provider, lastModifiedDate: metadata.lastModifiedDate)
 			}
-		} catch CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound {
-			try setVaultConfigData(nil, forVaultUID: vault.vaultUID, lastModifiedDate: nil)
+		} catch let error where error.isItemNotFoundError {
+			try updateCachedVaultIfVaultPathUnchanged(for: vault, CachedVault.Columns.vaultConfigToken.set(to: nil), CachedVault.Columns.vaultConfigLastModifiedDate.set(to: nil))
+		}
+	}
+
+	/**
+	 A relink can change the vault path while a refresh of the previous path is still running, thus what a refresh found only counts for the path the account still has.
+	 */
+	private func updateCachedVaultIfVaultPathUnchanged(for vault: VaultAccount, _ assignments: ColumnAssignment...) throws {
+		try database.write { db in
+			guard try VaultAccount.fetchOne(db, key: vault.vaultUID)?.vaultPath == vault.vaultPath else {
+				return
+			}
+			_ = try CachedVault.filter(CachedVault.Columns.vaultUID == vault.vaultUID).updateAll(db, assignments)
 		}
 	}
 
@@ -131,7 +165,7 @@ public final class VaultDBCache: VaultCache {
 		return try await provider.fetchItemMetadata(at: vaultConfigPath)
 	}
 
-	private func setVaultConfigData(_ data: Data?, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws {
+	private func setVaultConfigData(_ data: Data, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws {
 		_ = try database.write { db in
 			try CachedVault.filter(CachedVault.Columns.vaultUID == vaultUID).updateAll(db,
 			                                                                           CachedVault.Columns.vaultConfigToken.set(to: data),

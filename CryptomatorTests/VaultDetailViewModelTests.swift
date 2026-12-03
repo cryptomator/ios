@@ -8,8 +8,8 @@
 
 import Combine
 import CryptomatorCloudAccessCore
+import CryptomatorCryptoLib
 import Dependencies
-import FileProvider
 import GRDB
 import XCTest
 @testable import Cryptomator
@@ -17,313 +17,168 @@ import XCTest
 
 @MainActor
 class VaultDetailViewModelTests: XCTestCase {
-	let vaultUID = "VaultUID-12345"
-	let vaultPath = CloudPath("/Vault")
-	var database: DatabaseQueue!
-	var fileProviderConnectorMock: FileProviderConnectorMock!
-	var vaultInfo: VaultInfo!
-	var vaultManagerMock: VaultManagerMock!
-	var vaultLockingMock: VaultLockingMock!
-	var subscribers = Set<AnyCancellable>()
+	/// Copy of `HubTestFixtures.encryptedVaultKey` from CryptomatorCommonCoreTests, which this target can't import.
+	private let hubVaultKey = Data("eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSIsImVwayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMzg0Iiwia2V5X29wcyI6W10sImV4dCI6dHJ1ZSwieCI6ImNZdlVFZm9LYkJjenZySE5zQjUxOGpycUxPMGJDOW5lZjR4NzFFMUQ5dk95MXRqd1piZzV3cFI0OE5nU1RQdHgiLCJ5IjoiaWRJekhCWERzSzR2NTZEeU9yczJOcDZsSG1zb29fMXV0VTlzX3JNdVVkbkxuVXIzUXdLZkhYMWdaVXREM1RKayJ9LCJhcHUiOiIiLCJhcHYiOiIifQ..0VZqu5ei9U3blGtq.eDvhU6drw7mIwvXu6Q.f05QnhI7JWG3IYHvexwdFQ".utf8)
+	private var database: DatabaseWriter!
+	private var vaultManagerMock: VaultManagerMock!
+	private var vaultInfo: VaultInfo!
+	private var masterkey: Masterkey!
 
 	override func setUp() async throws {
 		try await super.setUp()
-		database = try DatabaseQueue()
-		try CryptomatorDatabase.migrator.migrate(database)
-		let vaultLockingMock = VaultLockingMock()
-		self.vaultLockingMock = vaultLockingMock
-		fileProviderConnectorMock = FileProviderConnectorMock()
-		fileProviderConnectorMock.proxy = vaultLockingMock
-	}
-
-	func testSectionAppearsOnlyForS3VaultWithEntries() async throws {
-		try await withTestDependencies {
-			let s3ViewModel = try self.createViewModel(cloudProviderType: .s3(type: .custom))
-			let sectionCountWithoutEntries = s3ViewModel.numberOfSections
-			try self.seedEntry(accountUID: "S3Account")
-			try await s3ViewModel.refreshVaultStatus()
-			XCTAssertEqual(sectionCountWithoutEntries + 1, s3ViewModel.numberOfSections)
-			XCTAssertNotNil(self.moveLeftoverFooter(of: s3ViewModel))
-
-			let dropboxViewModel = try self.createViewModel(cloudProviderType: .dropbox, accountUID: "DropboxAccount")
-			try self.seedEntry(accountUID: "DropboxAccount")
-			let dropboxSectionCount = dropboxViewModel.numberOfSections
-			try await dropboxViewModel.refreshVaultStatus()
-			XCTAssertEqual(dropboxSectionCount, dropboxViewModel.numberOfSections)
+		let inMemoryDB = try DatabaseQueue(configuration: .defaultCryptomatorConfiguration)
+		try CryptomatorDatabase.migrator.migrate(inMemoryDB)
+		database = inMemoryDB
+		vaultManagerMock = VaultManagerMock()
+		masterkey = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64))
+		let cloudProviderAccount = CloudProviderAccount(accountUID: UUID().uuidString, cloudProviderType: .dropbox)
+		let vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: cloudProviderAccount.accountUID, vaultPath: CloudPath("/Vault"), vaultName: "Vault")
+		try withTestDatabase {
+			try CloudProviderAccountDBManager().saveNewAccount(cloudProviderAccount)
+			try VaultAccountDBManager().saveNewAccount(vaultAccount)
 		}
+		vaultInfo = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: cloudProviderAccount, vaultListPosition: VaultListPosition(id: 1, position: 1, vaultUID: vaultAccount.vaultUID))
 	}
 
-	func testCheckAgainIsOfferedOnlyWhileUnlocked() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try self.createViewModel()
-			try await viewModel.refreshVaultStatus()
-			XCTAssertEqual(0, viewModel.numberOfRows(in: 0))
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.locked"), self.moveLeftoverFooter(of: viewModel))
-
-			self.vaultLockingMock.unlockedVaults = [NSFileProviderDomainIdentifier(self.vaultUID)]
-			try await viewModel.refreshVaultStatus()
-			XCTAssertEqual(1, viewModel.numberOfRows(in: 0))
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.paused"), self.moveLeftoverFooter(of: viewModel))
-			let button = try XCTUnwrap(viewModel.cellViewModel(for: IndexPath(row: 0, section: 0)) as? ButtonCellViewModel<VaultDetailButtonAction>)
-			guard case .checkMoveLeftovers = button.action else {
-				XCTFail("Unexpected action: \(button.action)")
-				return
+	func testRelinkSectionOffersLocateWithFooterPerNeed() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: nil)
+		for (relinkNeed, footerKey) in [(VaultRelinkNeed.folderNotFound, "vaultDetail.relinkVault.folderNotFound.footer"), (.folderAccessLost, "vaultDetail.relinkVault.folderAccessLost.footer")] {
+			vaultInfo.relinkNeed.value = relinkNeed
+			try withTestDatabase {
+				let viewModel = createViewModel()
+				XCTAssertEqual(["relinkVault"], actions(viewModel, in: 0))
+				XCTAssertEqual(LocalizedString.getValue(footerKey), try footerTitle(viewModel, in: 0))
 			}
 		}
 	}
 
-	func testCheckStatusesSetFooter() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .checkFailed
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed"), self.moveLeftoverFooter(of: viewModel))
-
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .entriesRemain
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.unresolved"), self.moveLeftoverFooter(of: viewModel))
-
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .checkFailed
-			await viewModel.checkMoveLeftovers()
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .noEntries
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.unresolved"), self.moveLeftoverFooter(of: viewModel))
-			XCTAssertEqual(4, self.fileProviderConnectorMock.xpcInvalidationCallCount)
-			XCTAssertEqual(Array(repeating: NSFileProviderDomainIdentifier(self.vaultUID), count: 4), self.vaultLockingMock.cleanUpMoveLeftoversReceivedDomainIdentifiers)
-		}
-	}
-
-	func testEmptyReadClearsSectionWhateverTheCheckReported() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			let sectionCountWithEntry = viewModel.numberOfSections
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .entriesRemain
-			try self.clearEntries()
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(sectionCountWithEntry - 1, viewModel.numberOfSections)
-		}
-	}
-
-	func testTimedOutCheckFollowedByEmptyReadClearsSection() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry(moveLeftoverCheckTimeout: .milliseconds(100))
-			let sectionCountWithEntry = viewModel.numberOfSections
-			try self.clearEntries()
-			self.fileProviderConnectorMock.hangs = true
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(sectionCountWithEntry - 1, viewModel.numberOfSections)
-		}
-	}
-
-	func testUnresolvedStateSurvivesRefreshWhileEntriesRemain() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .entriesRemain
-			await viewModel.checkMoveLeftovers()
-			try await viewModel.refreshVaultStatus()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.unresolved"), self.moveLeftoverFooter(of: viewModel))
-		}
-	}
-
-	func testLockingFromScreenShowsLockedTextAndHidesButton() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			var sectionChanges = 0
-			viewModel.sectionsDidChange.sink { sectionChanges += 1 }.store(in: &self.subscribers)
-
-			try await viewModel.lockVault()
-			XCTAssertEqual(1, sectionChanges)
+	func testMovedHubVaultShowsHubGuidanceWithoutLocateRenameMoveOrShare() throws {
+		try cacheVault(masterkeyFileData: hubVaultKey, vaultConfigToken: nil)
+		vaultInfo.relinkNeed.value = .hubVaultFolderNotFound
+		try withTestDatabase {
+			let viewModel = createViewModel()
 			XCTAssertEqual(0, viewModel.numberOfRows(in: 0))
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.locked"), self.moveLeftoverFooter(of: viewModel))
-
-			try self.clearEntries()
-			try await viewModel.lockVault()
-			XCTAssertEqual(2, sectionChanges)
-			XCTAssertNil(self.moveLeftoverFooter(of: viewModel))
+			XCTAssertEqual(LocalizedString.getValue("vaultDetail.relinkVault.hubVaultFolderNotFound.footer"), try footerTitle(viewModel, in: 0))
+			let offeredActions = allActions(viewModel)
+			XCTAssertFalse(offeredActions.contains("showRenameVault"))
+			XCTAssertFalse(offeredActions.contains("showMoveVault"))
+			XCTAssertFalse(offeredActions.contains("shareVault"))
 		}
 	}
 
-	func testLockedStatusHidesButtonWithoutAnotherCall() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .vaultLocked
-			let connectionsBeforeCheck = self.fileProviderConnectorMock.passedDomainIdentifiers.count
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(connectionsBeforeCheck + 1, self.fileProviderConnectorMock.passedDomainIdentifiers.count)
-			XCTAssertEqual(0, viewModel.numberOfRows(in: 0))
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.locked"), self.moveLeftoverFooter(of: viewModel))
+	func testMovedMasterkeyVaultOffersRenameMoveAndShareWithoutChangePassword() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: nil)
+		vaultInfo.relinkNeed.value = .folderNotFound
+		try withTestDatabase {
+			let offeredActions = allActions(createViewModel())
+			XCTAssert(offeredActions.contains("showRenameVault"))
+			XCTAssert(offeredActions.contains("showMoveVault"))
+			XCTAssert(offeredActions.contains("shareVault"))
+			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
 		}
 	}
 
-	func testHangingConnectionFailsAtDeadlineAndEnablesButtonAgain() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry(moveLeftoverCheckTimeout: .milliseconds(100))
-			let button = try XCTUnwrap(viewModel.cellViewModel(for: IndexPath(row: 0, section: 0)) as? ButtonCellViewModel<VaultDetailButtonAction>)
-			self.fileProviderConnectorMock.hangs = true
-			let check = Task {
-				await viewModel.checkMoveLeftovers()
-			}
-			await Task.yield()
-			XCTAssertFalse(button.isEnabled.value)
-			await check.value
-			XCTAssert(button.isEnabled.value)
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed"), self.moveLeftoverFooter(of: viewModel))
+	func testLegacyVaultIsNotTreatedAsHubVault() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 7), vaultConfigToken: nil)
+		try withTestDatabase {
+			let offeredActions = allActions(createViewModel())
+			XCTAssertFalse(offeredActions.contains("relinkVault"))
+			XCTAssert(offeredActions.contains("showRenameVault"))
+			XCTAssert(offeredActions.contains("showMoveVault"))
+			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
 		}
 	}
 
-	func testMissingReplyFailsAtDeadlineAndReleasesConnection() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry(moveLeftoverCheckTimeout: .milliseconds(100))
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = nil
-			let connectionReleased = XCTestExpectation(description: "Connection released")
-			self.fileProviderConnectorMock.doneHandler = { connectionReleased.fulfill() }
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed"), self.moveLeftoverFooter(of: viewModel))
-			await self.fulfillment(of: [connectionReleased], timeout: 1.0)
+	func testHealthyVaultOffersChangePassword() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+		try withTestDatabase {
+			let offeredActions = allActions(createViewModel())
+			XCTAssertFalse(offeredActions.contains("relinkVault"))
+			XCTAssert(offeredActions.contains("showRenameVault"))
+			XCTAssert(offeredActions.contains("showMoveVault"))
+			XCTAssert(offeredActions.contains("shareVault"))
+			XCTAssert(offeredActions.contains("showChangeVaultPassword"))
 		}
 	}
 
-	func testLockStateChangedElsewhereUpdatesSectionBeforeReturning() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			var rowCountsAtChange = [Int]()
-			viewModel.sectionsDidChange.sink { rowCountsAtChange.append(viewModel.numberOfRows(in: 0)) }.store(in: &self.subscribers)
-
-			self.vaultInfo.vaultIsUnlocked.value = false
-			XCTAssertEqual([0], rowCountsAtChange)
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.locked"), self.moveLeftoverFooter(of: viewModel))
-
-			self.vaultInfo.vaultIsUnlocked.value = true
-			XCTAssertEqual([0, 1], rowCountsAtChange)
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.paused"), self.moveLeftoverFooter(of: viewModel))
+	func testMalformedConfigWithHubKeyIsNotTreatedAsHubVault() throws {
+		try cacheVault(masterkeyFileData: hubVaultKey, vaultConfigToken: Data("truncated".utf8))
+		try withTestDatabase {
+			let offeredActions = allActions(createViewModel())
+			XCTAssert(offeredActions.contains("showRenameVault"))
+			XCTAssert(offeredActions.contains("showMoveVault"))
 		}
 	}
 
-	func testFailedConnectionShowsCheckFailed() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			self.fileProviderConnectorMock.proxy = nil
-			await viewModel.checkMoveLeftovers()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed"), self.moveLeftoverFooter(of: viewModel))
-		}
-	}
+	func testRelinkDidFinishRefreshesOnlyItsOwnVault() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: nil)
+		vaultInfo.relinkNeed.value = .folderNotFound
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			var sectionsDidChangeCount = 0
+			let subscriber = viewModel.sectionsDidChange.sink { sectionsDidChangeCount += 1 }
+			try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+			vaultManagerMock.relinkNeedForVaultUIDReturnValue = nil
 
-	func testEntriesAreReadAtThePersistedVaultPath() async throws {
-		try await withTestDependencies {
-			let persistedVaultPath = CloudPath("/Moved Vault")
-			try self.seedEntry(vaultPath: persistedVaultPath)
-			let viewModel = try self.createViewModel(persistedVaultPath: persistedVaultPath)
-			try await viewModel.refreshVaultStatus()
-			XCTAssertNotNil(self.moveLeftoverFooter(of: viewModel))
-		}
-	}
+			NotificationCenter.default.post(name: .vaultRelinkDidFinish, object: UUID().uuidString)
+			XCTAssertEqual(0, sectionsDidChangeCount)
+			XCTAssert(allActions(viewModel).contains("relinkVault"))
 
-	func testFailedBindingReadShowsPausedNoticeAndOtherVaultsReadNothing() async throws {
-		try await withTestDependencies {
-			self.vaultLockingMock.unlockedVaults = [NSFileProviderDomainIdentifier(self.vaultUID)]
-			let s3ViewModel = try self.createViewModel()
-			self.vaultManagerMock.moveLeftoverLockBindingForVaultUIDThrowableError = MockError.notMocked
-			try await s3ViewModel.refreshVaultStatus()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.paused"), self.moveLeftoverFooter(of: s3ViewModel))
-
-			// The mock records only calls that don't throw, so no error is set here.
-			let dropboxViewModel = try self.createViewModel(cloudProviderType: .dropbox, accountUID: "DropboxAccount")
-			try await dropboxViewModel.refreshVaultStatus()
-			XCTAssertNil(self.moveLeftoverFooter(of: dropboxViewModel))
-			XCTAssertFalse(self.vaultManagerMock.moveLeftoverLockBindingForVaultUIDCalled)
-		}
-	}
-
-	func testSectionStartsFromSharedLockStateBeforeStatusArrives() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try self.createViewModel(vaultIsUnlocked: true)
-			// The status query fails after the notice was refreshed, so the shared lock state stays the one the section started from.
-			self.fileProviderConnectorMock.proxy = nil
-			await XCTAssertThrowsAsyncError(try await viewModel.refreshVaultStatus())
-			XCTAssertEqual(1, viewModel.numberOfRows(in: 0))
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.paused"), self.moveLeftoverFooter(of: viewModel))
-		}
-	}
-
-	func testFailedReadKeepsStickierState() async throws {
-		try await withTestDependencies {
-			try self.seedEntry()
-			let viewModel = try await self.createUnlockedViewModelWithEntry()
-			self.vaultLockingMock.cleanUpMoveLeftoversReturnValue = .entriesRemain
-			await viewModel.checkMoveLeftovers()
-			self.vaultManagerMock.moveLeftoverLockBindingForVaultUIDThrowableError = MockError.notMocked
-			try await viewModel.refreshVaultStatus()
-			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.unresolved"), self.moveLeftoverFooter(of: viewModel))
+			NotificationCenter.default.post(name: .vaultRelinkDidFinish, object: vaultInfo.vaultUID)
+			XCTAssertEqual(1, sectionsDidChangeCount)
+			let offeredActions = allActions(viewModel)
+			XCTAssertFalse(offeredActions.contains("relinkVault"))
+			XCTAssert(offeredActions.contains("showChangeVaultPassword"))
+			subscriber.cancel()
 		}
 	}
 
 	// MARK: - Helpers
 
-	private func withTestDependencies(_ operation: () async throws -> Void) async throws {
-		try await withDependencies {
+	private func cacheVault(masterkeyFileData: Data, vaultConfigToken: Data?) throws {
+		let cachedVault = CachedVault(vaultUID: vaultInfo.vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
+		try withTestDatabase {
+			try VaultDBCache().cache(cachedVault)
+		}
+	}
+
+	private func exportMasterkey(vaultVersion: Int) throws -> Data {
+		return try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: vaultVersion, passphrase: "PW", pepper: [UInt8](), scryptCostParam: 2)
+	}
+
+	private func createVaultConfigToken() throws -> Data {
+		let vaultConfig = VaultConfig.createNew(format: 8, cipherCombo: .sivCtrMac, shorteningThreshold: 220)
+		return try vaultConfig.toToken(keyId: "masterkeyfile:masterkey.cryptomator", rawKey: masterkey.rawKey)
+	}
+
+	private func withTestDatabase(_ operation: () throws -> Void) throws {
+		try withDependencies {
 			$0.database = database
-			$0.fileProviderConnector = fileProviderConnectorMock
 		} operation: {
-			try await operation()
+			try operation()
 		}
 	}
 
-	private func createViewModel(cloudProviderType: CloudProviderType = .s3(type: .custom), accountUID: String = "S3Account", persistedVaultPath: CloudPath? = nil, vaultIsUnlocked: Bool = false, moveLeftoverCheckTimeout: Duration = .seconds(60)) throws -> VaultDetailViewModel {
-		let cloudProviderAccount = CloudProviderAccount(accountUID: accountUID, cloudProviderType: cloudProviderType)
-		try database.write { db in
-			try db.execute(sql: "INSERT OR IGNORE INTO cloudProviderAccounts (accountUID, cloudProviderType) VALUES (?, ?)", arguments: [accountUID, cloudProviderType])
+	private func createViewModel() -> VaultDetailViewModel {
+		let passwordManagerMock = VaultPasswordManagerMock()
+		passwordManagerMock.hasPasswordForVaultUIDReturnValue = false
+		let vaultKeepUnlockedSettingsMock = VaultKeepUnlockedSettingsMock()
+		vaultKeepUnlockedSettingsMock.getKeepUnlockedDurationForVaultUIDReturnValue = .auto
+		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock)
+	}
+
+	/// The case names of the button actions in a section, without associated values.
+	private func actions(_ viewModel: VaultDetailViewModel, in section: Int) -> [String] {
+		return (0 ..< viewModel.numberOfRows(in: section)).compactMap {
+			(viewModel.cellViewModel(for: IndexPath(row: $0, section: section)) as? ButtonCellViewModel<VaultDetailButtonAction>).map { String(describing: $0.action).components(separatedBy: "(")[0] }
 		}
-		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: accountUID, vaultPath: vaultPath, vaultName: "Vault")
-		let vaultInfo = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: cloudProviderAccount, vaultListPosition: VaultListPosition(position: 0, vaultUID: vaultUID))
-		vaultInfo.vaultIsUnlocked.value = vaultIsUnlocked
-		self.vaultInfo = vaultInfo
-		let vaultManager = VaultManagerMock()
-		if case .s3 = cloudProviderType {
-			vaultManager.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: accountUID, vaultPath: persistedVaultPath ?? vaultPath)
-		}
-		vaultManagerMock = vaultManager
-		let passwordManager = VaultPasswordManagerMock()
-		passwordManager.hasPasswordForVaultUIDReturnValue = false
-		let vaultKeepUnlockedSettings = VaultKeepUnlockedSettingsMock()
-		vaultKeepUnlockedSettings.getKeepUnlockedDurationForVaultUIDReturnValue = .auto
-		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManager, passwordManager: passwordManager, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettings, moveLeftoverCheckTimeout: moveLeftoverCheckTimeout)
 	}
 
-	private func createUnlockedViewModelWithEntry(moveLeftoverCheckTimeout: Duration = .seconds(60)) async throws -> VaultDetailViewModel {
-		vaultLockingMock.unlockedVaults = [NSFileProviderDomainIdentifier(vaultUID)]
-		let viewModel = try createViewModel(moveLeftoverCheckTimeout: moveLeftoverCheckTimeout)
-		try await viewModel.refreshVaultStatus()
-		return viewModel
+	private func allActions(_ viewModel: VaultDetailViewModel) -> [String] {
+		return (0 ..< viewModel.numberOfSections).flatMap { actions(viewModel, in: $0) }
 	}
 
-	private func seedEntry(accountUID: String = "S3Account", vaultPath: CloudPath? = nil) throws {
-		try database.write { db in
-			try db.execute(sql: "INSERT OR IGNORE INTO cloudProviderAccounts (accountUID, cloudProviderType) VALUES (?, ?)", arguments: [accountUID, CloudProviderType.s3(type: .custom)])
-		}
-		_ = try MoveLeftoverLockDBManager().addEntry(accountUID: accountUID, vaultPath: vaultPath ?? self.vaultPath, receipt: Data("receipt".utf8))
-	}
-
-	private func clearEntries() throws {
-		try MoveLeftoverLockDBManager().removeAllEntries(accountUID: "S3Account", vaultPath: vaultPath)
-	}
-
-	/// The footer of the move leftover section, which is the first section whenever it exists.
-	private func moveLeftoverFooter(of viewModel: VaultDetailViewModel) -> String? {
-		let footer = viewModel.footerViewModel(for: 0)?.title.value
-		let moveLeftoverFooters = ["paused", "locked", "unresolved", "checkFailed"].map { LocalizedString.getValue("vaultDetail.moveLeftovers.footer.\($0)") }
-		return footer.flatMap { moveLeftoverFooters.contains($0) ? $0 : nil }
+	private func footerTitle(_ viewModel: VaultDetailViewModel, in section: Int) throws -> String? {
+		return try XCTUnwrap(viewModel.footerViewModel(for: section) as? BaseHeaderFooterViewModel).title.value
 	}
 }

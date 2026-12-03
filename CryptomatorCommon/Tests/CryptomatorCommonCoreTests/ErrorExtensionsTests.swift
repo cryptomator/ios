@@ -48,6 +48,44 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertFalse(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut).isUnauthorizedError)
 	}
 
+	// MARK: - isItemNotFoundError
+
+	func testIsItemNotFoundErrorForCloudProviderError() {
+		XCTAssertTrue(CloudProviderError.itemNotFound.isItemNotFoundError)
+	}
+
+	func testIsItemNotFoundErrorForLocalizedCloudProviderError() {
+		let error = LocalizedCloudProviderError.itemNotFound(cloudPath: CloudPath("/Vault"))
+		XCTAssertTrue(error.isItemNotFoundError)
+	}
+
+	func testIsItemNotFoundErrorReturnsFalseForUnrelatedError() {
+		XCTAssertFalse(CloudProviderError.noInternetConnection.isItemNotFoundError)
+		XCTAssertFalse(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut).isItemNotFoundError)
+	}
+
+	// MARK: - relinkNeed
+
+	func testRelinkNeed() {
+		XCTAssertEqual(.folderAccessLost, LocalFileSystemBookmarkError.bookmarkNotFound.relinkNeed)
+		XCTAssertEqual(.folderNotFound, VaultManagerError.vaultFolderNotFound.relinkNeed)
+		XCTAssertEqual(.hubVaultFolderNotFound, VaultManagerError.hubVaultFolderNotFound.relinkNeed)
+	}
+
+	func testRelinkNeedForErrorBridgedOverXPC() throws {
+		let folderAccessLostError = try secureCodingRoundTrip(XPCErrorHelper.bridgeError(LocalFileSystemBookmarkError.bookmarkNotFound))
+		XCTAssertEqual(.folderAccessLost, folderAccessLostError.relinkNeed)
+		let folderNotFoundError = try secureCodingRoundTrip(XPCErrorHelper.bridgeError(VaultManagerError.vaultFolderNotFound))
+		XCTAssertEqual(.folderNotFound, folderNotFoundError.relinkNeed)
+		let hubVaultFolderNotFoundError = try secureCodingRoundTrip(XPCErrorHelper.bridgeError(VaultManagerError.hubVaultFolderNotFound))
+		XCTAssertEqual(.hubVaultFolderNotFound, hubVaultFolderNotFoundError.relinkNeed)
+	}
+
+	func testRelinkNeedReturnsNilForUnrelatedError() {
+		XCTAssertNil(VaultManagerError.vaultAlreadyExists.relinkNeed)
+		XCTAssertNil(CloudProviderError.itemNotFound.relinkNeed)
+	}
+
 	// MARK: - isTransientConnectivityError
 
 	func testIsTransientConnectivityErrorIncludesNoInternetConnectionErrors() {
@@ -70,5 +108,10 @@ class ErrorExtensionsTests: XCTestCase {
 
 	func testIsTransientConnectivityErrorReturnsFalseForUnrelatedError() {
 		XCTAssertFalse(CloudProviderError.unauthorized.isTransientConnectivityError)
+	}
+
+	private func secureCodingRoundTrip(_ error: NSError) throws -> NSError {
+		let data = try NSKeyedArchiver.archivedData(withRootObject: error, requiringSecureCoding: true)
+		return try XCTUnwrap(NSKeyedUnarchiver.unarchivedObject(ofClass: NSError.self, from: data))
 	}
 }

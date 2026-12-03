@@ -7,11 +7,14 @@
 //
 
 import Combine
+import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import UIKit
 
 class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 	private weak var viewModel: VaultCellViewModel?
 	private var buttonSubscriber: AnyCancellable?
+	private var relinkNeedSubscriber: AnyCancellable?
 
 	private lazy var lockButton: ActionButton = {
 		let button = ActionButton()
@@ -50,8 +53,23 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		imageView?.image = UIImage(vaultIconFor: vault.cloudProviderType, state: .normal)
 		imageView?.highlightedImage = UIImage(vaultIconFor: vault.cloudProviderType, state: .highlighted)
 		textLabel?.text = vault.vaultName
-		detailTextLabel?.text = vault.vaultPath.path
-		detailTextLabel?.textColor = .secondaryLabel
+		relinkNeedSubscriber = viewModel.relinkNeed.sink { [weak self] relinkNeed in
+			self?.configureDetailTextLabel(vaultPath: vault.vaultPath, showsRelinkWarning: relinkNeed != nil)
+			self?.setNeedsLayout()
+		}
+	}
+
+	private func configureDetailTextLabel(vaultPath: CloudPath, showsRelinkWarning: Bool) {
+		guard showsRelinkWarning else {
+			detailTextLabel?.attributedText = nil
+			detailTextLabel?.text = vaultPath.path
+			detailTextLabel?.textColor = .secondaryLabel
+			return
+		}
+		detailTextLabel?.attributedText = .textWithLeadingSystemImage("exclamationmark.triangle.fill",
+		                                                              text: LocalizedString.getValue("vaultList.cell.vaultFolderNotFound"),
+		                                                              font: detailTextLabel?.font ?? .preferredFont(forTextStyle: .subheadline),
+		                                                              color: .systemOrange)
 	}
 
 	private func setCustomAccessoryView() {

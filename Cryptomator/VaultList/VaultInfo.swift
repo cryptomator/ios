@@ -16,6 +16,7 @@ public nonisolated class VaultInfo: Decodable, FetchableRecord {
 	let cloudProviderAccount: CloudProviderAccount
 	private(set) var vaultListPosition: VaultListPosition
 	let vaultIsUnlocked = Bindable(false)
+	let relinkNeed = Bindable<VaultRelinkNeed?>(nil)
 
 	enum CodingKeys: String, CodingKey {
 		case vaultAccount
@@ -59,13 +60,16 @@ public nonisolated class VaultInfo: Decodable, FetchableRecord {
 	}
 
 	var vaultConfigType: VaultConfigType {
-		if let cachedVault = try? VaultDBCache().getCachedVault(withVaultUID: vaultUID),
-		   let vaultConfigToken = cachedVault.vaultConfigToken,
-		   let unverifiedVaultConfig = try? UnverifiedVaultConfig(token: vaultConfigToken) {
-			return VaultConfigHelper.getType(for: unverifiedVaultConfig)
-		} else {
+		guard let cachedVault = try? VaultDBCache().getCachedVault(withVaultUID: vaultUID) else {
 			return .unknown
 		}
+		guard let vaultConfigToken = cachedVault.vaultConfigToken else {
+			return cachedVault.holdsHubKey ? .hub : .unknown
+		}
+		guard let unverifiedVaultConfig = try? UnverifiedVaultConfig(token: vaultConfigToken) else {
+			return .unknown
+		}
+		return VaultConfigHelper.getType(for: unverifiedVaultConfig)
 	}
 }
 

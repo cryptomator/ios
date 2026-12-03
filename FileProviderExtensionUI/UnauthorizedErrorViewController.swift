@@ -10,8 +10,14 @@ import CryptomatorCommonCore
 import UIKit
 
 class UnauthorizedErrorViewController: UITableViewController {
+	enum Reason {
+		case unauthorized
+		case relinkNeeded(VaultRelinkNeed)
+	}
+
 	weak var coordinator: FileProviderCoordinator?
 	private var vaultName: String
+	private let reason: Reason
 
 	private lazy var openCryptomatorCell: UITableViewCell = {
 		let cell = UITableViewCell()
@@ -20,8 +26,9 @@ class UnauthorizedErrorViewController: UITableViewController {
 		return cell
 	}()
 
-	init(vaultName: String) {
+	init(vaultName: String, reason: Reason) {
 		self.vaultName = vaultName
+		self.reason = reason
 		super.init(style: .insetGrouped)
 	}
 
@@ -60,7 +67,7 @@ class UnauthorizedErrorViewController: UITableViewController {
 	// MARK: - UITableViewDelegate
 
 	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-		return UnauthorizedErrorHeaderView(vaultName: vaultName)
+		return UnauthorizedErrorHeaderView(vaultName: vaultName, reason: reason)
 	}
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -70,12 +77,25 @@ class UnauthorizedErrorViewController: UITableViewController {
 }
 
 private class UnauthorizedErrorHeaderView: LargeHeaderFooterView {
-	init(vaultName: String) {
+	init(vaultName: String, reason: UnauthorizedErrorViewController.Reason) {
 		let config = UIImage.SymbolConfiguration(pointSize: 120)
 		let symbolImage = UIImage(systemName: "exclamationmark.triangle.fill", withConfiguration: config)?.withTintColor(.systemYellow, renderingMode: .alwaysOriginal)
 
-		let infoText = String(format: LocalizedString.getValue("fileprovider.error.unauthorized.text"), vaultName)
+		let infoText = String(format: LocalizedString.getValue(UnauthorizedErrorHeaderView.infoTextKey(for: reason)), vaultName)
 
 		super.init(image: symbolImage, infoText: infoText)
+	}
+
+	private static func infoTextKey(for reason: UnauthorizedErrorViewController.Reason) -> String {
+		switch reason {
+		case .unauthorized:
+			return "fileprovider.error.unauthorized.text"
+		case .relinkNeeded(.folderAccessLost):
+			return "fileProvider.error.vaultFolderAccessLost.text"
+		case .relinkNeeded(.folderNotFound):
+			return "fileProvider.error.vaultFolderNotFound.text"
+		case .relinkNeeded(.hubVaultFolderNotFound):
+			return "fileProvider.error.hubVaultFolderNotFound.text"
+		}
 	}
 }
