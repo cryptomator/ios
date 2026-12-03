@@ -36,8 +36,12 @@ public enum CloudProviderAccountError: Error {
 
 public protocol CloudProviderAccountManager {
 	func getAccount(for accountUID: String) throws -> CloudProviderAccount
+	/// Reads the UIDs without decoding `cloudProviderType`, so a row written by a newer build with an unknown type is included.
+	func getAllAccountUIDs() throws -> [String]
 	func getAllAccountUIDs(for type: CloudProviderType) throws -> [String]
 	func saveNewAccount(_ account: CloudProviderAccount) throws
+	/// Keeps the account UID, so the account's vaults stay attached. The account moves to the end of the new type's account list.
+	func moveAccount(with accountUID: String, to type: CloudProviderType) throws
 	func removeAccount(with accountUID: String) throws
 }
 
@@ -59,6 +63,12 @@ public final class CloudProviderAccountDBManager: CloudProviderAccountManager, S
 		return account
 	}
 
+	public func getAllAccountUIDs() throws -> [String] {
+		try database.read { db in
+			try String.fetchAll(db, sql: "SELECT accountUID FROM cloudProviderAccounts")
+		}
+	}
+
 	public func getAllAccountUIDs(for type: CloudProviderType) throws -> [String] {
 		let accounts: [CloudProviderAccount] = try database.read { db in
 			return try CloudProviderAccount
@@ -71,6 +81,20 @@ public final class CloudProviderAccountDBManager: CloudProviderAccountManager, S
 	public func saveNewAccount(_ account: CloudProviderAccount) throws {
 		try database.write { db in
 			try account.save(db)
+		}
+	}
+
+	public func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+		try database.write { db in
+			try db.execute(sql: "UPDATE cloudProviderAccounts SET cloudProviderType = ? WHERE accountUID = ?", arguments: [type, accountUID])
+			guard db.changesCount == 1 else {
+				throw CloudProviderAccountError.accountNotFoundError
+			}
+			try db.execute(sql: """
+			UPDATE accountListPosition
+			SET cloudProviderType = :type, position = (SELECT COALESCE(MAX(position), -1) + 1 FROM accountListPosition WHERE cloudProviderType = :type)
+			WHERE accountUID = :accountUID
+			""", arguments: ["type": type, "accountUID": accountUID])
 		}
 	}
 

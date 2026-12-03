@@ -25,29 +25,39 @@ class ChooseCloudViewController: BaseUITableViewController {
 		tableView.register(CloudCell.self, forCellReuseIdentifier: "ChooseCloudCell")
 	}
 
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		viewModel.reload()
+		tableView.reloadData()
+	}
+
 	// MARK: - UITableViewDataSource
 
+	override func numberOfSections(in tableView: UITableView) -> Int {
+		return viewModel.sections.count
+	}
+
 	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-		return viewModel.clouds.count
+		return viewModel.sections[section].clouds.count
 	}
 
 	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
 		// swiftlint:disable:next force_cast
 		let cell = tableView.dequeueReusableCell(withIdentifier: "ChooseCloudCell", for: indexPath) as! CloudCell
-		let cloudProviderType = viewModel.clouds[indexPath.row]
+		let cloudProviderType = viewModel.sections[indexPath.section].clouds[indexPath.row]
 		cell.cloudProviderType = cloudProviderType
 		cell.setNeedsUpdateConfiguration()
 		return cell
 	}
 
 	override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-		return viewModel.headerTitle
+		return viewModel.sections[section].title
 	}
 
 	// MARK: - UITableViewDelegate
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-		let cloudProviderType = viewModel.clouds[indexPath.row]
+		let cloudProviderType = viewModel.sections[indexPath.section].clouds[indexPath.row]
 		coordinator?.showAccountList(for: cloudProviderType)
 	}
 
@@ -56,7 +66,7 @@ class ChooseCloudViewController: BaseUITableViewController {
 		guard let headerView = view as? UITableViewHeaderFooterView else {
 			return
 		}
-		headerView.textLabel?.text = viewModel.headerTitle
+		headerView.textLabel?.text = viewModel.sections[section].title
 	}
 }
 
@@ -65,7 +75,7 @@ import SwiftUI
 
 struct ChooseCloudVCPreview: PreviewProvider {
 	static var previews: some View {
-		ChooseCloudViewController(viewModel: ChooseCloudViewModel(clouds: [.dropbox, .googleDrive, .webDAV(type: .custom), .localFileSystem(type: .iCloudDrive)], headerTitle: "Preview Header Title")).toPreview()
+		ChooseCloudViewController(viewModel: ChooseCloudViewModel(builtInClouds: [.dropbox, .googleDrive, .webDAV(type: .custom), .localFileSystem(type: .iCloudDrive)], questionHeader: "Preview Header Title", hasAccounts: { $0 == .dropbox })).toPreview()
 	}
 }
 #endif

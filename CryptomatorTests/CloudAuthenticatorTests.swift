@@ -181,6 +181,61 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
+	// MARK: - Save WebDAV account
+
+	func testSaveWebDAVAccountMovesPlainDuplicateToPreset() throws {
+		accountManagerMock.getAccountResult = .success(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .custom)))
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .nextcloud)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .nextcloud)), account)
+		XCTAssertEqual(["webdav-1"], accountManagerMock.movedAccounts.map(\.accountUID))
+		XCTAssertEqual([.webDAV(type: .nextcloud)], accountManagerMock.movedAccounts.map(\.type))
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountKeepsPresetAccountOnPlainDuplicate() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .ownCloud))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .custom)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountKeepsOtherPresetAccountOnPresetDuplicate() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .nextcloud))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .ownCloud)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountSavesNewPresetAccount() throws {
+		accountManagerMock.getAccountResult = .failure(CloudProviderAccountError.accountNotFoundError)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .koofr)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .koofr)), account)
+		XCTAssertEqual([account], accountManagerMock.savedAccounts)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountRethrowsDatabaseError() {
+		accountManagerMock.getAccountResult = .failure(MockError.notMocked)
+
+		XCTAssertThrowsError(try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .nextcloud)) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
 	private func makeAuthenticator(deauthenticateError: Error?, hasStoredLogin: @escaping () throws -> Bool) -> CloudAuthenticator {
 		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
 			removedAccountUIDs.append(accountUID)
@@ -230,7 +285,7 @@ private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
 		return try signInResult.get()
 	}
 
-	override func authenticateWebDAV(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateWebDAV(type: WebDAVType, from viewController: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
@@ -241,8 +296,15 @@ private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
 
 private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	var removeAccountClosure: ((String) throws -> Void)?
+	var getAccountResult: Result<CloudProviderAccount, Error> = .failure(MockError.notMocked)
+	private(set) var savedAccounts = [CloudProviderAccount]()
+	private(set) var movedAccounts = [(accountUID: String, type: CloudProviderType)]()
 
 	func getAccount(for accountUID: String) throws -> CloudProviderAccount {
+		try getAccountResult.get()
+	}
+
+	func getAllAccountUIDs() throws -> [String] {
 		throw MockError.notMocked
 	}
 
@@ -251,11 +313,21 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	}
 
 	func saveNewAccount(_ account: CloudProviderAccount) throws {
-		throw MockError.notMocked
+		savedAccounts.append(account)
+	}
+
+	func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+		movedAccounts.append((accountUID, type))
 	}
 
 	func removeAccount(with accountUID: String) throws {
 		try removeAccountClosure?(accountUID)
+	}
+}
+
+private extension WebDAVCredential {
+	static func webDAVMock(identifier: String) -> WebDAVCredential {
+		WebDAVCredential(baseURL: URL(string: "https://example.com/remote.php/webdav")!, username: "user", password: "pass", allowedCertificate: nil, identifier: identifier)
 	}
 }
 

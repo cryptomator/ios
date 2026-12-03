@@ -16,15 +16,17 @@ class WebDAVAuthenticationCoordinator: NSObject, Coordinator, WebDAVAuthenticati
 	weak var parentCoordinator: Coordinator?
 
 	let pendingAuthentication = OneShotSignal<WebDAVCredential>()
+	private let type: WebDAVType
 
-	init(navigationController: UINavigationController) {
+	init(navigationController: UINavigationController, type: WebDAVType) {
 		self.navigationController = navigationController
+		self.type = type
 		super.init()
 		navigationController.presentationController?.delegate = self
 	}
 
 	func start() {
-		let viewModel = WebDAVAuthenticationViewModel()
+		let viewModel = WebDAVAuthenticationViewModel(type: type)
 		let webDAVAuthenticationVC = WebDAVAuthenticationViewController(viewModel: viewModel)
 		webDAVAuthenticationVC.coordinator = self
 		navigationController.pushViewController(webDAVAuthenticationVC, animated: false)

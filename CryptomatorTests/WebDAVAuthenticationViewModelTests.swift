@@ -116,25 +116,6 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual([savedCredential.identifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
-	func testUpdateAccountMatchingAnotherCredentialRecoversTheSavedAccount() {
-		let otherIdentifier = UUID().uuidString
-		credentialManagerMock.saveCredentialToKeychainClosure = { credential in
-			if credential.identifier != otherIdentifier {
-				throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: otherIdentifier)
-			}
-		}
-		validationHelperMock.validateUrlReturnValue = trustedCertificate
-		viewModel.verifyCredential = makeCountingVerifyCredential()
-		let stateRecorder = viewModel.$state.recordNext(3)
-		viewModel.username = "user"
-		viewModel.password = "updatedPassword"
-		viewModel.url = "https://example.com"
-		viewModel.saveAccount()
-
-		wait(for: stateRecorder)
-		XCTAssertEqual([otherIdentifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
-	}
-
 	// MARK: - Untrusted Certificate
 
 	func testSaveAccountWithUntrustedCertificate() throws {
@@ -199,6 +180,39 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssert(viewModel.showAllowInsecureConnectionAlert)
 	}
 
+	func testUppercaseHTTPSchemeAsksForInsecureConnection() {
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		viewModel.username = "user"
+		viewModel.password = "pass"
+		viewModel.url = "HTTP://example.com"
+		let stateRecorder = viewModel.$state.recordNext(2)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+		XCTAssertEqual([.initial, .insecureConnectionNotAllowed], stateRecorder.getElements())
+
+		let allowedStateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccountWithInsecureConnection()
+		wait(for: allowedStateRecorder)
+		XCTAssertEqual(1, verifyCredentialCallsCount)
+		XCTAssertFalse(validationHelperMock.validateUrlCalled)
+		XCTAssertEqual("http://example.com", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString)
+	}
+
+	func testEditingUppercaseHTTPAccountKeepsInsecureConnectionAllowed() throws {
+		let credential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "HTTP://example.com")), username: "user", password: "pass", allowedCertificate: nil)
+		let viewModel = WebDAVAuthenticationViewModel(credential: credential, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+		guard case .authenticated = stateRecorder.getElements().last else {
+			return XCTFail("Expected an authenticated state")
+		}
+		XCTAssertFalse(validationHelperMock.validateUrlCalled)
+	}
+
 	func testDismissInsecureConnectionAlert() {
 		// simulate insecure connection flow
 		testSaveAccountWithInsecureConnection()
@@ -248,6 +262,322 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssert(savedCredential.isEqual(.mock))
 	}
 
+	// MARK: - Presets
+
+	func testPresetFormsComposeURL() throws {
+		let expectedURLs: [WebDAVType: String] = [
+			.koofr: "https://app.koofr.net/dav/Koofr",
+			.nextcloud: "https://cloud.example.org/remote.php/webdav",
+			.openCloud: "https://cloud.example.org/remote.php/dav/spaces/space%201",
+			.oneAndOne: "https://webdav.office.1und1.de"
+		]
+		let fillIns: [WebDAVType: (WebDAVAuthenticationViewModel) -> Void] = [
+			.koofr: { _ in },
+			.nextcloud: { $0.server = "cloud.example.org" },
+			.openCloud: { $0.server = "cloud.example.org"; $0.spaceID = "space 1" },
+			.oneAndOne: { $0.variant = .oneAndOneWebhosting }
+		]
+		for (type, expectedURL) in expectedURLs {
+			let fillIn = try XCTUnwrap(fillIns[type])
+			verifiedCredentials.withLock { $0.removeAll() }
+			let viewModel = makePresetViewModel(type: type)
+			fillIn(viewModel)
+			viewModel.username = "user"
+			viewModel.password = "pass"
+			let stateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: stateRecorder)
+
+			let verifiedCredential = try XCTUnwrap(verifiedCredentials.withLock { $0.first }, "\(type)")
+			XCTAssertEqual(expectedURL, verifiedCredential.baseURL.absoluteString, "\(type)")
+			XCTAssertEqual([.initial, .authenticating, .authenticated(verifiedCredential)], stateRecorder.getElements(), "\(type)")
+		}
+	}
+
+	func testPresetFormShowsItsFields() {
+		let koofr = makePresetViewModel(type: .koofr)
+		XCTAssertEqual("Koofr", koofr.title)
+		XCTAssertEqual(LocalizedString.getValue("webDAVAuthentication.hint.koofr"), koofr.hint)
+		XCTAssertFalse(koofr.showsServerField || koofr.showsSpaceIDField || koofr.showsURLField)
+		XCTAssert(koofr.variants.isEmpty)
+
+		let openCloud = makePresetViewModel(type: .openCloud)
+		XCTAssert(openCloud.showsServerField && openCloud.showsSpaceIDField)
+		XCTAssertFalse(openCloud.showsURLField)
+
+		XCTAssertEqual([.oneAndOneDSL, .oneAndOneWebhosting], makePresetViewModel(type: .oneAndOne).variants)
+		XCTAssertNil(makePresetViewModel(type: .gmx).hint)
+	}
+
+	func testPresetSaveButtonRequiresPresetFields() {
+		let viewModel = makePresetViewModel(type: .openCloud)
+		var saveButtonIsEnabled: Bool?
+		let cancellable = viewModel.saveButtonIsEnabled.sink { saveButtonIsEnabled = $0 }
+		defer {
+			cancellable.cancel()
+		}
+		viewModel.username = "user"
+		viewModel.password = "pass"
+		XCTAssertEqual(false, saveButtonIsEnabled)
+		viewModel.server = "cloud.example.org"
+		XCTAssertEqual(false, saveButtonIsEnabled)
+		viewModel.spaceID = "  "
+		XCTAssertEqual(false, saveButtonIsEnabled)
+		viewModel.spaceID = "space"
+		XCTAssertEqual(true, saveButtonIsEnabled)
+
+		let oneAndOne = makePresetViewModel(type: .oneAndOne)
+		let oneAndOneCancellable = oneAndOne.saveButtonIsEnabled.sink { saveButtonIsEnabled = $0 }
+		defer {
+			oneAndOneCancellable.cancel()
+		}
+		oneAndOne.username = "user"
+		oneAndOne.password = "pass"
+		XCTAssertEqual(false, saveButtonIsEnabled)
+		oneAndOne.variant = .oneAndOneDSL
+		XCTAssertEqual(true, saveButtonIsEnabled)
+	}
+
+	func testPresetHTTPServerAsksForInsecureConnection() throws {
+		let viewModel = makePresetViewModel(type: .nextcloud)
+		viewModel.server = "http://cloud.example.org:8080"
+		viewModel.username = "user"
+		viewModel.password = "pass"
+		let stateRecorder = viewModel.$state.recordNext(2)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+		XCTAssertEqual([.initial, .insecureConnectionNotAllowed], stateRecorder.getElements())
+		XCTAssertEqual(0, verifyCredentialCallsCount)
+
+		let transformedStateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccountWithTransformedURL()
+		wait(for: transformedStateRecorder)
+		XCTAssertEqual("https://cloud.example.org:8080", viewModel.server)
+		let verifiedCredential = try XCTUnwrap(verifiedCredentials.withLock { $0.first })
+		XCTAssertEqual("https://cloud.example.org:8080/remote.php/webdav", verifiedCredential.baseURL.absoluteString)
+	}
+
+	func testChangingPresetEndpointValidatesCertificateAgain() {
+		struct EndpointChange {
+			let type: WebDAVType
+			let enterEndpoint: (WebDAVAuthenticationViewModel) -> Void
+			let changeEndpoint: (WebDAVAuthenticationViewModel) -> Void
+		}
+		let endpointChanges = [
+			EndpointChange(type: .nextcloud, enterEndpoint: { $0.server = "cloud.example.org" }, changeEndpoint: { $0.server = "other.example.org" }),
+			EndpointChange(type: .openCloud, enterEndpoint: { $0.server = "cloud.example.org"; $0.spaceID = "space" }, changeEndpoint: { $0.spaceID = "other-space" }),
+			EndpointChange(type: .oneAndOne, enterEndpoint: { $0.variant = .oneAndOneDSL }, changeEndpoint: { $0.variant = .oneAndOneWebhosting })
+		]
+		for endpointChange in endpointChanges {
+			validationHelperMock = TLSCertificateValidationHelpingMock()
+			let viewModel = makePresetViewModel(type: endpointChange.type)
+			validationHelperMock.validateUrlReturnValue = untrustedCertificate
+			endpointChange.enterEndpoint(viewModel)
+			viewModel.username = "user"
+			viewModel.password = "pass"
+			let untrustedStateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: untrustedStateRecorder)
+
+			let allowedStateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccountWithCertificate()
+			wait(for: allowedStateRecorder)
+			XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount, "\(endpointChange.type)")
+
+			validationHelperMock.validateUrlReturnValue = trustedCertificate
+			endpointChange.changeEndpoint(viewModel)
+			let changedStateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: changedStateRecorder)
+			XCTAssertEqual(2, validationHelperMock.validateUrlCallsCount, "\(endpointChange.type)")
+			XCTAssertNil(verifiedCredentials.withLock { $0.last }?.allowedCertificate, "\(endpointChange.type)")
+		}
+	}
+
+	func testPresetEditModeKeepsFullURL() throws {
+		let viewModel = WebDAVAuthenticationViewModel(credential: .mock, type: .nextcloud, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		XCTAssertEqual("Nextcloud", viewModel.title)
+		XCTAssertNotNil(viewModel.hint)
+		XCTAssert(viewModel.showsURLField)
+		XCTAssertFalse(viewModel.showsServerField)
+
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+		let verifiedCredential = try XCTUnwrap(verifiedCredentials.withLock { $0.first })
+		XCTAssertEqual("https://example.com", verifiedCredential.baseURL.absoluteString)
+	}
+
+	// MARK: - Duplicates
+
+	func testUpdateAccountToAnotherAccountsCredentialIsRefused() {
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		credentialManagerMock.saveCredentialToKeychainClosure = { _ in
+			throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: "account-b")
+		}
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.url = "https://other.example.com"
+		viewModel.saveAccount()
+
+		wait(for: stateRecorder)
+		XCTAssertEqual([.initial, .authenticating, .error(WebDAVAuthenticationError.credentialBelongsToAnotherAccount)], stateRecorder.getElements())
+		XCTAssertEqual([WebDAVCredential.mock.identifier], credentialManagerMock.saveCredentialToKeychainReceivedInvocations.map(\.identifier))
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+	}
+
+	func testSaveAccountReusesIdentifierOfExistingCredential() {
+		let viewModel = makePresetViewModel(type: .custom)
+		credentialManagerMock.saveCredentialToKeychainClosure = { credential in
+			if credential.identifier != "account-b" {
+				throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: "account-b")
+			}
+		}
+		viewModel.url = "https://example.com"
+		viewModel.username = "user"
+		viewModel.password = "pass"
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+
+		wait(for: stateRecorder)
+		guard case let .authenticated(savedCredential) = stateRecorder.getElements().last else {
+			return XCTFail("Expected an authenticated state")
+		}
+		XCTAssertEqual("account-b", savedCredential.identifier)
+		XCTAssertEqual(["account-b"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+	}
+
+	// MARK: - Wrong WebDAV path
+
+	func testWrongPathSuggestsDetectedBase() throws {
+		for (detectedBase, expectedSuggestion) in [("https://example.com/nextcloud", "https://example.com/nextcloud/remote.php/webdav"), ("https://example.com", "https://example.com/remote.php/webdav"), ("https://example.com/apps/team", "https://example.com/apps/team/remote.php/webdav")] {
+			verifiedCredentials.withLock { $0.removeAll() }
+			let viewModel = try makeWrongPathViewModel(detectedServer: (XCTUnwrap(URL(string: detectedBase)), .nextcloud), failingURLs: ["https://example.com/nextcloud"])
+			let stateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: stateRecorder)
+			let suggestedURL = try XCTUnwrap(URL(string: expectedSuggestion))
+			XCTAssertEqual(.wrongWebDAVPath(suggestedURL: suggestedURL, productName: "Nextcloud"), stateRecorder.getElements().last)
+
+			let retryStateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccountWithSuggestedURL()
+			wait(for: retryStateRecorder)
+			XCTAssertEqual(suggestedURL, verifiedCredentials.withLock { $0.last }?.baseURL)
+			guard case .authenticated = retryStateRecorder.getElements().last else {
+				return XCTFail("Expected an authenticated state")
+			}
+		}
+	}
+
+	func testWrongPathRetryFailingAgainShowsError() throws {
+		let detectedServer = try (XCTUnwrap(URL(string: "https://example.com")), WebDAVType.ownCloud)
+		let viewModel = makeWrongPathViewModel(detectedServer: detectedServer, failingURLs: ["https://example.com/nextcloud", "https://example.com/remote.php/webdav"])
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+
+		let retryStateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccountWithSuggestedURL()
+		wait(for: retryStateRecorder)
+		XCTAssertEqual(.error(WebDAVError.httpError(statusCode: 405)), retryStateRecorder.getElements().last)
+		XCTAssertEqual(1, detectServerProductCallsCount)
+
+		let nextStateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: nextStateRecorder)
+		XCTAssertEqual(2, detectServerProductCallsCount)
+	}
+
+	func testWrongPathKeepsAcceptedCertificate() throws {
+		let detectedServer = try (XCTUnwrap(URL(string: "https://example.com")), WebDAVType.nextcloud)
+		let viewModel = makeWrongPathViewModel(detectedServer: detectedServer, failingURLs: ["https://example.com/nextcloud"])
+		validationHelperMock.validateUrlReturnValue = untrustedCertificate
+		let untrustedStateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: untrustedStateRecorder)
+
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccountWithCertificate()
+		wait(for: stateRecorder)
+		XCTAssertEqual([WebDAVCredential.mockCertificate], detectServerProductCertificates.withLock { $0 })
+
+		let retryStateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccountWithSuggestedURL()
+		wait(for: retryStateRecorder)
+		guard case let .authenticated(savedCredential) = retryStateRecorder.getElements().last else {
+			return XCTFail("Expected an authenticated state")
+		}
+		XCTAssertEqual("https://example.com/remote.php/webdav", savedCredential.baseURL.absoluteString)
+		XCTAssertEqual(WebDAVCredential.mockCertificate, savedCredential.allowedCertificate)
+		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
+	}
+
+	func testWrongPathOnSuggestedURLShowsNotWebDAVFolder() throws {
+		let detectedServer = try (XCTUnwrap(URL(string: "https://example.com")), WebDAVType.nextcloud)
+		for (enteredURL, failedURL) in [("https://example.com/remote.php/webdav/", "https://example.com/remote.php/webdav/"), ("HTTPS://example.com/remote.php/webdav", "https://example.com/remote.php/webdav")] {
+			let viewModel = makeWrongPathViewModel(detectedServer: detectedServer, failingURLs: [failedURL])
+			viewModel.url = enteredURL
+			let stateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: stateRecorder)
+			XCTAssertEqual(.error(WebDAVAuthenticationError.notWebDAVFolder), stateRecorder.getElements().last, failedURL)
+		}
+	}
+
+	func testWrongPathWithoutDetectedProductShowsNotWebDAVFolder() {
+		let viewModel = makeWrongPathViewModel(detectedServer: nil, failingURLs: ["https://example.com/nextcloud"])
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+		XCTAssertEqual(.error(WebDAVAuthenticationError.notWebDAVFolder), stateRecorder.getElements().last)
+		XCTAssertEqual(1, detectServerProductCallsCount)
+	}
+
+	func testPresetNeverDetectsWrongPath() throws {
+		let detectedServer = try (XCTUnwrap(URL(string: "https://cloud.example.org")), WebDAVType.nextcloud)
+		let viewModel = makeWrongPathViewModel(type: .nextcloud, detectedServer: detectedServer, failingURLs: ["https://cloud.example.org/remote.php/webdav"])
+		viewModel.server = "cloud.example.org"
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: stateRecorder)
+		XCTAssertEqual(.error(WebDAVError.httpError(statusCode: 405)), stateRecorder.getElements().last)
+		XCTAssertEqual(0, detectServerProductCallsCount)
+	}
+
+	private var detectServerProductCertificates = OSAllocatedUnfairLock<[Data?]>(initialState: [])
+	private var detectServerProductCallsCount: Int {
+		detectServerProductCertificates.withLock { $0.count }
+	}
+
+	private func makePresetViewModel(type: WebDAVType) -> WebDAVAuthenticationViewModel {
+		let viewModel = WebDAVAuthenticationViewModel(type: type, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		return viewModel
+	}
+
+	private func makeWrongPathViewModel(type: WebDAVType = .custom, detectedServer: (URL, WebDAVType)?, failingURLs: [String]) -> WebDAVAuthenticationViewModel {
+		let viewModel = makePresetViewModel(type: type)
+		let verifiedCredentials = verifiedCredentials!
+		viewModel.verifyCredential = { credential in
+			verifiedCredentials.withLock { $0.append(credential) }
+			if failingURLs.contains(credential.baseURL.absoluteString) {
+				throw WebDAVError.httpError(statusCode: 405)
+			}
+		}
+		let detectServerProductCertificates = detectServerProductCertificates
+		viewModel.detectServerProduct = { _, allowedCertificate in
+			detectServerProductCertificates.withLock { $0.append(allowedCertificate) }
+			return detectedServer.map { (base: $0.0, type: $0.1) }
+		}
+		viewModel.url = "https://example.com/nextcloud"
+		viewModel.username = "user"
+		viewModel.password = "pass"
+		return viewModel
+	}
+
 	private func makeCountingVerifyCredential() -> @Sendable (WebDAVCredential) async throws -> Void {
 		let verifiedCredentials = verifiedCredentials!
 		return { credential in
@@ -274,6 +604,8 @@ extension WebDAVAuthenticationViewModel.State: @MainActor Equatable {
 			return lhsCertificate == rhsCertificate && lhsURL == rhsURL
 		case (.insecureConnectionNotAllowed, .insecureConnectionNotAllowed):
 			return true
+		case let (.wrongWebDAVPath(lhsURL, lhsProductName), .wrongWebDAVPath(rhsURL, rhsProductName)):
+			return lhsURL == rhsURL && lhsProductName == rhsProductName
 		case let (.error(lhsError), .error(rhsError)):
 			return lhsError as NSError == rhsError as NSError
 		case let (.authenticated(lhsCredential), .authenticated(rhsCredential)):

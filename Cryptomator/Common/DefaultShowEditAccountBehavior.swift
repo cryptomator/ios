@@ -22,8 +22,8 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 		switch account.cloudProviderType {
 		case .s3:
 			showEditForS3Account(account)
-		case .webDAV:
-			showEditForWebDAVAccount(account)
+		case let .webDAV(type):
+			showEditForWebDAVAccount(account, type: type)
 		default:
 			return
 		}
@@ -55,7 +55,7 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 		child.start()
 	}
 
-	private func showEditForWebDAVAccount(_ account: CloudProviderAccount) {
+	private func showEditForWebDAVAccount(_ account: CloudProviderAccount, type: WebDAVType) {
 		let credential: WebDAVCredential
 		do {
 			guard let fetchedCredential = WebDAVCredentialManager.shared.getCredentialFromKeychain(with: account.accountUID) else {
@@ -68,7 +68,7 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 			return
 		}
 		let modalNavigationController = BaseNavigationController()
-		let child = WebDAVCredentialCoordinator(credential: credential, navigationController: modalNavigationController)
+		let child = WebDAVCredentialCoordinator(credential: credential, type: type, navigationController: modalNavigationController)
 		navigationController.present(modalNavigationController, animated: true)
 		childCoordinators.append(child)
 		child.parentCoordinator = self

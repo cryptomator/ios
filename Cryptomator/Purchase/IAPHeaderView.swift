@@ -18,7 +18,7 @@ class IAPHeaderView: UITableViewHeaderFooterView {
 	}()
 
 	private lazy var imageView: UIImageView = {
-		let image = UIImage(named: "bot")
+		let image = UIImage(cryptomatorAsset: "bot")
 		let imageView = UIImageView(image: image)
 		imageView.contentMode = .scaleAspectFit
 		return imageView

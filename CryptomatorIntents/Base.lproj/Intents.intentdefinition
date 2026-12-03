@@ -21,8 +21,6 @@
 			<string>generic</string>
 			<key>INIntentConfigurable</key>
 			<true/>
-			<key>INIntentDefaultImageName</key>
-			<string>bot</string>
 			<key>INIntentDescription</key>
 			<string>Saves a file to a vault.</string>
 			<key>INIntentDescriptionID</key>

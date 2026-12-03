@@ -82,28 +82,6 @@ final class WebDAVCredentialManagerMock: WebDAVCredentialManaging {
 		removeCredentialFromKeychainWithReceivedInvocations.append(accountUID)
 		try removeCredentialFromKeychainWithClosure?(accountUID)
 	}
-
-	// MARK: - removeUnusedWebDAVCredentials
-
-	var removeUnusedWebDAVCredentialsExistingAccountUIDsThrowableError: Error?
-	var removeUnusedWebDAVCredentialsExistingAccountUIDsCallsCount = 0
-	var removeUnusedWebDAVCredentialsExistingAccountUIDsCalled: Bool {
-		removeUnusedWebDAVCredentialsExistingAccountUIDsCallsCount > 0
-	}
-
-	var removeUnusedWebDAVCredentialsExistingAccountUIDsReceivedExistingAccountUIDs: [String]?
-	var removeUnusedWebDAVCredentialsExistingAccountUIDsReceivedInvocations: [[String]] = []
-	var removeUnusedWebDAVCredentialsExistingAccountUIDsClosure: (([String]) throws -> Void)?
-
-	func removeUnusedWebDAVCredentials(existingAccountUIDs: [String]) throws {
-		if let error = removeUnusedWebDAVCredentialsExistingAccountUIDsThrowableError {
-			throw error
-		}
-		removeUnusedWebDAVCredentialsExistingAccountUIDsCallsCount += 1
-		removeUnusedWebDAVCredentialsExistingAccountUIDsReceivedExistingAccountUIDs = existingAccountUIDs
-		removeUnusedWebDAVCredentialsExistingAccountUIDsReceivedInvocations.append(existingAccountUIDs)
-		try removeUnusedWebDAVCredentialsExistingAccountUIDsClosure?(existingAccountUIDs)
-	}
 }
 
 // swiftlint:enable all

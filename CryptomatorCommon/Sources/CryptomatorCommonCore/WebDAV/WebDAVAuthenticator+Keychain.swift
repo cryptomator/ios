@@ -29,8 +29,6 @@ public protocol WebDAVCredentialManaging {
 	func saveCredentialToKeychain(_ credential: WebDAVCredential) throws
 
 	func removeCredentialFromKeychain(with accountUID: String) throws
-
-	func removeUnusedWebDAVCredentials(existingAccountUIDs: [String]) throws
 }
 
 /// @unchecked Sendable: `PassthroughSubject` synchronizes sending and subscribing internally
@@ -65,12 +63,19 @@ public struct WebDAVCredentialManager: WebDAVCredentialManaging, @unchecked Send
 		didUpdatePublisher.send(())
 	}
 
-	public func removeUnusedWebDAVCredentials(existingAccountUIDs: [String]) throws {
+	func removeUnusedWebDAVCredentials(existingAccountUIDs: [String]) throws {
 		let existingCredentials = try keychain.getAllWebDAVCredentials()
 		let unusedCredentials = existingCredentials.filter { !existingAccountUIDs.contains($0.identifier) }
 		for unusedCredential in unusedCredentials {
 			try removeCredentialFromKeychain(with: unusedCredential.identifier)
 		}
+	}
+
+	/**
+	 Keeps the credential of every account, whatever its type, so a credential stays even when its account row names a WebDAV type this build doesn't know. Identifiers are UUIDs in a WebDAV-only keychain service, so another provider's account never matches a WebDAV credential.
+	 */
+	public func removeCredentialsWithoutAccount(accountManager: CloudProviderAccountManager) throws {
+		try removeUnusedWebDAVCredentials(existingAccountUIDs: accountManager.getAllAccountUIDs())
 	}
 }
 

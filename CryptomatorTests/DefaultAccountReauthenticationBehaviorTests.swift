@@ -177,6 +177,10 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 		throw MockError.notMocked
 	}
 
+	func getAllAccountUIDs() throws -> [String] {
+		throw MockError.notMocked
+	}
+
 	func getAllAccountUIDs(for type: CloudProviderType) throws -> [String] {
 		guard let accountUIDs = accountUIDs else {
 			throw MockError.notMocked
@@ -185,6 +189,10 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	}
 
 	func saveNewAccount(_ account: CloudProviderAccount) throws {}
+
+	func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+		throw MockError.notMocked
+	}
 
 	func removeAccount(with accountUID: String) throws {}
 }

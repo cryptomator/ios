@@ -458,6 +458,8 @@
             { "path": "WebDAVAuthenticationViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "WebDAVAuthenticator+VC.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "WebDAVCredentialCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "WebDAVServerProductDetector.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "WebDAVType+Preset.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "TLSCertificateValidationHelper.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
           ],
         },
@@ -467,6 +469,7 @@
       "path": "CryptomatorCommonHostedTests",
       "children": [
         { "path": "Info.plist" },
+        { "path": "CryptomatorAssetsTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
         { "path": "WebDAVErrorLocalizationTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
         {
           "kind": "group",
@@ -841,6 +844,7 @@
         { "path": "AccountAccessRecoveryTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountListViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "ChangePasswordViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "ChooseCloudViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CloudAuthenticatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewFolderViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewVaultPasswordViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -868,6 +872,8 @@
         { "path": "VaultDetailViewModelMoveLeftoverTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultUnlockingMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVAuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "WebDAVServerProductDetectorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "WebDAVTypePresetTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         {
           "path": "XCTest+Async.swift",
           "target-membership": [

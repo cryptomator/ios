@@ -166,7 +166,7 @@ private class CryptoBotViewController: UIViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		view.backgroundColor = .cryptomatorBackground
-		let imageView = UIImageView(image: UIImage(named: "bot"))
+		let imageView = UIImageView(image: UIImage(cryptomatorAsset: "bot"))
 		imageView.contentMode = .scaleAspectFit
 		imageView.translatesAutoresizingMaskIntoConstraints = false
 		view.addSubview(imageView)

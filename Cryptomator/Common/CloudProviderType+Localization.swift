@@ -27,8 +27,8 @@ extension CloudProviderType {
 			return "pCloud"
 		case .s3:
 			return "S3"
-		case .webDAV:
-			return "WebDAV"
+		case let .webDAV(type):
+			return type.displayName
 		}
 	}
 

@@ -44,10 +44,17 @@ class DatabaseManager {
 		}
 	}
 
+	/**
+	 Observes changes to the `vaultAccounts` table.
+
+	 Note: additionally the delegate account's `cloudProviderType` is monitored, so that onChange is triggered also when an account moves to another WebDAV type.
+	 */
 	func observeVaultAccounts(onError: @escaping @MainActor (Error) -> Void, onChange: @escaping @MainActor ([VaultAccount]) -> Void) -> DatabaseCancellable {
+		let request = VaultAccount.including(required: VaultAccount.delegateAccount)
 		let observation = ValueObservation
-			.tracking { try VaultAccount.fetchAll($0) }
+			.tracking { db in try VaultAccountWithDelegateAccount.fetchAll(db, request) }
 			.removeDuplicates()
+			.map { annotatedVaultAccounts in annotatedVaultAccounts.map(\.vaultAccount) }
 		return observation.start(in: database, scheduling: .immediate, onError: onError, onChange: onChange)
 	}
 
@@ -63,6 +70,20 @@ class DatabaseManager {
 			let accountWithCloudProviderType = AccountListPosition.account.filter(Column("cloudProviderType") == cloudProviderType)
 			let request = AccountListPosition.including(required: accountWithCloudProviderType).order(Column("position"))
 			return try AccountInfo.fetchAll(db, request)
+		}
+	}
+
+	/**
+	 A local file system account counts only while a vault uses it, because its account rows are created per vault and stay when the vault is removed.
+	 */
+	func hasAccounts(for cloudProviderType: CloudProviderType) throws -> Bool {
+		try database.read { db in
+			switch cloudProviderType {
+			case .localFileSystem:
+				return try VaultAccount.joining(required: VaultAccount.delegateAccount.filter(Column("cloudProviderType") == cloudProviderType)).fetchCount(db) > 0
+			default:
+				return try CloudProviderAccount.filter(Column("cloudProviderType") == cloudProviderType).fetchCount(db) > 0
+			}
 		}
 	}
 
@@ -109,4 +130,9 @@ extension VaultAccount {
 private nonisolated struct AccountWithDisplayName: Equatable, Decodable, FetchableRecord, Sendable {
 	let account: CloudProviderAccount
 	let s3DisplayName: S3DisplayName?
+}
+
+private nonisolated struct VaultAccountWithDelegateAccount: Equatable, Decodable, FetchableRecord, Sendable {
+	let vaultAccount: VaultAccount
+	let cloudProviderAccount: CloudProviderAccount
 }
