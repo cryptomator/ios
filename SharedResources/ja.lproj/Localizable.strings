@@ -103,7 +103,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "%@ に保存されたパスワードが間違っています。 %@ を再度有効にするには、再度パスワードを入力してください。";
 "fileProvider.error.defaultLock.title" = "ロック解除が必要です";
 "fileProvider.error.defaultLock.message" = "保管庫の内容にアクセスして表示するには、ロックを解除する必要があります。";
-"fileprovider.error.unauthorized.text" = "金庫「%@」へのアクセスが拒否されました。メインアプリを開いて接続を確認し、必要なら再認証してください。";
 "fileProvider.error.unlockButton" = "解錠";
 "fileProvider.clearFileFromCache.title" = "キャッシュからファイルをクリア";
 "fileProvider.clearFileFromCache.message" = "これにより、デバイスからローカルファイルが削除されるだけで、クラウド内のファイルは削除されません。";
