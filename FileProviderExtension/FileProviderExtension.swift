@@ -284,7 +284,7 @@ class FileProviderExtension: NSFileProviderExtension {
 		Task {
 			await AppTemporaryDirectory.runAtStartup()
 		}
-		return {}
+		return { /* The cleanup runs once when this static is first read; calling it is a no-op. */ }
 	}()
 
 	static let setupIAP: @Sendable () -> Void = {
