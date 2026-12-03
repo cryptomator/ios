@@ -223,11 +223,34 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		}
 	}
 
-	func createFullyMockedAdapter(scheduler: WorkflowScheduler = WorkflowSchedulerMock()) -> FileProviderAdapter {
+	func createFullyMockedAdapter(scheduler: WorkflowScheduler = WorkflowSchedulerMock(), fileCoordinatorFactory: @escaping @Sendable () -> NSFileCoordinator = { NSFileCoordinator() }) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 1, maxParallelDownloads: 1, provider: cloudProviderMock, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 1, maxParallelDownloads: 1, provider: cloudProviderMock, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, fileCoordinatorFactory: fileCoordinatorFactory, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
+		}
+	}
+
+	/// Fails upload registration after it created the task record, leaving that record without an error code.
+	func failCachingLocalFileInfoAfterCreatingTaskRecord() {
+		let cachedFileManagerMock = cachedFileManagerMock!
+		let createNewTaskRecord = uploadTaskManagerMock.createNewTaskRecordForClosure
+		uploadTaskManagerMock.createNewTaskRecordForClosure = { itemMetadata in
+			cachedFileManagerMock.cacheLocalFileInfoThrowableError = MockError.notMocked
+			return try XCTUnwrap(createNewTaskRecord)(itemMetadata)
+		}
+	}
+
+	/// Like the database, which refuses to remove a cached file while its upload task record exists.
+	func refuseCachedFileRemovalWhileTaskRecordExists() {
+		let cachedFileManagerMock = cachedFileManagerMock!
+		let createNewTaskRecord = uploadTaskManagerMock.createNewTaskRecordForClosure
+		uploadTaskManagerMock.createNewTaskRecordForClosure = { itemMetadata in
+			cachedFileManagerMock.removeCachedFileThrowableError = CachedFileManagerError.fileHasUnsyncedEdits
+			return try XCTUnwrap(createNewTaskRecord)(itemMetadata)
+		}
+		uploadTaskManagerMock.removeTaskRecordForClosure = { _ in
+			cachedFileManagerMock.removeCachedFileThrowableError = nil
 		}
 	}
 
@@ -324,4 +347,29 @@ private extension CloudPath {
 
 extension NSFileProviderDomainIdentifier {
 	static let test = NSFileProviderDomainIdentifier("Test")
+}
+
+extension FileProviderAdapter.ImportedPackageNode {
+	var itemMetadata: ItemMetadata {
+		switch self {
+		case let .file(itemMetadata, _):
+			return itemMetadata
+		case let .folder(folder):
+			return folder.itemMetadata
+		}
+	}
+
+	var localURL: URL? {
+		guard case let .file(_, localURL) = self else {
+			return nil
+		}
+		return localURL
+	}
+
+	var children: [FileProviderAdapter.ImportedPackageNode] {
+		guard case let .folder(folder) = self else {
+			return []
+		}
+		return folder.children
+	}
 }

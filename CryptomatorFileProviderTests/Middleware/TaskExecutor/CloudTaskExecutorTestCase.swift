@@ -298,6 +298,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var cachedLocalFileInfo = [Int64: LocalCachedFileInfo]()
 		var cacheLocalFileInfoThrowableError: Error?
 		var removeCachedFile = [Int64]()
+		var removeCachedFileThrowableError: Error?
 		var getLocalCachedFileInfoForThrowableError: Error?
 
 		func getLocalCachedFileInfo(for identifier: Int64) throws -> LocalCachedFileInfo? {
@@ -319,6 +320,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func removeCachedFile(for identifier: Int64) throws {
+			if let error = removeCachedFileThrowableError {
+				throw error
+			}
 			let localFileInfo = cachedLocalFileInfo[identifier]
 			cachedLocalFileInfo[identifier] = nil
 			removeCachedFile.append(identifier)

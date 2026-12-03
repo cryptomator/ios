@@ -117,6 +117,9 @@ class FileProviderExtension: NSFileProviderExtension {
 		 */
 		// TODO: Register DownloadTask
 		DDLogDebug("FPExt: startProvidingItem(at: \(url)) called")
+		// The URL names the item in cleartext, so the always-on failure log identifies it by its identifier instead.
+		let itemIdentifier = localURLProvider?.persistentIdentifierForItem(at: url)
+		let completionHandler = loggingFailure(for: itemIdentifier, completionHandler)
 		let adapter: FileProviderAdapterType
 		do {
 			adapter = try getAdapterWithWrappedError()
@@ -124,9 +127,7 @@ class FileProviderExtension: NSFileProviderExtension {
 			completionHandler(error)
 			return
 		}
-		// nonisolated(unsafe): fileproviderd reply block, invoked once from any thread
-		nonisolated(unsafe) let completionHandler = completionHandler
-		adapter.startProvidingItem(at: url, completionHandler: { completionHandler($0) })
+		adapter.startProvidingItem(at: url, completionHandler: completionHandler)
 	}
 
 	override func itemChanged(at url: URL) {

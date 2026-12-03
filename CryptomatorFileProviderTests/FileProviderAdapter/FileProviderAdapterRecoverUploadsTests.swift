@@ -57,16 +57,7 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 	}
 
 	func testRecoverStuckUploads_reschedulesWhenLocalFileExists() async throws {
-		let itemMetadata = ItemMetadata(id: itemID, name: "File.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
-		try metadataManagerMock.cacheMetadata(itemMetadata)
-
-		// Create a local file
-		let localURL = tmpDirectory.appendingPathComponent("File.txt")
-		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
-		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: localURL, lastModifiedDate: Date())
-
-		let taskRecord = UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
-		uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = [taskRecord]
+		try cacheStuckUploadWithLocalFile()
 
 		let adapter = createFullyMockedAdapter()
 		adapter.recoverStuckUploads()
@@ -79,15 +70,31 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		XCTAssertEqual([itemID], uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationReceivedInvocations.map { $0.uploadTask.correspondingItem })
 	}
 
+	/// Without an error code, the recreated task record would count as a running upload and block maintenance mode.
+	func testRecoverStuckUploads_marksErrorWhenRegistrationFailsAfterCreatingTheTaskRecord() throws {
+		let itemMetadata = try cacheStuckUploadWithLocalFile()
+		failCachingLocalFileInfoAfterCreatingTaskRecord()
+
+		adapter.recoverStuckUploads()
+
+		try assertUploadMarkedAsNoSuchItem(itemMetadata)
+	}
+
+	func testRecoverStuckUploads_marksErrorWhenTheUploadCannotBeCreated() async throws {
+		let itemMetadata = try cacheStuckUploadWithLocalFile()
+		uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationClosure = { _, _ in
+			throw MockError.notMocked
+		}
+
+		adapter.recoverStuckUploads()
+		await adapter.awaitWorkflows()
+
+		try assertUploadMarkedAsNoSuchItem(itemMetadata)
+	}
+
 	/// Called inside `FileProviderAdapterManager`'s `queue.sync`, so hopping to main synchronously would deadlock the extension.
 	func testRecoverStuckUploadsReturnsWhileMainThreadIsBlocked() async throws {
-		let itemMetadata = ItemMetadata(id: itemID, name: "File.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
-		try metadataManagerMock.cacheMetadata(itemMetadata)
-		let localURL = tmpDirectory.appendingPathComponent("File.txt")
-		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
-		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: localURL, lastModifiedDate: Date())
-		let taskRecord = UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
-		uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = [taskRecord]
+		try cacheStuckUploadWithLocalFile()
 		let adapter = createFullyMockedAdapter()
 
 		XCTAssertEqual(.success, recoverStuckUploadsOnBackgroundThreadBlockingMain(adapter), "recoverStuckUploads did not return while the main thread was blocked")
@@ -170,6 +177,26 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(itemID, updateArgs?.id)
 		XCTAssertEqual(NSFileProviderErrorDomain, updateArgs?.uploadErrorDomain)
 		XCTAssertEqual(NSFileProviderError(.noSuchItem).errorCode, updateArgs?.uploadErrorCode)
+	}
+
+	@discardableResult
+	private func cacheStuckUploadWithLocalFile() throws -> ItemMetadata {
+		let itemMetadata = ItemMetadata(id: itemID, name: "File.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(itemMetadata)
+		let localURL = tmpDirectory.appendingPathComponent("File.txt")
+		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: localURL, lastModifiedDate: Date())
+		let taskRecord = UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
+		uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = [taskRecord]
+		return itemMetadata
+	}
+
+	private func assertUploadMarkedAsNoSuchItem(_ itemMetadata: ItemMetadata, file: StaticString = #filePath, line: UInt = #line) throws {
+		let id = try XCTUnwrap(itemMetadata.id, file: file, line: line)
+		let recordedError = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.last { $0.id == id }
+		XCTAssertEqual(NSFileProviderErrorDomain, recordedError?.uploadErrorDomain, "Left the task record without an error code", file: file, line: line)
+		XCTAssertEqual(NSFileProviderError(.noSuchItem).errorCode, recordedError?.uploadErrorCode, file: file, line: line)
+		try assertPersisted(itemMetadata, statusCode: .uploadError, file: file, line: line)
 	}
 
 	/// Blocking the main thread also keeps the main-confined mocks single-threaded.

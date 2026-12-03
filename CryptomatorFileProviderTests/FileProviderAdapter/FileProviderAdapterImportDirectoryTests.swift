@@ -42,10 +42,10 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		let provider = CloudProviderGraphMock()
 		provider.failureByCloudPath[CloudPath("/Design Notes.rtfd/TXT.rtf")] = CancellationError()
 		let adapter = createPackageAdapter(provider: provider, scheduler: GraphWorkflowSchedulerMock())
-		let rootNode = try importPackage(adapter: adapter)
-		let file = try XCTUnwrap(rootNode.children.first { $0.itemMetadata.name == "TXT.rtf" })
+		let rootFolder = try importPackage(adapter: adapter)
+		let file = try XCTUnwrap(rootFolder.children.first { $0.itemMetadata.name == "TXT.rtf" })
 
-		try await adapter.schedulePackageFolder(rootNode, isRoot: true)
+		try await adapter.schedulePackageFolder(rootFolder, isRoot: true)
 
 		try assertPersisted(file.itemMetadata, statusCode: .uploadError)
 		let fileID = try XCTUnwrap(file.itemMetadata.id)
@@ -60,13 +60,13 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		let scheduler = GraphWorkflowSchedulerMock()
 		scheduler.failsTestOnError = false
 		let adapter = createPackageAdapter(provider: provider, scheduler: scheduler)
-		let rootNode = try importPackage(adapter: adapter)
-		let attachments = try XCTUnwrap(rootNode.children.first { $0.itemMetadata.name == "Attachments" })
+		let rootFolder = try importPackage(adapter: adapter)
+		let attachments = try XCTUnwrap(rootFolder.children.first { $0.itemMetadata.name == "Attachments" })
 		let deep = try XCTUnwrap(attachments.children.first { $0.itemMetadata.name == "Deep" })
 		let logo = try XCTUnwrap(attachments.children.first { $0.itemMetadata.name == "logo.png" })
 		let note = try XCTUnwrap(deep.children.first)
 
-		try await adapter.schedulePackageFolder(rootNode, isRoot: true)
+		try await adapter.schedulePackageFolder(rootFolder, isRoot: true)
 
 		try assertPersisted(attachments.itemMetadata, statusCode: .uploadError)
 		try assertPersisted(deep.itemMetadata, statusCode: .uploadError)
@@ -78,7 +78,7 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		XCTAssertNotNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd/TXT.rtf")))
 	}
 
-	private func importPackage(adapter: FileProviderAdapter) throws -> FileProviderAdapter.ImportedPackageNode {
+	private func importPackage(adapter: FileProviderAdapter) throws -> FileProviderAdapter.ImportedPackageFolder {
 		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { [tmpDirectory] identifier in
 			guard let itemID = identifier.databaseValue else {
 				return nil
@@ -94,7 +94,7 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		try "TestContent".write(to: packageURL.appendingPathComponent("TXT.rtf"), atomically: true, encoding: .utf8)
 		try "Logo".write(to: attachmentsURL.appendingPathComponent("logo.png"), atomically: true, encoding: .utf8)
 		try "Note".write(to: deepURL.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8)
-		return try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer).rootNode
+		return try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer).rootFolder
 	}
 
 	private func createDirectoryWithFiles(adapter: FileProviderAdapter, parentIdentifier: NSFileProviderItemIdentifier) async throws -> NSFileProviderItem {
