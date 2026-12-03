@@ -107,6 +107,9 @@
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para acessar e mostrar o conteúdo do seu cofre, é preciso desbloqueá-lo.";
 "fileprovider.error.unauthorized.text" = "O acesso ao seu cofre \"%@\" foi negado. Abra o aplicativo principal para verificar sua conexão e autenticar novamente, se necessário.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Uma pasta não pode ser movida para dentro dela mesma ou para uma de suas subpastas.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" não pode ser apagado porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Apagar pastas pode acabar apagando os arquivos da pasta que foi movida. Abra o cofre no Cryptomator para saber o que fazer.";
+"fileProvider.error.moveLeftoverLock.move" = "\"%@\" não pode ser renomeado ou movido porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Alterar pastas pode apagar os arquivos da pasta movida. Abra o cofre no Cryptomator para saber o que fazer.";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Limpar arquivos em cache";
 "fileProvider.clearFileFromCache.message" = "Isso remove apenas o arquivo local do dispositivo e não apaga o arquivo na nuvem.";
@@ -344,6 +347,11 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "O desbloqueio será obrigatório quando seu cofre estiver inativo por %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Não será necessário desbloquear, a menos que o cofre seja bloqueado manualmente.";
 "vaultDetail.locked.footer" = "Seu cofre ainda está bloqueado.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Verificar novamente";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. A verificação não foi concluída. Tente novamente quando estiver online.";
+"vaultDetail.moveLeftovers.footer.locked" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator verificará na próxima vez que você desbloquear o cofre.";
+"vaultDetail.moveLeftovers.footer.paused" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator remove assim que conseguir verificar a mudança.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator não pode remover por conta própria. Contate o Suporte do Cryptomator para receber ajuda.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "O Cryptomator detectou um cofre existente neste local.\nPara mover seu cofre, volte e escolha uma pasta diferente.";
 "vaultDetail.moveVault.progress" = "Movendo…";
 "vaultDetail.removeVault.footer" = "Isso apenas removerá o cofre da lista de cofres e não apagará nenhum arquivo criptografado.";
