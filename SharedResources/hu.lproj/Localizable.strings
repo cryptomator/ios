@@ -104,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A(z) %@ számára mentett jelszó hibás. Kérem, próbálja újra, és adja meg a jelszavát a %@ újbóli engedélyezéséhez.";
 "fileProvider.error.defaultLock.title" = "Feloldás szükséges";
 "fileProvider.error.defaultLock.message" = "A titkosított tároló tartalmának eléréséhez és megjelenítéséhez a tárolót fel kell oldani.";
-"fileprovider.error.unauthorized.text" = "A következő titkosított tárolóhoz való hozzáférés megtagadva: \"%@\". Nyissa meg a főalkalmazást a kapcsolat ellenőrzéséhez, és hitelesítse újra, ha szükséges.";
 "fileProvider.error.unlockButton" = "Feloldás";
 "fileProvider.clearFileFromCache.title" = "Fájl törlése az átmeneti tárból";
 "fileProvider.clearFileFromCache.message" = "Ez csak a helyi fájlt távolítja el az eszközről, de nem törli a fájlt a felhőben.";
