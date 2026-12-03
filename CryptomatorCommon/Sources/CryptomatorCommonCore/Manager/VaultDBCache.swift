@@ -106,7 +106,11 @@ public final class VaultDBCache: VaultCache {
 	}
 
 	private func updateMasterkeyFileCacheForVault(at vaultPath: CloudPath, vaultUID: String, provider: CloudProvider, lastModifiedDate: Date?) async throws {
-		let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
+		let tmpURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let masterkeyPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
 		_ = try await provider.downloadFile(from: masterkeyPath, to: tmpURL)
 		let masterkeyFileData = try Data(contentsOf: tmpURL)
@@ -153,7 +157,11 @@ public final class VaultDBCache: VaultCache {
 	}
 
 	private func updateVaultConfigCacheForVault(at vaultPath: CloudPath, vaultUID: String, provider: CloudProvider, lastModifiedDate: Date?) async throws {
-		let tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
+		let tmpURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let vaultConfigPath = vaultPath.appendingPathComponent("vault.cryptomator")
 		_ = try await provider.downloadFile(from: vaultConfigPath, to: tmpURL)
 		let vaultConfigData = try Data(contentsOf: tmpURL)

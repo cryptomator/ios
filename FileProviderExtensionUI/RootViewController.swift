@@ -61,6 +61,10 @@ class RootViewController: FPUIActionExtensionViewController {
 
 		// Set up cloud storage services
 		CloudAccessSetups.setUpMicrosoftGraph()
+
+		Task {
+			await AppTemporaryDirectory.runAtStartup()
+		}
 		return {}
 	}()
 

@@ -127,10 +127,12 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 - Postcondition: The passed `vaultUID`, `delegateAccountUID`, and `vaultPath` are stored as `VaultAccount` in the database.
 	 */
 	public func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws {
-		let tmpDirURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
 		let cipherCombo = CryptorScheme.sivGcm
 		let vaultConfig = VaultConfig.createNew(format: 8, cipherCombo: cipherCombo, shorteningThreshold: 220)
-		try FileManager.default.createDirectory(at: tmpDirURL, withIntermediateDirectories: true)
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
 		let masterkey = try Masterkey.createNew()
 		let vaultConfigToken = try vaultConfig.toToken(keyId: "masterkeyfile:masterkey.cryptomator", rawKey: masterkey.rawKey)
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
@@ -223,7 +225,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 */
 	public func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
-		let tmpDirURL = FileManager.default.temporaryDirectory
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
 		let localVaultConfigURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let vaultPath = vaultItem.vaultPath
@@ -274,7 +279,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	public func getUnverifiedVaultConfig(delegateAccountUID: String, vaultItem: VaultItem) async throws -> DownloadedVaultConfig {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
-		let tmpDirURL = FileManager.default.temporaryDirectory
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
 		let localVaultConfigURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let vaultPath = vaultItem.vaultPath
 		let vaultConfigPath = vaultPath.appendingPathComponent("vault.cryptomator")
@@ -286,7 +294,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	public func downloadMasterkeyFile(delegateAccountUID: String, vaultItem: VaultItem) async throws -> DownloadedMasterkeyFile {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
-		let tmpDirURL = FileManager.default.temporaryDirectory
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
 		let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let vaultPath = vaultItem.vaultPath
 		let masterkeyPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
@@ -345,7 +356,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 */
 	public func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
-		let tmpDirURL = FileManager.default.temporaryDirectory
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
 		let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		let vaultPath = vaultItem.vaultPath
 		let masterkeyPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
@@ -697,10 +711,11 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	private func downloadData(at cloudPath: CloudPath, provider: CloudProvider) async throws -> Data? {
-		let localURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: false)
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
-			try? FileManager.default.removeItem(at: localURL)
+			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
+		let localURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		do {
 			_ = try await provider.downloadFile(from: cloudPath, to: localURL)
 		} catch CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound {
@@ -869,11 +884,13 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	// MARK: - Change Passphrase
 
 	public func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		let tmpDirURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let masterkeyFileData = try changePassphrase(masterkeyFileData: cachedVault.masterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase)
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
-		try FileManager.default.createDirectory(at: tmpDirURL, withIntermediateDirectories: true)
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: vaultAccount.delegateAccountUID))
 		let metadata = try await uploadMasterkeyFileData(masterkeyFileData, vaultPath: vaultAccount.vaultPath, replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
 		try postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, masterkeyFileDataLastModifiedDate: metadata.lastModifiedDate, forVaultUID: vaultUID, newPassphrase: newPassphrase)

@@ -1099,24 +1099,36 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	func startProvidingItemWithOutdatedLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
 		let hasVersioningConflict = try hasPossibleVersioningConflictForItem(withIdentifier: identifier)
 		try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
-		if hasVersioningConflict {
-			try await startProvidingItemWithVersioningConflict(identifier: identifier, url: url)
-		} else {
-			try await downloadFile(with: identifier, to: url, replaceExisting: true)
+		do {
+			if hasVersioningConflict {
+				try await startProvidingItemWithVersioningConflict(identifier: identifier, url: url)
+			} else {
+				try await downloadFile(with: identifier, to: url, replaceExisting: true)
+			}
+		} catch {
+			try? FileManager.default.setAttributes([.immutable: !fullVersionChecker.isFullVersion], ofItemAtPath: url.path)
+			throw error
 		}
 	}
 
 	func startProvidingItemWithVersioningConflict(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		let tmpDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-		let tmpFileURL = tmpDirectory.appendingPathComponent(url.lastPathComponent).createCollisionURL()
-		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: false, attributes: nil)
-		try FileManager.default.moveItem(at: url, to: tmpFileURL)
-		let parentItemIdentifier = try item(for: identifier).parentItemIdentifier
-		_ = try await importDocument(at: tmpFileURL, toParentItemIdentifier: parentItemIdentifier)
-		try FileManager.default.removeItem(at: tmpDirectory)
+		try await importLocalVersionAsConflictCopy(at: url, identifier: identifier)
+		try FileManager.default.removeItem(at: url)
 		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
 		try uploadTaskManager.removeTaskRecord(for: itemID)
 		try await downloadFile(with: identifier, to: url, replaceExisting: false)
+	}
+
+	/// Imports a copy, so that the local changes stay at `url` if the import fails.
+	private func importLocalVersionAsConflictCopy(at url: URL, identifier: NSFileProviderItemIdentifier) async throws {
+		let tmpDirectory = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirectory)
+		}
+		let tmpFileURL = tmpDirectory.appendingPathComponent(url.lastPathComponent).createCollisionURL()
+		try FileManager.default.copyItem(at: url, to: tmpFileURL)
+		let parentItemIdentifier = try item(for: identifier).parentItemIdentifier
+		_ = try await importDocument(at: tmpFileURL, toParentItemIdentifier: parentItemIdentifier)
 	}
 
 	/**

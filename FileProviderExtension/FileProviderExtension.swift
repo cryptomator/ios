@@ -23,6 +23,7 @@ class FileProviderExtension: NSFileProviderExtension {
 		LoggerSetup.oneTimeSetup()
 		FileProviderExtension.setupIAP()
 		FileProviderExtension.setUpCloudAccess()
+		FileProviderExtension.maintainTemporaryDirectory()
 		self.observation = observe(
 			\.domain,
 			options: [.old, .new]
@@ -276,6 +277,13 @@ class FileProviderExtension: NSFileProviderExtension {
 
 	private static let setUpCloudAccess: @Sendable () -> Void = {
 		CloudAccessSetups.setUpMicrosoftGraph()
+		return {}
+	}()
+
+	private static let maintainTemporaryDirectory: @Sendable () -> Void = {
+		Task {
+			await AppTemporaryDirectory.runAtStartup()
+		}
 		return {}
 	}()
 

@@ -52,6 +52,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		Task {
 			try? await VaultDBManager.shared.removeAllUnusedFileProviderDomains()
 		}
+		Task {
+			await AppTemporaryDirectory.runAtStartup()
+		}
 		do {
 			let webDAVAccountUIDs = try CloudProviderAccountDBManager.shared.getAllAccountUIDs(for: .webDAV(type: .custom))
 			try WebDAVCredentialManager.shared.removeUnusedWebDAVCredentials(existingAccountUIDs: webDAVAccountUIDs)
