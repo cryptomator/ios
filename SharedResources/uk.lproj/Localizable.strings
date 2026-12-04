@@ -113,6 +113,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Збережений пароль для «%@» неправильний. Будь ласка, спробуйте ще раз і введіть свій пароль, щоб знову ввімкнути «%@».";
 "fileProvider.error.defaultLock.title" = "Потрібно розблокувати";
 "fileProvider.error.defaultLock.message" = "Щоб отримати доступ та переглянути вміст сховища, його потрібно розблокувати.";
+"fileProvider.error.unauthorized.signIn.text" = "Доступ до вашого сховища «%@» заборонено. Відкрийте Cryptomator, виберіть сховище та натисніть «Увійти знову» або «Редагувати обліковий запис».";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator втратив доступ до папки вашого сховища «%@», наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
 "fileProvider.error.vaultFolderNotFound.text" = "Не вдалося знайти папку вашого сховища «%@». Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
 "fileProvider.error.hubVaultFolderNotFound.text" = "Не вдалося знайти папку вашого сховища Hub «%@». Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, видаліть сховище зі списку та додайте його знову з нового розташування.";
@@ -348,12 +349,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Ви вже додали це сховище.";
 
 "vaultDetail.button.changeVaultPassword" = "Змінити пароль";
+"vaultDetail.button.editAccount" = "Редагувати обліковий запис";
 "vaultDetail.button.lock" = "Заблокувати зараз";
 "vaultDetail.button.moveVault" = "Перемістити";
 "vaultDetail.button.relinkVault" = "Знайти папку сховища";
 "vaultDetail.button.removeVault" = "Вилучити зі списку сховищ";
 "vaultDetail.button.renameVault" = "Перейменувати";
 "vaultDetail.button.shareVault" = "Поділитися сховищем";
+"vaultDetail.button.signInAgain" = "Увійти знову";
 "vaultDetail.shareVault.footer" = "Співпрацюйте безпечно зі своєю командою, використовуючи Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Виберіть надійний пароль для свого сховища, який знатимете лише ви, і зберігайте його в безпечному місці.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Якщо ви ввімкнете «%@», пароль вашого сховища буде збережено у зв’язці ключів iOS.";
@@ -378,6 +381,8 @@
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Щоб знову отримати доступ до цього сховища Hub, видаліть його зі списку та додайте знову з нового розташування.";
 "vaultDetail.removeVault.footer" = "Це лише вилучить сховище зі списку, але не видалить зашифровані файли.";
 "vaultDetail.renameVault.progress" = "Перейменування…";
+"vaultDetail.signIn.editAccount.footer" = "%@ заборонив доступ до цього сховища. Перевірте облікові дані облікового запису, щоб отримати доступ до цього сховища в програмі «Файли».";
+"vaultDetail.signIn.reauthenticate.footer" = "Термін дії вашого сеансу %@ завершився. Увійдіть знову за допомогою того самого облікового запису, щоб отримати доступ до цього сховища в програмі «Файли».";
 "vaultDetail.unlocked.footer" = "Ваше сховище наразі розблоковано в програмі «Файли».";
 "vaultDetail.unlockVault.footer" = "Введіть пароль для «%1$@», щоб зберегти його у зв’язці ключів iOS та увімкнути %2$@.";
 
@@ -385,6 +390,8 @@
 "vaultList.emptyList.message" = "Натисніть тут, щоб додати сховище";
 "vaultList.remove.alert.title" = "Вилучити сховище?";
 "vaultList.remove.alert.message" = "Це лише вилучить сховище зі списку. Зашифровані дані не будуть видалені. Ви зможете додати сховище знову пізніше.";
+"vaultList.cell.accountAccessDenied" = "Доступ до облікового запису заборонено";
+"vaultList.cell.signInRequired" = "Потрібно увійти";
 "vaultList.cell.vaultFolderNotFound" = "Папку сховища не знайдено";
 
 "vaultManager.error.vaultFolderNotFound" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
