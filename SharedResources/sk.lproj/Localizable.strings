@@ -113,6 +113,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Heslo ktoré bolo uložené pre %@ je nesprávne. Prosím skúste znovu a vložte Vaše heslo pre znovu povolenie %@.";
 "fileProvider.error.defaultLock.title" = "Odomknutie požadované";
 "fileProvider.error.defaultLock.message" = "K prístupu a videniu obsahu Vášho trezora, musí byť odomknutý.";
+"fileProvider.error.unauthorized.signIn.text" = "Prístup k vášmu trezoru „%@“ bol zamietnutý. Otvorte Cryptomator, vyberte trezor a klepnite na „Prihlásiť sa znova“ alebo „Upraviť účet“.";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator stratil prístup k priečinku vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "fileProvider.error.vaultFolderNotFound.text" = "Priečinok vášho trezoru „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "fileProvider.error.hubVaultFolderNotFound.text" = "Priečinok vášho úložiska Hub s názvom „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, odstráňte úložisko zo zoznamu úložisk a znova ho pridajte z nového umiestnenia.";
@@ -326,12 +327,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Už máte pridaný tento trezor.";
 
 "vaultDetail.button.changeVaultPassword" = "Zmeniť heslo";
+"vaultDetail.button.editAccount" = "Upraviť účet";
 "vaultDetail.button.lock" = "Uzamknúť teraz";
 "vaultDetail.button.moveVault" = "Presunúť";
 "vaultDetail.button.relinkVault" = "Vyhľadajte priečinok trezoru";
 "vaultDetail.button.removeVault" = "Odstrániť zo zoznamu trezora";
 "vaultDetail.button.renameVault" = "Premenovať";
 "vaultDetail.button.shareVault" = "Zdielať trezor";
+"vaultDetail.button.signInAgain" = "Prihlásiť sa znova";
 "vaultDetail.changePassword.footer" = "Zvoľte silné heslo pre Váš trezor, také ktoré viete len Vy a uchovajte ho na bezpečnom mieste.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ak povolíte %@, Vaše heslo trezorova bude uchované v iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Vaše trezorové heslo bude požadované iba ak %@ autentikácia zlyhá.";
