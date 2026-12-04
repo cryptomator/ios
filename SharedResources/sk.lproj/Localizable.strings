@@ -358,6 +358,8 @@
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Priečinok úložiska sa nenašiel. Možno bol presunutý alebo premenovaný. Ak chcete k tomuto úložisku Hubu znova získať prístup, odstráňte ho zo zoznamu úložiska a znova ho pridajte z nového umiestnenia.";
 "vaultDetail.removeVault.footer" = "Toto iba odstráni trezor zo zoznamu trezorov a nezmaže žiadne zakódované súbory.";
 "vaultDetail.renameVault.progress" = "Premenovanie…";
+"vaultDetail.signIn.editAccount.footer" = "%@ odmietol prístup k tomuto trezoru. Skontrolujte prihlasovacie údaje účtu pre prístup k tomuto trezoru v aplikácii Súbory.";
+"vaultDetail.signIn.reauthenticate.footer" = "Vaša relácia %@ vypršala. Prihláste sa znova s ​​rovnakým účtom, aby ste získali prístup k tomuto trezoru v aplikácii Súbory.";
 "vaultDetail.unlocked.footer" = "Váš trezor je aktuálne odomknutý v súborovej aplikácii.";
 "vaultDetail.unlockVault.footer" = "Vložte heslo pre \"%1$@\" pre jeho uloženie v iOS keychain a pre povolenie %2$@.";
 
@@ -365,6 +367,8 @@
 "vaultList.emptyList.message" = "Kliknúť sem pre pridanie trezora";
 "vaultList.remove.alert.title" = "Odstrániť trezor?";
 "vaultList.remove.alert.message" = "Toto len odstráni trezor zo zoznamu trezorov. Žiadne zašifrované dáta sa nezmažú. Môžte znovu pridať trezor v budúcnosti.";
+"vaultList.cell.accountAccessDenied" = "Prístup k účtu zamietnutý";
+"vaultList.cell.signInRequired" = "Vyžaduje sa prihlásenie";
 "vaultList.cell.vaultFolderNotFound" = "Priečinok trezora sa nenašiel";
 
 "vaultManager.error.vaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
