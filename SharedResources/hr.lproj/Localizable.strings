@@ -66,7 +66,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Trenutna lozinka je neispravna. Molimo pokušajte ponovno.";
 "changePassword.header.currentPassword.title" = "Unesite trenutnu lozinku.";
 "changePassword.header.newPassword.title" = "Unesite novu lozinku.";
 "changePassword.header.newPasswordConfirmation.title" = "Potvrdite novu lozinku.";
@@ -77,7 +76,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Ime mape";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Ime mape ne može biti prazno.";
 "chooseFolder.createNewFolder.progress" = "Izrada mape…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nije mogao biti pronađen.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" već postoji.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ima neočekivanu vrstu stavke.";
@@ -167,7 +165,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sada možete koristiti punu verziju Cryptomator-a ograničeno vrijeme. Vaša probna verzija istječe %@. Nakon toga, vaši će trezori i dalje biti dostupni u načinu \"samo za čitanje\".";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnavljanje uspješno";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nema pune verzije";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nismo uspjeli pronaći prethodno kupljenu punu verziju koja bi se mogla vratiti. Pokušajte s drugom opcijom.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Ispunjava uvjete za nadogradnju";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Čini se da pokušavate nadograditi sa starije verzije Cryptomator-a. U tom slučaju, odaberite opciju \"Ponuda za nadogradnju\".";
 "purchase.retry.button" = "Pokušaj ponovno";

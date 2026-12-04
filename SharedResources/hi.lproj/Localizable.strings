@@ -70,7 +70,6 @@
 "chooseFolder.createNewFolder.header.title" = "फ़ोल्डर का नाम चुने।";
 "chooseFolder.createNewFolder.cells.name" = "फ़ोल्डर का नाम";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "फ़ोल्डर का नाम रिक्त नहीं हो सकता";
-
 "cloudProvider.error.itemNotFound" = "“%@“ नहीं मिला";
 "cloudProvider.error.itemAlreadyExists" = "“%@“ पहले से मौजूद है";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" में अप्रत्याशित प्रकार की चीज है।";

@@ -36,8 +36,10 @@
 
 "accountList.header.title" = "Overenia";
 "accountList.emptyList.message" = "Kliknúť sem pre pridanie účtu";
+"accountList.missingCredential" = "Chýbajúce poverenia";
 "accountList.signOut.alert.title" = "Odstrániť asociované trezory?";
 "accountList.signOut.alert.message" = "Odhlásením sa budú všetky asociované trezory odstránené zo zoznamu trezorov. Žiadne zašifrované dáta však nebudú zmazané. Môžte sa znovu prihlásiť a opätovne pridať trezory neskôr.";
+"accountList.signOut.error.cleanupFailed" = "Odhlásením sa nepodarilo úplne odstrániť účet a jeho úložiská. Ak chcete dokončiť, znova sa odhláste.";
 
 "addVault.title" = "Pridať trezor";
 "addVault.createNewVault.title" = "Vytvoriť nový trezor";
@@ -69,7 +71,6 @@
 "biometryType.faceID" = "Tvárové ID";
 "biometryType.touchID" = "Dotykové ID";
 
-"changePassword.error.invalidOldPassword" = "Aktuálne heslo je nesprávne. Prosím skúste znovu.";
 "changePassword.header.currentPassword.title" = "Vložťe aktuálne heslo.";
 "changePassword.header.newPassword.title" = "Zadajte nové heslo.";
 "changePassword.header.newPasswordConfirmation.title" = "Potvrďte nové heslo.";
@@ -81,9 +82,12 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Meno adresára nemôže byť prázdne.";
 "chooseFolder.createNewFolder.progress" = "Vytvára sa priečinok…";
 
+"cloudProvider.error.deletionIncomplete" = "Súbor „%@“ sa nepodarilo úplne odstrániť.";
+"cloudProvider.error.invalidPath" = "„%@“ nie je platná cesta.";
 "cloudProvider.error.itemNotFound" = "\"%@\" nie je možné nájsť.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" už existuje.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" obsahuje neočakávaný typ položiek.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "„%@“ bol presunutý, ale zvyšky zostali na predchádzajúcom mieste.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Nadradený adresár \"%@\" neexistuje.";
 "cloudProvider.error.pageTokenInvalid" = "Vyvolanie obsahu adresára nemôže pokračovať.";
 "cloudProvider.error.quotaInsufficient" = "Váše úložisko má nedostatok miesta.";
@@ -93,6 +97,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Prihlásiť sa";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Ste prihlásený iným účtom. Prosím skúste znovu s pôvodným %@ účtom.";
 "cloudProvider.error.noInternetConnection" = "Internetové pripojenie je potrebné k tejto operácii.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "Súbor „%@“ sa zmenil počas nahrávania. Skúste to znova.";
+
+"cloudProviderAccount.error.accountNotFound" = "Prihlasovacie údaje pre tento účet sa nepodarilo nájsť. Odhláste sa a znova sa prihláste.";
 
 "cloudProviderType.localFileSystem" = "Iný súborový prehliadač";
 "cloudProviderType.sharePoint.secondary" = "vrátane Microsoft Teams";
@@ -106,7 +113,13 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Heslo ktoré bolo uložené pre %@ je nesprávne. Prosím skúste znovu a vložte Vaše heslo pre znovu povolenie %@.";
 "fileProvider.error.defaultLock.title" = "Odomknutie požadované";
 "fileProvider.error.defaultLock.message" = "K prístupu a videniu obsahu Vášho trezora, musí byť odomknutý.";
-"fileprovider.error.unauthorized.text" = "Pristúp k Vášmu trezoru „%@\" bol zamietnutý. Otvorte hlavnú aplikáciu pre kontrolu pripojenia a v prípade potreby znovu sa autentizujte.";
+"fileProvider.error.unauthorized.signIn.text" = "Prístup k vášmu trezoru „%@“ bol zamietnutý. Otvorte Cryptomator, vyberte trezor a klepnite na „Prihlásiť sa znova“ alebo „Upraviť účet“.";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator stratil prístup k priečinku vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
+"fileProvider.error.vaultFolderNotFound.text" = "Priečinok vášho trezoru „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
+"fileProvider.error.hubVaultFolderNotFound.text" = "Priečinok vášho úložiska Hub s názvom „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, odstráňte úložisko zo zoznamu úložisk a znova ho pridajte z nového umiestnenia.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Priečinok nie je možné presunúť do seba ani do jedného z jeho podpriečinkov.";
+"fileProvider.error.moveLeftoverLock" = "Súbor „%@“ nie je možné odstrániť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Odstránenie priečinkov by mohlo vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
+"fileProvider.error.moveLeftoverLock.move" = "Súbor „%@“ nie je možné premenovať ani presunúť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Zmena priečinkov by mohla vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.unlockButton" = "Odomknúť";
 "fileProvider.clearFileFromCache.title" = "Vymazať súbor z Cache";
 "fileProvider.clearFileFromCache.message" = "Toto odstráni lokálny súbor iba z Vašeho zariadenia a neodstráni súbor v cloude.";
@@ -116,6 +129,9 @@
 "fileProvider.uploadProgress.missing" = "Pokrok nebol spozorovaný. Môže však stále prebiehať na pozadí.";
 "fileProvider.uploadProgress.title" = "Nahrávanie…";
 "fileProvider.uploadProgress.missingDomainError" = "Nepodarilo sa nájsť doménu.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator sa nepodarilo pripojiť k rozšíreniu aplikácie Súbory. Otvorte aplikáciu Cryptomator a skúste to znova.";
+"fileProviderXPCConnector.error.domainNotFound" = "Trezor sa v aplikácii Súbory nenašiel. Otvorte aplikáciu Cryptomator a skúste to znova.";
 
 "getFolderIntent.error.missingPath" = "Nebola poskytnutá žiadna cesta. Prosím poskytnite platnú cestu pre adresár, ktorý by mal byť vrátený.";
 "getFolderIntent.error.noVaultSelected" = "Nebol zvolený žiaden trezor.";
@@ -163,6 +179,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Zvolený adresár nie je trezor. Prosím skúste znovu s iným adresárom.";
 "localFileSystemAuthentication.info.footer" = "Poskytovatelia súborov ktorí sú vyšedený nepodporujú \"zber adresárov\". Toto nie je limitácia Cryptomator-om.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
+
 "maintenanceModeError.runningCloudTask" = "Operáciu nie je možné vykonať pretože iné operácie na pozadí v tomto trezore musia skončit prvé. Prosím skúste neskôr.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Nepodarilo sa získať potrebné povolenia na prístup k zdrojom. Skúste použiť iný účet.";
@@ -176,7 +194,9 @@
 "onboarding.button.continue" = "Pokračovať";
 
 "purchase.beginFreeTrial.alert.title" = "Skúška udomknutá";
+"purchase.beginFreeTrial.alert.message" = "Plnú verziu Cryptomatora môžete používať do %@. Nejde o predplatné: skúšobná verzia sa končí sama a nič sa neúčtuje. Potom zostanú vaše trezory prístupné iba na čítanie.";
 "purchase.expiredTrial" = "Vaše bezplatné skúšobné obdobie vypršalo.";
+"purchase.footer.platformInfo" = "Odomkne Cryptomator na vašom iPhone a iPade.";
 "purchase.footer.privacyPolicy" = "Ochrana osobných údajov";
 "purchase.footer.termsOfUse" = "Podmienky používania";
 "purchase.header.feature.familySharing" = "Rodinné zdieľanie";
@@ -190,6 +210,7 @@
 "purchase.product.trial" = "30-dňová skúšobná verzia";
 "purchase.product.trial.expirationDate" = "Dátum expirovania: %@";
 "purchase.product.trial.duration" = "na 30 dní";
+"purchase.product.trial.hint" = "Vyskúšajte všetky funkcie bez rizika.";
 "purchase.product.yearlySubscription" = "Ročné predplatné";
 "purchase.product.yearlySubscription.duration" = "ročne";
 "purchase.readOnlyMode.alert.title" = "Iba režim čítania";
@@ -199,7 +220,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Teraz môžte používať plnú verziu Cryptomator-a na obmedzeny čas. Vaša skúšobná doba expiruje %@. Potom Vaše trezory zostanú naďalej dostupné v read-only móde.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnovenie úspešné";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nie Plná Verzia";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nevieme nájsť predchádzajúcu zakúpenú plnú verziu čo by mohla byť obnovená. Prosím skúste inú možnosť.";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Nepodarilo sa nám nájsť plnú verziu aplikácie pre váš účet Apple. Bežné dôvody:\n\n• Kúpili ste si samostatnú aplikáciu „Cryptomator: Plná verzia“. Jej nákup sa neprenáša, preto túto aplikáciu používajte naďalej.\n• Kúpili ste si ju s iným účtom Apple. Skontrolujte Nastavenia > [vaše meno] > Médiá a nákupy.\n• Doručenie nákupu zdieľaného prostredníctvom Rodinného zdieľania môže chvíľu trvať. Skúste to znova neskôr.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Vhodný pre aktualizáciu";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdá sa že sa pokúšate o aktualizáciu zo staršej verzie Cryptomator-a. V tomto prípade prosím radšej vyberte voľbu \"Aktualizačná ponuka\".";
 "purchase.retry.button" = "Skúsiť znovu";
@@ -212,6 +233,11 @@
 "purchase.lifetime.hasSubscription.hint" = "Zrušiť vaše predplatné po zakúpení aby ste sa vyhli dvojitej platbe.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Celoživotné predplatné je aktivované";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Spravovať predplatné";
+
+"relinkVault.detectedVault.relink" = "Prepojiť tento priečinok";
+"relinkVault.detectedVault.text" = "Cryptomator zistil trezor „%@“.\nChcete prepojiť svoj trezor s týmto priečinkom?";
+"relinkVault.error.differentVault" = "Vybratý priečinok obsahuje iný trezor. Ak chcete použiť trezor v tomto priečinku, odstráňte tento trezor zo zoznamu trezorov a znova ho pridajte.";
+"relinkVault.progress" = "Prepájanie…";
 
 "settings.title" = "Nastavenia";
 "settings.aboutCryptomator" = "O aplikácii Cryptomator";
@@ -273,6 +299,7 @@
 "unlockVault.button.unlock" = "Odomknúť";
 "unlockVault.button.unlockVia" = "Odomknúť prostredníctvom %@";
 "unlockVault.password.footer" = "Zadajte heslo pre \"%@\".";
+"unlockVault.error.incorrectPassword" = "Nesprávne heslo. Skúste to znova.";
 "unlockVault.enableBiometricalUnlock.switch" = "Povoliť %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Namiesto odomknutia Vášho trezora s Vašim heslom, môžte ho odomknúť cez %@.";
 "unlockVault.evaluatePolicy.reason" = "Odomknúť Váš trezor";
@@ -300,11 +327,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Už máte pridaný tento trezor.";
 
 "vaultDetail.button.changeVaultPassword" = "Zmeniť heslo";
+"vaultDetail.button.editAccount" = "Upraviť účet";
 "vaultDetail.button.lock" = "Uzamknúť teraz";
 "vaultDetail.button.moveVault" = "Presunúť";
+"vaultDetail.button.relinkVault" = "Vyhľadajte priečinok trezoru";
 "vaultDetail.button.removeVault" = "Odstrániť zo zoznamu trezora";
 "vaultDetail.button.renameVault" = "Premenovať";
 "vaultDetail.button.shareVault" = "Zdielať trezor";
+"vaultDetail.button.signInAgain" = "Prihlásiť sa znova";
 "vaultDetail.changePassword.footer" = "Zvoľte silné heslo pre Váš trezor, také ktoré viete len Vy a uchovajte ho na bezpečnom mieste.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ak povolíte %@, Vaše heslo trezorova bude uchované v iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Vaše trezorové heslo bude požadované iba ak %@ autentikácia zlyhá.";
@@ -315,10 +345,21 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Odomknutie bude požadované keď Váš trezor bude bez činnosti po %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Žiadne odomknutie sa nebude vyžadovať počas manuálneho zamknutia.";
 "vaultDetail.locked.footer" = "Váš trezor je aktuálne uzamknutý.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Skontroluj znova";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Mazanie, premenovanie a presúvanie priečinkov v tomto trezore je pozastavené, pretože skorší presun mohol zanechať súbory v cloude. Kontrola sa nedokončila. Skúste to znova, keď budete online.";
+"vaultDetail.moveLeftovers.footer.locked" = "Mazanie, premenovanie a presúvanie priečinkov v tomto trezore je pozastavené, pretože skorší presun mohol zanechať súbory v cloude. Cryptomator to znova skontroluje pri ďalšom odomknutí trezoru.";
+"vaultDetail.moveLeftovers.footer.paused" = "Mazanie, premenovanie a presúvanie priečinkov v tomto trezore je pozastavené, pretože skorší presun mohol zanechať súbory v cloude. Cryptomator ich odstráni hneď, ako overí presun.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Mazanie, premenovanie a presúvanie priečinkov v tomto trezore je pozastavené, pretože skorší presun mohol v cloude zanechať súbory, ktoré Cryptomator nedokáže sám odstrániť. Pre pomoc kontaktujte podporu Cryptomator.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Úložisko bolo presunuté, ale niektoré z jeho súborov sa nepodarilo odstrániť z priečinka „%@“. Tento priečinok môžete odstrániť vo svojom cloudovom úložisku.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator zdetekoval existujúci trezor na tejto lokalite.\n V prípade vytvorenia nového trezoru sa prosím vráťte späť a zvoľte iný adresár.";
 "vaultDetail.moveVault.progress" = "Presúvanie…";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Vyhľadajte priečinok trezoru, aby ste k nemu znova získali prístup.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Vyhľadajte priečinok trezoru, aby ste k nemu znova získali prístup.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Priečinok úložiska sa nenašiel. Možno bol presunutý alebo premenovaný. Ak chcete k tomuto úložisku Hubu znova získať prístup, odstráňte ho zo zoznamu úložiska a znova ho pridajte z nového umiestnenia.";
 "vaultDetail.removeVault.footer" = "Toto iba odstráni trezor zo zoznamu trezorov a nezmaže žiadne zakódované súbory.";
 "vaultDetail.renameVault.progress" = "Premenovanie…";
+"vaultDetail.signIn.editAccount.footer" = "%@ odmietol prístup k tomuto trezoru. Skontrolujte prihlasovacie údaje účtu pre prístup k tomuto trezoru v aplikácii Súbory.";
+"vaultDetail.signIn.reauthenticate.footer" = "Vaša relácia %@ vypršala. Prihláste sa znova s ​​rovnakým účtom, aby ste získali prístup k tomuto trezoru v aplikácii Súbory.";
 "vaultDetail.unlocked.footer" = "Váš trezor je aktuálne odomknutý v súborovej aplikácii.";
 "vaultDetail.unlockVault.footer" = "Vložte heslo pre \"%1$@\" pre jeho uloženie v iOS keychain a pre povolenie %2$@.";
 
@@ -326,6 +367,12 @@
 "vaultList.emptyList.message" = "Kliknúť sem pre pridanie trezora";
 "vaultList.remove.alert.title" = "Odstrániť trezor?";
 "vaultList.remove.alert.message" = "Toto len odstráni trezor zo zoznamu trezorov. Žiadne zašifrované dáta sa nezmažú. Môžte znovu pridať trezor v budúcnosti.";
+"vaultList.cell.accountAccessDenied" = "Prístup k účtu zamietnutý";
+"vaultList.cell.signInRequired" = "Vyžaduje sa prihlásenie";
+"vaultList.cell.vaultFolderNotFound" = "Priečinok trezora sa nenašiel";
+
+"vaultManager.error.vaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
+"vaultManager.error.hubVaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, odstráňte trezor zo zoznamu trezorov a znova ho pridajte z nového umiestnenia.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfigurácia trezora je nepodporovaná. Prosím uistite sa či spúšťate najnovšiu verziu Cryptomator-a.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verzia trezora %ld je nepodporovaná. Tento trezor bol vytvorený staršou alebo novšou verziou Cryptomatora.";

@@ -69,7 +69,6 @@
 "biometryType.faceID" = "بصمة الوجه";
 "biometryType.touchID" = "بصمة الإصبع";
 
-"changePassword.error.invalidOldPassword" = "كلمة المرور الحالية خاطئة. الرجاء المحاولة مرة أخرى.";
 "changePassword.header.currentPassword.title" = "أدخل كلمة المرور الحالية.";
 "changePassword.header.newPassword.title" = "أدخل كلمة مرور جديدة.";
 "changePassword.header.newPasswordConfirmation.title" = "تأكيد كلمة المرور الجديدة.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "اسم المجلد";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "اسم المجلد لا يمكن أن يكون فارغاً.";
 "chooseFolder.createNewFolder.progress" = "جاري إنشاء مجلد…";
-
 "cloudProvider.error.itemNotFound" = "تعذر العثور على \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "%@\" موجود مسبقاً.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" يحتوي على نوع عنصر غير متوقع.";
@@ -106,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "كلمة المرور التي تم حفظها لـ %@ خاطئة. الرجاء المحاولة مرة أخرى وإدخال كلمة المرور الخاصة بك لإعادة تمكين %@.";
 "fileProvider.error.defaultLock.title" = "يلزم فك القفل";
 "fileProvider.error.defaultLock.message" = "للوصول إلى محتويات خزانتك وعرضها، يجب فتح قفلها.";
-"fileprovider.error.unauthorized.text" = "تم رفض الوصول إلى مخزن \"%@\" الخاص بك. افتح التطبيق الرئيسي للتحقق من اتصالك وإعادة المصادقة إذا لزم الأمر.";
 "fileProvider.error.unlockButton" = "افتح";
 "fileProvider.clearFileFromCache.title" = "مسح الملف من ذاكرة التخزين المؤقت";
 "fileProvider.clearFileFromCache.message" = "هذا يزيل الملف المحلي من جهازك فقط ولا يحذف الملف من السحابة.";
@@ -204,7 +201,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "يمكنك الآن استخدام النسخة الكاملة من Cryptomator لفترة محدودة. تنتهي فترة التجربة الخاصة بك في %@. بعد ذلك، ستظل خزائنك متاحة في وضع القراءة فقط.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "تمت الاستعادة بنجاح";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "لا توجد نسخة كاملة";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "لم نتمكن من العثور على نسخة كاملة تم شراؤها مسبقًا يمكن استعادتها. يرجى تجربة خيار آخر.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "مؤهل للترقية";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "يبدو أنك تحاول الترقية من إصدار أقدم من Cryptomator. في هذه الحالة، يرجى اختيار خيار \"عرض الترقية\" بدلاً من ذلك.";
 "purchase.retry.button" = "اعد المحاولة";

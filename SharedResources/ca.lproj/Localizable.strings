@@ -69,7 +69,6 @@
 "biometryType.faceID" = "ID de cara";
 "biometryType.touchID" = "ID tàctil";
 
-"changePassword.error.invalidOldPassword" = "La contrasenya actual és errònia. Per favor, torneu a intentar-ho.";
 "changePassword.header.currentPassword.title" = "Introduïu la contrasenya actual.";
 "changePassword.header.newPassword.title" = "Introduïu una nova contrasenya.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirma la nova contrasenya.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nom de la carpeta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "No es pot deixar buit el nom de la carpeta.";
 "chooseFolder.createNewFolder.progress" = "Ara es crea la carpeta…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" no s'ha pogut trobat.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" ja existeix.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" té un tipus d'element inesperat.";
@@ -182,7 +180,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Podeu utilitzar la versió completa de Cryptomator durant un temps limitat. La vostra prova caducà el %@. Després d'això, les vostres caixes fortes encara seran accessibles en mode de només lectura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "S'ha restaurat amb èxit";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Sense versió completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "No hem pogut trobar una versió completa comprada anteriorment que es pogués restaurar. Si us plau, proveu una altra opció.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Apte per l'actualització";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Sembla que esteu intentant actualitzar des d'una versió anterior de Cryptomator. En aquest cas, seleccioneu l'opció \"Oferta d'actualització\".";
 "purchase.retry.button" = "Reintenta";

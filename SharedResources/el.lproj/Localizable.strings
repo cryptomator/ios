@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Ο τρέχων κωδικός πρόσβασης είναι λάθος. Παρακαλώ προσπαθήστε ξανά.";
 "changePassword.header.currentPassword.title" = "Εισάγετε τον τρέχοντα κωδικό πρόσβασης.";
 "changePassword.header.newPassword.title" = "Εισάγετε ένα νέο κωδικό.";
 "changePassword.header.newPasswordConfirmation.title" = "Επιβεβαιώστε το νέο κωδικό.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Όνομα Φακέλου";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Το όνομα φακέλου δεν μπορεί να είναι κενό.";
 "chooseFolder.createNewFolder.progress" = "Δημιουργία Φακέλου…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" δεν βρέθηκε.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" υπάρχει ήδη.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" έχει έναν μη αναμενόμενο τύπο στοιχείου.";
@@ -102,7 +100,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Ο κωδικός πρόσβασης που έχει αποθηκευτεί για %@ είναι λάθος. Παρακαλώ προσπαθήστε ξανά και εισάγετε τον κωδικό πρόσβασής σας για να ενεργοποιήσετε ξανά %@.";
 "fileProvider.error.defaultLock.title" = "Απαιτείται Ξεκλείδωμα";
 "fileProvider.error.defaultLock.message" = "Για να αποκτήσετε πρόσβαση και να εμφανίσετε τα περιεχόμενα της κρύπτη σας, πρέπει να ξεκλειδωθεί.";
-"fileprovider.error.unauthorized.text" = "Η πρόσβαση στην κρύπτη σας \"%@\" απαγορεύτηκε. Ανοίξτε την κύρια εφαρμογή για να ελέγξετε τη σύνδεσή σας και να επαληθεύσετε ξανά την ταυτότητα εάν χρειάζεται.";
 "fileProvider.error.unlockButton" = "Ξεκλείδωμα";
 "fileProvider.clearFileFromCache.title" = "Εκκαθάριση αρχείου από την προσωρινή μνήμη";
 "fileProvider.clearFileFromCache.message" = "Αυτό καταργεί μόνο το τοπικό αρχείο από τη συσκευή σας και δεν διαγράφει το αρχείο στο cloud.";
@@ -187,7 +184,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Τώρα μπορείτε να χρησιμοποιήσετε την πλήρη έκδοση του Cryptomator για περιορισμένο χρονικό διάστημα. Η δοκιμή σας λήγει στις %@. Μετά από αυτό, οι κρύπτες σας θα είναι ακόμα προσβάσιμες σε λειτουργία μόνο για ανάγνωση.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Επιτυχής Επαναφορά";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Χωρίς Πλήρη Έκδοση";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Δεν ήταν δυνατή η εύρεση μιας προηγούμενης πλήρους έκδοσης που θα μπορούσε να αποκατασταθεί. Παρακαλώ δοκιμάστε μια άλλη επιλογή.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Επιλέξιμο για αναβάθμιση";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Φαίνεται ότι προσπαθείτε να κάνετε αναβάθμιση από μια παλαιότερη έκδοση του Cryptomator. Σε αυτήν την περίπτωση, επιλέξτε την επιλογή \"Προσφορά Αναβάθμισης\".";
 "purchase.retry.button" = "Επανάληψη";

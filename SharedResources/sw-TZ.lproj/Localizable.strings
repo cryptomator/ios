@@ -67,7 +67,6 @@
 "biometryType.faceID" = "Kitambulisho cha Uso";
 "biometryType.touchID" = "Kitambulisho cha kugusa";
 
-"changePassword.error.invalidOldPassword" = "Neno la siri la sasa si sahihi. Tafadhali jaribu tena.";
 "changePassword.header.currentPassword.title" = "Ingiza neno la siri la sasa.";
 "changePassword.header.newPassword.title" = "Weka neno la siri jipya.";
 "changePassword.header.newPasswordConfirmation.title" = "Thibitisha neno la siri jipya.";
@@ -78,7 +77,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Jina la Kabrasha";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Jina la Kuba haliwezi kuwa tupu.";
 "chooseFolder.createNewFolder.progress" = "Kuunda kabrasha…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" haikuweza kupatikana.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" tayari ipo.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ina aina ya kipengee kisichotarajiwa.";
@@ -170,7 +168,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sasa unaweza kutumia toleo kamili la Cryptomator kwa muda mdogo. Jaribio lako linaisha kwenye %@. Baada ya hapo, vaults zako bado zitapatikana katika hali ya kusoma-tu.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Urejeshi Imefanikiwa";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Hakuna Toleo Kamili";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Hatukuweza kupata toleo kamili lililonunuliwa hapo awali ambalo linaweza kurejeshwa. Tafadhali jaribu chaguo jingine.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Inastahiki kwa Kuboresha";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Inaonekana kama kwamba unajaribu kuboresha kutoka kwa toleo la zamani la Cryptomator. Katika kesi hiyo, tafadhali chagua chaguo la \"Boresha Ofa\" badala yake.";
 "purchase.retry.button" = "Jaribu tena";

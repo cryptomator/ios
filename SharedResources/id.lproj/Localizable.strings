@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Kata Sandi salah. Silahkan coba lagi.";
 "changePassword.header.currentPassword.title" = "Masukkan kata sandi.";
 "changePassword.header.newPassword.title" = "Masukkan kata sandi baru.";
 "changePassword.header.newPasswordConfirmation.title" = "Konfirmasi kata sandi baru.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nama Folder";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Nama Folder tidak boleh kosong.";
 "chooseFolder.createNewFolder.progress" = "Membuat Folder…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" tidak ditemukan.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" sudah ada.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" memiliki jenis item yang tidak terduga.";
@@ -102,7 +100,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Kata sandi yang tersimpan untuk %@ salah. Silahkan coba lagi dan masukkan kata sandi Anda untuk mengaktifkan kembali %@.";
 "fileProvider.error.defaultLock.title" = "Kunci Perlu Dibuka";
 "fileProvider.error.defaultLock.message" = "Kunci perlu dibuka untuk mengakses dan menunjukkan isi vault Anda.";
-"fileprovider.error.unauthorized.text" = "Akses ke brankas Anda '%@' ditolak. Buka aplikasi utama untuk memeriksa sambungan dan masuk kembali jika diperlukan.";
 "fileProvider.error.unlockButton" = "Buka Kunci";
 "fileProvider.clearFileFromCache.title" = "Hapus File dari Cache";
 "fileProvider.clearFileFromCache.message" = "Ini hanya akan menghapus file lokal di perangkat Anda dan tidak akan menghapus file yang ada di cloud.";
@@ -187,7 +184,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sekarang Anda bisa menggunakan versi lengkap dari Cryptomator dalam waktu terbatas. Masa percobaan Anda akan berakhir pada %@. Setelah masa percobaan habis, Anda hanya bisa mengakses vault Anda dalam mode read-only.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Pemulihan Berhasil";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Versi Lengkap Tidak Tersedia";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Kami tidak dapat menemukan versi lengkap yang sudah dibeli untuk dipulihkan. Silahkan coba opsi lain.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Berhak untuk Peningkatan";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Sepertinya Anda mencoba melakukan peningkatan dari versi Cryptomator yang lebih lama. Jika demikian, silakan pilih opsi \"Penawaran Peningkatan\".";
 "purchase.retry.button" = "Coba lagi";

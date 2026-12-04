@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Pindutin ang ID";
 
-"changePassword.error.invalidOldPassword" = "Mali ang kasalukuyang password. Pakisubukang muli.";
 "changePassword.header.currentPassword.title" = "Ipasok ang kasalukuyang password.";
 "changePassword.header.newPassword.title" = "Maglagay ng bagong password.";
 "changePassword.header.newPasswordConfirmation.title" = "Kumpirmahin ang bagong password.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Pangalan ng Folder";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Hindi maaaring walang laman ang pangalan ng folder.";
 "chooseFolder.createNewFolder.progress" = "Gumagawa ng Folder…";
-
 "cloudProvider.error.itemNotFound" = "Hindi mahanap ang \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" mayroon na.";
 "cloudProvider.error.itemTypeMismatch" = "Ang \"%@\" ay may hindi inaasahang uri ng item.";
@@ -180,7 +178,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Magagamit mo na ngayon ang buong bersyon ng Cryptomator sa limitadong panahon. Mag-e-expire ang iyong trial sa %@. Pagkatapos nito, maa-access pa rin ang iyong mga vault sa read-only mode.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Ibalik ang Matagumpay";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Walang Buong Bersyon";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Hindi namin mahanap ang isang dating binili na buong bersyon na maaaring ibalik. Mangyaring subukan ang isa pang pagpipilian.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Kwalipikado para sa Pag-upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Mukhang sinusubukan mong mag-upgrade mula sa isang mas lumang bersyon ng Cryptomator. Kung ganoon, mangyaring piliin ang opsyon na \"I-upgrade ang Alok\" sa halip.";
 "purchase.retry.button" = "Subukan muli";

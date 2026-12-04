@@ -57,7 +57,6 @@
 "biometryType.touchID" = "Touch ID";
 "changePassword.header.newPassword.title" = "Syötä uusi salasana.";
 "changePassword.header.newPasswordConfirmation.title" = "Vahvista uusi salasana.";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" ei löytynyt.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" on jo olemassa.";
 

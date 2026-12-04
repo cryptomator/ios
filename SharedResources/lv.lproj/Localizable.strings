@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Pirksta nospieduma ID";
 
-"changePassword.error.invalidOldPassword" = "Pašreizējā parole ir nepareiza. Lūgums mēģināt vēlreiz.";
 "changePassword.header.currentPassword.title" = "Jāievada pašreizējā parole.";
 "changePassword.header.newPassword.title" = "Jāievada jaunā parole.";
 "changePassword.header.newPasswordConfirmation.title" = "Apstiprināt jauno paroli.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Mapes nosaukums";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Mapes nosaukums nevar būt tukšs.";
 "chooseFolder.createNewFolder.progress" = "Izveido mapi…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nevarēja atrast.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" jau pastāv.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ir neparedzēts vienuma veids.";
@@ -105,7 +103,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Parole, kas tika saglabāta %@, ir nepareiza. Lūgums mēģināt vēlreiz un ievadīt savu paroli, lai atkārtoti iespējotu %@.";
 "fileProvider.error.defaultLock.title" = "Nepieciešama atslēgšana";
 "fileProvider.error.defaultLock.message" = "Lai piekļūtu un redzētu savas glabātavas saturu, tā ir jāatslēdz.";
-"fileprovider.error.unauthorized.text" = "Piekļuve glabātavai \"%@\" tika atteikta. Jāatver galvenā lietotne, lai pārbaudītu savu savienojumu un, ja nepieciešams, atkārtoti pilnvarotu.";
 "fileProvider.error.unlockButton" = "Atslēgt";
 "fileProvider.clearFileFromCache.title" = "Iztīrīt datni no kešatmiņas";
 "fileProvider.clearFileFromCache.message" = "Šī darbība tikai noņem ierīcē esošo datni un neizdzēš to mākonī.";
@@ -195,7 +192,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Tagad ierobežotu laiku var izmantot pilno Cryptomator versiju. Izmēģinājums beigsies %@. Pēc tam glabātavām joprojām varēs piekļūt tikai lasāmā režīmā.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Sekmīga atjaunošana";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nav pilnā versija";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Mēs nevarējām atrast iepriekš iegādātu pilno versiku, kuru varētu atjaunot. Lūgums mēģināt citu iespēju.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Tiesīgs uz uzlabojumu";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Izskatās, ka tiek mēģināts uzlabot no vecākas Cryptomator versijas. Tādā gadījumā lūgums atlasīt \"Uzlabošanas piedāvājums\" iespēju.";
 "purchase.retry.button" = "Mēģināt vēlreiz";

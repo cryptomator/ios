@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "La contraseña actual es incorrecta. Intente de nuevo.";
 "changePassword.header.currentPassword.title" = "Ingrese la contraseña actual.";
 "changePassword.header.newPassword.title" = "Ingrese una contraseña nueva.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirme la contraseña nueva.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nombre de la carpeta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "El nombre de la carpeta no puede estar vacío.";
 "chooseFolder.createNewFolder.progress" = "Creando carpeta…";
-
 "cloudProvider.error.itemNotFound" = "No se pudo encontrar \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" ya existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tiene un tipo de elemento inesperado.";
@@ -106,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "La contraseña guardada para %@ es incorrecta. Intente de nuevo e ingrese su contraseña para volver a habilitar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueo requerido";
 "fileProvider.error.defaultLock.message" = "Para acceder y mostrar el contenido de su bóveda hay que desbloquearla.";
-"fileprovider.error.unauthorized.text" = "Se ha denegado el acceso a tu bóveda \"%@\". Abre la aplicación principal para comprobar tu conexión y volver a autenticarte si es necesario.";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Borrar archivo de la caché";
 "fileProvider.clearFileFromCache.message" = "Esto solo elimina el archivo local de su dispositivo y no lo elimina de la nube.";
@@ -204,7 +201,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Ahora puede usar la versión completa de Cryptomator por un tiempo limitado. Su prueba expira el %@. Después las bóvedas seguirán siendo accesibles en modo de sólo lectura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restauración exitosa";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Sin versión completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "No hemos podido encontrar una versión completa adquirida previamente que se pudo restaurar. Intente con otra opción.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Elegible para actualizar";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Parece que está intentando actualizar desde una versión anterior de Cryptomator. De ser así, seleccione la opción \"Oferta de actualización\".";
 "purchase.retry.button" = "Reintentar";

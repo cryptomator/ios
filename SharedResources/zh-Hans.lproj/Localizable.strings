@@ -69,7 +69,6 @@
 "biometryType.faceID" = "面部 ID";
 "biometryType.touchID" = "触控 ID";
 
-"changePassword.error.invalidOldPassword" = "当前密码错误，请重试。";
 "changePassword.header.currentPassword.title" = "请输入当前密码。";
 "changePassword.header.newPassword.title" = "输入新密码";
 "changePassword.header.newPasswordConfirmation.title" = "确认新密码。";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "文件夹名称";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "文件夹名称不能为空。";
 "chooseFolder.createNewFolder.progress" = "正在创建文件夹...";
-
 "cloudProvider.error.itemNotFound" = "找不到 %@\"。";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" 已存在。";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" 有一个非预期的文件类型。";
@@ -106,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "已保存至 %@ 的密码不正确，请重新输入您的密码以重新启用 %@。";
 "fileProvider.error.defaultLock.title" = "需要解锁";
 "fileProvider.error.defaultLock.message" = "需解锁才能访问和显示您的保险库中的内容。";
-"fileprovider.error.unauthorized.text" = "无法访问您的密码库 \"%@\" 。打开主应用程序以检查您的连接，并在需要时重新验证。";
 "fileProvider.error.unlockButton" = "解锁";
 "fileProvider.clearFileFromCache.title" = "清除缓存文件";
 "fileProvider.clearFileFromCache.message" = "该操作仅会删除设备中的本地文件，不会删除云存储中的文件";
@@ -197,7 +194,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "您现在可以在有限的时间内试用完整版的 Cryptomator。您的试用期将在 %@ 过期。 在这之后，您仍然可以在只读模式下访问您的保险库。";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "恢复成功";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "未购买完整版";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "我们无法找到可供恢复的完整版本。请尝试其他选项。";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "可以升级";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "似乎您正在从 Cryptomator 的旧版本进行升级。在这种情况下，请选择“升级优惠”选项。";
 "purchase.retry.button" = "重试";

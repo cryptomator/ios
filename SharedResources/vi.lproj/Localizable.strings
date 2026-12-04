@@ -60,7 +60,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Mật khẩu hiện tại sai. Vui lòng thử lại.";
 "changePassword.header.currentPassword.title" = "Nhập mật khẩu hiện tại.";
 "changePassword.header.newPassword.title" = "Nhập mật khẩu mới.";
 "changePassword.header.newPasswordConfirmation.title" = "Xác nhận mật khẩu mới.";
@@ -71,7 +70,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Tên thư mục";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Tên thư mục không được để trống.";
 "chooseFolder.createNewFolder.progress" = "Đang tạo thư mục…";
-
 "cloudProvider.error.itemNotFound" = "Không thể tìm thấy \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" đã tồn tại.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Thư mục mẹ \"%@\" không tồn tại.";

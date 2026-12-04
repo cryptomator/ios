@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Хәҙерге серһүҙ дөрөҫ түгел. Яңынан ҡабатлағыҙ.";
 "changePassword.header.currentPassword.title" = "Хәҙерге серһүҙҙе яҙығыҙ.";
 "changePassword.header.newPassword.title" = "Яңы серһүҙ яҙығыҙ.";
 "changePassword.header.newPasswordConfirmation.title" = "Яңы серһүҙҙе раҫлағыҙ.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Каталог исеме";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Каталог исеме буш була алмай.";
 "chooseFolder.createNewFolder.progress" = "Каталог яһау…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" табылманы.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" бар инде.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" көтөлмәгән элемент төрөнә эйә.";
@@ -180,7 +178,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Cryptomator-ҙың тулы версияһын хәҙер сикләүле ваҡытта ҡулланырға мөмкин. Һеҙҙең һынау ваҡыты %@- тамамлана. Шунан һуң да һаҡлағыстарығыҙға бары тик уҡыу режимында ғына инергә мөмкин буласаҡ.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Тергеҙеү уңышлы булды";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Тулы версия табылманы";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Элек һатып алынған, тергеҙелә алырлыҡ тулы версияны таба алманыҡ. Зинһар, икенсе вариантты һынап ҡарағыҙ.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Яңыртыу хоҡуғына эйә";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Cryptomator-ҙың иҫкерәк версияһынан яңыртырға тырышаһығыҙ шикелле. Был осраҡта уның урынына «Яңыртыу тәҡдиме» вариантын һайлағыҙ.";
 "purchase.retry.button" = "Ҡабатла";

@@ -36,6 +36,7 @@
 
 "accountList.header.title" = "Autenticações";
 "accountList.emptyList.message" = "Toque aqui para adicionar uma conta";
+"accountList.missingCredential" = "Faltam credenciais";
 "accountList.signOut.alert.title" = "Remover cofres associados?";
 "accountList.signOut.alert.message" = "Ao sair, todos os cofres associados serão removidos da lista de cofre. Nenhum dado criptografado será apagado. Você pode fazer login novamente e adicionar os cofres em outro momento.";
 
@@ -69,7 +70,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Senha atual incorreta. Tente novamente.";
 "changePassword.header.currentPassword.title" = "Digite a senha atual.";
 "changePassword.header.newPassword.title" = "Digite uma nova senha.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirme a nova senha.";
@@ -80,7 +80,7 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome da pasta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "O nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criando a pasta…";
-
+"cloudProvider.error.invalidPath" = "\"%@\" não é um caminho válido.";
 "cloudProvider.error.itemNotFound" = "\"%@\" não encontrado.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
@@ -106,7 +106,9 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A senha salva em %@ está incorreta. Tente novamente e digite sua senha para reativar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para acessar e mostrar o conteúdo do seu cofre, é preciso desbloqueá-lo.";
-"fileprovider.error.unauthorized.text" = "O acesso ao seu cofre \"%@\" foi negado. Abra o aplicativo principal para verificar sua conexão e autenticar novamente, se necessário.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Uma pasta não pode ser movida para dentro dela mesma ou para uma de suas subpastas.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" não pode ser apagado porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Apagar pastas pode acabar apagando os arquivos da pasta que foi movida. Abra o cofre no Cryptomator para saber o que fazer.";
+"fileProvider.error.moveLeftoverLock.move" = "\"%@\" não pode ser renomeado ou movido porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Alterar pastas pode apagar os arquivos da pasta movida. Abra o cofre no Cryptomator para saber o que fazer.";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Limpar arquivos em cache";
 "fileProvider.clearFileFromCache.message" = "Isso remove apenas o arquivo local do dispositivo e não apaga o arquivo na nuvem.";
@@ -182,6 +184,7 @@
 
 "purchase.beginFreeTrial.alert.title" = "Período de teste desbloqueado";
 "purchase.expiredTrial" = "Seu período experimental expirou.";
+"purchase.footer.platformInfo" = "Desbloqueia o Cryptomator no seu iPhone e iPad.";
 "purchase.footer.privacyPolicy" = "Política de Privacidade";
 "purchase.footer.termsOfUse" = "Termos de Uso";
 "purchase.header.feature.familySharing" = "Compartilhamento familiar";
@@ -195,6 +198,7 @@
 "purchase.product.trial" = "Experimente por 30 dias";
 "purchase.product.trial.expirationDate" = "Expira em: %@";
 "purchase.product.trial.duration" = "por 30 dias";
+"purchase.product.trial.hint" = "Experimente todos os recursos sem riscos.";
 "purchase.product.yearlySubscription" = "Assinatura anual";
 "purchase.product.yearlySubscription.duration" = "anualmente";
 "purchase.readOnlyMode.alert.title" = "Modo somente de leitura";
@@ -204,7 +208,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Agora você pode usar a versão completa do Cryptomator por um tempo limitado. Seu período de teste expira em %@. Após isso, seus cofres ainda estarão acessíveis, mas somente para leitura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restaurada com sucesso";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Adquira a versão completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Não foi possível encontrar uma versão completa adquirida anteriormente para ser restaurada. Tente outra opção.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Elegível para atualização";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Parece que você está tentando atualizar a partir de uma versão anterior do Cryptomator. Nesse caso, selecione a opção \"promoção de atualização\".";
 "purchase.retry.button" = "Tentar novamente";
@@ -220,6 +223,9 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Licença vitalícia ativada";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Para interromper futuras cobranças de assinatura, cancele a sua assinatura anual.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gerenciar assinatura";
+
+"relinkVault.detectedVault.relink" = "Vincular esta pasta";
+"relinkVault.progress" = "Vinculando…";
 
 "settings.title" = "Configurações";
 "settings.aboutCryptomator" = "Sobre o Cryptomator";
@@ -295,6 +301,7 @@
 "unlockVault.button.unlock" = "Desbloquear";
 "unlockVault.button.unlockVia" = "Desbloquear por %@";
 "unlockVault.password.footer" = "Digite a senha para \"%@\".";
+"unlockVault.error.incorrectPassword" = "Senha incorreta. Tente novamente.";
 "unlockVault.enableBiometricalUnlock.switch" = "Ativar %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Você pode desbloquear o seu cofre via %@ ao invés de usar a sua senha.";
 "unlockVault.evaluatePolicy.reason" = "Desbloqueie seu cofre";
@@ -324,6 +331,7 @@
 "vaultDetail.button.changeVaultPassword" = "Mudar a senha";
 "vaultDetail.button.lock" = "Bloquear agora";
 "vaultDetail.button.moveVault" = "Mover";
+"vaultDetail.button.relinkVault" = "Localizar pasta do cofre";
 "vaultDetail.button.removeVault" = "Remover da lista de cofres";
 "vaultDetail.button.renameVault" = "Renomear";
 "vaultDetail.button.shareVault" = "Compartilhar cofre";
@@ -338,6 +346,11 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "O desbloqueio será obrigatório quando seu cofre estiver inativo por %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Não será necessário desbloquear, a menos que o cofre seja bloqueado manualmente.";
 "vaultDetail.locked.footer" = "Seu cofre ainda está bloqueado.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Verificar novamente";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. A verificação não foi concluída. Tente novamente quando estiver online.";
+"vaultDetail.moveLeftovers.footer.locked" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator verificará na próxima vez que você desbloquear o cofre.";
+"vaultDetail.moveLeftovers.footer.paused" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator remove assim que conseguir verificar a mudança.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator não pode remover por conta própria. Contate o Suporte do Cryptomator para receber ajuda.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "O Cryptomator detectou um cofre existente neste local.\nPara mover seu cofre, volte e escolha uma pasta diferente.";
 "vaultDetail.moveVault.progress" = "Movendo…";
 "vaultDetail.removeVault.footer" = "Isso apenas removerá o cofre da lista de cofres e não apagará nenhum arquivo criptografado.";
@@ -349,6 +362,7 @@
 "vaultList.emptyList.message" = "Clique aqui para adicionar um cofre";
 "vaultList.remove.alert.title" = "Remover cofre?";
 "vaultList.remove.alert.message" = "Isso apenas removerá o cofre da lista. Nenhum dado criptografado será excluído e depois você poderá adicioná-lo novamente.";
+"vaultList.cell.vaultFolderNotFound" = "Pasta do cofre não encontrada";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "A configuração do cofre é incompatível. Certifique-se de que você está executando a versão mais recente do Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "A versão %ld do cofre é incompatível. Este cofre foi criado com uma versão anterior ou mais recente do Cryptomator.";

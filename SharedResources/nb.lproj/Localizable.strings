@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Nåværende passord er feil. Prøv på nytt.";
 "changePassword.header.currentPassword.title" = "Skriv inn nåværende passord.";
 "changePassword.header.newPassword.title" = "Skriv inn et nytt passord.";
 "changePassword.header.newPasswordConfirmation.title" = "Bekreft det nye passordet.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Mappenavn";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Du må gi mappen et navn.";
 "chooseFolder.createNewFolder.progress" = "Oppretter mappe…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" ble ikke funnet.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" finnes allerede.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" har en uventet elementtype.";
@@ -180,7 +178,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Nå kan du bruke fullversjonen av Cryptomator i en begrenset tid. Prøveperioden utløper den %@. Etter dette vil dine hvelv fortsatt være tilgjengelige i skrivebeskyttet modus.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Gjenoppretting vellykket";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Ingen fullversjon";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Vi klarte ikke å finne en tidligere kjøpt fullversjon som kunne gjenopprettes. Prøv et annet alternativ.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Kvalifisert for oppgradering";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Det ser ut til at du prøver å oppgradere fra en eldre versjon av Cryptomator. I så fall kan du velge alternativet \"Oppgraderingstilbud\" i stedet.";
 "purchase.retry.button" = "Prøv igjen";

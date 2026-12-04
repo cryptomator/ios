@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "A palavra-passe está incorreta. Por favor, tente de novo.";
 "changePassword.header.currentPassword.title" = "Digite a senha atual.";
 "changePassword.header.newPassword.title" = "Insira uma palavra-passe nova.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirma a nova palavra-passe.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome da Pasta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criar pasta";
-
 "cloudProvider.error.itemNotFound" = "Não foi possível encontrar \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
@@ -106,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A senha que foi salva para %@ está errada. Por favor, tente novamente e digite sua senha para reativar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para aceder e mostrar o conteúdo do seu cofre, ele tem de estar desbloqueado.";
-"fileprovider.error.unauthorized.text" = "O acesso ao seu cofre \"%@\" foi negado. Abra a aplicação principal para verificar a sua ligação e autentique-se de novo, se necessário.";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Limpar Arquivo de Cache";
 "fileProvider.clearFileFromCache.message" = "Isto apenas remove o ficheiro local do dispositivo e não o apaga na nuvem.";
@@ -204,7 +201,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Agora você pode usar a versão completa do Cryptomator por um período limitado. A sua avaliação expira em %@. Depois disso, os seus cofres ainda estarão acessíveis somente em modo leitura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restauração bem-sucedida";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Sem Versão Completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Não conseguimos encontrar uma versão completa comprada anteriormente que pudesse ser restaurada. Por favor, tente outra opção.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "É elegível para um \"upgrade\"";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Parece que está a tentar atualizar a partir de uma versão mais antiga do Cryptomator. Nesse caso, selecione por favor a opção \"Promoção de Atualização\".";
 "purchase.retry.button" = "Tente novamente";

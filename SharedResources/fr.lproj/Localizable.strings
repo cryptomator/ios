@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Le mot de passe actuel est incorrect. Veuillez réessayer.";
 "changePassword.header.currentPassword.title" = "Entrez votre mot de passe actuel.";
 "changePassword.header.newPassword.title" = "Entrez un nouveau mot de passe.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirmez le nouveau mot de passe.";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nom de classeur";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Le nom de dossier ne peut pas être vide.";
 "chooseFolder.createNewFolder.progress" = "Création du dossier…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" n'a pas pu être trouvé.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" existe déjà.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" a un type d'élément inattendu.";
@@ -106,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Le mot de passe qui a été sauvegardé pour %@ est incorrect. Veuillez réessayer et entrer votre mot de passe pour réactiver %@.";
 "fileProvider.error.defaultLock.title" = "Déverrouillage requis";
 "fileProvider.error.defaultLock.message" = "Pour accéder et afficher le contenu de votre coffre, il doit être déverrouillé.";
-"fileprovider.error.unauthorized.text" = "Accès à votre coffre \"%@\" refusé. Ouvrez l'application principale pour vérifier votre connexion et réauthentifiez-vous si nécessaire.";
 "fileProvider.error.unlockButton" = "Déverrouiller";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
@@ -204,7 +201,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Vous pouvez maintenant utiliser la version complète de Cryptomator pour une durée limitée. Votre essai expire le %@. Après cela, vos coffres seront toujours accessibles en mode lecture seule.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restauration réussie";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Pas de version complète";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nous n'avons pas pu trouver une version complète précédemment achetée qui pourrait être restaurée. Veuillez essayer une autre option.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Éligible pour une mise à jour";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Il semble que vous essayiez de mettre à jour depuis une ancienne version de Cryptomator. Veuillez sélectionner l'option \"Offre de mise à niveau\" à la place.";
 "purchase.retry.button" = "Réessayer";

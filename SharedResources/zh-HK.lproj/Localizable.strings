@@ -69,7 +69,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "當前的密碼不正確，請重試。";
 "changePassword.header.currentPassword.title" = "輸入目前的密碼。";
 "changePassword.header.newPassword.title" = "輸入新密碼。";
 "changePassword.header.newPasswordConfirmation.title" = "確認新密碼。";
@@ -80,7 +79,6 @@
 "chooseFolder.createNewFolder.cells.name" = "資料夾名稱";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "資料夾名稱不得為空。";
 "chooseFolder.createNewFolder.progress" = "建立資料夾中…";
-
 "cloudProvider.error.itemNotFound" = "找不到「%@」。";
 "cloudProvider.error.itemAlreadyExists" = "「%@」已經存在。";
 "cloudProvider.error.itemTypeMismatch" = "「%@」為非預期的文件類型。";
@@ -106,7 +104,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "保存在 %@ 的密碼錯誤，請重試並輸入你的密碼來重新啟用 %@ 。";
 "fileProvider.error.defaultLock.title" = "需要解鎖";
 "fileProvider.error.defaultLock.message" = "要存取加密庫和顯示其內容，需要先解鎖。";
-"fileprovider.error.unauthorized.text" = "檔案庫 %@ 存取被拒。請開啟主程式並檢查網路，重新授權。";
 "fileProvider.error.unlockButton" = "解鎖";
 "fileProvider.clearFileFromCache.title" = "清除快取檔䅁";
 "fileProvider.clearFileFromCache.message" = "這只會從本機上刪除文件，而不會刪除雲端的文件。";
@@ -191,7 +188,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "你目前可以在時限內使用完整版的 Cryptomator。試用期將於 %@ 到期。之後，你的加密庫仍可在唯讀模式下取存。";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "復原成功";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "沒有完整版";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "我們無法找到已購買並可以恢復的完整版本。請嘗試其他選項。";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "可以升級";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "你似乎正嘗試從舊版本的 Cryptomator 升級。在這情況下，請選擇「升級優惠」。";
 "purchase.retry.button" = "重試";
