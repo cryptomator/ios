@@ -16,7 +16,6 @@
 "common.button.create" = "Oluştur";
 "common.button.createFolder" = "Klasör Oluştur";
 "common.button.done" = "Tamam";
-"common.button.download" = "İndir";
 "common.button.edit" = "Düzenle";
 "common.button.enable" = "Etkinleştir";
 "common.button.next" = "İleri";
@@ -271,7 +270,6 @@
 
 "upgrade.title" = "Yükseltme Teklifi";
 "upgrade.notEligible.alert.title" = "Yükseltme başarısız";
-"upgrade.notEligible.alert.message" = "Cryptomator, cihazınızda yüklü olan daha eski bir sürümü algılayamadı. Satın aldıysanız, lütfen App Store'dan yeniden indirin ve tekrar deneyin.";
 "upgrade.info" = "Birinci versiyondan beri Cryptomator'a güvendiğiniz için teşekkürler. Sadık bir kullanıcı olarak ücretsiz yükseltme için uygunsunuz.";
 
 "urlSession.error.httpError.401" = "Yanlış kullanıcı adı ve / veya şifre.";
