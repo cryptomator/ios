@@ -76,6 +76,10 @@
 "changePassword.header.newPasswordConfirmation.title" = "Potvrďte nové heslo.";
 "changePassword.progress" = "Zmena hesla…";
 
+"chooseCloud.section.moreCloudServices" = "Viac cloudových služieb";
+"chooseCloud.section.webDAVServices" = "Služby WebDAV";
+"chooseCloud.section.yourServices" = "Vaše služby";
+
 "chooseFolder.emptyFolder.footer" = "Adresár je prázdny";
 "chooseFolder.createNewFolder.header.title" = "Zvoľte meno pre adresár.";
 "chooseFolder.createNewFolder.cells.name" = "Meno adresára";
@@ -228,6 +232,7 @@
 "purchase.title" = "Odomknúť plnú verziu";
 "purchase.unlockedFullVersion.message" = "Teraz už môžte používať plnú verziu Cryptomator-a. Veselé kryptovanie!";
 "purchase.unlockedFullVersion.title" = "Ďakujeme";
+"purchase.error.unknown" = "Tento nákup nie je z neznámeho dôvodu dostupný v obchode App Store. Skúste to znova neskôr.\n\nAk táto chyba pretrváva, skúste reštartovať zariadenie alebo sa odhlásiť a znova prihlásiť do svojho účtu Apple v nastaveniach systému iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Máte aktívne predplatné";
 "purchase.lifetime.hasSubscription.hint" = "Zrušiť vaše predplatné po zakúpení aby ste sa vyhli dvojitej platbe.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Celoživotné predplatné je aktivované";
@@ -377,6 +382,10 @@
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verzia trezora %ld je nepodporovaná. Tento trezor bol vytvorený staršou alebo novšou verziou Cryptomatora.";
 
 "webDAVAuthentication.contract" = "Zmluva";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "Túto URL adresu a používateľské meno už používa iný účet.";
+"webDAVAuthentication.error.invalidServerAddress" = "Adresa servera je neplatná.";
+"webDAVAuthentication.error.invalidSpaceID" = "ID priestoru je neplatné.";
+"webDAVAuthentication.error.notWebDAVFolder" = "Táto adresa nie je priečinok WebDAV. Skontrolujte adresu alebo vyberte svojho poskytovateľa zo služieb WebDAV v zozname cloudových služieb.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Ak je povolené dvojfaktorové overenie, vytvorte heslo aplikácie a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.disroot" = "Použite svoje používateľské meno Disroot alebo svoju e-mailovú adresu, ak používate vlastnú doménu. Ak je povolené dvojfaktorové overenie, vytvorte si heslo aplikácie a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu aktuálny jednorazový kód. Kód je platný 30 minút.";
@@ -385,12 +394,16 @@
 "webDAVAuthentication.hint.kDrive" = "WebDAV nie je k dispozícii v bezplatnom pláne.";
 "webDAVAuthentication.hint.koofr" = "Vytvorte si heslo aplikácie vo svojom účte Koofr a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.magentaCloud" = "V nastaveniach MagentaCLOUD si vytvorte heslo protokolu WebDAV a používajte ho namiesto hesla k účtu.";
+"webDAVAuthentication.hint.openCloud" = "Vytvorte si token aplikácie v časti Nastavenia > Tokeny aplikácií a použite ho ako heslo. ID priestoru nájdete v informačnom paneli priestoru.";
 "webDAVAuthentication.httpConnection.alert.title" = "Použiť HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Používanie HTTP nie je bezpečné. Odporúčame namiesto toho použiť HTTPS. Ak poznáte riziká, môžte pokračovať s HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Zmeniť na HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Podržať HTTP";
 "webDAVAuthentication.server" = "Adresa servera";
 "webDAVAuthentication.spaceID" = "ID Priestoru";
+"webDAVAuthentication.wrongPath.alert.title" = "Nie je to priečinok WebDAV";
+"webDAVAuthentication.wrongPath.alert.message" = "Táto adresa patrí serveru %@, ale nie je to priečinok WebDAV servera. Chcete sa namiesto toho pripojiť k jeho priečinku WebDAV?";
+"webDAVAuthentication.wrongPath.alert.retry" = "Použite %@";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Zdá sa že server nie je WebDAV kompatibilný. Prosím skontrolujte či ste použili správnu URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Certifikát tohto servera nie je dôveryhodný. Môžte znovu-pridať toto WebDAV spojenie.";
