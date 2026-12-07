@@ -16,7 +16,6 @@
 "common.button.create" = "צור";
 "common.button.createFolder" = "צור תיקייה";
 "common.button.done" = "סיום";
-"common.button.download" = "הורד";
 "common.button.edit" = "ערוך";
 "common.button.enable" = "הפעל";
 "common.button.next" = "הבא";
@@ -232,7 +231,6 @@
 
 "upgrade.title" = "הצעת שדרוג";
 "upgrade.notEligible.alert.title" = "השדרוג נכשל";
-"upgrade.notEligible.alert.message" = "Cryptomator לא זיהה גרסה ישנה יותר המותקנת על המכשיר. אם קנית אותו, אנא הורד אותו שוב מחנות האפליקציות ונסה שוב.";
 "upgrade.info" = "תודה על התמיכה ב-Cryptomator מהגירסה הראשונה. לאות הערכה, יש לך זכאות לשדרוג חינם.";
 
 "urlSession.error.httpError.401" = "שם משתמש ו/או סיסמה שגויים.";
