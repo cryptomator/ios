@@ -16,7 +16,6 @@
 "common.button.create" = "Opret";
 "common.button.createFolder" = "Opret mappe";
 "common.button.done" = "Færdig";
-"common.button.download" = "Download";
 "common.button.edit" = "Redigér";
 "common.button.enable" = "Aktivér";
 "common.button.next" = "Næste";
@@ -315,7 +314,6 @@
 
 "upgrade.title" = "Tilbud på opgradering";
 "upgrade.notEligible.alert.title" = "Opgradering fejlede";
-"upgrade.notEligible.alert.message" = "Cryptomator kunne ikke finde en ældre version installeret på din enhed. Hvis du købte den, bedes du downloade den igen fra App Store og prøve igen.";
 "upgrade.info" = "Tak fordi du har stolet på Cryptomator siden version et. Du er berettiget til en gratis opgradering, fordi du er en loyal bruger.";
 
 "urlSession.error.httpError.401" = "Forkert brugernavn og/eller password.";
