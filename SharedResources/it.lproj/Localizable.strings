@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "Puoi ora usare la versione completa di Cryptomator. Buona crittografazione!";
 "purchase.unlockedFullVersion.title" = "Grazie";
 "purchase.error.paymentNotAllowed" = "Gli acquisti in-app non sono consentiti da questo dispositivo. Controlla le impostazioni dell'ora dello schermo sotto Contenuti e Limitazioni della Privacy per abilitare gli acquisti.";
-"purchase.error.unknown" = "Questo acquisto non è disponibile nell'App Store per un motivo sconosciuto. Riprova più tardi.\n\nSe questo errore persiste, provare a riavviare il dispositivo o scollegare e ricollegare il tuo ID Apple nelle impostazioni di iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Hai una sottoscrizione attiva";
 "purchase.lifetime.hasSubscription.alert.message" = "Dopo aver acquistato la licenza a vita, dovrai annullare la licenza annuale per evitare di pagare per entrambe.";
 "purchase.lifetime.hasSubscription.hint" = "Annulla la tua licenza dopo l'acquisto per evitare doppi costi.";
@@ -348,7 +347,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configurazione della cassaforte non è supportata. Assicurati di stare eseguendo l'ultima versione di Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La versione %ld della cassaforte non è supportata. Questa cassaforte è stata creata con una versione più vecchia o più recente di Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Usare HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "L'utilizzo di HTTP non è sicuro. Si consiglia invece di utilizzare HTTPS. Se conosci i rischi, puoi continuare con HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Cambia in HTTPS";
