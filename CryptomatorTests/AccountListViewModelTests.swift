@@ -232,6 +232,41 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(["(…)", "(…)"], accountListViewModel.accounts.map { $0.mainLabelText })
 	}
 
+	func testSignInRequiredAccountShowsWarningBeforeAndAfterFetch() async throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == "account2" }
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedUsername: { _, _ in
+			nil
+		}, fetchUsername: { _, accountUID in
+			"fetched-\(accountUID)"
+		})
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual([nil, LocalizedString.getValue("vaultList.cell.signInRequired")], accountListViewModel.accounts.map { $0.warningText })
+
+		try await accountListViewModel.refreshOAuthItems()
+		XCTAssertEqual(["fetched-account1", "fetched-account2"], accountListViewModel.accounts.map { $0.mainLabelText })
+		XCTAssertEqual([nil, LocalizedString.getValue("vaultList.cell.signInRequired")], accountListViewModel.accounts.map { $0.warningText })
+	}
+
+	func testAccountAccessRecoveryRemovesSignInWarning() throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == "account2" }
+		let accountListViewModel = AccountListViewModelMock(with: .dropbox, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock)
+		var publishedWarningTexts = [[String?]]()
+		let listCancellable = accountListViewModel.startListenForChanges().sink { result in
+			if case let .success(cells) = result {
+				publishedWarningTexts.append(cells.compactMap { $0 as? AccountCellContent }.map { $0.warningText })
+			}
+		}
+		try accountListViewModel.refreshItems()
+
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { _ in false }
+		NotificationCenter.default.post(name: .accountAccessDidRecover, object: "account2")
+		XCTAssertEqual([nil, nil], accountListViewModel.accounts.map { $0.warningText })
+		XCTAssertEqual([[], [nil, nil]], publishedWarningTexts)
+		listCancellable.cancel()
+	}
+
 	func testWebDAVAccountCellContent() throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()

@@ -23,4 +23,8 @@ extension NSAttributedString {
 		                              range: NSRange(location: 0, length: attributedString.length))
 		return attributedString
 	}
+
+	static func warning(_ text: String, font: UIFont) -> NSAttributedString {
+		return textWithLeadingSystemImage("exclamationmark.triangle.fill", text: text, font: font, color: .systemOrange)
+	}
 }

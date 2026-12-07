@@ -61,15 +61,8 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 	}
 
 	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool) -> String? {
-		if signInRequired {
-			switch cloudProviderType.accountRecoveryMode {
-			case .reauthenticate:
-				return LocalizedString.getValue("vaultList.cell.signInRequired")
-			case .editExisting:
-				return LocalizedString.getValue("vaultList.cell.accountAccessDenied")
-			case .unsupported:
-				break
-			}
+		if signInRequired, let signInRequiredWarningText = cloudProviderType.signInRequiredWarningText {
+			return signInRequiredWarningText
 		}
 		return relinkNeed != nil ? LocalizedString.getValue("vaultList.cell.vaultFolderNotFound") : nil
 	}
@@ -81,10 +74,7 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 			detailTextLabel?.textColor = .secondaryLabel
 			return
 		}
-		detailTextLabel?.attributedText = .textWithLeadingSystemImage("exclamationmark.triangle.fill",
-		                                                              text: warning,
-		                                                              font: detailTextLabel?.font ?? .preferredFont(forTextStyle: .subheadline),
-		                                                              color: .systemOrange)
+		detailTextLabel?.attributedText = .warning(warning, font: detailTextLabel?.font ?? .preferredFont(forTextStyle: .subheadline))
 	}
 
 	private func setCustomAccessoryView() {

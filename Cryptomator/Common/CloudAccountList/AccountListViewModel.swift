@@ -22,6 +22,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	let cloudProviderType: CloudProviderType
 	private let dbManager: DatabaseManager
 	private let cloudAuthenticator: CloudAuthenticator
+	private let signInStatusManager: CloudAccountSignInStatusManager
 	private var observation: DatabaseCancellable?
 	private lazy var databaseChangedPublisher = CurrentValueSubject<Result<[TableViewCellViewModel], Error>, Never>(.success([]))
 	private let signOutErrorSubject = PassthroughSubject<Error, Never>()
@@ -29,16 +30,18 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let fetchUsername: (CloudProviderType, String) async throws -> String
 	private var removedRow = false
 	private var signingOutAccountUIDs = Set<String>()
-	private var cancellable: AnyCancellable?
+	private var subscribers = Set<AnyCancellable>()
 
 	init(with cloudProviderType: CloudProviderType,
 	     dbManager: DatabaseManager = DatabaseManager.shared,
 	     cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared),
+	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
 	     cachedUsername: @escaping (CloudProviderType, String) throws -> String? = OAuthLogins.cachedUsername(for:accountUID:),
 	     fetchUsername: @escaping (CloudProviderType, String) async throws -> String = OAuthLogins.fetchUsername(for:accountUID:)) {
 		self.cloudProviderType = cloudProviderType
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
+		self.signInStatusManager = signInStatusManager
 		self.cachedUsername = cachedUsername
 		self.fetchUsername = fetchUsername
 		setupBinding()
@@ -58,7 +61,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType).filter { !signingOutAccountUIDs.contains($0.accountUID) }
 		accounts = try refreshedAccountInfos.map { accountInfo in
 			do {
-				return try createAccountCellContent(from: accountInfo)
+				return try withSignInWarning(createAccountCellContent(from: accountInfo), for: accountInfo)
 			} catch CloudProviderAccountError.accountNotFoundError {
 				DDLogError("Account \(accountInfo.accountUID) not found in keychain, so it can only be signed out")
 				return AccountCellContent(mainLabelText: LocalizedString.getValue("accountList.missingCredential"), detailLabelText: nil, isMissingCredential: true)
@@ -87,7 +90,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	/// Fetches each row in its own task, so a failed row keeps its previous content without hiding the fetched ones. Throws the first error afterwards.
 	private func refreshAccounts(with fetchAccount: @escaping (AccountInfo) async throws -> AccountCellContent) async throws {
 		let tasks = accountInfos.map { accountInfo in
-			(accountInfo.accountUID, Task { try await fetchAccount(accountInfo) })
+			(accountInfo.accountUID, Task { try await self.withSignInWarning(fetchAccount(accountInfo), for: accountInfo) })
 		}
 		var fetchedAccounts = [String: AccountCellContent]()
 		var firstError: Error?
@@ -104,6 +107,13 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		if let firstError = firstError {
 			throw firstError
 		}
+	}
+
+	private func withSignInWarning(_ accountCellContent: AccountCellContent, for accountInfo: AccountInfo) -> AccountCellContent {
+		guard signInStatusManager.isSignInRequired(forAccountUID: accountInfo.accountUID) else {
+			return accountCellContent
+		}
+		return accountCellContent.withWarningText(accountInfo.cloudProviderType.signInRequiredWarningText)
 	}
 
 	func createAccountCellContent(from accountInfo: AccountInfo) throws -> AccountCellContent {
@@ -303,10 +313,16 @@ class AccountListViewModel: AccountListViewModelProtocol {
 
 	private func setupBinding() {
 		if case CloudProviderType.webDAV = cloudProviderType {
-			cancellable = WebDAVCredentialManager.shared.didUpdate.sink { [weak self] in
+			WebDAVCredentialManager.shared.didUpdate.sink { [weak self] in
 				self?.handleKeychainUpdate()
-			}
+			}.store(in: &subscribers)
 		}
+		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] notification in
+			guard let self, let accountUID = notification.object as? String else {
+				return
+			}
+			self.handleAccountAccessRecovery(of: accountUID)
+		}.store(in: &subscribers)
 	}
 
 	private func handleKeychainUpdate() {
@@ -318,6 +334,14 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			DDLogError("handleKeychainUpdate - refreshItems failed with error: \(error)")
 			databaseChangedPublisher.send(.failure(error))
 		}
+	}
+
+	private func handleAccountAccessRecovery(of accountUID: String) {
+		guard !removedRow, let index = accountInfos.firstIndex(where: { $0.accountUID == accountUID }) else {
+			return
+		}
+		accounts[index] = withSignInWarning(accounts[index].withWarningText(nil), for: accountInfos[index])
+		databaseChangedPublisher.send(.success(accounts))
 	}
 }
 

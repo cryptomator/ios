@@ -32,4 +32,15 @@ extension CloudProviderType {
 			return .unsupported
 		}
 	}
+
+	var signInRequiredWarningText: String? {
+		switch accountRecoveryMode {
+		case .reauthenticate:
+			return LocalizedString.getValue("vaultList.cell.signInRequired")
+		case .editExisting:
+			return LocalizedString.getValue("vaultList.cell.accountAccessDenied")
+		case .unsupported:
+			return nil
+		}
+	}
 }
