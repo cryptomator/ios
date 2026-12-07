@@ -185,7 +185,6 @@
 "purchase.title" = "I-unlock ang Buong Bersyon";
 "purchase.unlockedFullVersion.message" = "Magagamit mo na ngayon ang buong bersyon ng Cryptomator. Maligayang pag-crypting!";
 "purchase.unlockedFullVersion.title" = "Salamat";
-"purchase.error.unknown" = "Hindi available ang pagbiling ito sa App Store sa hindi malamang dahilan. Pakisubukang muli sa ibang pagkakataon.\n\nKung magpapatuloy ang error na ito, subukang i-restart ang iyong device o mag-sign out at bumalik sa iyong Apple ID sa mga setting ng iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Pamahalaan ang Subscription";
 
 "settings.title" = "Settings";
@@ -293,7 +292,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Hindi sinusuportahan ang configuration ng Vault. Pakitiyak na pinapatakbo mo ang pinakabagong bersyon ng Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Hindi sinusuportahan ang bersyon ng Vault na %ld. Ang vault na ito ay ginawa gamit ang mas luma o mas bagong bersyon ng Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Gamiting ang HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Ang pag-gamit ng HTTP ay hindi ligtas. Kung alam mo ang mga panganib, maaari kang tumuloy gamit ang HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Gawing HTTPS";
