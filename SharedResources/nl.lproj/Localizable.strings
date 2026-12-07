@@ -298,8 +298,17 @@
 "s3Authentication.existingBucket" = "Bestaande Bucket";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Regio";
+"s3Authentication.server" = "Server Adres";
+"s3Authentication.accountID" = "Account-ID";
+"s3Authentication.endpointName" = "Eindpunt naam";
+"s3Authentication.otherChoice" = "Anders…";
 "s3Authentication.error.invalidCredentials" = "Ongeldige authenticatiesleutels.";
 "s3Authentication.error.invalidEndpoint" = "De opgegeven endpoint komt niet overeen met het formaat van een URL.";
+"s3Authentication.hint.akamai" = "Je vindt de eindpuntnaam in de details van je bucket, vóór .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Maak een applicatiesleutel aan en gebruik de keyID als toegangssleutel en de applicationKey als geheime sleutel. De masterapplicatiesleutel werkt niet.";
+"s3Authentication.hint.cloudflareR2" = "Maak een R2 API-token aan om de toegangssleutel en geheime sleutel te krijgen. Buckets met een jurisdictie hebben in plaats daarvan een S3-verbinding nodig.";
+"s3Authentication.hint.storj" = "Maak S3-inloggegevens aan in de Storj-console om de toegangssleutel en geheime sleutel te verkrijgen.";
+"s3Authentication.hint.vultr" = "U vindt de eindpuntnaam in de hostnaam van uw objectopslag, vóór .vultrobjects.com.";
 
 "trialStatus.active" = "Actief";
 "trialStatus.expired" = "Verlopen";
