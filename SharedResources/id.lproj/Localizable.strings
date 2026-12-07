@@ -16,7 +16,6 @@
 "common.button.create" = "Buat";
 "common.button.createFolder" = "Buat Folder";
 "common.button.done" = "Selesai";
-"common.button.download" = "Unduh";
 "common.button.edit" = "Ubah";
 "common.button.enable" = "Aktifkan";
 "common.button.next" = "Lanjut";
@@ -264,7 +263,6 @@
 
 "upgrade.title" = "Penawaran Peningkatan";
 "upgrade.notEligible.alert.title" = "Upgrade gagal";
-"upgrade.notEligible.alert.message" = "Cryptomator tidak bisa menemukan versi yang lebih lama terpasang di perangkat Anda saat ini. Jika Anda sudah membelinya, silahkan download kembali melalui App Store dan coba kembali.";
 "upgrade.info" = "Terima kasih telah mempercayai Cryptomator sejak versi pertama. Sebagai pengguna setia, Anda berhak mendapatkan upgrade gratis.";
 
 "urlSession.error.httpError.401" = "Nama pengguna dan/atau kata sandi salah.";
