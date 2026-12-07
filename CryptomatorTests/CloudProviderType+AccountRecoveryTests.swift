@@ -20,7 +20,7 @@ class CloudProviderTypeAccountRecoveryTests: XCTestCase {
 	}
 
 	func testEditExistingForCredentialBasedProviders() {
-		let providers: [CloudProviderType] = [.s3(type: .custom)] + WebDAVType.allCases.map { .webDAV(type: $0) }
+		let providers: [CloudProviderType] = S3Type.allCases.map { .s3(type: $0) } + WebDAVType.allCases.map { .webDAV(type: $0) }
 		for provider in providers {
 			XCTAssertEqual(.editExisting, provider.accountRecoveryMode, "Expected \(provider) to be edited instead")
 		}

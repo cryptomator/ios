@@ -12,7 +12,7 @@ import XCTest
 
 class CryptomatorAssetsTests: XCTestCase {
 	func testEveryCloudProviderTypeHasItsImages() {
-		let cloudProviderTypes: [CloudProviderType] = [.box, .dropbox, .googleDrive, .localFileSystem(type: .custom), .localFileSystem(type: .iCloudDrive), .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud, .s3(type: .custom)] + WebDAVType.allCases.map { .webDAV(type: $0) }
+		let cloudProviderTypes: [CloudProviderType] = [.box, .dropbox, .googleDrive, .localFileSystem(type: .custom), .localFileSystem(type: .iCloudDrive), .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud] + S3Type.allCases.map { .s3(type: $0) } + WebDAVType.allCases.map { .webDAV(type: $0) }
 		for cloudProviderType in cloudProviderTypes {
 			for assetName in [cloudProviderType.storageAssetName, cloudProviderType.vaultAssetName, cloudProviderType.selectedVaultAssetName] {
 				XCTAssertNotNil(UIImage(cryptomatorAsset: assetName), assetName)

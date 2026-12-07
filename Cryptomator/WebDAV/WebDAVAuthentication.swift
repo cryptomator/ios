@@ -39,8 +39,8 @@ struct WebDAVAuthentication: View {
 
 				TextField(LocalizedString.getValue("common.cells.username"), text: $viewModel.username)
 					.keyboardType(.asciiCapable)
-					.autocapitalization(.none)
-					.disableAutocorrection(true)
+					.textInputAutocapitalization(.never)
+					.autocorrectionDisabled()
 					.textContentType(.username)
 					.focused($focusedField, equals: .username)
 
@@ -56,7 +56,7 @@ struct WebDAVAuthentication: View {
 		}
 		.setListBackgroundColor(.cryptomatorBackground)
 		.onAppear { focusedField = initialField }
-		.onSubmit { focusedField = nextVisibleField(after: focusedField) }
+		.onSubmit { focusedField = focusedField?.next(where: isVisible) }
 	}
 
 	@ViewBuilder
@@ -64,8 +64,8 @@ struct WebDAVAuthentication: View {
 		if viewModel.showsServerField {
 			TextField(LocalizedString.getValue("webDAVAuthentication.server"), text: $viewModel.server)
 				.keyboardType(.URL)
-				.autocapitalization(.none)
-				.disableAutocorrection(true)
+				.textInputAutocapitalization(.never)
+				.autocorrectionDisabled()
 				.textContentType(.URL)
 				.focused($focusedField, equals: .server)
 		}
@@ -73,15 +73,16 @@ struct WebDAVAuthentication: View {
 		if viewModel.showsSpaceIDField {
 			TextField(LocalizedString.getValue("webDAVAuthentication.spaceID"), text: $viewModel.spaceID)
 				.keyboardType(.asciiCapable)
-				.autocapitalization(.none)
-				.disableAutocorrection(true)
+				.textInputAutocapitalization(.never)
+				.autocorrectionDisabled()
 				.focused($focusedField, equals: .spaceID)
 		}
 
 		if viewModel.showsURLField {
 			TextField(LocalizedString.getValue("common.cells.url"), text: $viewModel.url)
 				.keyboardType(.URL)
-				.disableAutocorrection(true)
+				.textInputAutocapitalization(.never)
+				.autocorrectionDisabled()
 				.textContentType(.URL)
 				.focused($focusedField, equals: .url)
 		}
@@ -89,14 +90,6 @@ struct WebDAVAuthentication: View {
 
 	private var initialField: Fields? {
 		Fields.allCases.first(where: isVisible)
-	}
-
-	private func nextVisibleField(after field: Fields?) -> Fields? {
-		var nextField = field?.next()
-		while let candidate = nextField, !isVisible(candidate) {
-			nextField = candidate.next()
-		}
-		return nextField
 	}
 
 	private func isVisible(_ field: Fields) -> Bool {

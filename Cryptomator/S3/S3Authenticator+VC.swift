@@ -13,9 +13,9 @@ import UIKit
 extension S3Authenticator {
 	@MainActor private static var coordinator: S3AuthenticationCoordinator?
 
-	static func authenticate(from viewController: UIViewController) async throws -> S3Credential {
+	static func authenticate(type: S3Type, from viewController: UIViewController) async throws -> S3Credential {
 		let navigationController = BaseNavigationController()
-		let s3Coordinator = S3AuthenticationCoordinator(navigationController: navigationController)
+		let s3Coordinator = S3AuthenticationCoordinator(navigationController: navigationController, type: type)
 		coordinator = s3Coordinator
 		defer {
 			coordinator = nil
@@ -31,13 +31,15 @@ class S3AuthenticationCoordinator: Coordinator, S3Authenticating {
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: Coordinator?
+	private let type: S3Type
 
-	init(navigationController: UINavigationController) {
+	init(navigationController: UINavigationController, type: S3Type) {
 		self.navigationController = navigationController
+		self.type = type
 	}
 
 	func start() {
-		let viewController = S3AuthenticationViewController(viewModel: .init())
+		let viewController = S3AuthenticationViewController(viewModel: .init(type: type))
 		viewController.coordinator = self
 		navigationController.pushViewController(viewController, animated: false)
 	}
@@ -64,15 +66,17 @@ class S3CredentialCoordinator: Coordinator, S3Authenticating {
 	weak var parentCoordinator: Coordinator?
 	private let credential: S3Credential
 	private let displayName: String
+	private let type: S3Type
 
-	init(credential: S3Credential, displayName: String, navigationController: UINavigationController) {
+	init(credential: S3Credential, displayName: String, type: S3Type, navigationController: UINavigationController) {
 		self.credential = credential
 		self.displayName = displayName
+		self.type = type
 		self.navigationController = navigationController
 	}
 
 	func start() {
-		let viewController = S3AuthenticationViewController(viewModel: .init(displayName: displayName, credential: credential))
+		let viewController = S3AuthenticationViewController(viewModel: .init(type: type, displayName: displayName, credential: credential))
 		viewController.coordinator = self
 		navigationController.pushViewController(viewController, animated: false)
 	}

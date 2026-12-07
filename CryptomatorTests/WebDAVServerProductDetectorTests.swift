@@ -71,6 +71,15 @@ class WebDAVServerProductDetectorTests: XCTestCase {
 		XCTAssertEqual(["https://host/apps/team/index.php/apps/files/status.php", "https://host/apps/team/index.php/status.php", "https://host/apps/team/status.php"], StatusURLProtocolStub.requestedURLs)
 	}
 
+	func testTrimsSlashesBeforeCutMarker() async throws {
+		StatusURLProtocolStub.stub("https://host/team/status.php", status: 200, body: #"{"productname":"Nextcloud"}"#)
+
+		let detectedServer = try await detector.detect(at: XCTUnwrap(URL(string: "https://host/team//remote.php/dav")), allowedCertificate: nil)
+
+		XCTAssertEqual("https://host/team", detectedServer?.base.absoluteString)
+		XCTAssertEqual(["https://host/team//remote.php/dav/status.php", "https://host/team/status.php"], StatusURLProtocolStub.requestedURLs)
+	}
+
 	func testKeepsEnteredPathWithoutMarker() async throws {
 		let detectedServer = try await detector.detect(at: XCTUnwrap(URL(string: "https://host/team//cloud")), allowedCertificate: nil)
 

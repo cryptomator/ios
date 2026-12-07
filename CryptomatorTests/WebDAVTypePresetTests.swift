@@ -18,7 +18,7 @@ class WebDAVTypePresetTests: XCTestCase {
 		let hint: String?
 	}
 
-	/// Transcribed from Android's `WebDavProvider.kt`, `WebDavProviderVariant.kt` and `CloudTypeModel.kt` (cryptomator/android #680).
+	/// Transcribed from Android's `WebDavProvider.kt`, `WebDavProviderVariant.kt` and `CloudTypeModel.kt` (cryptomator/android #680), except `hint`: this app's localization key for each preset Android shows a hint for.
 	private let androidPresets: [WebDAVType: AndroidPreset] = [
 		.oneAndOne: AndroidPreset(displayName: "1&1 Online-Speicher", urlTemplate: "{variant}", hint: nil),
 		.disroot: AndroidPreset(displayName: "Disroot", urlTemplate: "https://cloud.disroot.org/remote.php/webdav", hint: "webDAVAuthentication.hint.disroot"),
@@ -53,6 +53,9 @@ class WebDAVTypePresetTests: XCTestCase {
 			XCTAssertEqual(androidPreset.urlTemplate.contains("{server}"), type.requiresServer, "\(type)")
 			XCTAssertEqual(androidPreset.urlTemplate.contains("{space-id}"), type.requiresSpaceID, "\(type)")
 			XCTAssertEqual(androidPreset.hint, type.hintKey, "\(type)")
+			if let hintKey = type.hintKey {
+				XCTAssertNotEqual(hintKey, LocalizedString.getValue(hintKey), "\(type)")
+			}
 			XCTAssertEqual(type == .oneAndOne ? [.oneAndOneDSL, .oneAndOneWebhosting] : [], type.variants, "\(type)")
 		}
 		XCTAssertEqual("https://sd2dav.1und1.de", WebDAVVariant.oneAndOneDSL.url)
@@ -96,7 +99,7 @@ class WebDAVTypePresetTests: XCTestCase {
 	}
 
 	func testComposeURLRejectsUserInfoAndEmptyHost() {
-		for server in ["https://user:password@example.org", "https://", "https:///path", "ftp://example.org"] {
+		for server in ["https://user:password@example.org", "https://%FF@example.org", "https://", "https:///path", "ftp://example.org"] {
 			XCTAssertThrowsError(try compose(.nextcloud, server: server), server) { error in
 				XCTAssertEqual(.invalidServerAddress, error as? WebDAVAuthenticationError, server)
 			}
