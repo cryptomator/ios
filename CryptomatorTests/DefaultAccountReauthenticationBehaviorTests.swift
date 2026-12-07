@@ -14,22 +14,41 @@ import XCTest
 
 /**
  Pins which outcome reaches `CloudAuthenticator.deauthenticate`, because that call removes the account and every vault that belongs to it.
+
+ It also pins which outcome shows an alert, because callers handle only success and rely on `reauthenticate` to report every failure.
  */
 @MainActor
 class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 	private let expectedAccount = CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox)
+	private var window: UIWindow!
+	private var navigationController: UINavigationController!
 	private var coordinator: ReauthenticatingCoordinatorMock!
 	private var viewController: UIViewController!
 
 	override func setUp() async throws {
 		try await super.setUp()
-		coordinator = ReauthenticatingCoordinatorMock()
+		let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+		navigationController = UINavigationController(rootViewController: UIViewController())
+		// UIKit refuses to present the alerts outside a window.
+		window = UIWindow(windowScene: windowScene)
+		window.rootViewController = navigationController
+		window.makeKeyAndVisible()
+		coordinator = ReauthenticatingCoordinatorMock(navigationController: navigationController)
 		viewController = UIViewController()
+	}
+
+	override func tearDown() async throws {
+		window.isHidden = true
+		window = nil
+		navigationController = nil
+		coordinator = nil
+		viewController = nil
+		try await super.tearDown()
 	}
 
 	// MARK: - Discards
 
-	func testDiscardsAccountAddedBySignIn() async {
+	func testDiscardsAccountAddedBySignIn() async throws {
 		let addedAccount = CloudProviderAccount(accountUID: "account-2", cloudProviderType: .dropbox)
 		let authenticator = CloudAuthenticatorMock(reAuthAccount: addedAccount, accountUIDs: ["account-1"])
 
@@ -39,11 +58,12 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 		XCTAssertTrue(authenticator.authenticateCalled)
 		XCTAssertEqual([addedAccount.accountUID], authenticator.deauthenticatedAccountUIDs)
+		try assertAccountMismatchAlert()
 	}
 
 	// MARK: - Keeps
 
-	func testKeepsAccountTheUserAlreadyHad() async {
+	func testKeepsAccountTheUserAlreadyHad() async throws {
 		let otherAccount = CloudProviderAccount(accountUID: "account-2", cloudProviderType: .dropbox)
 		let authenticator = CloudAuthenticatorMock(reAuthAccount: otherAccount, accountUIDs: ["account-1", "account-2"])
 
@@ -53,9 +73,10 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 		XCTAssertTrue(authenticator.authenticateCalled)
 		XCTAssertTrue(authenticator.deauthenticatedAccountUIDs.isEmpty)
+		try assertAccountMismatchAlert()
 	}
 
-	func testKeepsAccountWhenKnownAccountsCannotBeRead() async {
+	func testKeepsAccountWhenKnownAccountsCannotBeRead() async throws {
 		let otherAccount = CloudProviderAccount(accountUID: "account-2", cloudProviderType: .dropbox)
 		let authenticator = CloudAuthenticatorMock(reAuthAccount: otherAccount, accountUIDs: nil)
 
@@ -65,6 +86,7 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 		XCTAssertTrue(authenticator.authenticateCalled)
 		XCTAssertTrue(authenticator.deauthenticatedAccountUIDs.isEmpty)
+		try assertAccountMismatchAlert()
 	}
 
 	func testKeepsAccountOnMatch() async throws {
@@ -75,12 +97,13 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 		XCTAssertTrue(authenticator.authenticateCalled)
 		XCTAssertTrue(authenticator.deauthenticatedAccountUIDs.isEmpty)
 		XCTAssertEqual(expectedAccount, reAuthAccount)
+		XCTAssertNil(navigationController.presentedViewController)
 	}
 
 	// MARK: - Failed sign-in
 
 	/**
-	 The user closed the sign-in screen on purpose, thus the rejection passes through unchanged.
+	 The user closed the sign-in screen on purpose, thus the rejection passes through unchanged and no alert is shown.
 	 */
 	func testKeepsAccountOnCancellation() async {
 		let authenticator = CloudAuthenticatorMock(authenticateError: CocoaError(.userCancelled), accountUIDs: ["account-1"])
@@ -91,9 +114,10 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 		XCTAssertTrue(authenticator.authenticateCalled)
 		XCTAssertTrue(authenticator.deauthenticatedAccountUIDs.isEmpty)
+		XCTAssertNil(navigationController.presentedViewController)
 	}
 
-	func testKeepsAccountOnFailedSignIn() async {
+	func testKeepsAccountOnFailedSignIn() async throws {
 		let authenticator = CloudAuthenticatorMock(authenticateError: CloudProviderError.unauthorized, accountUIDs: ["account-1"])
 
 		await XCTAssertThrowsAsyncError(try await coordinator.reauthenticate(expectedAccount, from: viewController, authenticator: authenticator)) { error in
@@ -102,6 +126,8 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 		XCTAssertTrue(authenticator.authenticateCalled)
 		XCTAssertTrue(authenticator.deauthenticatedAccountUIDs.isEmpty)
+		let alert = try presentedAlert()
+		XCTAssertEqual(LocalizedString.getValue("common.alert.error.title"), alert.title)
 	}
 
 	// MARK: - Unsupported cloud provider
@@ -119,13 +145,27 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 		XCTAssertFalse(authenticator.authenticateCalled)
 		XCTAssertTrue(authenticator.deauthenticatedAccountUIDs.isEmpty)
+		XCTAssertNil(navigationController.presentedViewController)
+	}
+
+	private func assertAccountMismatchAlert() throws {
+		let alert = try presentedAlert()
+		XCTAssertEqual(LocalizedString.getValue("common.alert.attention.title"), alert.title)
+		XCTAssertEqual(String(format: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.accountMismatch"), CloudProviderType.dropbox.localizedString()), alert.message)
+	}
+
+	private func presentedAlert() throws -> UIAlertController {
+		return try XCTUnwrap(navigationController.presentedViewController as? UIAlertController)
 	}
 }
 
 private class ReauthenticatingCoordinatorMock: Coordinator, DefaultAccountReauthenticationBehavior {
 	var childCoordinators = [Coordinator]()
-	/// Holds no root view controller, so the alerts this flow shows have nothing to present on.
-	var navigationController = UINavigationController()
+	var navigationController: UINavigationController
+
+	init(navigationController: UINavigationController) {
+		self.navigationController = navigationController
+	}
 
 	func start() {}
 }
