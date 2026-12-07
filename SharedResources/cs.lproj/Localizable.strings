@@ -16,7 +16,6 @@
 "common.button.create" = "Vytvořit";
 "common.button.createFolder" = "Vytvořit složku";
 "common.button.done" = "Hotovo";
-"common.button.download" = "Stáhnout";
 "common.button.edit" = "Upravit";
 "common.button.enable" = "Povolit";
 "common.button.next" = "Další";
@@ -248,7 +247,6 @@
 
 "upgrade.title" = "Nabídka na Upgrade";
 "upgrade.notEligible.alert.title" = "Upgrade se nezdařil";
-"upgrade.notEligible.alert.message" = "Cryptomator nemohl najít starší verzi nainstalovanou na vašem zařízení. Pokud jste si ji zakoupili, stáhněte si ji prosím znovu z App Store a zkuste to znovu.";
 "upgrade.info" = "Děkujeme, že důvěřujete Cryptomatoru od první verze. Jako věrný uživatel máte nárok na bezplatný upgrade.";
 
 "urlSession.error.httpError.401" = "Nesprávné uživatelské jméno a/nebo heslo.";
