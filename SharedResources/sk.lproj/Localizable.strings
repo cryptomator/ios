@@ -294,8 +294,18 @@
 "s3Authentication.existingBucket" = "Existujúce vedro";
 "s3Authentication.endpoint" = "Koncový bod";
 "s3Authentication.region" = "Región";
+"s3Authentication.server" = "Adresa servera";
+"s3Authentication.accountID" = "ID účtu";
+"s3Authentication.endpointName" = "Názov koncového bodu";
+"s3Authentication.otherChoice" = "Iné…";
 "s3Authentication.error.invalidCredentials" = "Neplatné prihlasovacie údaje.";
 "s3Authentication.error.invalidEndpoint" = "Poskytnutý koncový bod nespĺňa formát URL.";
+"s3Authentication.error.invalidServerAddress" = "Adresa servera je neplatná.";
+"s3Authentication.hint.akamai" = "Názov koncového bodu nájdete v detailoch vášho kontajnera, pred doménou .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Vytvorte aplikačný kľúč a použite jeho ID kľúča ako prístupový kľúč a jeho applicationKey ako tajný kľúč. Hlavný aplikačný kľúč nefunguje.";
+"s3Authentication.hint.cloudflareR2" = "Vytvorte token rozhrania R2 API na získanie prístupového kľúča a tajného kľúča. Kontajnery s jurisdikciou potrebujú namiesto toho pripojenie S3.";
+"s3Authentication.hint.storj" = "Vytvorte si prihlasovacie údaje S3 v konzole Storj, aby ste získali prístupový kľúč a tajný kľúč.";
+"s3Authentication.hint.vultr" = "Názov koncového bodu nájdete v názve hostiteľa vášho objektového úložiska, pred doménou .vultrobjects.com.";
 
 "trialStatus.active" = "Aktívny";
 "trialStatus.expired" = "Vypršaný";
