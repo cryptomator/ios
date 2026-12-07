@@ -221,7 +221,6 @@
 "purchase.unlockedFullVersion.message" = "Du kannst jetzt die Vollversion von Cryptomator verwenden. Viel Spaß beim Verschlüsseln!";
 "purchase.unlockedFullVersion.title" = "Vielen Dank";
 "purchase.error.paymentNotAllowed" = "In-App Käufe sind auf diesem Gerät nicht erlaubt. Bitte prüfe die Bildschirmzeiteinstellungen unter Inhalt & Datenschutzeinschränkungen, um Käufe zu aktivieren.";
-"purchase.error.unknown" = "Dieser Kauf ist aus einem unbekannten Grund im App Store aktuell nicht möglich. Bitte versuche es später erneut.\n\nWenn dieser Fehler weiterhin besteht, versuche dein Gerät neu zu starten oder dich in den iOS-Einstellungen mit deiner Apple ID ab- und wieder anzumelden.";
 "purchase.lifetime.hasSubscription.alert.title" = "Sie haben ein aktives Abonnement";
 "purchase.lifetime.hasSubscription.alert.message" = "Nach dem Kauf der lebenslangen Lizenz musst du dein Jahresabonnement kündigen, um zu vermeiden, dass dir beide in Rechnung gestellt werden.";
 "purchase.lifetime.hasSubscription.hint" = "Kündige dein Abonnement nach dem Kauf, um doppelte Gebühren zu vermeiden.";
@@ -362,7 +361,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Tresorkonfiguration wird nicht unterstützt. Bitte stelle sicher, dass du die neueste Version von Cryptomator verwendest.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Tresorversion %ld wird nicht unterstützt. Dieser Tresor wurde mit einer älteren oder neueren Version von Cryptomator erstellt.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS nutzen?";
 "webDAVAuthentication.httpConnection.alert.message" = "Die Verwendung von HTTP ist unsicher. Wir empfehlen stattdessen die Verwendung von HTTPS. Wenn du dir der Risiken bewusst bist, kannst du mit HTTP fortfahren.";
 "webDAVAuthentication.httpConnection.change" = "Zu HTTPS ändern";
