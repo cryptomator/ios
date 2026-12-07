@@ -184,7 +184,6 @@
 "purchase.title" = "Odemknout plnou verzi";
 "purchase.unlockedFullVersion.message" = "Nyní můžete použít plnou verzi Cryptomatoru. Šťastné šifrování!";
 "purchase.unlockedFullVersion.title" = "Děkuji";
-"purchase.error.unknown" = "Tento nákup není z neznámého důvodu v App Store dostupný. Opakujte, prosím, akci později.\n\nPokud tato chyba přetrvává, zkuste restartovat Vaše zařízení nebo se odhlásit a přihlásit znovu k Vašemu Apple ID v nastavení iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Spravovat předplatné";
 
 "settings.title" = "Nastavení";
@@ -292,7 +291,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfigurace trezoru není podporována. Ujistěte se, že používáte nejnovější verzi Cryptomatoru.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verze trezoru %ld není podporována. Tento trezor byl vytvořen se starší nebo novější verzí Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Použít HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Použití HTTP je nezabezpečené. Doporučujeme použít HTTPS. Pokud znáte rizika, můžete pokračovat s HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Změnit na HTTPS";
