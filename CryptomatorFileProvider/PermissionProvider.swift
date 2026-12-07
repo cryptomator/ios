@@ -59,6 +59,8 @@ extension DependencyValues {
 }
 
 struct PermissionProviderImpl: PermissionProvider {
+	private static let folderCapabilities: NSFileProviderItemCapabilities = [.allowsAddingSubItems, .allowsContentEnumerating, .allowsReading, .allowsDeleting, .allowsRenaming, .allowsReparenting]
+
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
 	@Dependency(\.hubRepository) private var hubRepository
 
@@ -69,17 +71,7 @@ struct PermissionProviderImpl: PermissionProvider {
 			return [.allowsReading, .allowsDeleting]
 		}
 
-		let vaultID = domain.rawValue
-		let hubSubscriptionState: HubSubscriptionState?
-		do {
-			let hubVault = try hubRepository.getHubVault(vaultID: vaultID)
-			hubSubscriptionState = hubVault?.subscriptionState
-		} catch {
-			hubSubscriptionState = nil
-			DDLogError("Failed to retrieve possible hub vault for with id: \(vaultID)")
-		}
-
-		if !fullVersionChecker.isFullVersion && hubSubscriptionState != .active {
+		guard hasWriteAccess(at: domain) else {
 			return FileProviderItem.readOnlyCapabilities
 		}
 		if item.type == .folder {
@@ -87,9 +79,9 @@ struct PermissionProviderImpl: PermissionProvider {
 				// A rename or reparent here would be overwritten by the collision handler writing its task-derived name back to
 				// the row. Adding sub items stays allowed, because that is how the Files app copies a folder tree into the vault.
 				// Deleting stays allowed, so a folder whose creation never completes can still be removed by the user.
-				return [.allowsAddingSubItems, .allowsContentEnumerating, .allowsReading, .allowsDeleting]
+				return Self.folderCapabilities.subtracting([.allowsRenaming, .allowsReparenting])
 			}
-			return [.allowsAddingSubItems, .allowsContentEnumerating, .allowsReading, .allowsDeleting, .allowsRenaming, .allowsReparenting]
+			return Self.folderCapabilities
 		}
 		if item.statusCode == .isUploading {
 			return FileProviderItem.readOnlyCapabilities
@@ -98,26 +90,21 @@ struct PermissionProviderImpl: PermissionProvider {
 	}
 
 	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities {
+		return hasWriteAccess(at: domain) ? Self.folderCapabilities : FileProviderItem.readOnlyCapabilities
+	}
+
+	private func hasWriteAccess(at domain: NSFileProviderDomainIdentifier?) -> Bool {
 		if fullVersionChecker.isFullVersion {
-			return [.allowsAll]
+			return true
 		}
-		guard let domain else {
-			return FileProviderItem.readOnlyCapabilities
+		guard let vaultID = domain?.rawValue else {
+			return false
 		}
-		let vaultID = domain.rawValue
-		let hubSubscriptionState: HubSubscriptionState?
 		do {
-			let hubVault = try hubRepository.getHubVault(vaultID: vaultID)
-			hubSubscriptionState = hubVault?.subscriptionState
+			return try hubRepository.getHubVault(vaultID: vaultID)?.subscriptionState == .active
 		} catch {
-			hubSubscriptionState = nil
-			DDLogError("Failed to retrieve possible hub vault for with id: \(vaultID)")
-		}
-		switch hubSubscriptionState {
-		case .active:
-			return [.allowsAll]
-		case .inactive, nil:
-			return FileProviderItem.readOnlyCapabilities
+			DDLogError("Retrieving a possible hub vault with id \(vaultID) failed with error: \(error)")
+			return false
 		}
 	}
 }
