@@ -21,6 +21,7 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		let lockSymbol = UIImage(systemName: "lock.open.fill",
 		                         withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .regular, scale: .default))
 		button.setImage(lockSymbol, for: .normal)
+		button.accessibilityLabel = LocalizedString.getValue("vaultDetail.button.lock")
 		button.sizeToFit()
 		button.isHidden = true
 		button.primaryAction = { [weak self] _ in
