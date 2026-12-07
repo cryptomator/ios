@@ -65,8 +65,6 @@ class FileProviderEnumeratorTestCase: XCTestCase {
 }
 
 class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
-	let currentSyncAnchorDate = Date.distantFuture
-
 	// MARK: Enumerate Items
 
 	func testEnumerateItemsFromScratch() async {
@@ -174,20 +172,79 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 
 	// MARK: Enumerate Changes
 
-	func testEnumerateChanges() throws {
-		let expectation = XCTestExpectation()
+	func testEnumerateChanges() {
 		let enumerator = createFullyMockedEnumerator(for: .rootContainer)
-		notificatorMock.popUpdateContainerItemsReturnValue = items
-		let syncAnchor = try createSyncAnchor(from: .distantPast)
-		notificatorMock.currentSyncAnchor = try JSONEncoder().encode(currentSyncAnchorDate)
-		changeObserverMock.finishEnumeratingChangesUpToMoreComingClosure = { _, _ in
-			expectation.fulfill()
-		}
+		let syncAnchor = NSFileProviderSyncAnchor(Data("Old".utf8))
+		let currentAnchor = Data("Current".utf8)
+		notificatorMock.containerChangesForSinceLimitReturnValue = .changes(items, anchor: currentAnchor)
 		enumerator.enumerateChanges(for: changeObserverMock, from: syncAnchor)
-		wait(for: [expectation], timeout: 5.0)
-		try assertChangeObserverUpdated(deletedItems: [],
-		                                updatedItems: items,
-		                                currentSyncAnchor: createSyncAnchor(from: currentSyncAnchorDate))
+
+		XCTAssertEqual(.rootContainer, notificatorMock.containerChangesForSinceLimitReceivedArguments?.containerIdentifier)
+		XCTAssertEqual(syncAnchor.rawValue, notificatorMock.containerChangesForSinceLimitReceivedArguments?.anchorData)
+		let permissionProviderMock = PermissionProviderMock()
+		withDependencies {
+			$0.permissionProvider = permissionProviderMock
+		} operation: {
+			permissionProviderMock.getPermissionsForAtReturnValue = .allowsReading
+			XCTAssertEqual([items], changeObserverMock.didUpdateReceivedInvocations as? [[FileProviderItem]])
+		}
+		XCTAssertEqual([NSFileProviderSyncAnchor(currentAnchor)], changeObserverMock.finishEnumeratingChangesUpToMoreComingReceivedInvocations.map(\.anchor))
+		XCTAssertEqual([false], changeObserverMock.finishEnumeratingChangesUpToMoreComingReceivedInvocations.map(\.moreComing))
+		XCTAssertFalse(changeObserverMock.didDeleteItemsWithIdentifiersCalled)
+		XCTAssertFalse(changeObserverMock.finishEnumeratingWithErrorCalled)
+	}
+
+	func testEnumerateChangesFromExpiredAnchorFails() throws {
+		let enumerator = createFullyMockedEnumerator(for: .rootContainer)
+		notificatorMock.containerChangesForSinceLimitReturnValue = .expired
+		enumerator.enumerateChanges(for: changeObserverMock, from: NSFileProviderSyncAnchor(Data("Old".utf8)))
+
+		let error = try XCTUnwrap(changeObserverMock.finishEnumeratingWithErrorReceivedError as NSError?)
+		XCTAssertEqual(NSFileProviderErrorDomain, error.domain)
+		XCTAssertEqual(NSFileProviderError.syncAnchorExpired.rawValue, error.code)
+		XCTAssertFalse(changeObserverMock.didUpdateCalled)
+		XCTAssertFalse(changeObserverMock.finishEnumeratingChangesUpToMoreComingCalled)
+	}
+
+	func testEnumerateChangesLimitsToHundredTimesTheSuggestedBatchSize() {
+		XCTAssertEqual(500, changeLimit(suggestedBatchSize: 5))
+	}
+
+	func testEnumerateChangesHasNoLimitWithoutAUsableSuggestedBatchSize() {
+		XCTAssertNil(changeLimit(suggestedBatchSize: nil))
+		XCTAssertNil(changeLimit(suggestedBatchSize: 0))
+		XCTAssertNil(changeLimit(suggestedBatchSize: Int.max))
+	}
+
+	func testCurrentSyncAnchorIsTheWorkingSetAnchorOnlyForTheWorkingSet() {
+		let workingSetAnchor = Data("WorkingSet".utf8)
+		let containerAnchor = Data("Container".utf8)
+		notificatorMock.currentSyncAnchor = workingSetAnchor
+		notificatorMock.currentContainerSyncAnchor = containerAnchor
+
+		XCTAssertEqual(workingSetAnchor, currentSyncAnchor(of: .workingSet)?.rawValue)
+		XCTAssertEqual(containerAnchor, currentSyncAnchor(of: .rootContainer)?.rawValue)
+		XCTAssertEqual(containerAnchor, currentSyncAnchor(of: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))?.rawValue)
+	}
+
+	private func changeLimit(suggestedBatchSize: Int?) -> Int? {
+		let observer: NSFileProviderChangeObserverMock
+		if let suggestedBatchSize = suggestedBatchSize {
+			let batchSizingObserver = NSFileProviderBatchSizingChangeObserverMock()
+			batchSizingObserver.suggestedBatchSize = suggestedBatchSize
+			observer = batchSizingObserver
+		} else {
+			observer = NSFileProviderChangeObserverMock()
+		}
+		notificatorMock.containerChangesForSinceLimitReturnValue = .expired
+		createFullyMockedEnumerator(for: .rootContainer).enumerateChanges(for: observer, from: NSFileProviderSyncAnchor(Data()))
+		return notificatorMock.containerChangesForSinceLimitReceivedArguments?.limit
+	}
+
+	private func currentSyncAnchor(of identifier: NSFileProviderItemIdentifier) -> NSFileProviderSyncAnchor? {
+		var receivedAnchor: NSFileProviderSyncAnchor?
+		createFullyMockedEnumerator(for: identifier).currentSyncAnchor { receivedAnchor = $0 }
+		return receivedAnchor
 	}
 
 	private func assertWaitForSemaphoreCalled() {

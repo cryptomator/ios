@@ -22,19 +22,14 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: nil)
+		seed(reparentTask)
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
 
 		let item = try await taskExecutor.execute(task: reparentTask)
 		XCTAssertEqual(.rootContainer, item.parentItemIdentifier)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		XCTAssertEqual(ItemStatus.isUploaded, metadataManagerMock.updatedMetadata[0].statusCode)
-
-		XCTAssertEqual(1, metadataManagerMock.updatedMetadata.count)
-		XCTAssertEqual(itemMetadata, metadataManagerMock.updatedMetadata[0])
 		XCTAssertEqual(cloudProviderMock.movedFiles[sourceCloudPath.path], targetCloudPath.path)
-
-		XCTAssertEqual(1, reparentTaskManagerMock.removedReparentTasks.count)
-		XCTAssertEqual(reparentTaskRecord, reparentTaskManagerMock.removedReparentTasks[0])
+		assertFinished(reparentTask, returning: item)
 	}
 
 	func testMoveFolderInCloud() async throws {
@@ -45,19 +40,76 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: nil)
+		seed(reparentTask)
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
 
 		let item = try await taskExecutor.execute(task: reparentTask)
 		XCTAssertEqual(.rootContainer, item.parentItemIdentifier)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		XCTAssertEqual(ItemStatus.isUploaded, metadataManagerMock.updatedMetadata[0].statusCode)
-
-		XCTAssertEqual(1, metadataManagerMock.updatedMetadata.count)
-		XCTAssertEqual(itemMetadata, metadataManagerMock.updatedMetadata[0])
 		XCTAssertEqual(cloudProviderMock.movedFolders[sourceCloudPath.path], targetCloudPath.path)
+		assertFinished(reparentTask, returning: item)
+	}
 
-		XCTAssertEqual(1, reparentTaskManagerMock.removedReparentTasks.count)
-		XCTAssertEqual(reparentTaskRecord, reparentTaskManagerMock.removedReparentTasks[0])
+	func testMoveStillSucceedsWhenTheCachedFileLookupFails() async throws {
+		let reparentTask = try createReparentTask(type: .file)
+		cachedFileManagerMock.getLocalCachedFileInfoForThrowableError = CloudTaskTestError.correctPassthrough
+
+		let item = try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)
+		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
+		XCTAssertNil(item.localURL)
+		assertFinished(reparentTask, returning: item)
+	}
+
+	func testRefusedMoveIsPutBackWhenTheCachedFileLookupFails() async throws {
+		let provider = VaultProviderMock()
+		provider.responses.moveFile = { _, _ in
+			throw CloudProviderError.itemAlreadyExists
+		}
+		let reparentTask = try createReparentTask(type: .file)
+		cachedFileManagerMock.getLocalCachedFileInfoForThrowableError = CloudTaskTestError.correctPassthrough
+
+		let item = try await createExecutor(provider: provider, moveLeftoverLock: nil).execute(task: reparentTask)
+		assertPutBackAtSource(item)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+	}
+
+	func testMoveWhoseRecordALaterMoveReplacedReturnsTheCurrentRow() async throws {
+		let reparentTask = try createReparentTask(type: .file)
+		reparentTaskManagerMock.reparentTasks[2] = ReparentTaskRecord(correspondingItem: 2, sourceCloudPath: CloudPath("/Folder/Moved"), targetCloudPath: CloudPath("/Later"), oldParentID: targetParentID, newParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let currentRow = ItemMetadata(id: 2, name: "Later", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[2] = currentRow
+
+		let item = try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)
+		XCTAssert(item.metadata === currentRow)
+		XCTAssertNotNil(reparentTaskManagerMock.reparentTasks[2], "Released the later move's record")
+	}
+
+	func testMoveStillSucceedsWhenTheUploadRecordLookupFails() async throws {
+		let reparentTask = try createReparentTask(type: .file)
+		uploadTaskManagerMock.getTaskRecordForThrowableError = CloudTaskTestError.correctPassthrough
+
+		let item = try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)
+		XCTAssertNil(item.error)
+		assertFinished(reparentTask, returning: item)
+	}
+
+	func testMovedItemCarriesItsRecordedUploadError() async throws {
+		let reparentTask = try createReparentTask(type: .file)
+		let uploadError = NSFileProviderError(.serverUnreachable) as NSError
+		uploadTaskManagerMock.getTaskRecordForReturnValue = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: uploadError.code, uploadErrorDomain: uploadError.domain, uploadStartedAt: nil)
+
+		let item = try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)
+		XCTAssertEqual(uploadError, item.error as NSError?)
+	}
+
+	func testMoveWhoseItemIsGoneThrowsNoSuchItem() async throws {
+		let reparentTask = try createReparentTask(type: .file)
+		reparentTaskManagerMock.reparentTasks[2] = nil
+		metadataManagerMock.cachedMetadata[2] = nil
+
+		await XCTAssertThrowsAsyncError(try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)) { error in
+			XCTAssertEqual(NSFileProviderError(.noSuchItem), error as? NSFileProviderError)
+		}
 	}
 
 	func testMoveFileFailWithSameErrorAsProvider() async throws {
@@ -73,7 +125,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: nil)
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: reparentTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
 				XCTFail("Threw the wrong error: \(error)")
@@ -96,7 +148,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: nil)
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: reparentTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
 				XCTFail("Threw the wrong error: \(error)")
@@ -168,8 +220,6 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 		provider.responses.cleanupMoveSource = { _ in .unresolved }
 		let reparentTask = try createReparentTask(type: .folder)
-		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
-		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
 		let moveLeftoverLock = createMoveLeftoverLockGeneration(provider: provider)
 
 		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: moveLeftoverLock).execute(task: reparentTask)) { error in
@@ -186,8 +236,6 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		provider.responses.cleanupMoveSource = { _ in .unresolved }
 		moveLeftoverLockManagerMock.seedEntry()
 		let reparentTask = try createReparentTask(type: .folder)
-		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
-		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
 
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
 		assertPutBackAtSource(item)
@@ -218,8 +266,6 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 			throw refusal
 		}
 		let reparentTask = try createReparentTask(type: .folder)
-		reparentTaskManagerMock.reparentTasks[2] = reparentTask.taskRecord
-		reparentTaskManagerMock.associatedItemMetadata[2] = reparentTask.itemMetadata
 
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
 		assertPutBackAtSource(item, file: file, line: line)
@@ -245,9 +291,22 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: bound ? createMoveLeftoverLockGeneration(provider: provider) : nil).execute(task: reparentTask)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
-		try assertPersisted(reparentTask.itemMetadata, statusCode: .isUploaded)
-		XCTAssertEqual([reparentTask.taskRecord], reparentTaskManagerMock.removedReparentTasks)
+		assertFinished(reparentTask, returning: item)
 		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
+	}
+
+	/// Asserts against the row `finishMove` returned, not against the task's captured metadata.
+	private func assertFinished(_ reparentTask: ReparentTask, returning item: FileProviderItem, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertEqual([reparentTask.taskRecord], reparentTaskManagerMock.finishMoveReceivedInvocations, file: file, line: line)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[reparentTask.taskRecord.correspondingItem], file: file, line: line)
+		XCTAssert(item.metadata === reparentTaskManagerMock.associatedItemMetadata[reparentTask.taskRecord.correspondingItem], "Returned an item that isn't built from the finished row", file: file, line: line)
+		XCTAssertEqual(reparentTask.taskRecord.targetCloudPath.lastPathComponent, item.metadata.name, file: file, line: line)
+		XCTAssertEqual(reparentTask.taskRecord.newParentID, item.metadata.parentID, file: file, line: line)
+	}
+
+	private func seed(_ reparentTask: ReparentTask) {
+		reparentTaskManagerMock.reparentTasks[reparentTask.taskRecord.correspondingItem] = reparentTask.taskRecord
+		reparentTaskManagerMock.associatedItemMetadata[reparentTask.taskRecord.correspondingItem] = reparentTask.itemMetadata
 	}
 
 	private func createReparentTask(type: CloudItemType) throws -> ReparentTask {
@@ -256,10 +315,12 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let itemMetadata = ItemMetadata(id: 2, name: "Moved", type: type, size: nil, parentID: targetParentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(itemMetadata)
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, newParentID: targetParentID)
-		return ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
+		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
+		seed(reparentTask)
+		return reparentTask
 	}
 
 	private func createExecutor(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration?) -> ReparentTaskExecutor {
-		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, moveLeftoverLock: moveLeftoverLock)
+		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock)
 	}
 }

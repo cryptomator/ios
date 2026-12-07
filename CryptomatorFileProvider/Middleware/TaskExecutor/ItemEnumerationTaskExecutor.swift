@@ -37,6 +37,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let signInStatusManager: CloudAccountSignInStatusManager
+	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
@@ -47,7 +48,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     deletionTaskManager: DeletionTaskManager,
 	     itemEnumerationTaskManager: ItemEnumerationTaskManager,
 	     deleteItemHelper: DeleteItemHelper,
-	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
+	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
+	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
@@ -58,6 +60,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.deleteItemHelper = deleteItemHelper
 		self.signInStatusManager = signInStatusManager
+		self.onItemsRemoved = onItemsRemoved
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
@@ -198,10 +201,18 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		let pendingDeletionItemIDs = try deletionTaskManager.getTaskRecordsForItemsWhichWere(in: parentID).map { $0.correspondingItem }
 		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
 		let pendingItemIDs = Set(pendingDeletionItemIDs + pendingMoveItemIDs)
+		var removedItemIDs = [Int64]()
+		// Reports the removals already committed when a later one ends the loop with an error.
+		defer {
+			if !removedItemIDs.isEmpty {
+				onItemsRemoved?(removedItemIDs)
+			}
+		}
 		for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
 			do {
-				try deleteItemHelper.removeItemFromCache(outdatedItem)
+				try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
 				try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)
+				removedItemIDs.append(outdatedItem.id!)
 			} catch CachedFileManagerError.fileHasUnsyncedEdits {
 				// TODO: If this happens, it shouldn't be just "ignored". The outdated item is probably a folder, which contains files with unsynced edits. If that's true, they will never successfully sync and need a recovery strategy.
 				DDLogError("Removing outdated item \(outdatedItem.id!) with type \(outdatedItem.type) failed due to having unsynced edits")

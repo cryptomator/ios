@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import Dependencies
+import os
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
@@ -349,6 +350,91 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		try taskExecutor.cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID)
 		XCTAssertEqual([3], metadataManagerMock.removedMetadataID)
 		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
+	}
+
+	func testCleanUpReportsEveryRemovedItemIncludingDescendants() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata([
+			ItemMetadata(id: 2, name: "Kept", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false),
+			ItemMetadata(id: 3, name: "Outdated Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false),
+			ItemMetadata(id: 4, name: "Outdated File", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		])
+		try metadataManagerMock.cacheMetadata([
+			ItemMetadata(id: 5, name: "Child File", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false),
+			ItemMetadata(id: 6, name: "Child Folder", type: .folder, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		])
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 7, name: "Grandchild", type: .file, size: nil, parentID: 6, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		try metadataManagerMock.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		metadataManagerMock.cachedMetadata[2]?.isMaybeOutdated = false
+		let reportedIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
+
+		try createCleanUpExecutor(deleteItemHelper: deleteItemHelper, reportingTo: reportedIDs).cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID)
+		let reports = reportedIDs.withLock { $0 }
+		XCTAssertEqual(1, reports.count)
+		XCTAssertEqual([3, 4, 5, 6, 7], reports.first?.sorted())
+	}
+
+	func testCleanUpReportsTheRemovalsCommittedBeforeOneFailed() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata([
+			ItemMetadata(id: 2, name: "First", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false),
+			ItemMetadata(id: 3, name: "Second", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		])
+		try metadataManagerMock.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		let failingDeleteItemHelper = DeleteItemHelper(itemMetadataManager: metadataManagerMock, cachedFileManager: SecondRemovalFailingCachedFileManagerMock())
+		let reportedIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
+
+		XCTAssertThrowsError(try createCleanUpExecutor(deleteItemHelper: failingDeleteItemHelper, reportingTo: reportedIDs).cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID))
+		XCTAssertEqual(1, metadataManagerMock.removedMetadataID.count)
+		XCTAssertEqual([metadataManagerMock.removedMetadataID], reportedIDs.withLock { $0 })
+	}
+
+	func testCleanUpReportsTheDescendantsRemovedBeforeTheFolderRowRemovalFailed() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let metadataManagerMock = FolderRowRemovalFailingMetadataManagerMock(failingID: 3)
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Outdated Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 5, name: "Child", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		try metadataManagerMock.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		self.metadataManagerMock = metadataManagerMock
+		let reportedIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
+
+		XCTAssertThrowsError(try createCleanUpExecutor(deleteItemHelper: DeleteItemHelper(itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock), reportingTo: reportedIDs).cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID))
+		XCTAssertEqual([[5]], reportedIDs.withLock { $0 })
+	}
+
+	/// @unchecked Sendable: test double, never touched concurrently
+	private final class FolderRowRemovalFailingMetadataManagerMock: MetadataManagerMock, @unchecked Sendable {
+		private let failingID: Int64
+
+		init(failingID: Int64) {
+			self.failingID = failingID
+		}
+
+		override func removeItemMetadata(with identifier: Int64) throws {
+			if identifier == failingID {
+				throw CloudTaskTestError.correctPassthrough
+			}
+			try super.removeItemMetadata(with: identifier)
+		}
+	}
+
+	private func createCleanUpExecutor(deleteItemHelper: DeleteItemHelper, reportingTo reportedIDs: OSAllocatedUnfairLock<[[Int64]]>) -> ItemEnumerationTaskExecutor {
+		return ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper, onItemsRemoved: { ids in
+			reportedIDs.withLock { $0.append(ids) }
+		})
+	}
+
+	/// @unchecked Sendable: test double, never touched concurrently
+	private final class SecondRemovalFailingCachedFileManagerMock: CachedFileManagerMock, @unchecked Sendable {
+		private var removalCount = 0
+
+		override func removeCachedFile(for identifier: Int64) throws {
+			removalCount += 1
+			if removalCount == 2 {
+				throw CloudTaskTestError.correctPassthrough
+			}
+			try super.removeCachedFile(for: identifier)
+		}
 	}
 
 	func testPartialFolderEnumerationMarksMetadataAsMaybeOutdated() async throws {

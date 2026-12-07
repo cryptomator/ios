@@ -521,7 +521,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	class ReparentTaskManagerMock: ReparentTaskManager, @unchecked Sendable {
 		var associatedItemMetadata = [Int64: ItemMetadata]()
 		var reparentTasks = [Int64: ReparentTaskRecord]()
-		var removedReparentTasks = [ReparentTaskRecord]()
+		var finishMoveReceivedInvocations = [ReparentTaskRecord]()
 
 		func createTaskRecord(for itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64) throws -> ReparentTaskRecord {
 			let taskRecord = ReparentTaskRecord(correspondingItem: itemMetadata.id!, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: newParentID)
@@ -530,10 +530,17 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return taskRecord
 		}
 
-		func removeTaskRecord(_ task: ReparentTaskRecord) throws {
-			removedReparentTasks.append(task)
-			// The table's primary key is the item, so the delete hits whichever record the item has now.
-			reparentTasks[task.correspondingItem] = nil
+		/// Hands back a copy, as the real manager decodes a fresh row, so that a test fails when an executor returns the task's captured metadata.
+		/// Always sets `.isUploaded`, because the mock cannot see upload records. The GRDB tests cover the status rule.
+		func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
+			finishMoveReceivedInvocations.append(taskRecord)
+			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let storedMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
+				return nil
+			}
+			let itemMetadata = ItemMetadata(id: storedMetadata.id, name: taskRecord.targetCloudPath.lastPathComponent, type: storedMetadata.type, size: storedMetadata.size, parentID: taskRecord.newParentID, lastModifiedDate: storedMetadata.lastModifiedDate, statusCode: .isUploaded, isPlaceholderItem: storedMetadata.isPlaceholderItem, isCandidateForCacheCleanup: false, favoriteRank: storedMetadata.favoriteRank, tagData: storedMetadata.tagData, lastEnumeratedAt: storedMetadata.lastEnumeratedAt)
+			associatedItemMetadata[taskRecord.correspondingItem] = itemMetadata
+			reparentTasks[taskRecord.correspondingItem] = nil
+			return itemMetadata
 		}
 
 		func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {

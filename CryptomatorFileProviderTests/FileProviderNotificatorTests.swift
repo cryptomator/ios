@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import Dependencies
+import os
 import XCTest
 @testable import CryptomatorFileProvider
 
@@ -85,6 +86,7 @@ class FileProviderNotificatorTests: XCTestCase {
 	func testSignalUpdate() throws {
 		let expectation = XCTestExpectation()
 		let currentSyncAnchor = try getCurrentSyncAnchorDate()
+		let containerSyncAnchor = notificator.currentContainerSyncAnchor
 		enumerationSignalingMock.signalEnumeratorForCompletionHandlerClosure = { _, _ in
 			expectation.fulfill()
 		}
@@ -96,19 +98,193 @@ class FileProviderNotificatorTests: XCTestCase {
 			$0.containerItemIdentifier
 		})
 
-		let actualItems = notificator.popUpdateContainerItems() as? [FileProviderItem]
+		let actualItems = try XCTUnwrap(changes(of: updatedItem.parentItemIdentifier, since: containerSyncAnchor)).items
 
 		let permissionProviderMock = PermissionProviderMock()
 		withDependencies {
 			$0.permissionProvider = permissionProviderMock
 		} operation: {
 			permissionProviderMock.getPermissionsForAtReturnValue = .allowsReading
-			XCTAssertEqual([updatedItem], actualItems?.sorted())
+			XCTAssertEqual([updatedItem], actualItems)
 		}
 		XCTAssert(notificator.popUpdateWorkingSetItems().isEmpty)
 		XCTAssert(notificator.getItemIdentifiersToDeleteFromWorkingSet().isEmpty)
 
 		try assertSyncAnchorHasBeenUpdated(oldSyncAnchor: currentSyncAnchor)
+	}
+
+	// MARK: Change Log
+
+	func testTwoReadersAtTheSameAnchorBothReceiveTheChange() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
+
+		let firstChanges = try XCTUnwrap(changes(of: .rootContainer, since: anchor))
+		let secondChanges = try XCTUnwrap(changes(of: .rootContainer, since: anchor))
+		XCTAssertEqual([identifier(2)], firstChanges.items.map(\.itemIdentifier))
+		XCTAssertEqual([identifier(2)], secondChanges.items.map(\.itemIdentifier))
+		XCTAssertEqual(firstChanges.anchor, secondChanges.anchor)
+	}
+
+	func testReadFromTheReturnedAnchorDoesNotReplayDeliveredChanges() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
+		let firstChanges = try XCTUnwrap(changes(of: .rootContainer, since: anchor))
+		XCTAssertEqual([identifier(2)], firstChanges.items.map(\.itemIdentifier))
+
+		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: firstChanges.anchor)).items.isEmpty)
+	}
+
+	func testFileReaderReceivesOnlyItsOwnItem() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 3, type: .file, parentID: rootID))
+		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
+
+		XCTAssertEqual([identifier(2)], try XCTUnwrap(changes(of: identifier(2), since: anchor)).items.map(\.itemIdentifier))
+		XCTAssertEqual([identifier(2), identifier(3)], try XCTUnwrap(changes(of: .rootContainer, since: anchor)).items.map(\.itemIdentifier).sorted())
+	}
+
+	func testFolderUpdateReachesItsParentButNotItself() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 2, type: .folder, parentID: rootID))
+
+		XCTAssertEqual([identifier(2)], try XCTUnwrap(changes(of: .rootContainer, since: anchor)).items.map(\.itemIdentifier))
+		XCTAssert(try XCTUnwrap(changes(of: identifier(2), since: anchor)).items.isEmpty)
+	}
+
+	func testReaderReceivesTheItemsLatestSnapshot() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 3, type: .file, parentID: rootID))
+		notificator.signalUpdate(for: makeItem(id: 3, type: .file, parentID: 2))
+
+		let item = try XCTUnwrap(changes(of: .rootContainer, since: anchor)?.items.first)
+		XCTAssertEqual(2, item.metadata.parentID)
+	}
+
+	func testUnreadableForeignAndFutureAnchorsExpire() throws {
+		let legacyAnchor = try JSONEncoder().encode(SyncAnchor(invalidated: false, date: Date()))
+		let foreignAnchor = FileProviderNotificator(manager: enumerationSignalingMock).currentContainerSyncAnchor
+		let currentAnchor = try JSONDecoder().decode(ContainerSyncAnchor.self, from: notificator.currentContainerSyncAnchor)
+		let futureAnchor = try JSONEncoder().encode(ContainerSyncAnchor(epoch: currentAnchor.epoch, generation: currentAnchor.generation + 1))
+
+		for anchor in [legacyAnchor, Data("garbage".utf8), foreignAnchor, futureAnchor] {
+			assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, limit: nil))
+		}
+	}
+
+	func testAnchorBelowTheEvictedEntriesExpires() throws {
+		let initialAnchor = try JSONDecoder().decode(ContainerSyncAnchor.self, from: notificator.currentContainerSyncAnchor)
+		for id in Int64(2) ... 1002 {
+			notificator.signalUpdate(for: makeItem(id: id, type: .file, parentID: rootID))
+		}
+		let floorAnchor = try JSONEncoder().encode(ContainerSyncAnchor(epoch: initialAnchor.epoch, generation: initialAnchor.generation + 1))
+
+		try assertExpired(notificator.containerChanges(for: .rootContainer, since: JSONEncoder().encode(initialAnchor), limit: nil))
+		XCTAssertEqual(1000, try XCTUnwrap(changes(of: .rootContainer, since: floorAnchor)).items.count)
+		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: notificator.currentContainerSyncAnchor)).items.isEmpty)
+	}
+
+	func testMoreChangedItemsThanTheLimitExpire() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		for id in Int64(2) ... 4 {
+			notificator.signalUpdate(for: makeItem(id: id, type: .file, parentID: rootID))
+		}
+
+		assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, limit: 2))
+		XCTAssertEqual(3, try XCTUnwrap(changes(of: .rootContainer, since: anchor, limit: 3)).items.count)
+	}
+
+	func testRelistRequestExpiresOnlyThatContainer() {
+		let anchor = notificator.currentContainerSyncAnchor
+		notificator.requestRelist(of: [identifier(2)])
+
+		assertExpired(notificator.containerChanges(for: identifier(2), since: anchor, limit: nil))
+		XCTAssertNotNil(changes(of: identifier(3), since: anchor))
+		XCTAssertNotNil(changes(of: identifier(2), since: notificator.currentContainerSyncAnchor))
+	}
+
+	func testForgottenItemsAreNoLongerDeliveredUntilSignalledAgain() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		let file = makeItem(id: 3, type: .file, parentID: 2)
+		notificator.signalUpdate(for: file)
+		notificator.signalUpdate(for: makeItem(id: 2, type: .folder, parentID: rootID))
+
+		notificator.forgetItems(withIdentifiers: [identifier(2), identifier(3)])
+		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: anchor)).items.isEmpty)
+		XCTAssert(try XCTUnwrap(changes(of: identifier(2), since: anchor)).items.isEmpty)
+
+		notificator.signalUpdate(for: file)
+		XCTAssertEqual([identifier(3)], try XCTUnwrap(changes(of: identifier(2), since: anchor)).items.map(\.itemIdentifier))
+	}
+
+	func testRelistRequestWakesEachNamedContainerOnce() {
+		let expectation = XCTestExpectation()
+		expectation.expectedFulfillmentCount = 2
+		enumerationSignalingMock.signalEnumeratorForCompletionHandlerClosure = { _, _ in
+			expectation.fulfill()
+		}
+		notificator.requestRelist(of: [identifier(2), identifier(2), .rootContainer])
+		wait(for: [expectation], timeout: 5.0)
+		XCTAssertEqual([identifier(2), .rootContainer], enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier))
+	}
+
+	func testUpdateAlsoNotifyingWakesTheExtraContainers() {
+		let expectation = XCTestExpectation()
+		expectation.expectedFulfillmentCount = 3
+		enumerationSignalingMock.signalEnumeratorForCompletionHandlerClosure = { _, _ in
+			expectation.fulfill()
+		}
+		notificator.signalUpdate(for: makeItem(id: 3, type: .file, parentID: 2), alsoNotifying: [.rootContainer])
+		wait(for: [expectation], timeout: 5.0)
+		XCTAssertEqual([identifier(2), identifier(3), .rootContainer], enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier))
+	}
+
+	func testConcurrentAppendsAreDeliveredOrStillAhead() throws {
+		let ids = Array(Int64(2) ... 501)
+		let items = ids.map { makeItem(id: $0, type: .file, parentID: rootID) }
+		let notificator = try XCTUnwrap(notificator)
+		var anchor = notificator.currentContainerSyncAnchor
+		let appendsFinished = OSAllocatedUnfairLock(initialState: false)
+		DispatchQueue.global().async {
+			for item in items {
+				notificator.signalUpdate(for: item)
+			}
+			appendsFinished.withLock { $0 = true }
+		}
+		var deliveredIdentifiers = Set<NSFileProviderItemIdentifier>()
+		let deadline = Date().addingTimeInterval(5.0)
+		while !appendsFinished.withLock({ $0 }), Date() < deadline {
+			let readChanges = try XCTUnwrap(changes(of: .rootContainer, since: anchor))
+			deliveredIdentifiers.formUnion(readChanges.items.map(\.itemIdentifier))
+			anchor = readChanges.anchor
+		}
+		XCTAssert(appendsFinished.withLock { $0 }, "The appends didn't finish in time")
+		try deliveredIdentifiers.formUnion(XCTUnwrap(changes(of: .rootContainer, since: anchor)).items.map(\.itemIdentifier))
+		XCTAssertEqual(Set(ids.map { identifier($0) }), deliveredIdentifiers)
+	}
+
+	private let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+
+	private func identifier(_ id: Int64) -> NSFileProviderItemIdentifier {
+		return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: id)
+	}
+
+	private func makeItem(id: Int64, type: CloudItemType, parentID: Int64) -> FileProviderItem {
+		return FileProviderItem(metadata: ItemMetadata(id: id, name: "\(id)", type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false), domainIdentifier: .test)
+	}
+
+	private func changes(of containerIdentifier: NSFileProviderItemIdentifier, since anchor: Data, limit: Int? = nil) -> (items: [FileProviderItem], anchor: Data)? {
+		guard case let .changes(items, currentAnchor) = notificator.containerChanges(for: containerIdentifier, since: anchor, limit: limit) else {
+			return nil
+		}
+		return (items: items.compactMap { $0 as? FileProviderItem }, anchor: currentAnchor)
+	}
+
+	private func assertExpired(_ containerChanges: ContainerChanges, file: StaticString = #filePath, line: UInt = #line) {
+		guard case .expired = containerChanges else {
+			XCTFail("Expected the anchor to expire", file: file, line: line)
+			return
+		}
 	}
 
 	private func getSortedItemIdentifiersToDeleteFromWorkingSet() -> [NSFileProviderItemIdentifier] {
