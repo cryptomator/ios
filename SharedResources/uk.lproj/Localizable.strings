@@ -76,6 +76,7 @@
 "changePassword.progress" = "Зміна пароля…";
 
 "chooseCloud.section.moreCloudServices" = "Більше хмарних сервісів";
+"chooseCloud.section.s3Services" = "Сервіси S3";
 "chooseCloud.section.webDAVServices" = "Сервіси WebDAV";
 "chooseCloud.section.yourServices" = "Ваші сервіси";
 
@@ -312,15 +313,22 @@
 "s3Authentication.endpoint" = "Кінцева адреса з іменем хосту, портом і шляхом до кошика";
 "s3Authentication.region" = "Регіон";
 "s3Authentication.server" = "Адреса сервера";
-"s3Authentication.accountID" = "ID облікового запису";
+"s3Authentication.accountID" = "Ідентифікатор облікового запису";
 "s3Authentication.endpointName" = "Назва кінцевої точки (endpoint)";
 "s3Authentication.otherChoice" = "Інші…";
+"s3Authentication.example" = "наприклад, %@";
+"s3Authentication.forcePathStyle" = "Примусово використовувати доступ у стилі шляху";
+"s3Authentication.forcePathStyle.footer" = "Увімкніть цю опцію, якщо ваш сервер приймає назву сховища лише в шляху URL-адреси, як це буває в деяких конфігураціях MinIO, Garage або Ceph. В іншому випадку Cryptomator автоматично вибиратиме спосіб адресації.";
 "s3Authentication.error.invalidCredentials" = "Невірні дані облікового запису.";
 "s3Authentication.error.invalidEndpoint" = "Надана кінцева точка не відповідає формату URL-адреси.";
 "s3Authentication.error.invalidServerAddress" = "Адреса сервера недійсна.";
+"s3Authentication.error.invalidAccountID" = "Недійсний ідентифікатор облікового запису.";
+"s3Authentication.error.invalidRegion" = "Недійсний регіон.";
+"s3Authentication.error.invalidEndpointName" = "Недійсна назва кінцевої точки.";
 "s3Authentication.hint.akamai" = "Назву кінцевої точки (endpoint) можна знайти в параметрах вашого сховища (bucket) — це частина адреси перед «.linodeobjects.com».";
 "s3Authentication.hint.backblazeB2" = "Створіть ключ застосунку (Application Key) і використовуйте його keyID як ключ доступу (Access Key), а applicationKey — як секретний ключ (Secret Key). Головний ключ застосунку (Master Application Key) не підтримується.";
 "s3Authentication.hint.cloudflareR2" = "Створіть API-токен R2, щоб отримати ключ доступу (Access Key) і секретний ключ (Secret Key). Для сховищ (buckets), прив’язаних до певної юрисдикції, натомість потрібне підключення S3.";
+"s3Authentication.hint.googleCloudStorage" = "Створіть ключ HMAC у розділі «Хмарне сховище» > «Налаштування» > «Сумісність» та використовуйте його ідентифікатор доступу як ключ доступу.";
 "s3Authentication.hint.storj" = "Створіть облікові дані S3 у консолі Storj, щоб отримати ключ доступу (Access Key) і секретний ключ (Secret Key).";
 "s3Authentication.hint.vultr" = "Назву кінцевої точки (endpoint) можна знайти в імені хоста вашого Object Storage — це частина адреси перед «.vultrobjects.com».";
 
@@ -347,6 +355,8 @@
 
 "upgrade.title" = "Пропозиція оновлення";
 "upgrade.notEligible.alert.title" = "Помилка оновлення";
+"upgrade.notEligible.alert.supportMessage" = "Придбали Cryptomator 1.x? Надішліть нам квитанцію з App Store, і ми допоможемо вам безплатно оновитися до повної версії.";
+"upgrade.notEligible.alert.contactSupport" = "Звернутися до служби підтримки";
 "upgrade.info" = "Дякуємо, що довіряєте Cryptomator із першої версії. Як відданий користувач, ви маєте право на безплатне оновлення.";
 
 "urlSession.error.httpError.401" = "Неправильне ім’я користувача та/або пароль.";
@@ -431,7 +441,7 @@
 "webDAVAuthentication.httpConnection.change" = "Змінити на HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Залишити HTTP";
 "webDAVAuthentication.server" = "Адреса сервера";
-"webDAVAuthentication.spaceID" = "ID простору";
+"webDAVAuthentication.spaceID" = "Індифікатор простору";
 "webDAVAuthentication.wrongPath.alert.title" = "Не папка WebDAV";
 "webDAVAuthentication.wrongPath.alert.message" = "Ця адреса належить серверу %@, але не вказує на його папку WebDAV. Бажаєте натомість під’єднатися до папки WebDAV цього сервера?";
 "webDAVAuthentication.wrongPath.alert.retry" = "Використати %@";
