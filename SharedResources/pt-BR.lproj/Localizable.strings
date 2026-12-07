@@ -16,7 +16,6 @@
 "common.button.create" = "Criar";
 "common.button.createFolder" = "Criar pasta";
 "common.button.done" = "Concluído";
-"common.button.download" = "Baixar";
 "common.button.edit" = "Editar";
 "common.button.enable" = "Ativar";
 "common.button.next" = "Próximo";
@@ -317,7 +316,6 @@
 
 "upgrade.title" = "Promoção de Atualização";
 "upgrade.notEligible.alert.title" = "Falha ao atualizar";
-"upgrade.notEligible.alert.message" = "O Cryptomator não detectou uma versão anterior instalada em seu dispositivo. Caso a tenha adquirido, baixe-a novamente na loja de aplicativos e tente novamente.";
 "upgrade.info" = "Obrigado por confiar no Cryptomator desde a primeira versão. Como um usuário leal, você esta elegível a receber uma melhoria gratuita.";
 
 "urlSession.error.httpError.401" = "Nome de usuário e/ou senha inválidos.";
