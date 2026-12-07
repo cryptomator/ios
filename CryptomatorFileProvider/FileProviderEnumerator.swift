@@ -50,7 +50,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 
 	 2. Open in Files app:
 	 From time to time the FileProviderExtensionUI is dismissed directly, so the user only sees the password input for a short moment and has to trigger it manually again.
-	 This is fixed by notifying the Files App with a delay of 1s in case of an error. Apparently the Files app has problems with a too fast reporting of the notAuthenticated error.
+	 This is mitigated by cancelling the FileProviderExtensionUI request when the Files app moves to the background (see `RootViewController.extensionHostDidEnterBackground`).
 	 */
 	public func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
 		/* TODO:
@@ -88,7 +88,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 					observer.didEnumerate(itemList.items)
 					observer.finishEnumerating(upTo: itemList.nextPageToken)
 				} catch let error as NSFileProviderError where error.code == .notAuthenticated {
-					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the Unauthorized screen.
+					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the sign-in error.
 					self.handleEnumerateItemsError(error, for: observer)
 				} catch {
 					DDLogError("enumerateItems failed with: \(error) for identifier: \(self.enumeratedItemIdentifier)")
@@ -167,7 +167,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	 If this gets called for a working set enumerator, the working set cache gets invalidated by calling `finishEnumeratingWithError` with `NSFileProviderErrorSyncAnchorExpired`.
 	 Invalidating the working set cache is necessary as otherwise recently accessed items can be found in the global Siri search even if the vault is locked.
 
-	 For all other enumerators the error gets wrapped and reported with 1s delay as the Files app has problems with too fast reporting of an `notAuthenticated` error.
+	 For all other enumerators the error gets wrapped and reported without delay, because the Files app keeps showing the vault's cached listing until it arrives.
 	 */
 	private func handleEnumerateItemsError(_ error: Error, for observer: NSFileProviderEnumerationObserver) {
 		guard enumeratedItemIdentifier != .workingSet else {
@@ -177,12 +177,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 			return
 		}
 		DDLogError("enumerateItems failed with: \(error) for identifier: \(enumeratedItemIdentifier)")
-		// nonisolated(unsafe): fileproviderd observer, called once from any thread
-		nonisolated(unsafe) let observer = observer
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-			let wrappedError = ErrorWrapper.wrapError(error, domain: self.domain)
-			observer.finishEnumeratingWithError(wrappedError)
-		}
+		observer.finishEnumeratingWithError(ErrorWrapper.wrapError(error, domain: domain))
 	}
 
 	private func invalidateWorkingSet(observer: NSFileProviderChangeObserver) {
