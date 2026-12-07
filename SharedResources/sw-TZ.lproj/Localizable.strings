@@ -16,7 +16,6 @@
 "common.button.create" = "Unda";
 "common.button.createFolder" = "Unda kabrasha";
 "common.button.done" = "Tayari";
-"common.button.download" = "Kupakua";
 "common.button.edit" = "Hariri";
 "common.button.enable" = "Wezesha";
 "common.button.next" = "Nyingine";
@@ -232,7 +231,6 @@
 
 "upgrade.title" = "Ofa ya Kuboresha";
 "upgrade.notEligible.alert.title" = "Kupandisha daraja kumeshindikana";
-"upgrade.notEligible.alert.message" = "Cryptomator haikuweza kugundua toleo la zamani lililosakinishwa kwenye kifaa chako. Ikiwa uliinunua, tafadhali pakua tena kutoka kwa App Store na ujaribu tena.";
 "upgrade.info" = "Shukrani kwa kuamini Cryptomator tangu toleo la kwanza. Kama mtumiaji mwaminifu, unastahiki uboreshaji wa bure.";
 
 "urlSession.error.httpError.401" = "Jina la mtumiaji lisilo sahihi na / au nenosiri.";
