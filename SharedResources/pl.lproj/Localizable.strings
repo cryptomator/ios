@@ -191,7 +191,6 @@
 "purchase.title" = "Odblokuj pełną wersję";
 "purchase.unlockedFullVersion.message" = "Możesz teraz używać pełnej wersji Cryptomator. Szczęśliwego szyfrowania!";
 "purchase.unlockedFullVersion.title" = "Dziękujemy";
-"purchase.error.unknown" = "Opcja zakupu jest niedostępna w App Store z nieznanego powodu. Spróbuj ponownie później.\n\nJeśli ten błąd będzie się powtarzał, spróbuj zrestartować urządzenie lub wylogować i zalogować się swoim Apple ID w ustawieniach iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Zarządzaj subskrypcją";
 
 "settings.title" = "Ustawienia";
@@ -309,7 +308,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfiguracja sejfu jest nieobsługiwana. Upewnij się, że używasz najnowszej wersji Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Wersja sejfu %ld jest nieobsługiwana. Ten sejf został utworzony ze starszą lub nowszą wersją Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Używać HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Używanie HTTP jest niezabezpieczone. Zamiast tego zalecamy używanie HTTPS. Jeśli znasz ryzyko, możesz kontynuować używając HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Zmień na HTTPS";
