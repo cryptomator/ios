@@ -16,7 +16,6 @@
 "common.button.create" = "Izveidot";
 "common.button.createFolder" = "Izveidot mapi";
 "common.button.done" = "Darīts";
-"common.button.download" = "Lejupielādēt";
 "common.button.edit" = "Labot";
 "common.button.enable" = "Iespējot";
 "common.button.next" = "Tālāk";
@@ -282,7 +281,6 @@
 
 "upgrade.title" = "Uzlabojuma piedāvājums";
 "upgrade.notEligible.alert.title" = "Uzlabošana neizdevās";
-"upgrade.notEligible.alert.message" = "Cryptomator nevarēja noteikt ierīcē uzstādītu vecāku versiju. Ja tā tika nopirkta, lūgumas atkārtoti to lejupielādēt lietotņu veikalā un mēģināt vēlreiz.";
 "upgrade.info" = "Paldies par uzticēšanos Cryptomator kopš pirmās versijas! Kā uzticamam lietotājam Tev ir pieejams bezmaksas uzlabojums.";
 
 "urlSession.error.httpError.401" = "Nepareizs lietotājvārds un/vai parole.";
