@@ -228,7 +228,6 @@
 "purchase.title" = "Odomknúť plnú verziu";
 "purchase.unlockedFullVersion.message" = "Teraz už môžte používať plnú verziu Cryptomator-a. Veselé kryptovanie!";
 "purchase.unlockedFullVersion.title" = "Ďakujeme";
-"purchase.error.unknown" = "Tento nákup nie je možný v App Store z neznámeho dôvodu. Prosím skúste neskôr. \n\nAk tento problém pretrváva, skúste zreštartovať Vaše zariadenie alebo sa odhlásiť a spätne prihlásiť do Vášho Apple ID v iOS nastaveniach.";
 "purchase.lifetime.hasSubscription.alert.title" = "Máte aktívne predplatné";
 "purchase.lifetime.hasSubscription.hint" = "Zrušiť vaše predplatné po zakúpení aby ste sa vyhli dvojitej platbe.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Celoživotné predplatné je aktivované";
@@ -377,10 +376,21 @@
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfigurácia trezora je nepodporovaná. Prosím uistite sa či spúšťate najnovšiu verziu Cryptomator-a.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verzia trezora %ld je nepodporovaná. Tento trezor bol vytvorený staršou alebo novšou verziou Cryptomatora.";
 
+"webDAVAuthentication.contract" = "Zmluva";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Ak je povolené dvojfaktorové overenie, vytvorte heslo aplikácie a používajte ho namiesto hesla k účtu.";
+"webDAVAuthentication.hint.disroot" = "Použite svoje používateľské meno Disroot alebo svoju e-mailovú adresu, ak používate vlastnú doménu. Ak je povolené dvojfaktorové overenie, vytvorte si heslo aplikácie a používajte ho namiesto hesla k účtu.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu aktuálny jednorazový kód. Kód je platný 30 minút.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu aktuálny jednorazový kód. Kód je platný 60 minút.";
+"webDAVAuthentication.hint.icedrive" = "WebDAV vyžaduje platený program. Ako heslo použite prístupový kľúč WebDAV z vášho účtu Icedrive.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV nie je k dispozícii v bezplatnom pláne.";
+"webDAVAuthentication.hint.koofr" = "Vytvorte si heslo aplikácie vo svojom účte Koofr a používajte ho namiesto hesla k účtu.";
+"webDAVAuthentication.hint.magentaCloud" = "V nastaveniach MagentaCLOUD si vytvorte heslo protokolu WebDAV a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.httpConnection.alert.title" = "Použiť HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Používanie HTTP nie je bezpečné. Odporúčame namiesto toho použiť HTTPS. Ak poznáte riziká, môžte pokračovať s HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Zmeniť na HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Podržať HTTP";
+"webDAVAuthentication.server" = "Adresa servera";
+"webDAVAuthentication.spaceID" = "ID Priestoru";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Zdá sa že server nie je WebDAV kompatibilný. Prosím skontrolujte či ste použili správnu URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Certifikát tohto servera nie je dôveryhodný. Môžte znovu-pridať toto WebDAV spojenie.";
