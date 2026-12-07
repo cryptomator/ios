@@ -16,7 +16,6 @@
 "common.button.create" = "Erstellen";
 "common.button.createFolder" = "Ordner erstellen";
 "common.button.done" = "Fertig";
-"common.button.download" = "Herunterladen";
 "common.button.edit" = "Bearbeiten";
 "common.button.enable" = "Aktivieren";
 "common.button.next" = "Weiter";
@@ -315,7 +314,6 @@
 
 "upgrade.title" = "Upgrade-Angebot";
 "upgrade.notEligible.alert.title" = "Upgrade gescheitert";
-"upgrade.notEligible.alert.message" = "Cryptomator konnte keine ältere Version auf deinem Gerät finden. Falls du die App gekauft hast, lade sie bitte erneut aus dem App Store herunter und versuche es erneut.";
 "upgrade.info" = "Vielen Dank für das Vertrauen in Cryptomator seit Version eins. Als treuer Nutzer bist du für ein kostenloses Upgrade berechtigt.";
 
 "urlSession.error.httpError.401" = "Benutzername und/oder Passwort falsch.";
