@@ -35,9 +35,7 @@ class RenameVaultViewController: SetVaultNameViewController {
 
 	private func renameVault() async {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("vaultDetail.renameVault.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("vaultDetail.renameVault.progress"), presentingViewController: self)
 		do {
 			try await viewModel.renameVault()
 			await hud.transformToSelfDismissingSuccess()

@@ -50,9 +50,7 @@ class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSe
 
 	private func userConfirmedPassword() async {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("changePassword.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("changePassword.progress"), presentingViewController: self)
 
 		do {
 			try await viewModel.changePassword()

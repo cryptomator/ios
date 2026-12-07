@@ -50,9 +50,7 @@ class OpenExistingVaultPasswordViewController: SingleSectionStaticUITableViewCon
 
 	@objc func verify() {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("addVault.openExistingVault.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.openExistingVault.progress"), presentingViewController: self)
 		Task {
 			do {
 				try await viewModel.addVault()

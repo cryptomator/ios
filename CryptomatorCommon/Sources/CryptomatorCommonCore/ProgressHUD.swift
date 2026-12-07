@@ -38,7 +38,9 @@ public class ProgressHUD {
 		presentingViewController.present(hud, animated: animated)
 	}
 
-	public func showLoadingIndicator() {
+	public func showLoadingIndicator(text: String?, presentingViewController: UIViewController) {
+		self.text = text
+		show(presentingViewController: presentingViewController)
 		hud.showLoadingIndicator()
 	}
 
