@@ -16,7 +16,6 @@
 "common.button.create" = "إنشاء";
 "common.button.createFolder" = "إنشاء مجلد";
 "common.button.done" = "تم";
-"common.button.download" = "تحميل";
 "common.button.edit" = "تعديل";
 "common.button.enable" = "تفعيل";
 "common.button.next" = "التالي";
@@ -302,7 +301,6 @@
 
 "upgrade.title" = "عرض الترقية";
 "upgrade.notEligible.alert.title" = "فشل الترقية";
-"upgrade.notEligible.alert.message" = "لم يتمكن Cryptomator من اكتشاف إصدار أقدم مثبت على جهازك. إذا كنت قد اشتريته، يرجى إعادة تنزيله من متجر التطبيقات والمحاولة مرة أخرى.";
 "upgrade.info" = "شكرًا لثقتك في Cryptomator منذ الإصدار الأول. كـ مستخدم مخلص، أنت مؤهل للحصول على ترقية مجانية.";
 
 "urlSession.error.httpError.401" = "خطأ في اسم المستخدم و/أو كلمة المرور.";
