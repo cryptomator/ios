@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "Du kan nu använda den fullständiga versionen av Cryptomator. Glad kryptering!";
 "purchase.unlockedFullVersion.title" = "Tack";
 "purchase.error.paymentNotAllowed" = "Köp inuti appar tillåts inte på den här enheten. Kontrollera inställningarna för Skärmtid under Begränsa innehåll/integritet för att aktivera köp.";
-"purchase.error.unknown" = "Detta köp är inte tillgängligt i App Store av okänd anledning. Försök igen senare.\n\nOm felet kvarstår kan du prova att starta om enheten eller logga ut från ditt Apple-ID och sedan logga in igen i iOS-inställningarna.";
 "purchase.lifetime.hasSubscription.alert.title" = "Du har en aktiv prenumeration";
 "purchase.lifetime.hasSubscription.alert.message" = "När du har köpt livstidslicensen behöver du säga upp din årsprenumeration för att undvika att betala för båda.";
 "purchase.lifetime.hasSubscription.hint" = "Säg upp din prenumeration efter köpet för att undvika dubbla avgifter.";
@@ -348,7 +347,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Valvkonfigurationen stöds inte. Se till att du kör den senaste versionen av Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Valvversion %ld stöds inte. Detta valv har skapats med en äldre eller nyare version av Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Använd HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Användning av HTTP är osäkert. Vi rekommenderar att du använder HTTPS istället. Om du känner till riskerna kan du fortsätta med HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Ändra till HTTPS";
