@@ -16,7 +16,6 @@
 "common.button.create" = "Δημιουργία";
 "common.button.createFolder" = "Δημιουργία Φακέλου";
 "common.button.done" = "Κλείσιμο";
-"common.button.download" = "Λήψη";
 "common.button.edit" = "Επεξεργασία";
 "common.button.enable" = "Ενεργοποίηση";
 "common.button.next" = "Επόμενο";
@@ -264,7 +263,6 @@
 
 "upgrade.title" = "Προσφορά Αναβάθμισης";
 "upgrade.notEligible.alert.title" = "Η Αναβάθμιση Απέτυχε";
-"upgrade.notEligible.alert.message" = "Το Cryptomator δεν μπόρεσε να εντοπίσει μια παλαιότερη έκδοση που είναι εγκατεστημένη στη συσκευή σας. Εάν το αγοράσατε, κατεβάστε το ξανά από το App Store και δοκιμάστε ξανά.";
 "upgrade.info" = "Ευχαριστούμε που εμπιστεύεστε το Cryptomator από την πρώτη έκδοση. Ως πιστός χρήστης, πληρείτε τα κριτήρια για δωρεάν αναβάθμιση.";
 
 "urlSession.error.httpError.401" = "Λάθος όνομα χρήστη και/ή κωδικός πρόσβασης.";
