@@ -16,7 +16,6 @@
 "common.button.create" = "Яһа";
 "common.button.createFolder" = "Каталог өҫтәү";
 "common.button.done" = "Тамам";
-"common.button.download" = "Күсереп ал";
 "common.button.edit" = "Төҙәт";
 "common.button.enable" = "Ғәмәлгә индер";
 "common.button.next" = "Киләһе";
@@ -242,7 +241,6 @@
 
 "upgrade.title" = "Яңыртыу тәҡдиме";
 "upgrade.notEligible.alert.title" = "Яңыртыу уңышһыҙ булды";
-"upgrade.notEligible.alert.message" = "Cryptomator йыһазығыҙға ҡуйылған элекке версияны таба алманы. Әгәр уны һатып алған булһағыҙ, App Store-ҙан яңынан күсереп алып һәм яңынан ҡабатлағыҙ.";
 "upgrade.info" = "Беренсе версиянан Cryptomator-ға ышаныуығыҙ өсөн рәхмәт. Тоғро ҡулланыусы булараҡ, һеҙ бушлай яңыртыу хоҡуғына эйә.";
 
 "urlSession.error.httpError.401" = "Хаталы ҡулланыусы исеме һәм/йәки серһүҙ.";
