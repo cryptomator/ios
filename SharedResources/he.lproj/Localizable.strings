@@ -175,7 +175,6 @@
 "purchase.title" = "שחרור גרסה מלאה";
 "purchase.unlockedFullVersion.message" = "אתה יכול להשתמש בגרסה המלאה של Cryptomator. הצפנה נעימה!";
 "purchase.unlockedFullVersion.title" = "תודה";
-"purchase.error.unknown" = "הרגישה לא זמינה בחנות האפליקציות מסיבה לא ידועה. אנא נסה שוב מאוחר יותר.\n\nאם התקלה ממשיכה, נסה להפעיל מחדש את המכשיר או לצאת ולהכנס מחדש עם המשתמש אפל שלך באפליקצית ההגדרות של iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "ניהול מנוי";
 
 "settings.title" = "הגדרות";
@@ -275,7 +274,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "תצורת הכספת אינה נתמכת. אנא ודא שאתה מריץ את הגרסה האחרונה של Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "גרסת כספת %ld אינה נתמכת. כספת זו נוצרה עם גרסה ישנה או חדשה יותר של Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "להשתמש ב-HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP הוא פרוטוקול לא מאובטח. אנו ממליצים להשתמש ב HTTPS במקום. אם אתה מבין את הסיכונים בכך, אתה יכול להמשיך להשתמש ב HTTP.";
 "webDAVAuthentication.httpConnection.change" = "עבור ל-HTTPS";
