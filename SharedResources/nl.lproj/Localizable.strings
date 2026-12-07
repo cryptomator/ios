@@ -16,7 +16,6 @@
 "common.button.create" = "Maak";
 "common.button.createFolder" = "Map aanmaken";
 "common.button.done" = "Klaar";
-"common.button.download" = "Download";
 "common.button.edit" = "Bewerken";
 "common.button.enable" = "Inschakelen";
 "common.button.next" = "Volgende";
@@ -75,6 +74,7 @@
 "changePassword.header.newPassword.title" = "Voer een nieuw wachtwoord in.";
 "changePassword.header.newPasswordConfirmation.title" = "Bevestig het nieuwe wachtwoord.";
 "changePassword.progress" = "Wachtwoord wijzigen…";
+"chooseCloud.section.s3Services" = "S3 Diensten";
 
 "chooseFolder.emptyFolder.footer" = "Map is leeg";
 "chooseFolder.createNewFolder.header.title" = "Kies een naam voor de map.";
@@ -229,6 +229,7 @@
 "purchase.unlockedFullVersion.title" = "Dank u";
 "purchase.error.paymentNotAllowed" = "In-app aankopen zijn niet toegestaan op dit apparaat. Controleer je scherminstellingen onder Content & Privacy beperkingen om aankopen in te schakelen.";
 "purchase.lifetime.hasSubscription.alert.title" = "Je hebt een actief abonnement";
+"purchase.lifetime.hasSubscription.alert.message" = "Na de aankoop van de levenslange licentie, moet je jouw  jaarlijkse abonnement annuleren om te voorkomen dat voor beide instellingen kosten in rekening worden gebracht.";
 "purchase.lifetime.hasSubscription.hint" = "Annuleer je abonnement na aankoop om dubbele kosten te voorkomen.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement beheren";
 
@@ -302,11 +303,19 @@
 "s3Authentication.accountID" = "Account-ID";
 "s3Authentication.endpointName" = "Eindpunt naam";
 "s3Authentication.otherChoice" = "Anders…";
+"s3Authentication.example" = "bijv. %@";
+"s3Authentication.forcePathStyle" = "Path-Style toegang forceren";
+"s3Authentication.forcePathStyle.footer" = "Zet dit aan als je server alleen de bucket in het URL-pad accepteert, zoals sommige MinIO, Garage of Ceph setups doen. Anders kiest Cryptomator de adresdeer-stijl automatisch.";
 "s3Authentication.error.invalidCredentials" = "Ongeldige authenticatiesleutels.";
 "s3Authentication.error.invalidEndpoint" = "De opgegeven endpoint komt niet overeen met het formaat van een URL.";
+"s3Authentication.error.invalidServerAddress" = "Het serveradres is ongeldig.";
+"s3Authentication.error.invalidAccountID" = "Het account-ID is ongeldig.";
+"s3Authentication.error.invalidRegion" = "De regio is ongeldig.";
+"s3Authentication.error.invalidEndpointName" = "De eindpunt naam is ongeldig.";
 "s3Authentication.hint.akamai" = "Je vindt de eindpuntnaam in de details van je bucket, vóór .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Maak een applicatiesleutel aan en gebruik de keyID als toegangssleutel en de applicationKey als geheime sleutel. De masterapplicatiesleutel werkt niet.";
 "s3Authentication.hint.cloudflareR2" = "Maak een R2 API-token aan om de toegangssleutel en geheime sleutel te krijgen. Buckets met een jurisdictie hebben in plaats daarvan een S3-verbinding nodig.";
+"s3Authentication.hint.googleCloudStorage" = "Maak een HMAC-sleutel aan onder Cloud opslag > Instellingen > Interoperabiliteit en gebruik de toegangs-ID als toegangssleutel.";
 "s3Authentication.hint.storj" = "Maak S3-inloggegevens aan in de Storj-console om de toegangssleutel en geheime sleutel te verkrijgen.";
 "s3Authentication.hint.vultr" = "U vindt de eindpuntnaam in de hostnaam van uw objectopslag, vóór .vultrobjects.com.";
 
@@ -333,7 +342,8 @@
 
 "upgrade.title" = "Upgrade voorstel";
 "upgrade.notEligible.alert.title" = "Upgrade mislukt";
-"upgrade.notEligible.alert.message" = "Cryptomator kon geen oudere versie op uw apparaat detecteren. Als u Cryptomator gekocht heeft, download deze dan opnieuw vanuit de App Store en probeer het opnieuw.";
+"upgrade.notEligible.alert.supportMessage" = "Heeft u Cryptomator 1.x gekocht? Stuur ons uw App Store betaalbewijs en we helpen u om uw gratis upgrade te krijgen.";
+"upgrade.notEligible.alert.contactSupport" = "Neem contact op met support";
 "upgrade.info" = "Bedankt voor het vertrouwen in Cryptomator sinds de eerste versie. Als een loyale gebruiker, komt u in aanmerking voor een gratis upgrade.";
 
 "urlSession.error.httpError.401" = "Verkeerde gebruikersnaam en/of wachtwoord.";
