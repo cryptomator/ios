@@ -286,16 +286,10 @@ extension VaultCache {
 	func refreshVaultCacheIfReachable(for vault: VaultAccount, with provider: CloudProvider) async throws {
 		do {
 			try await refreshVaultCache(for: vault, with: provider)
-		} catch {
-			switch error {
-			case CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound:
-				break
-			default:
-				guard error.isTransientConnectivityError else {
-					throw error
-				}
-				DDLogInfo("Refreshing the cache of vault \(vault.vaultUID) failed, using the cached vault instead (\(error))")
-			}
+		} catch where error.isItemNotFoundError {
+			return
+		} catch where error.isTransientConnectivityError {
+			DDLogInfo("Refreshing the cache of vault \(vault.vaultUID) failed, using the cached vault instead (\(error))")
 		}
 	}
 }

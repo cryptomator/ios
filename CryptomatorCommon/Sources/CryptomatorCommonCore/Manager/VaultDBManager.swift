@@ -719,7 +719,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let localURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		do {
 			_ = try await provider.downloadFile(from: cloudPath, to: localURL)
-		} catch CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound {
+		} catch where error.isItemNotFoundError {
 			return nil
 		}
 		return try Data(contentsOf: localURL)
