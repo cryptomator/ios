@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "Mostmár használhatja a Cryptomator teljes verzióját. Örömteli titkosítást!";
 "purchase.unlockedFullVersion.title" = "Köszönjük";
 "purchase.error.paymentNotAllowed" = "Ezen az eszközön az alkalmazáson belüli vásárlások nem engedélyezettek. Kérjük, ellenőrizze a \"Képernyőidő\" beállításait a \"Tartalom- és adatvédelmi korlátozások\" menüpont alatt, hogy engedélyezze a vásárlásokat.";
-"purchase.error.unknown" = "A vásárlás ismeretlen ok miatt nem elérhető az App Storeban. Kérjük, próbálja újra később.\n\nHa ez a probléma fennállna, próbálja meg újraindítani a készülékét vagy ki- és bejelentkezni az Apple ID-ból az iOS beállításokban.";
 "purchase.lifetime.hasSubscription.alert.title" = "Aktív előfizetése van";
 "purchase.lifetime.hasSubscription.alert.message" = "Az élethosszig tartó licenc megvásárlása után le kell mondania az éves előfizetését, hogy ne számlázzák ki mindkettőt.";
 "purchase.lifetime.hasSubscription.hint" = "A dupla számlázás elkerülése érdekében a vásárlás után mondja le előfizetését.";
@@ -349,10 +348,20 @@
 "vaultProviderFactory.error.unsupportedVaultConfig" = "A titkosított tároló konfigurációja nem támogatott. Kérjük, győződjön meg arról, hogy a Cryptomator legújabb verzióját futtatja.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "A következő tároló verziót nem támogatott: %ld. Ezt a titkosított tárolót a Cryptomator egy régebbi vagy újabb verziójával hozták létre.";
 
+"webDAVAuthentication.contract" = "Szerződés";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Ha a kétfaktoros hitelesítés engedélyezve van, hozzon létre egy alkalmazásjelszót, és használja azt a fiókja jelszava helyett.";
+"webDAVAuthentication.hint.disroot" = "Használja a Disroot felhasználónevét vagy az e-mail címét, ha saját domaint használ. Ha a kétfaktoros hitelesítés engedélyezve van, hozzon létre egy alkalmazásjelszót, és használja azt a fiókja jelszava helyett.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Ha a kétfaktoros hitelesítés engedélyezve van, fűzze hozzá az aktuális egyszeri kódot a jelszavához. A kód 30 percig érvényes.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Ha a kétfaktoros hitelesítés engedélyezve van, fűzze hozzá az aktuális egyszeri kódot a jelszavához. A kód 60 percig érvényes.";
+"webDAVAuthentication.hint.icedrive" = "A WebDAV fizetős csomagot igényel. Használja az Icedrive-fiók WebDAV hozzáférési kulcsát jelszóként.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV nem érhető az ingyenes fiókhoz.";
+"webDAVAuthentication.hint.koofr" = "Hozzon létre egy alkalmazásjelszót a Koofr-fiókjában, és használja azt a fiók jelszava helyett.";
+"webDAVAuthentication.hint.magentaCloud" = "Hozzon létre egy WebDAV protokoll jelszót a MagentaCLOUD beállításaiban, és használja azt a fiók jelszava helyett.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS használata";
 "webDAVAuthentication.httpConnection.alert.message" = "A HTTP használata nem biztonságos, helyette a HTTPS használata ajánlott. Ha ismeri a kockázatot, folytathatja HTTP-vel is.";
 "webDAVAuthentication.httpConnection.change" = "Váltson HTTPS-re";
 "webDAVAuthentication.httpConnection.continue" = "HTTP megtartása";
+"webDAVAuthentication.spaceID" = "Tárterület azonosítója";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Úgy tűnik, a szerver nem támogatja a WebDAV-ot. Kérjük, ellenőrizze, hogy a megfelelő URL-címet adta-e meg.";
 "webDAVAuthenticator.error.untrustedCertificate" = "A szerver tanúsítványa nem megbízható. Lehet, hogy újra hozzá kell adnia ezt a WebDAV-kapcsolatot.";
