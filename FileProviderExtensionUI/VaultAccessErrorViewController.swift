@@ -1,5 +1,5 @@
 //
-//  UnauthorizedErrorViewController.swift
+//  VaultAccessErrorViewController.swift
 //  Cryptomator
 //
 //  Created by Majid Achhoud on 08.10.24.
@@ -9,7 +9,7 @@
 import CryptomatorCommonCore
 import UIKit
 
-class UnauthorizedErrorViewController: UITableViewController {
+class VaultAccessErrorViewController: UITableViewController {
 	enum Reason {
 		case unauthorized
 		case relinkNeeded(VaultRelinkNeed)
@@ -67,7 +67,7 @@ class UnauthorizedErrorViewController: UITableViewController {
 	// MARK: - UITableViewDelegate
 
 	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-		return UnauthorizedErrorHeaderView(vaultName: vaultName, reason: reason)
+		return VaultAccessErrorHeaderView(vaultName: vaultName, reason: reason)
 	}
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -76,17 +76,17 @@ class UnauthorizedErrorViewController: UITableViewController {
 	}
 }
 
-private class UnauthorizedErrorHeaderView: LargeHeaderFooterView {
-	init(vaultName: String, reason: UnauthorizedErrorViewController.Reason) {
+private class VaultAccessErrorHeaderView: LargeHeaderFooterView {
+	init(vaultName: String, reason: VaultAccessErrorViewController.Reason) {
 		let config = UIImage.SymbolConfiguration(pointSize: 120)
 		let symbolImage = UIImage(systemName: "exclamationmark.triangle.fill", withConfiguration: config)?.withTintColor(.systemYellow, renderingMode: .alwaysOriginal)
 
-		let infoText = String(format: LocalizedString.getValue(UnauthorizedErrorHeaderView.infoTextKey(for: reason)), vaultName)
+		let infoText = String(format: LocalizedString.getValue(VaultAccessErrorHeaderView.infoTextKey(for: reason)), vaultName)
 
 		super.init(image: symbolImage, infoText: infoText)
 	}
 
-	private static func infoTextKey(for reason: UnauthorizedErrorViewController.Reason) -> String {
+	private static func infoTextKey(for reason: VaultAccessErrorViewController.Reason) -> String {
 		switch reason {
 		case .unauthorized:
 			return "fileProvider.error.unauthorized.signIn.text"

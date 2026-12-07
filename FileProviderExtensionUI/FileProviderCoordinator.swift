@@ -31,7 +31,7 @@ class FileProviderCoordinator: Coordinator {
 
 	private let extensionContext: FPUIActionExtensionContext
 	private weak var hostViewController: UIViewController?
-	/// Set when an unlock starts or `UnauthorizedErrorViewController` opens, and never cleared, thus it is nil only for an error that precedes both.
+	/// Set when an unlock starts or `VaultAccessErrorViewController` opens, and never cleared. Thus it is nil only for an error that precedes both.
 	private var authenticatingDomain: NSFileProviderDomain?
 	private let signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()
 
@@ -58,7 +58,7 @@ class FileProviderCoordinator: Coordinator {
 		// Only lost folder access skips the unlock here. A cached `folderNotFound` or `hubVaultFolderNotFound` may be stale, and both unlock paths refresh the cache first, so a folder that came back unlocks normally.
 		if VaultDBManager.shared.relinkNeed(forVaultUID: domainIdentifier.rawValue) == .folderAccessLost {
 			authenticatingDomain = domain
-			showUnauthorizedErrorScreen(vaultName: vaultName, reason: .relinkNeeded(.folderAccessLost))
+			showVaultAccessErrorScreen(vaultName: vaultName, reason: .relinkNeeded(.folderAccessLost))
 			return
 		}
 		switch internalError {
@@ -70,7 +70,7 @@ class FileProviderCoordinator: Coordinator {
 			// A listing of an unlocked vault met an expired session, and the extension marked the account. Files keeps handing over this error until it relaunches. Once the user fixed the credential, the marker is gone, and the vault that the recovery locked needs an unlock instead.
 			if signInStatusManager.isSignInRequired(forVaultUID: domainIdentifier.rawValue) {
 				authenticatingDomain = domain
-				showUnauthorizedErrorScreen(vaultName: vaultName, reason: .unauthorized)
+				showVaultAccessErrorScreen(vaultName: vaultName, reason: .unauthorized)
 			} else {
 				startAuthentication(for: domain, unlockError: .defaultLock)
 			}
@@ -108,10 +108,10 @@ class FileProviderCoordinator: Coordinator {
 		navigationController.pushViewController(onboardingVC, animated: false)
 	}
 
-	private func showUnauthorizedErrorScreen(vaultName: String, reason: UnauthorizedErrorViewController.Reason) {
-		let unauthorizedErrorVC = UnauthorizedErrorViewController(vaultName: vaultName, reason: reason)
-		unauthorizedErrorVC.coordinator = self
-		navigationController.pushViewController(unauthorizedErrorVC, animated: true)
+	private func showVaultAccessErrorScreen(vaultName: String, reason: VaultAccessErrorViewController.Reason) {
+		let vaultAccessErrorVC = VaultAccessErrorViewController(vaultName: vaultName, reason: reason)
+		vaultAccessErrorVC.coordinator = self
+		navigationController.pushViewController(vaultAccessErrorVC, animated: true)
 	}
 
 	func openCryptomatorApp() {
@@ -194,7 +194,7 @@ class FileProviderCoordinator: Coordinator {
 			do {
 				try await vaultCache.refreshVaultCacheIfReachable(for: vaultAccount, with: provider)
 				if let need = VaultDBManager.shared.relinkNeed(forVaultUID: vaultUID) {
-					showUnauthorizedErrorScreen(vaultName: domain.displayName, reason: .relinkNeeded(need))
+					showVaultAccessErrorScreen(vaultName: domain.displayName, reason: .relinkNeeded(need))
 					return
 				}
 				let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
@@ -282,9 +282,9 @@ class FileProviderCoordinator: Coordinator {
 	}
 
 	/**
-	 The dedicated screen needs the name of the domain that is currently being unlocked, thus an error before an unlock falls back to the alert.
+	 Without `authenticatingDomain`, `VaultAccessErrorViewController` has no vault name to show, thus the error falls back to the alert.
 
-	 `onOKTapped` applies to the alert only. The dedicated screen ends the request through its own actions, thus it ignores the callback.
+	 `onOKTapped` applies to the alert only. `VaultAccessErrorViewController` ends the request through its own actions, thus it ignores the callback.
 	 */
 	private func showError(_ error: Error, for viewController: UIViewController, onOKTapped: (() -> Void)?) {
 		guard let authenticatingDomain else {
@@ -295,10 +295,10 @@ class FileProviderCoordinator: Coordinator {
 		if error.isUnauthorizedError {
 			DDLogError("Error: \(error)")
 			signInStatusManager.markSignInRequired(forVaultUID: authenticatingDomain.identifier.rawValue)
-			showUnauthorizedErrorScreen(vaultName: vaultName, reason: .unauthorized)
+			showVaultAccessErrorScreen(vaultName: vaultName, reason: .unauthorized)
 		} else if let relinkNeed = error.relinkNeed {
 			DDLogError("Error: \(error)")
-			showUnauthorizedErrorScreen(vaultName: vaultName, reason: .relinkNeeded(relinkNeed))
+			showVaultAccessErrorScreen(vaultName: vaultName, reason: .relinkNeeded(relinkNeed))
 		} else {
 			handleError(error, for: viewController, onOKTapped: onOKTapped)
 		}

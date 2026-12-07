@@ -945,7 +945,7 @@
         { "path": "Info.plist" },
         { "path": "FileProviderCoordinator.swift", "target-membership": [ "FileProviderExtensionUI/compile-sources" ] },
         { "path": "OnboardingViewController.swift", "target-membership": [ "FileProviderExtensionUI/compile-sources" ] },
-        { "path": "UnauthorizedErrorViewController.swift", "target-membership": [ "FileProviderExtensionUI/compile-sources" ] },
+        { "path": "VaultAccessErrorViewController.swift", "target-membership": [ "FileProviderExtensionUI/compile-sources" ] },
         {
           "path": "QuickUnlockFailure.swift",
           "target-membership": [
