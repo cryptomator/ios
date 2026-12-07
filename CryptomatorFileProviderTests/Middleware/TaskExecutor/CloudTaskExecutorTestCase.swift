@@ -34,10 +34,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		uploadTaskManagerMock = UploadTaskManagerMock()
 		reparentTaskManagerMock = ReparentTaskManagerMock()
 		deletionTaskManagerMock = DeletionTaskManagerMock()
-		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock()
-		itemEnumerationTaskManagerMock.itemMetadataManager = metadataManagerMock
-		downloadTaskManagerMock = DownloadTaskManagerMock()
-		downloadTaskManagerMock.itemMetadataManager = metadataManagerMock
+		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock(itemMetadataManager: metadataManagerMock)
+		downloadTaskManagerMock = DownloadTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		deleteItemHelper = DeleteItemHelper(itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock)
 		moveLeftoverLockManagerMock = MoveLeftoverLockManagerMock()
 		tmpDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -116,24 +114,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func cacheMetadata(_ metadata: ItemMetadata) throws {
-			if let cachedItemMetadata = try childOfFolder(parentID: metadata.parentID, name: metadata.name), cachedItemMetadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
-				metadata.id = cachedItemMetadata.id
-				metadata.statusCode = cachedItemMetadata.statusCode
-				metadata.tagData = cachedItemMetadata.tagData
-				metadata.favoriteRank = cachedItemMetadata.favoriteRank
-				metadata.lastEnumeratedAt = cachedItemMetadata.lastEnumeratedAt
-				cachedMetadata[cachedItemMetadata.id!] = metadata
-				recordSnapshot(of: metadata)
-				return
-			}
-			if let itemID = metadata.id {
-				cachedMetadata[itemID] = metadata
-			} else {
-				let itemID = Int64(cachedMetadata.count + 1)
-				metadata.id = itemID
-				cachedMetadata[itemID] = metadata
-			}
-			recordSnapshot(of: metadata)
+			try cacheMetadata([metadata])
 		}
 
 		func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
@@ -153,9 +134,62 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws {
-			for metadata in itemMetadataList {
-				try cacheMetadata(metadata)
+			let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
+			for (parentID, siblings) in itemMetadataListByParentID {
+				reconcile(siblings, inFolder: parentID)
 			}
+		}
+
+		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:database:)`.
+		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64) {
+			var cachedChildren = childrenOfFolder(parentID: parentID)
+
+			func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) {
+				metadata.id = cached.id
+				metadata.statusCode = cached.statusCode
+				metadata.tagData = cached.tagData
+				metadata.favoriteRank = cached.favoriteRank
+				metadata.lastEnumeratedAt = cached.lastEnumeratedAt
+				metadata.isMaybeOutdated = false
+				cachedMetadata[cached.id!] = metadata
+				recordSnapshot(of: metadata)
+				if let index = cachedChildren.firstIndex(where: { $0 === cached }) {
+					cachedChildren[index] = metadata
+				}
+			}
+
+			func insert(_ metadata: ItemMetadata) {
+				if metadata.id == nil {
+					metadata.id = (cachedMetadata.keys.max() ?? 0) + 1
+				}
+				cachedMetadata[metadata.id!] = metadata
+				recordSnapshot(of: metadata)
+				cachedChildren.append(metadata)
+			}
+
+			var unmatchedMetadata = [ItemMetadata]()
+			for metadata in itemMetadataList {
+				if let sameName = cachedChildren.first(where: { $0.name == metadata.name }) {
+					overwrite(sameName, with: metadata)
+				} else {
+					unmatchedMetadata.append(metadata)
+				}
+			}
+
+			for metadata in unmatchedMetadata {
+				if let sameName = cachedChildren.first(where: { $0.name == metadata.name }) {
+					overwrite(sameName, with: metadata)
+				} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
+					overwrite(claimed, with: metadata)
+				} else {
+					insert(metadata)
+				}
+			}
+		}
+
+		private func firstClaimableByCase(named name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+			let lowercasedName = name.lowercased()
+			return cachedChildren.first { $0.isMaybeOutdated && $0.name.lowercased() == lowercasedName }
 		}
 
 		func getCloudPath(for id: Int64) throws -> CloudPath {
@@ -199,29 +233,32 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return current
 		}
 
+		private func childrenOfFolder(parentID: Int64) -> [ItemMetadata] {
+			return cachedMetadata
+				.filter { id, metadata in metadata.parentID == parentID && id != NSFileProviderItemIdentifier.rootContainerDatabaseValue }
+				.sorted { $0.key < $1.key }
+				.map { $0.value }
+		}
+
 		private func childOfFolder(parentID: Int64, name: String) throws -> ItemMetadata? {
+			let children = childrenOfFolder(parentID: parentID)
+			if let exactMatch = children.first(where: { $0.name == name }) {
+				return exactMatch
+			}
 			let lowercasedName = name.lowercased()
-			return cachedMetadata.values.first(where: { $0.parentID == parentID && $0.name.lowercased() == lowercasedName && $0.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue })
+			return children.first { $0.name.lowercased() == lowercasedName }
 		}
 
 		func getPlaceholderMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
-			var result = [ItemMetadata]()
-			for metadata in cachedMetadata.values where metadata.parentID == parentID && metadata.isPlaceholderItem && metadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
-				result.append(metadata)
-			}
-			return result
+			return childrenOfFolder(parentID: parentID).filter { $0.isPlaceholderItem }
 		}
 
 		func getCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
-			var result = [ItemMetadata]()
-			for metadata in cachedMetadata.values where metadata.parentID == parentID {
-				result.append(metadata)
-			}
-			return result
+			return childrenOfFolder(parentID: parentID)
 		}
 
 		func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws {
-			for metadata in cachedMetadata.values where metadata.parentID == parentID && metadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
+			for metadata in childrenOfFolder(parentID: parentID) where !metadata.isPlaceholderItem {
 				metadata.isMaybeOutdated = true
 			}
 		}
@@ -539,12 +576,16 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removedTaskRecords = [ItemEnumerationTaskRecord]()
 		var createdTasks = [ItemEnumerationTask]()
 
-		var itemMetadataManager: ItemMetadataManager?
+		let itemMetadataManager: ItemMetadataManager
 		var stubCloudPath: CloudPath?
+
+		init(itemMetadataManager: ItemMetadataManager) {
+			self.itemMetadataManager = itemMetadataManager
+		}
 
 		func createTask(for item: ItemMetadata, pageToken: String?) throws -> ItemEnumerationTask {
 			let taskRecord = ItemEnumerationTaskRecord(correspondingItem: item.id!, pageToken: pageToken)
-			let cloudPath = try stubCloudPath ?? itemMetadataManager?.getCloudPath(for: item.id!) ?? CloudPath("/")
+			let cloudPath = try stubCloudPath ?? itemMetadataManager.getCloudPath(for: item.id!)
 			let task = ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath)
 			createdTasks.append(task)
 			return task
@@ -560,13 +601,17 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removedTasks = [DownloadTaskRecord]()
 		var lastOnURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?
 
-		var itemMetadataManager: ItemMetadataManager?
+		let itemMetadataManager: ItemMetadataManager
 		var stubCloudPath: CloudPath?
+
+		init(itemMetadataManager: ItemMetadataManager) {
+			self.itemMetadataManager = itemMetadataManager
+		}
 
 		func createTask(for item: ItemMetadata, replaceExisting: Bool, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask {
 			lastOnURLSessionTaskCreation = onURLSessionTaskCreation
 			let taskRecord = DownloadTaskRecord(correspondingItem: item.id!, replaceExisting: replaceExisting, localURL: localURL)
-			let cloudPath = try stubCloudPath ?? itemMetadataManager?.getCloudPath(for: item.id!) ?? CloudPath("/")
+			let cloudPath = try stubCloudPath ?? itemMetadataManager.getCloudPath(for: item.id!)
 			return DownloadTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
 		}
 

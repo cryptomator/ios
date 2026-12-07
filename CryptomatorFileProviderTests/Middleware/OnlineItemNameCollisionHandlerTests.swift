@@ -57,7 +57,7 @@ class OnlineItemNameCollisionHandlerTests: XCTestCase {
 		XCTAssert(cachedItemMetadata.name.hasSuffix(").txt"))
 		XCTAssertEqual(15, cachedItemMetadata.name.count)
 
-		let cachedCloudPath = (try? itemMetadataManager.getCloudPath(for: itemID)) ?? CloudPath("/")
+		let cachedCloudPath = try itemMetadataManager.getCloudPath(for: itemID)
 		XCTAssert(cachedCloudPath.path.hasPrefix("/foo ("))
 		XCTAssert(cachedCloudPath.path.hasSuffix(").txt"))
 		XCTAssertEqual(16, cachedCloudPath.path.count)
@@ -95,7 +95,7 @@ class OnlineItemNameCollisionHandlerTests: XCTestCase {
 		XCTAssert(cachedItemMetadata.name.hasSuffix(").txt"))
 		XCTAssertEqual(15, cachedItemMetadata.name.count)
 
-		let cachedCloudPath = (try? itemMetadataManager.getCloudPath(for: itemID)) ?? CloudPath("/")
+		let cachedCloudPath = try itemMetadataManager.getCloudPath(for: itemID)
 		XCTAssert(cachedCloudPath.path.hasPrefix("/foo ("))
 		XCTAssert(cachedCloudPath.path.hasSuffix(").txt"))
 		XCTAssertEqual(16, cachedCloudPath.path.count)
