@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "Ahora puede usar la versión completa de Cryptomator. ¡Feliz cifrado!";
 "purchase.unlockedFullVersion.title" = "Gracias";
 "purchase.error.paymentNotAllowed" = "Las compras dentro de la aplicación no están permitidas en este dispositivo. Por favor, compruebe la configuración de la hora de pantalla bajo las restricciones de contenido y privacidad para activar las compras.";
-"purchase.error.unknown" = "Esta compra no está disponible en la App Store por una razón desconocida. Intente de nuevo más tarde.\n\nSi este error persiste, intente reiniciar el dispositivo o cerrar sesión y volver a ingresar a su ID de Apple en la configuración de iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Tiene una suscripción activa";
 "purchase.lifetime.hasSubscription.alert.message" = "Después de comprar la licencia de por vida, tendrá que cancelar su suscripción anual para evitar que se le cobre por ambos.";
 "purchase.lifetime.hasSubscription.hint" = "Cancele su suscripción después de comprar para evitar gastos dobles.";
@@ -348,7 +347,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configuración de la bóveda no es compatible. Por favor, asegúrese de que está ejecutando la última versión de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La versión %ld de la bóveda no es compatible. Esta bóveda ha sido creada con una versión anterior o nueva de Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "¿Usar HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "El uso de HTTP no es seguro. Recomendamos usar HTTPS en su lugar. Si conoce los riesgos puede seguir usando HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Cambiar a HTTPS";
