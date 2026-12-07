@@ -76,6 +76,10 @@
 "changePassword.header.newPasswordConfirmation.title" = "Підтвердьте новий пароль.";
 "changePassword.progress" = "Зміна пароля…";
 
+"chooseCloud.section.moreCloudServices" = "Більше хмарних сервісів";
+"chooseCloud.section.webDAVServices" = "Сервіси WebDAV";
+"chooseCloud.section.yourServices" = "Ваші сервіси";
+
 "chooseFolder.emptyFolder.footer" = "Папка порожня";
 "chooseFolder.createNewFolder.header.title" = "Виберіть назву для папки.";
 "chooseFolder.createNewFolder.cells.name" = "Назва папки";
@@ -234,6 +238,7 @@
 "purchase.unlockedFullVersion.message" = "Тепер ви можете використовувати повну версію Cryptomator. Вдалого шифрування!";
 "purchase.unlockedFullVersion.title" = "Дякуємо!";
 "purchase.error.paymentNotAllowed" = "Покупки в програмі на цьому пристрої заборонені. Щоб дозволити покупки, перевірте налаштування «Екранного часу» в розділі «Обмеження вмісту й приватності».";
+"purchase.error.unknown" = "Цю покупку неможливо здійснити в App Store з невідомої причини. Спробуйте ще раз пізніше.\n\nЯкщо помилка не зникає, спробуйте перезавантажити пристрій або вийти зі свого Облікового запису Apple та знову ввійти в нього в налаштуваннях iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "У вас є активна підписка";
 "purchase.lifetime.hasSubscription.alert.message" = "Після придбання безстрокової ліцензії вам потрібно буде скасувати річну підписку, щоб уникнути подвійного списання коштів.";
 "purchase.lifetime.hasSubscription.hint" = "Скасуйте підписку після купівлі, щоб уникнути подвійного списання.";
