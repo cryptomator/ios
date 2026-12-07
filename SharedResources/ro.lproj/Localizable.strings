@@ -185,7 +185,6 @@
 "purchase.title" = "Deblochează versiunea completă";
 "purchase.unlockedFullVersion.message" = "Acum poți folosi versiunea completă a Criptomatorului. Criptare fericită!";
 "purchase.unlockedFullVersion.title" = "Vă mulțumim!";
-"purchase.error.unknown" = "Această achiziție nu este disponibilă în App Store dintr-un motiv necunoscut. Vă rugăm să încercați din nou mai târziu.\n\nDacă această eroare persistă, încercați să reporniți dispozitivul sau să vă re-conectați la contul dvs. Apple în setările iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Administrați-vă abonamentul";
 
 "settings.title" = "Setări";
@@ -293,7 +292,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Configurarea seifului nu este suportată. Vă rugăm să vă asigurați că rulați cea mai noua versiune de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Seiful cu versiunea %ld nu este acceptată. Acest seif a fost creat cu o versiune mai veche sau mai nouă de Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Folosiți HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Utilizarea HTTP este nesigură. Vă recomandăm să utilizați HTTPS în schimb. Dacă cunoașteți riscurile, puteți continua cu HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Schimbare la HTTPS";
