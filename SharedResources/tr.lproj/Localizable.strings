@@ -197,7 +197,6 @@
 "purchase.title" = "Tam Sürümün Kilidini Aç";
 "purchase.unlockedFullVersion.message" = "Artık Cryptomator'ın tam sürümünü kullanabilirsiniz. Mutlu şifrelemeler!";
 "purchase.unlockedFullVersion.title" = "Teşekkürler";
-"purchase.error.unknown" = "Bu satın alma bilinmeyen bir nedenle App Store'da mevcut değil. Lütfen daha sonra tekrar deneyin.\n\nBu hata devam ederse, cihazınızı yeniden başlatmayı veya iOS ayarlarında Apple Kimliğinizden çıkış yapıp tekrar oturum açmayı deneyin.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Aboneliği Yönet";
 
 "settings.title" = "Ayarlar";
@@ -317,7 +316,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Kasa yapılandırması desteklenmiyor. Cryptomator'ın en son sürümünü kullandığınızdan lütfen emin olun.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "%ld Kasa sürümü desteklenmiyor. Bu kasa, Cryptomator'ın daha eski veya daha yeni bir sürümüyle oluşturuldu.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS kullanılsın mı?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP'nin kullanımı güvensizdir. Bunun yerine HTTPS kullanmanızı öneririz. Riskleri biliyorsanız, HTTP ile devam edebilirsiniz.";
 "webDAVAuthentication.httpConnection.change" = "HTTPS'ye geç";
