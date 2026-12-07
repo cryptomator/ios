@@ -16,7 +16,6 @@
 "common.button.create" = "Létrehozás";
 "common.button.createFolder" = "Mappa létrehozása";
 "common.button.done" = "Kész";
-"common.button.download" = "Letöltés";
 "common.button.edit" = "Szerkeszt";
 "common.button.enable" = "Engedélyezés";
 "common.button.next" = "Következő";
@@ -302,7 +301,6 @@
 
 "upgrade.title" = "Frissítési ajánlat";
 "upgrade.notEligible.alert.title" = "A frissítés nem sikerült";
-"upgrade.notEligible.alert.message" = "A Cryptomator nem észlelte, hogy a készülékén egy régebbi verzió lenne telepítve. Ha megvásárolta az alkalmazást, kérjük, töltse le újra az App Store-ból, majd próbálja meg újra.";
 "upgrade.info" = "Köszönjük, hogy az első verzió óta bízik a Cryptomatorban. Hűséges felhasználóként jogosult egy ingyenes frissítésre.";
 
 "urlSession.error.httpError.401" = "Helytelen felhasználónév és/vagy jelszó.";
