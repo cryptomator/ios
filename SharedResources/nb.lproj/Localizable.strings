@@ -185,7 +185,6 @@
 "purchase.title" = "Lås opp fullversjonen";
 "purchase.unlockedFullVersion.message" = "Du kan nå bruke fullversjonen av Cryptomator. God kryptering!";
 "purchase.unlockedFullVersion.title" = "Takk";
-"purchase.error.unknown" = "Dette kjøpet er utilgjengelig i App Store av en ukjent årsak. Prøv igjen senere.\n\nHvis denne feilen vedvarer kan du prøve å starte enheten på nytt, eventuelt logge av og på Apple-ID-en din i iOS-innstillingene.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Administrer abonnement";
 
 "settings.title" = "Innstillinger";
@@ -293,7 +292,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Hvelvkonfigurasjon støttes ikke. Kontroller at du kjører den nyeste versjonen av Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault-versjon %ld støttes ikke. Dette hvelvet er opprettet med en eldre eller nyere versjon av Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Bruk HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Å bruke HTTP er usikkert. Vi anbefaler å bruke HTTPS i stedet. Hvis du vet risikoen, kan du fortsette med HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Bytt til HTTPS";
