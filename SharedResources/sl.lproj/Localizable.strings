@@ -184,7 +184,6 @@
 "purchase.title" = "Odkleni polno različico";
 "purchase.unlockedFullVersion.message" = "Sedaj lahko uporabljate polno različico Cryptomatorja. Veselo šifriranje!";
 "purchase.unlockedFullVersion.title" = "Hvala Vam";
-"purchase.error.unknown" = "Iz neznanega razloga ta nakup ni na voljo v AppStore. Prosimo poskusite ponovno kasneje.\n\nČe se ta težava ponavlja, poskusite ponovno pognati vašo napravo ali se odjavite in nazaj prijavite v nastavitvah iOS z vašim Apple ID.";
 
 "settings.title" = "Nastavitve";
 "settings.aboutCryptomator" = "O aplikaciji Cryptomator";
@@ -226,7 +225,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfiguracija trezorja ni podprta. Prosimo, poskrbite, da uporabljate zadnjo različico Cryptomatorja.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Trezor različica %ld ni podprt. Ta trezor je bil ustvarjen s starejšo ali novejšo različico Cryptomatorja.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Uporabi HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Uporaba HTTP protokola ni varna. Svetujemo uporabo HTTPS protokola. Če poznate tveganja, lahko nadaljujete s HTTP protokolom.";
 "webDAVAuthentication.httpConnection.change" = "Spremeni v HTTPS";
