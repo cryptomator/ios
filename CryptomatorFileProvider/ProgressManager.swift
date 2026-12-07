@@ -28,7 +28,7 @@ final class InMemoryProgressManager: ProgressManagerType, @unchecked Sendable {
 	static let shared = InMemoryProgressManager()
 
 	private let queue = DispatchQueue(label: "InMemoryProgressManager", attributes: .concurrent)
-	private lazy var progressDictionary = [NSFileProviderItemIdentifier: Progress]()
+	private var progressDictionary = [NSFileProviderItemIdentifier: Progress]()
 
 	func getProgress(for itemIdentifier: NSFileProviderItemIdentifier) -> Progress? {
 		return queue.sync {
