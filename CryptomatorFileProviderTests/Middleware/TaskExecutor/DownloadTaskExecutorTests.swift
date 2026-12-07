@@ -225,6 +225,25 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(localURL, localCachedFileInfo.localURL)
 	}
 
+	func testFailedDownloadPostProcessingForReplaceExistingKeepsExistingLocalFile() throws {
+		let itemID: Int64 = 2
+		let itemMetadata = ItemMetadata(id: itemID, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
+		let existingLocalContent = "Old Local FileContent"
+		try existingLocalContent.write(to: localURL, atomically: true, encoding: .utf8)
+
+		let missingDownloadDestination = tmpDirectory.appendingPathComponent("localItem-12345.txt", isDirectory: false)
+
+		let taskExecutor = createTaskExecutor(provider: cloudProviderMock)
+
+		XCTAssertThrowsError(try taskExecutor.downloadPostProcessing(for: itemMetadata, lastModifiedDate: Date(timeIntervalSince1970: 0), localURL: localURL, downloadDestination: missingDownloadDestination))
+		let localURLContent = try String(contentsOf: localURL, encoding: .utf8)
+		XCTAssertEqual(existingLocalContent, localURLContent)
+		XCTAssert(metadataManagerMock.updatedMetadata.isEmpty)
+		XCTAssertNil(try cachedFileManagerMock.getLocalCachedFileInfo(for: itemID))
+	}
+
 	func testDownloadPostProcessingForNewFile() throws {
 		let cloudPath = CloudPath("/File 1")
 		let itemID: Int64 = 2

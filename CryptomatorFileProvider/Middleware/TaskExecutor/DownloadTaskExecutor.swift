@@ -89,8 +89,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	 */
 	func downloadPostProcessing(for itemMetadata: ItemMetadata, lastModifiedDate: Date?, localURL: URL, downloadDestination: URL) throws -> FileProviderItem {
 		if localURL != downloadDestination {
-			try FileManager.default.removeItem(at: localURL)
-			try FileManager.default.moveItem(at: downloadDestination, to: localURL)
+			_ = try FileManager.default.replaceItemAt(localURL, withItemAt: downloadDestination, options: .usingNewMetadataOnly)
 		}
 		itemMetadata.statusCode = .isUploaded
 		try itemMetadataManager.updateMetadata(itemMetadata)
