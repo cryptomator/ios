@@ -16,7 +16,6 @@
 "common.button.create" = "新建";
 "common.button.createFolder" = "新建文件夹";
 "common.button.done" = "完成";
-"common.button.download" = "下载";
 "common.button.edit" = "编辑";
 "common.button.enable" = "启用";
 "common.button.next" = "下一步";
@@ -280,7 +279,6 @@
 
 "upgrade.title" = "升级优惠";
 "upgrade.notEligible.alert.title" = "升级失败";
-"upgrade.notEligible.alert.message" = "Cryptomator 未能检测到您设备安装有旧版本。如果您购买过它，请从 App Store 重新下载后再试。";
 "upgrade.info" = "感谢您从第一版开始就信任 Cryptomator。作为忠实用户，您有资格获得免费升级。";
 
 "urlSession.error.httpError.401" = "用户名或密码错误。";
