@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "Vous pouvez maintenant utiliser la version complète de Cryptomator. Bon chiffrement !";
 "purchase.unlockedFullVersion.title" = "Merci";
 "purchase.error.paymentNotAllowed" = "Les achats intégrés ne sont pas autorisés sur cet appareil. Veuillez vérifier les paramètres de Temps d'Écran dans la section Contenu et Confidentialité pour activer les achats.";
-"purchase.error.unknown" = "Cet achat n'est pas disponible dans l'App Store pour une raison inconnue. Veuillez réessayer plus tard.\n\nSi cette erreur persiste, essayez de redémarrer votre appareil ou de vous déconnecter et de revenir à votre identifiant Apple dans les paramètres iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Vous avez un abonnement actif";
 "purchase.lifetime.hasSubscription.alert.message" = "Après avoir acheté la licence à vie, vous devrez annuler votre abonnement annuel pour éviter d'être facturé pour les deux.";
 "purchase.lifetime.hasSubscription.hint" = "Annulez votre abonnement après l'achat pour éviter une double facturation.";
@@ -344,10 +343,20 @@
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configuration de ce coffre n'est pas prise en charge. Veuillez vous assurer d'utiliser la version la plus récente de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La version du coffre %ld n'est pas prise en charge. Ce coffre a été créé avec une version plus ancienne ou plus récente de Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contrat";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
+"webDAVAuthentication.hint.disroot" = "Utilisez votre nom d'utilisateur Disroot, ou votre adresse e-mail si vous utilisez votre propre domaine. Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Si l'authentification à deux facteurs est activée, ajoutez le code à usage unique actuel à votre mot de passe. Le code est valide pendant 30 minutes.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Si l'authentification à deux facteurs est activée, ajoutez le code à usage unique actuel à votre mot de passe. Le code est valide pendant 60 minutes.";
+"webDAVAuthentication.hint.icedrive" = "WebDAV nécessite une offre payante. Utilisez la clé d'accès WebDAV de votre compte Icedrive comme mot de passe.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV n'est pas disponible sur l'offre gratuite.";
+"webDAVAuthentication.hint.koofr" = "Créez un mot de passe d'application dans votre compte Koofr et utilisez-le à la place du mot de passe de votre compte.";
+"webDAVAuthentication.hint.magentaCloud" = "Créez un mot de passe de protocole WebDAV dans vos paramètres MagentaCLOUD et utilisez-le à la place du mot de passe de votre compte.";
 "webDAVAuthentication.httpConnection.alert.title" = "Utiliser le HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "L'utilisation du HTTP n'est pas sûre. Nous recommandons d'utiliser plutôt le HTTPS. Si vous connaissez les risques, vous pouvez continuer à utiliser HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Passage au HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Garder HTTP";
+"webDAVAuthentication.spaceID" = "ID d'espace";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Le serveur ne semble pas être compatible WebDAV. Veuillez vérifier si vous avez utilisé la bonne URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Le certificat de ce serveur n'est pas fiable. Vous devrez peut-être ré-ajouter cette connexion WebDAV.";
