@@ -196,7 +196,6 @@
 "vaultList.header.title" = "Danh sách Vault";
 "vaultList.emptyList.message" = "Bấm vào đây để thêm vault";
 "vaultList.remove.alert.title" = "Xóa Vault?";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Dùng HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Việc sử dụng HTTP không an toàn. Chúng tôi khuyên bạn nên sử dụng HTTPS để thay thế. Nếu bạn biết rủi ro, bạn có thể tiếp tục với HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Chuyển sang HTTPS";
