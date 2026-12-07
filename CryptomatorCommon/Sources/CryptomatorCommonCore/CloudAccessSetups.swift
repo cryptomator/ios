@@ -46,24 +46,25 @@ public enum CloudAccessSetups {
 	public static let googleDrive = GoogleDriveSetup(clientID: CloudAccessSecrets.googleDriveClientId, redirectURL: CloudAccessSecrets.googleDriveRedirectURL!, oauth: oauth)
 	public static let pCloud = PCloudSetup(appKey: CloudAccessSecrets.pCloudAppKey, oauth: oauth)
 
-	private static let microsoftGraphSetup = OSAllocatedUnfairLock<MicrosoftGraphSetup?>(initialState: nil)
+	private static let microsoftGraphSetup = OSAllocatedUnfairLock<Result<MicrosoftGraphSetup, Error>?>(initialState: nil)
 
 	/// Each process registers its own MSAL application, because the redirect URI contains the process's bundle identifier.
 	public static func setUpMicrosoftGraph(redirectURI: String = "msauth.\(Bundle.main.bundleIdentifier!)://auth") {
-		do {
+		let result = Result {
 			let configuration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: redirectURI, authority: nil)
 			configuration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
-			let setup = try MicrosoftGraphSetup(clientApplication: MSALPublicClientApplication(configuration: configuration))
-			microsoftGraphSetup.withLock { $0 = setup }
-		} catch {
+			return try MicrosoftGraphSetup(clientApplication: MSALPublicClientApplication(configuration: configuration))
+		}
+		if case let .failure(error) = result {
 			DDLogError("Setting up Microsoft Graph failed with error: \(error)")
 		}
+		microsoftGraphSetup.withLock { $0 = result }
 	}
 
 	public static func microsoftGraph() throws -> MicrosoftGraphSetup {
-		guard let setup = microsoftGraphSetup.withLock({ $0 }) else {
+		guard let result = microsoftGraphSetup.withLock({ $0 }) else {
 			throw CloudAccessSetupsError.microsoftGraphNotSetUp
 		}
-		return setup
+		return try result.get()
 	}
 }
