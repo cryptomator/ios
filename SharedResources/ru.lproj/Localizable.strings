@@ -307,8 +307,17 @@
 "s3Authentication.existingBucket" = "Имеющийся бакет";
 "s3Authentication.endpoint" = "Конечная точка";
 "s3Authentication.region" = "Регион";
+"s3Authentication.server" = "Адрес сервера";
+"s3Authentication.accountID" = "ID аккаунта";
+"s3Authentication.endpointName" = "Имя конечной точки";
+"s3Authentication.otherChoice" = "Другие…";
 "s3Authentication.error.invalidCredentials" = "Неверные учётные данные.";
 "s3Authentication.error.invalidEndpoint" = "Предоставленная конечная точка не соответствует формату URL.";
+"s3Authentication.hint.akamai" = "Имя конечной точки см. в сведениях о вашем сегменте, перед .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Создайте ключ приложения и используйте его keyID как ключ доступа, а ApplicationKey - как секретный ключ. Мастер-ключ приложения не работает.";
+"s3Authentication.hint.cloudflareR2" = "Создайте токен API R2, чтобы получить ключ доступа и секретный ключ. Для групп с юрисдикцией требуется подключение S3.";
+"s3Authentication.hint.storj" = "Создайте учётные данные S3 в консоли Storj для получения ключа доступа и секретного ключа.";
+"s3Authentication.hint.vultr" = "Имя конечной точки см. в имени хоста хранилища объектов, перед .vultrobjects.com.";
 
 "trialStatus.active" = "Активно";
 "trialStatus.expired" = "Истекло";
