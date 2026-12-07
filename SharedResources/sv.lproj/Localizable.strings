@@ -16,7 +16,6 @@
 "common.button.create" = "Skapa";
 "common.button.createFolder" = "Skapa mapp";
 "common.button.done" = "Klar";
-"common.button.download" = "Ladda ner";
 "common.button.edit" = "Redigera";
 "common.button.enable" = "Aktivera";
 "common.button.next" = "Nästa";
@@ -302,7 +301,6 @@
 
 "upgrade.title" = "Uppgraderingserbjudande";
 "upgrade.notEligible.alert.title" = "Uppgradering misslyckades";
-"upgrade.notEligible.alert.message" = "Cryptomator kunde inte upptäcka en äldre version installerad på din enhet. Om du köpte den, ladda ner den igen från App Store och försök igen.";
 "upgrade.info" = "Tack för att du litar på Cryptomator sedan version ett. Som lojal användare är du berättigad till en gratis uppgradering.";
 
 "urlSession.error.httpError.401" = "Fel användarnamn och/eller lösenord.";
