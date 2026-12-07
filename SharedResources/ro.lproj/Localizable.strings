@@ -16,7 +16,6 @@
 "common.button.create" = "Creează";
 "common.button.createFolder" = "Creează dosar";
 "common.button.done" = "Finalizat";
-"common.button.download" = "Descarcă";
 "common.button.edit" = "Editează";
 "common.button.enable" = "Activează";
 "common.button.next" = "Următor";
@@ -249,7 +248,6 @@
 
 "upgrade.title" = "Ofertă de tranziție";
 "upgrade.notEligible.alert.title" = "Tranziția a eșuat";
-"upgrade.notEligible.alert.message" = "Cryptomator nu a putut detecta o versiune mai veche instalată pe dispozitivul dvs. Dacă ați cumpărat-o, descărcați-o din App Store și încercați din nou.";
 "upgrade.info" = "Mulțumim ca aveți încredere în Cryptomator de la prima versiune. Ca utilizator loial, sunteți eligibil pentru tranziția gratuita.";
 
 "urlSession.error.httpError.401" = "Nume utilizator și/sau parolă greșită.";
