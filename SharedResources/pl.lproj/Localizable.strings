@@ -16,7 +16,6 @@
 "common.button.create" = "Utwórz";
 "common.button.createFolder" = "Utwórz Folder";
 "common.button.done" = "Gotowe";
-"common.button.download" = "Pobierz";
 "common.button.edit" = "Edytuj";
 "common.button.enable" = "Włącz";
 "common.button.next" = "Dalej";
@@ -264,7 +263,6 @@
 
 "upgrade.title" = "Zrób upgrade";
 "upgrade.notEligible.alert.title" = "Błąd aktualizacji";
-"upgrade.notEligible.alert.message" = "Cryptomator nie wykrył starszej wersji na Twoim urządzeniu. Jeśli ją kupiłeś, pobierz ją ponownie z App Store i spróbuj ponownie.";
 "upgrade.info" = "Dziękujemy za bycie z nami od pierwszej wersji. Jako lojalny użytkownik możesz korzystać z darmowej aktualizacji.";
 
 "urlSession.error.httpError.401" = "Błędna nazwa użytkownika i/lub hasło.";
