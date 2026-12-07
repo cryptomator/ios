@@ -52,8 +52,14 @@ public extension FileProviderConnector {
 			guard !deadlinePassed.withLock({ $0 }) else {
 				return
 			}
-			call(xpc.proxy) { reply.fulfill($0) }
-			// Holds the connection until the reply, or until the deadline if the reply never comes.
+			let settleOnBrokenConnection: @Sendable (Error) -> Void = { error in
+				DDLogError("The service \(serviceName.rawValue) for domain \(domainIdentifier.rawValue) failed with error: \(error)")
+				reply.fulfill(fallback)
+			}
+			// The proxy from `getXPC` only logs a broken connection, so the call would wait for the deadline. A proxy derived from it settles the call instead. A test double that is no XPC proxy is called as it is.
+			let derivedProxy = (xpc.proxy as? NSXPCProxyCreating)?.remoteObjectProxyWithErrorHandler(settleOnBrokenConnection) as? Service
+			call(derivedProxy ?? xpc.proxy) { reply.fulfill($0) }
+			// Holds the connection until the call settles. The deadline settles a call whose reply never comes.
 			_ = try? await reply.value
 		}
 		let result = (try? await reply.value) ?? fallback

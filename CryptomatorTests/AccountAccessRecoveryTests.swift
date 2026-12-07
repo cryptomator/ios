@@ -123,6 +123,17 @@ class AccountAccessRecoveryTests: XCTestCase {
 		XCTAssertEqual(0, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
+	func testBrokenConnectionSettlesWithoutWaitingForTheDeadline() async {
+		let brokenConnectionMock = BrokenConnectionVaultLockingMock()
+		fileProviderConnectorMock.proxy = brokenConnectionMock
+
+		await recover(expectedSettledVaultLocks: 2, vaultLockTimeout: .seconds(60))
+
+		XCTAssertEqual(["vault-1": false, "vault-2": false], settledVaultLocksByVaultUID())
+		XCTAssertEqual(2, brokenConnectionMock.gracefulLockVaultReceivedDomainIdentifiers.count)
+		XCTAssertEqual(2, fileProviderConnectorMock.xpcInvalidationCallCount)
+	}
+
 	func testNewAccountWithoutVaultsOrMarkerIsNeitherAnnouncedNorLocked() async throws {
 		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
 		let recovery = createRecovery()
@@ -169,5 +180,29 @@ class AccountAccessRecoveryTests: XCTestCase {
 
 	private func settledVaultLocksByVaultUID() -> [String: Bool] {
 		return Dictionary(settledVaultLocks.map { ($0.vaultUID, $0.succeeded) }, uniquingKeysWith: { first, _ in first })
+	}
+}
+
+/// Stands in for an XPC proxy whose connection breaks once a call was sent. A call on this proxy never gets an answer, as the error handler of the proxy `getXPC` returns only logs. A proxy derived from it answers each call by calling its own error handler in place of the reply.
+private final class BrokenConnectionVaultLockingMock: VaultLockingMock, NSXPCProxyCreating {
+	private var errorHandler: (@Sendable (Error) -> Void)?
+	private var rootProxy: BrokenConnectionVaultLockingMock?
+
+	func remoteObjectProxy() -> Any {
+		return self
+	}
+
+	func remoteObjectProxyWithErrorHandler(_ handler: @escaping @Sendable (Error) -> Void) -> Any {
+		let derivedProxy = BrokenConnectionVaultLockingMock()
+		derivedProxy.errorHandler = handler
+		derivedProxy.rootProxy = self
+		return derivedProxy
+	}
+
+	override func gracefulLockVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Error?) -> Void) {
+		let recordingProxy = rootProxy ?? self
+		recordingProxy.lockedVaults.append(domainIdentifier)
+		recordingProxy.gracefulLockVaultReceivedDomainIdentifiers.append(domainIdentifier)
+		errorHandler?(NSError(domain: NSCocoaErrorDomain, code: NSXPCConnectionInterrupted))
 	}
 }

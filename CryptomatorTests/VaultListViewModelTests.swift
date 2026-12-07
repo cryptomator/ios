@@ -330,7 +330,7 @@ class VaultLockingMock: VaultLocking {
 	var forceLockVaultReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
 	var gracefulLockVaultReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
 	var gracefulLockVaultErrors = [NSFileProviderDomainIdentifier: Error]()
-	/// A domain listed here never gets a reply, as when the connection breaks.
+	/// A domain listed here never gets a reply, as with a hung service.
 	var gracefulLockVaultSilentDomainIdentifiers = Set<NSFileProviderDomainIdentifier>()
 
 	func lockVault(domainIdentifier: NSFileProviderDomainIdentifier) {
@@ -351,7 +351,7 @@ class VaultLockingMock: VaultLocking {
 		reply(unlockedVaults.contains(domainIdentifier))
 	}
 
-	/// `nil` never replies, as when the connection breaks.
+	/// `nil` never replies, as a hung service does.
 	var cleanUpMoveLeftoversReturnValue: MoveLeftoverCheckStatus? = .noEntries
 	var cleanUpMoveLeftoversReceivedDomainIdentifiers = [NSFileProviderDomainIdentifier]()
 
