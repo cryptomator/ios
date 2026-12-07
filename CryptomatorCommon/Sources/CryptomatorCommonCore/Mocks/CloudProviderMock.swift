@@ -96,7 +96,6 @@ final class CloudProviderMock: CloudProvider {
 	}
 
 	init() {
-		try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
 		self.downloadFileFromToClosure = defaultDownloadFile(from:to:)
 		self.uploadFileFromToReplaceExistingClosure = defaultUploadFile(from:to:replaceExisting:)
 		self.fetchItemMetadataAtClosure = defaultFetchItemMetadata(at:)
