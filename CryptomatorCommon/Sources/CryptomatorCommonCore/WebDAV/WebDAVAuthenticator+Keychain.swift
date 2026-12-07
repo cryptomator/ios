@@ -19,12 +19,7 @@ public protocol WebDAVCredentialManaging {
 
 	func getCredentialFromKeychain(with accountUID: String) -> WebDAVCredential?
 	/**
-	 Saves a WebDAV credential to the keychain.
-
-	 Checks for duplicates before saving the passed credential.
-	 A duplicate is defined as any other WebDAV credential with the same `baseURL` and `username`.
-	 - Throws: An WebDAVAuthenticatorKeychainError.credentialDuplicate if a WebDAVCredential already exists with the same `baseURL` and `username` but a different identifier.
-	 The error includes the identifier (`existingIdentifier`) of the WebDAVCredentials item, which is already stored and caused the error.
+	 - Throws: `WebDAVAuthenticatorKeychainError.credentialDuplicate` with the stored credential's identifier if another credential has the same `username` and a `baseURL` of the same server location. Two base URLs are the same location when they differ only in the case of scheme or host, an explicit default port, or trailing slashes.
 	 */
 	func saveCredentialToKeychain(_ credential: WebDAVCredential) throws
 
@@ -48,7 +43,7 @@ public struct WebDAVCredentialManager: WebDAVCredentialManaging, @unchecked Send
 
 	public func saveCredentialToKeychain(_ credential: WebDAVCredential) throws {
 		let existingCredentials = try keychain.getAllWebDAVCredentials()
-		if let existingCredential = existingCredentials.first(where: { $0 == credential && $0.identifier != credential.identifier }) {
+		if let existingCredential = existingCredentials.first(where: { $0.isSameAccount(as: credential) && $0.identifier != credential.identifier }) {
 			throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: existingCredential.identifier)
 		}
 
@@ -82,6 +77,18 @@ public struct WebDAVCredentialManager: WebDAVCredentialManaging, @unchecked Send
 extension WebDAVCredential: Equatable {
 	public static func == (lhs: WebDAVCredential, rhs: WebDAVCredential) -> Bool {
 		return lhs.baseURL == rhs.baseURL && lhs.username == rhs.username
+	}
+}
+
+private extension WebDAVCredential {
+	func isSameAccount(as other: WebDAVCredential) -> Bool {
+		guard username == other.username else {
+			return false
+		}
+		guard let serverAddress = baseURL.normalizedServerAddress, let otherServerAddress = other.baseURL.normalizedServerAddress else {
+			return baseURL == other.baseURL
+		}
+		return serverAddress == otherServerAddress
 	}
 }
 

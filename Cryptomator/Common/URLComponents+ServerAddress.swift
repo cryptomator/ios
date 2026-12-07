@@ -6,6 +6,7 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCommonCore
 import Foundation
 
 nonisolated extension URLComponents {
@@ -22,20 +23,5 @@ nonisolated extension URLComponents {
 		components.lowercaseScheme()
 		components.trimTrailingSlashes()
 		self = components
-	}
-
-	/// Foundation's `scheme` setter re-encodes the host, which turns the IPv6 zone `%25252` (interface 252) into `%252` (interface 2), so the host is put back afterwards.
-	mutating func lowercaseScheme() {
-		let encodedHost = encodedHost
-		scheme = scheme?.lowercased()
-		self.encodedHost = encodedHost
-	}
-
-	mutating func trimTrailingSlashes() {
-		let path = percentEncodedPath
-		guard path.hasSuffix("/") else {
-			return
-		}
-		percentEncodedPath = path.lastIndex { $0 != "/" }.map { String(path[...$0]) } ?? ""
 	}
 }

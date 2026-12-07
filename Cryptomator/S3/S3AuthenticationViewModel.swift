@@ -213,7 +213,7 @@ class S3AuthenticationViewModel: ObservableObject {
 	 */
 	private func matchingAccountIdentifier(for credential: S3Credential) throws -> String? {
 		let candidateIdentifiers = try accountManager.getAllAccountUIDs(for: .s3(type: .custom)) + accountManager.getAllAccountUIDs(for: .s3(type: type))
-		let normalizedEndpoint = Self.normalizedEndpoint(of: credential.url)
+		let normalizedEndpoint = credential.url.normalizedServerAddress
 		var matchingIdentifiers = [String]()
 		for identifier in candidateIdentifiers {
 			guard let candidate = credentialManager.getCredential(with: identifier) else {
@@ -221,24 +221,11 @@ class S3AuthenticationViewModel: ObservableObject {
 				return nil
 			}
 			if candidate.bucket == credential.bucket, candidate.region == credential.region, candidate.accessKey == credential.accessKey,
-			   let normalizedEndpoint, Self.normalizedEndpoint(of: candidate.url) == normalizedEndpoint {
+			   let normalizedEndpoint, candidate.url.normalizedServerAddress == normalizedEndpoint {
 				matchingIdentifiers.append(identifier)
 			}
 		}
 		return matchingIdentifiers.count == 1 ? matchingIdentifiers.first : nil
-	}
-
-	private static func normalizedEndpoint(of url: URL) -> String? {
-		guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-			return nil
-		}
-		components.lowercaseScheme()
-		components.encodedHost = components.encodedHost?.lowercased()
-		if (components.scheme == "https" && components.port == 443) || (components.scheme == "http" && components.port == 80) {
-			components.port = nil
-		}
-		components.trimTrailingSlashes()
-		return components.string
 	}
 }
 

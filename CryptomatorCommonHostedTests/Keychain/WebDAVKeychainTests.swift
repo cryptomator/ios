@@ -101,6 +101,21 @@ class WebDAVKeychainTests: XCTestCase {
 		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: identifier))
 	}
 
+	func testSaveCredentialDuplicateWithEquivalentURLToKeychain() throws {
+		let credential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com/remote.php/webdav/")), username: "user", password: "pass", allowedCertificate: nil)
+		try manager.saveCredentialToKeychain(credential)
+
+		for equivalentURL in ["https://example.com/remote.php/webdav", "HTTPS://Example.COM/remote.php/webdav/", "https://example.com:443/remote.php/webdav/"] {
+			let duplicateCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: equivalentURL)), username: "user", password: "pass", allowedCertificate: nil)
+			checkSaveThrowsDuplicateErrorAndKeychainDidNotChange(for: duplicateCredential, originalCredential: credential)
+		}
+		let httpCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "http://example.com/remote.php/webdav/")), username: "user", password: "pass", allowedCertificate: nil)
+		XCTAssertNoThrow(try manager.saveCredentialToKeychain(httpCredential))
+
+		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: credential.identifier))
+		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: httpCredential.identifier))
+	}
+
 	func testRemoveCredentialFromKeychain() throws {
 		let baseURL = try XCTUnwrap(URL(string: "www.testurl.com"))
 		let username = "user"
