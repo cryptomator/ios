@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "يمكنك الآن استخدام النسخة الكاملة من Cryptomter. تشفير سعيد!";
 "purchase.unlockedFullVersion.title" = "شكراً لك";
 "purchase.error.paymentNotAllowed" = "عمليات الشراء داخل التطبيق غير مسموح بها على هذا الجهاز. يرجى التحقق من إعدادات وقت الشاشة ضمن قيود المحتوى والخصوصية لتمكين عمليات الشراء.";
-"purchase.error.unknown" = "هذه الشراء غير متاح في متجر التطبيقات لسبب غير معروف. يرجى المحاولة مرة أخرى لاحقًا.\n\nإذا استمرت هذه المشكلة، حاول إعادة تشغيل جهازك أو تسجيل الخروج وتسجيل الدخول مرة أخرى إلى حساب Apple ID الخاص بك في إعدادات iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "لديك اشتراك نشط";
 "purchase.lifetime.hasSubscription.alert.message" = "بعد شراء ترخيص مدى الحياة، ستحتاج إلى إلغاء اشتراكك السنوي لتجنب تحصيل رسوم كليهما.";
 "purchase.lifetime.hasSubscription.hint" = "ألغِ اشتراكك بعد الشراء لتجنب الرسوم المزدوجة.";
@@ -348,7 +347,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "إعدادات المخزن غير مدعومة. يرجى التأكد من أنك تستخدم أحدث إصدار من Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "إصدار الخزانة %ld غير مدعوم. تم إنشاء هذه الخزانة بإصدار أقدم أو أحدث من Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "إستخدام HTTPS؟";
 "webDAVAuthentication.httpConnection.alert.message" = "استخدام HTTP غير آمن. نوصي باستخدام HTTPS بدلاً من ذلك. إذا كنت تعرف المخاطر، يمكنك الاستمرار مع HTTP.";
 "webDAVAuthentication.httpConnection.change" = "تغيير إلى HTTPS";
