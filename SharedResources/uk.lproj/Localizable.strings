@@ -16,7 +16,6 @@
 "common.button.create" = "Створити";
 "common.button.createFolder" = "Створити папку";
 "common.button.done" = "Готово";
-"common.button.download" = "Завантажити";
 "common.button.edit" = "Редагувати";
 "common.button.enable" = "Увімкнути";
 "common.button.next" = "Далі";
@@ -348,7 +347,6 @@
 
 "upgrade.title" = "Пропозиція оновлення";
 "upgrade.notEligible.alert.title" = "Помилка оновлення";
-"upgrade.notEligible.alert.message" = "Cryptomator не зміг виявити старішу версію, встановлену на вашому пристрої. Якщо ви її придбали, будь ласка, завантажте її з App Store знову та спробуйте ще раз.";
 "upgrade.info" = "Дякуємо, що довіряєте Cryptomator із першої версії. Як відданий користувач, ви маєте право на безплатне оновлення.";
 
 "urlSession.error.httpError.401" = "Неправильне ім’я користувача та/або пароль.";
