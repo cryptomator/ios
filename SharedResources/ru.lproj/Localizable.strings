@@ -234,7 +234,6 @@
 "purchase.unlockedFullVersion.message" = "Теперь у вас полная версия Cryptomator. Удачного шифрования!";
 "purchase.unlockedFullVersion.title" = "Спасибо!";
 "purchase.error.paymentNotAllowed" = "Покупки внутри приложения не разрешены на этом устройстве. Проверьте настройки экранного времени в разделе ограничений конфиденциальности и контента.";
-"purchase.error.unknown" = "Покупка в App Store недоступна по неизвестной причине. Повторите попытку позже.\n\nЕсли эта ошибка повторится, попробуйте перезапустить устройство или выйти и войти в аккаунт Apple ID в настройках iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "У вас есть активная подписка";
 "purchase.lifetime.hasSubscription.alert.message" = "После покупки бессрочной лицензии отмените годовую подписку, чтобы не оплачивать их обе.";
 "purchase.lifetime.hasSubscription.hint" = "Отмените подписку после покупки, чтобы избежать двойных платежей.";
@@ -400,10 +399,21 @@
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Конфигурация хранилища не поддерживается. Убедитесь, что у вас установлена новейшая версия Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Версия хранилища %ld не поддерживается. Это хранилище было создано в устаревшей или более новой версии Cryptomator.";
 
+"webDAVAuthentication.contract" = "Договор";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Если двухфакторная аутентификация включена, создайте пароль приложения и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.disroot" = "Используйте логин Disroot, или адрес электронной почты, если вы используете свой собственный домен. Если включена двухфакторная аутентификация, создайте пароль приложения и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Если включена двухфакторная аутентификация, добавьте текущий одноразовый код к паролю. Код действителен в течение 30 минут.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Если включена двухфакторная аутентификация, добавьте текущий одноразовый код к паролю. Код действителен в течение 60 минут.";
+"webDAVAuthentication.hint.icedrive" = "Для WebDAV требуется платный план. Используйте в качестве пароля ключ доступа к WebDAV из вашего аккаунта Icedrive.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV недоступен на бесплатном плане.";
+"webDAVAuthentication.hint.koofr" = "Создайте пароль приложения в своей учётной записи Koofr и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.magentaCloud" = "Создайте пароль для протокола WebDAV в настройках MagentaCLOUD и используйте его вместо пароля учётной записи.";
 "webDAVAuthentication.httpConnection.alert.title" = "Использовать HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Протокол HTTP небезопасен. Рекомендуем использовать HTTPS. Продолжайте с HTTP, только если вы понимаете риски.";
 "webDAVAuthentication.httpConnection.change" = "Изменить на HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Оставить HTTP";
+"webDAVAuthentication.server" = "Адрес сервера";
+"webDAVAuthentication.spaceID" = "ID области";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Похоже, сервер не совместим с WebDAV. Проверьте, правильно ли указан URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Сертификат этого сервера ненадёжен. Возможно, вам придётся добавить это подключение WebDAV ещё раз.";
