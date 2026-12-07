@@ -75,7 +75,7 @@ public final class VaultDBCache: VaultCache {
 
 	public func refreshVaultCache(for vault: VaultAccount, with provider: CloudProvider) async throws {
 		let currentCachedVault = try getCachedVault(withVaultUID: vault.vaultUID)
-		try await refreshVaultConfig(for: vault, provider: provider)
+		try await refreshVaultConfig(for: vault, currentCachedVault: currentCachedVault, provider: provider)
 		try await refreshMasterkeyFileCache(for: vault, currentCachedVault: currentCachedVault, provider: provider)
 	}
 
@@ -131,16 +131,16 @@ public final class VaultDBCache: VaultCache {
 		}
 	}
 
-	private func refreshVaultConfig(for vault: VaultAccount, provider: CloudProvider) async throws {
-		let cachedVault = try getCachedVault(withVaultUID: vault.vaultUID)
-		let vaultConfigLastModifiedDate = cachedVault.vaultConfigLastModifiedDate
+	private func refreshVaultConfig(for vault: VaultAccount, currentCachedVault: CachedVault, provider: CloudProvider) async throws {
 		do {
 			let metadata = try await fetchVaultConfigMetadataForVault(at: vault.vaultPath, provider: provider)
-			if vaultConfigLastModifiedDate != metadata.lastModifiedDate || metadata.lastModifiedDate == nil {
+			if currentCachedVault.vaultConfigLastModifiedDate != metadata.lastModifiedDate || metadata.lastModifiedDate == nil {
 				try await updateVaultConfigCacheForVault(at: vault.vaultPath, vaultUID: vault.vaultUID, provider: provider, lastModifiedDate: metadata.lastModifiedDate)
 			}
 		} catch let error where error.isItemNotFoundError {
-			try updateCachedVaultIfVaultPathUnchanged(for: vault, CachedVault.Columns.vaultConfigToken.set(to: nil), CachedVault.Columns.vaultConfigLastModifiedDate.set(to: nil))
+			if currentCachedVault.vaultConfigToken != nil || currentCachedVault.vaultConfigLastModifiedDate != nil {
+				try updateCachedVaultIfVaultPathUnchanged(for: vault, CachedVault.Columns.vaultConfigToken.set(to: nil), CachedVault.Columns.vaultConfigLastModifiedDate.set(to: nil))
+			}
 		}
 	}
 
