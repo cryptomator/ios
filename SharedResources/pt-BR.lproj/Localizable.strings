@@ -287,6 +287,10 @@
 "s3Authentication.existingBucket" = "Bucket existente";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Região";
+"s3Authentication.server" = "Endereço do Servidor";
+"s3Authentication.accountID" = "ID da conta";
+"s3Authentication.endpointName" = "Nome do Endpoint";
+"s3Authentication.otherChoice" = "Outros…";
 "s3Authentication.error.invalidCredentials" = "Credenciais inválidas.";
 "s3Authentication.error.invalidEndpoint" = "O endpoint fornecido é diferente do formato de uma URL.";
 
