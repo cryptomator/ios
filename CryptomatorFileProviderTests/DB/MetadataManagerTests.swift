@@ -265,15 +265,8 @@ class MetadataManagerTests: XCTestCase {
 	}
 
 	func testGetCloudPathForUnresolvableParentChainThrows() throws {
-		let db = try DatabaseQueue()
-		try DatabaseHelper.migrate(db)
 		let orphan = ItemMetadata(name: "Orphan", type: .folder, size: nil, parentID: 999, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		// Foreign keys must be off to insert a row whose parent does not exist; PRAGMA can't change inside a transaction, hence writeWithoutTransaction.
-		try db.writeWithoutTransaction { db in
-			try db.execute(sql: "PRAGMA foreign_keys = OFF")
-			try orphan.insert(db)
-		}
-		let manager = ItemMetadataDBManager(database: db)
+		let manager = try makeManager(insertingWithoutForeignKeys: [orphan])
 		let orphanID = try XCTUnwrap(orphan.id)
 		XCTAssertThrowsError(try manager.getCloudPath(for: orphanID)) { error in
 			guard case FileProviderAdapterError.unresolvableParentChain = error else {
@@ -281,6 +274,43 @@ class MetadataManagerTests: XCTestCase {
 				return
 			}
 		}
+	}
+
+	func testGetCloudPathForParentCycleThrows() throws {
+		let manager = try makeManager(insertingWithoutForeignKeys: parentCycle)
+		XCTAssertThrowsError(try manager.getCloudPath(for: 100)) { error in
+			guard case FileProviderAdapterError.unresolvableParentChain = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+	}
+
+	func testGetAllCachedMetadataInsideParentCycleTerminates() throws {
+		let manager = try makeManager(insertingWithoutForeignKeys: parentCycle)
+		let first = try XCTUnwrap(manager.getCachedMetadata(for: 100))
+		let descendants = try manager.getAllCachedMetadata(inside: first)
+		XCTAssertEqual([100, 101], descendants.compactMap { $0.id }.sorted())
+	}
+
+	private var parentCycle: [ItemMetadata] {
+		return [
+			ItemMetadata(id: 100, name: "First", type: .folder, size: nil, parentID: 101, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false),
+			ItemMetadata(id: 101, name: "Second", type: .folder, size: nil, parentID: 100, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		]
+	}
+
+	private func makeManager(insertingWithoutForeignKeys rows: [ItemMetadata]) throws -> ItemMetadataDBManager {
+		let db = try DatabaseQueue()
+		try DatabaseHelper.migrate(db)
+		// Foreign keys are off so a row can go in before its parent exists. The PRAGMA is a no-op inside a transaction, hence writeWithoutTransaction.
+		try db.writeWithoutTransaction { db in
+			try db.execute(sql: "PRAGMA foreign_keys = OFF")
+			for row in rows {
+				try row.insert(db)
+			}
+		}
+		return ItemMetadataDBManager(database: db)
 	}
 
 	func testGetCachedMetadataForCaseOnlyDuplicateSiblingsResolvesDeterministically() throws {
@@ -443,6 +473,74 @@ class MetadataManagerTests: XCTestCase {
 
 		XCTAssertNotEqual(existingID, placeholder.id)
 		XCTAssertEqual(2, try manager.getCachedMetadata(withParentID: rootID).count)
+	}
+
+	func testCacheMetadataDoesNotClaimAcrossDottedAndDotlessI() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let uppercase = ItemMetadata(name: "I.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let lowercase = ItemMetadata(name: "i.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata([uppercase, lowercase])
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+
+		// Lowercasing turns "İ" into "i" plus a combining dot and keeps "ı" dotless, so the lowercased comparison matches neither to "I.txt" or "i.txt".
+		let dotless = ItemMetadata(name: "ı.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let dotted = ItemMetadata(name: "İ.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata([dotless, dotted])
+
+		XCTAssertEqual(4, Set([uppercase.id, lowercase.id, dotless.id, dotted.id]).count)
+		XCTAssertEqual(["I.txt", "i.txt", "ı.txt", "İ.txt"].sorted(), try manager.getCachedMetadata(withParentID: rootID).map { $0.name }.sorted())
+		XCTAssertEqual(dotless.id, try manager.getCachedMetadata(for: CloudPath("/ı.txt"))?.id)
+		XCTAssertEqual(dotted.id, try manager.getCachedMetadata(for: CloudPath("/İ.txt"))?.id)
+	}
+
+	func testCacheMetadataDoesNotClaimAcrossSharpSAndDoubleS() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let sharpS = ItemMetadata(name: "Straße.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata(sharpS)
+		let sharpSID = try XCTUnwrap(sharpS.id)
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+
+		// Lowercasing keeps "ß" while "SS" becomes "ss", so the lowercased comparison never matches the two spellings.
+		let doubleS = ItemMetadata(name: "STRASSE.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata(doubleS)
+
+		XCTAssertNotEqual(sharpSID, doubleS.id)
+		XCTAssertEqual("Straße.txt", try manager.getCachedMetadata(for: sharpSID)?.name)
+		XCTAssertEqual(doubleS.id, try manager.getCachedMetadata(for: CloudPath("/strasse.txt"))?.id)
+		XCTAssertEqual(sharpSID, try manager.getCachedMetadata(for: CloudPath("/STRAßE.txt"))?.id)
+	}
+
+	func testCacheMetadataKeepsEmojiSequencesExact() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let names = [
+			"\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}.txt",
+			"\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F466}.txt",
+			"\u{1F468}\u{1F469}\u{1F467}.txt"
+		]
+		let items = names.map { ItemMetadata(name: $0, type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false) }
+		try manager.cacheMetadata(items)
+
+		XCTAssertEqual(3, Set(items.map { $0.id }).count)
+		for (name, item) in zip(names, items) {
+			let id = try XCTUnwrap(item.id)
+			let reloadedName = try XCTUnwrap(manager.getCachedMetadata(for: id)?.name)
+			XCTAssertEqual(Array(name.unicodeScalars), Array(reloadedName.unicodeScalars))
+			XCTAssertEqual(CloudPath("/" + name), try manager.getCloudPath(for: id))
+			XCTAssertEqual(id, try manager.getCachedMetadata(for: CloudPath("/" + name))?.id)
+		}
+	}
+
+	func testCacheMetadataRoundTripsPrintableASCIIName() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let printableASCII = (UInt8(0x20) ... UInt8(0x7E)).map { Character(Unicode.Scalar($0)) }.filter { $0 != "/" }
+		let name = String(printableASCII)
+		let item = ItemMetadata(name: name, type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata(item)
+		let id = try XCTUnwrap(item.id)
+
+		XCTAssertEqual(name, try manager.getCachedMetadata(for: id)?.name)
+		XCTAssertEqual("/" + name, try manager.getCloudPath(for: id).path)
+		XCTAssertEqual(id, try manager.getCachedMetadata(for: CloudPath("/" + name))?.id)
 	}
 
 	// MARK: Set Tag Data
