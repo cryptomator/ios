@@ -84,24 +84,25 @@ class PurchaseCoordinator: Coordinator {
 
 	private func showUpgradeFailedAlert(onAlertDismiss execute: (() -> Void)? = nil) {
 		let alertController = UIAlertController(title: LocalizedString.getValue("upgrade.notEligible.alert.title"),
-		                                        message: LocalizedString.getValue("upgrade.notEligible.alert.message"),
+		                                        message: LocalizedString.getValue("upgrade.notEligible.alert.supportMessage"),
 		                                        preferredStyle: .alert)
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.download"), style: .default) { _ in
-			self.showCryptomatorLegacyAppInAppStore()
+		let contactSupportAction = UIAlertAction(title: LocalizedString.getValue("upgrade.notEligible.alert.contactSupport"), style: .default) { _ in
+			self.openContact()
 			execute?()
 		}
-		alertController.addAction(okAction)
+		alertController.addAction(contactSupportAction)
 		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel) { _ in
 			execute?()
 		}
 		alertController.addAction(cancelAction)
-		alertController.preferredAction = okAction
+		alertController.preferredAction = contactSupportAction
 		navigationController.present(alertController, animated: true)
 	}
 
-	private func showCryptomatorLegacyAppInAppStore() {
-		let cryptomatorLegacyAppStoreURL = URL(string: "itms-apps://apple.com/app/id953086535")!
-		UIApplication.shared.open(cryptomatorLegacyAppStoreURL)
+	private func openContact() {
+		if let contactURL = URL(string: "https://cryptomator.org/contact/") {
+			UIApplication.shared.open(contactURL)
+		}
 	}
 
 	@objc func doneButtonTapped() {

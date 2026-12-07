@@ -16,7 +16,6 @@
 "common.button.create" = "Create";
 "common.button.createFolder" = "Create Folder";
 "common.button.done" = "Done";
-"common.button.download" = "Download";
 "common.button.edit" = "Edit";
 "common.button.enable" = "Enable";
 "common.button.next" = "Next";
@@ -356,7 +355,8 @@
 
 "upgrade.title" = "Upgrade Offer";
 "upgrade.notEligible.alert.title" = "Upgrade Failed";
-"upgrade.notEligible.alert.message" = "Cryptomator couldn't detect an older version installed on your device. If you bought it, please re-download it from the App Store and try again.";
+"upgrade.notEligible.alert.supportMessage" = "Bought Cryptomator 1.x? Send us your App Store receipt, and we'll help you get your free upgrade.";
+"upgrade.notEligible.alert.contactSupport" = "Contact Support";
 "upgrade.info" = "Thanks for trusting Cryptomator since version one. As a loyal user, you're eligible for a free upgrade.";
 
 "urlSession.error.httpError.401" = "Wrong username and/or password.";
