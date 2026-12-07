@@ -175,7 +175,6 @@
 "purchase.title" = "Fungua Toleo Kamili";
 "purchase.unlockedFullVersion.message" = "Sasa unaweza kutumia toleo kamili la Cryptomator. Furaha kusimba!";
 "purchase.unlockedFullVersion.title" = "Asante";
-"purchase.error.unknown" = "Ununuzi huu haupatikani katika App Store kwa sababu isiyojulikana. Tafadhali jaribu tena baadaye.\n\nIf kosa hili linaendelea, jaribu kuanzisha upya kifaa chako au kuingia na kurudi kwenye Kitambulisho chako cha Apple katika mipangilio ya iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Simamia Usajili";
 
 "settings.title" = "Kipimo";
@@ -275,7 +274,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Usanidi wa Vault hautegemezwi. Tafadhali hakikisha kuwa unaendesha toleo la hivi karibuni la Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Toleo la Kuba %ld halitegemezwi. Kuba hii imeundwa na toleo la zamani au jipya zaidi la Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Tumia HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Matumizi ya HTTP ni salama. Tunapendekeza kutumia HTTPS badala yake. Ikiwa unajua hatari, unaweza kuendelea na HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Badilisha hadi HTTPS";
