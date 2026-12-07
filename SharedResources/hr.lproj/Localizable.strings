@@ -16,7 +16,6 @@
 "common.button.create" = "Izradi";
 "common.button.createFolder" = "Izradi mapu";
 "common.button.done" = "Gotovo";
-"common.button.download" = "Preuzmi";
 "common.button.edit" = "Izmjeni";
 "common.button.enable" = "Omogući";
 "common.button.next" = "Sljedeći";
@@ -227,7 +226,6 @@
 
 "upgrade.title" = "Ponuda za nadogradnju";
 "upgrade.notEligible.alert.title" = "Nadogradnja neuspješna";
-"upgrade.notEligible.alert.message" = "Cryptomator nije mogao otkriti stariju verziju instaliranu na Vašem uređaju. Ako ste ga kupili, ponovno ga preuzmite iz App Store-a i pokušajte ponovno.";
 "upgrade.info" = "Hvala na povjerenju u Cryptomator od prve verzije. Kao vjerni korisnik, ispunjavate uvjete za besplatnu nadogradnju.";
 
 "urlSession.error.httpError.401" = "Pogrešno korisničko ime i/ili lozinka.";
