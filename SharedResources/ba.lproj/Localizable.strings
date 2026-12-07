@@ -185,7 +185,6 @@
 "purchase.title" = "Тулы версияны асыу";
 "purchase.unlockedFullVersion.message" = "Хәҙер һеҙ Cryptomator-ҙың тулы версияһын ҡуллана алаһығыҙ. Хәйерле шифрлауҙар!";
 "purchase.unlockedFullVersion.title" = "Рәхмәт";
-"purchase.error.unknown" = "Был ҡушымта билдәһеҙ сәбәптәр арҡаһында App Store-ҙа юҡ. Зинһар, һуңыраҡ ҡабатлап ҡарағыҙ.\n\nӘгәр был хата ҡабатланһа, йыһазды яңынан эшләтеп ҡарағыҙ йәки iOS көйләүҙәрендә Apple ID-ғыҙҙан сығығыҙ һәм кире керегеҙ.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Яҙылыуҙар менән идара итеү";
 
 "settings.title" = "Көйләүҙәр";
@@ -285,7 +284,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Һаҡлағыс конфигурацияһы терәкһеҙ. Cryptomator-ҙың һуңғы версияһын эшләтеүегеҙҙе тикшерегеҙ.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Һаҡлағыстың терәкһеҙ версияһы: %ld. Был һаҡлағыс Cryptomator-ҙың башҡа версияһы менән яһалған.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS ҡулланырғамы?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP ҡулланыу хәүефһеҙ түгел. Уның урынына HTTPS ҡулланырға кәңәш итәбеҙ. Хәүефтәрҙе белһәгеҙ, HTTP менән дауам итә алаһығыҙ.";
 "webDAVAuthentication.httpConnection.change" = "HTTPS ҡулланыу";
