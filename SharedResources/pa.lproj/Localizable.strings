@@ -215,7 +215,6 @@
 "vaultList.header.title" = "ਵਾਲਟ";
 "vaultList.emptyList.message" = "ਵਾਲਟ ਜੋੜਨ ਲਈ ਇੱਥੇ ਛੂਹੋ";
 "vaultList.remove.alert.title" = "ਵਾਲਟ ਹਟਾਉਣਾ ਹੈ?";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS ਵਰਤਣਾ ਹੈ?";
 "webDAVAuthentication.httpConnection.change" = "HTTPS ਲਈ ਬਦਲੋ";
 "webDAVAuthentication.httpConnection.continue" = "HTTP ਰੱਖੋ";
