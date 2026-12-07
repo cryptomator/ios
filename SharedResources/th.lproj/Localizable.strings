@@ -199,7 +199,6 @@
 "vaultList.header.title" = "Vaults";
 "vaultList.emptyList.message" = "แตะที่นี่เพื่อเพิ่ม vault";
 "vaultList.remove.alert.title" = "ลบ Vault?";
-
 "webDAVAuthentication.httpConnection.alert.title" = "ใช้ HTTPS?";
 "webDAVAuthentication.httpConnection.change" = "เปลี่ยนเป็น HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "ใช้ HTTPS";
