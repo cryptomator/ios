@@ -312,8 +312,18 @@
 "s3Authentication.existingBucket" = "Наявний кошик";
 "s3Authentication.endpoint" = "Кінцева адреса з іменем хосту, портом і шляхом до кошика";
 "s3Authentication.region" = "Регіон";
+"s3Authentication.server" = "Адреса сервера";
+"s3Authentication.accountID" = "ID облікового запису";
+"s3Authentication.endpointName" = "Назва кінцевої точки (endpoint)";
+"s3Authentication.otherChoice" = "Інші…";
 "s3Authentication.error.invalidCredentials" = "Невірні дані облікового запису.";
 "s3Authentication.error.invalidEndpoint" = "Надана кінцева точка не відповідає формату URL-адреси.";
+"s3Authentication.error.invalidServerAddress" = "Адреса сервера недійсна.";
+"s3Authentication.hint.akamai" = "Назву кінцевої точки (endpoint) можна знайти в параметрах вашого сховища (bucket) — це частина адреси перед «.linodeobjects.com».";
+"s3Authentication.hint.backblazeB2" = "Створіть ключ застосунку (Application Key) і використовуйте його keyID як ключ доступу (Access Key), а applicationKey — як секретний ключ (Secret Key). Головний ключ застосунку (Master Application Key) не підтримується.";
+"s3Authentication.hint.cloudflareR2" = "Створіть API-токен R2, щоб отримати ключ доступу (Access Key) і секретний ключ (Secret Key). Для сховищ (buckets), прив’язаних до певної юрисдикції, натомість потрібне підключення S3.";
+"s3Authentication.hint.storj" = "Створіть облікові дані S3 у консолі Storj, щоб отримати ключ доступу (Access Key) і секретний ключ (Secret Key).";
+"s3Authentication.hint.vultr" = "Назву кінцевої точки (endpoint) можна знайти в імені хоста вашого Object Storage — це частина адреси перед «.vultrobjects.com».";
 
 "trialStatus.active" = "Активно";
 "trialStatus.expired" = "Термін дії минув";
@@ -405,6 +415,10 @@
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Версія сховища %ld не підтримується. Це сховище було створено за допомогою старішої або новішої версії Cryptomator.";
 
 "webDAVAuthentication.contract" = "Договір";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "Цю URL-адресу та ім’я користувача вже використовує інший обліковий запис.";
+"webDAVAuthentication.error.invalidServerAddress" = "Адреса сервера недійсна.";
+"webDAVAuthentication.error.invalidSpaceID" = "Ідентифікатор простору недійсний.";
+"webDAVAuthentication.error.notWebDAVFolder" = "Ця адреса не є папкою WebDAV. Перевірте адресу або виберіть свого постачальника зі списку сервісів WebDAV у переліку хмарних сервісів.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Якщо увімкнено двофакторну автентифікацію, створіть пароль додатку й використовуйте його замість пароля облікового запису.";
 "webDAVAuthentication.hint.disroot" = "Використовуйте своє ім’я користувача Disroot або адресу електронної пошти, якщо у вас власний домен. Якщо увімкнено двофакторну автентифікацію, створіть пароль додатку й використовуйте його замість пароля облікового запису.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Якщо увімкнено двофакторну автентифікацію, додайте в кінець пароля поточний одноразовий код. Код дійсний протягом 30 хвилин.";
@@ -413,12 +427,16 @@
 "webDAVAuthentication.hint.kDrive" = "WebDAV недоступний на безплатному тарифному плані.";
 "webDAVAuthentication.hint.koofr" = "Створіть пароль додатку у своєму обліковому записі Koofr і використовуйте його замість пароля облікового запису.";
 "webDAVAuthentication.hint.magentaCloud" = "Створіть пароль протоколу WebDAV у налаштуваннях MagentaCLOUD і використовуйте його замість пароля облікового запису.";
+"webDAVAuthentication.hint.openCloud" = "Створіть токен програми в розділі «Налаштування» > «Токени програм» і використовуйте його як пароль. Ідентифікатор простору можна знайти на інформаційній панелі простору.";
 "webDAVAuthentication.httpConnection.alert.title" = "Використовувати HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Використання HTTP є небезпечним. Ми рекомендуємо використовувати HTTPS. Якщо ви усвідомлюєте ризики, то можете продовжити з HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Змінити на HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Залишити HTTP";
 "webDAVAuthentication.server" = "Адреса сервера";
 "webDAVAuthentication.spaceID" = "ID простору";
+"webDAVAuthentication.wrongPath.alert.title" = "Не папка WebDAV";
+"webDAVAuthentication.wrongPath.alert.message" = "Ця адреса належить серверу %@, але не вказує на його папку WebDAV. Бажаєте натомість під’єднатися до папки WebDAV цього сервера?";
+"webDAVAuthentication.wrongPath.alert.retry" = "Використати %@";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Схоже, сервер не підтримує WebDAV. Будь ласка, перевірте, чи ви використали правильну URL-адресу.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Сертифікат цього сервера є недовіреним. Можливо, вам доведеться додати це WebDAV-підключення знову.";
