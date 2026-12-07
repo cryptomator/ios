@@ -209,7 +209,6 @@
 "purchase.unlockedFullVersion.message" = "Agora você pode utilizar a versão completa do Cryptomator. Feliz criptografia!";
 "purchase.unlockedFullVersion.title" = "Obrigado";
 "purchase.error.paymentNotAllowed" = "As compras na aplicação não são permitidas neste dispositivo. Verifique as definições de Tempo de Utilização em Restrições de Conteúdo e Privacidade para ativar as compras.";
-"purchase.error.unknown" = "Esta compra não está disponível na App Store por uma razão desconhecida. Por favor, tente novamente mais tarde.\n\n Se o erro persistir, tente reiniciar o seu dispositivo ou sair e entrar novamente na sua Apple ID nas configurações do iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Tem uma subscrição ativa";
 "purchase.lifetime.hasSubscription.alert.message" = "Após adquirir a licença vitalícia, terá de cancelar a sua subscrição anual para evitar a cobrança de ambas.";
 "purchase.lifetime.hasSubscription.hint" = "Cancele a sua subscrição após a compra para evitar cobranças duplicadas.";
@@ -350,10 +349,12 @@ https://{…}.sharepoint.com/{sites|teams}/{…}";
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Configuração do cofre não é suportada. Por favor certifique-se de que está a correr a versão mais recente de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "A versão do cofre %ld não é compatível.. Este cofre foi criado com uma versão mais antiga ou mais recente do Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contrato";
 "webDAVAuthentication.httpConnection.alert.title" = "Usar HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "O uso do HTTP não é seguro. Recomendamos o uso de HTTPS em vez disso. Se você conhece os riscos, pode continuar com HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Alterar para HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Manter HTTP";
+"webDAVAuthentication.spaceID" = "ID do espaço";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "O servidor não parece ser compatível com WebDAV. Por favor, verifique se você usou o URL correto.";
 "webDAVAuthenticator.error.untrustedCertificate" = "O certificado deste servidor não é confiável. Talvez seja necessário adicionar novamente esta ligação WebDAV.";
