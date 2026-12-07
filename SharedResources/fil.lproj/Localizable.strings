@@ -16,7 +16,6 @@
 "common.button.create" = "Gumawa";
 "common.button.createFolder" = "Gumawa ng Folder";
 "common.button.done" = "Tapos na";
-"common.button.download" = "I-download";
 "common.button.edit" = "I-edit";
 "common.button.enable" = "I-enable";
 "common.button.next" = "Sunod";
@@ -249,7 +248,6 @@
 
 "upgrade.title" = "I-upgrade ang Alok";
 "upgrade.notEligible.alert.title" = "Nabigo ang pag-upgrade";
-"upgrade.notEligible.alert.message" = "Hindi matukoy ng Cryptomator ang isang mas lumang bersyon na naka-install sa iyong device. Kung binili mo ito, mangyaring muling i-download ito mula sa App Store at subukang muli.";
 "upgrade.info" = "Salamat sa pagtitiwala sa Cryptomator mula noong unang bersyon. Bilang isang tapat na user, karapat-dapat ka para sa isang libreng pag-upgrade.";
 
 "urlSession.error.httpError.401" = "Maling username at/o password.";
