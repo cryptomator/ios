@@ -183,12 +183,24 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		} else {
 			detailLabelText = credential.username
 		}
-		return AccountCellContent(mainLabelText: credential.baseURL.host ?? "<unknown-host>", detailLabelText: detailLabelText)
+		return AccountCellContent(mainLabelText: serverLabelText(for: credential.baseURL), detailLabelText: detailLabelText)
+	}
+
+	private func serverLabelText(for url: URL) -> String {
+		guard let host = url.host, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+			return "<unknown-host>"
+		}
+		components.removeDefaultPort()
+		var hostAndPort = host.contains(":") ? "[\(host)]" : host
+		if let port = components.port {
+			hostAndPort += ":\(port)"
+		}
+		let scheme = url.scheme?.lowercased() ?? "https"
+		return scheme == "https" ? hostAndPort : "\(scheme)://\(hostAndPort)"
 	}
 
 	func createAccountCellContent(for credential: S3Credential, displayName: String?) -> AccountCellContent {
-		let hostName = credential.url.host ?? "<unknown-host>"
-		let detailLabelText = "\(hostName) • \(credential.bucket)"
+		let detailLabelText = "\(serverLabelText(for: credential.url)) • \(credential.bucket)"
 		return AccountCellContent(mainLabelText: displayName ?? "<unknown-display-name>", detailLabelText: detailLabelText)
 	}
 

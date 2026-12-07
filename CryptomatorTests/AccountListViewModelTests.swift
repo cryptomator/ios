@@ -268,6 +268,24 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual("Alice • www", accountCellContent.detailLabelText)
 	}
 
+	func testAccountCellContentShowsNonDefaultSchemeAndPort() throws {
+		let accountListViewModel = AccountListViewModel(with: .webDAV(type: .custom), dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()))
+		let expectedMainLabelTexts = [
+			"https://www.example.com:443": "www.example.com",
+			"https://www.example.com:8443": "www.example.com:8443",
+			"http://www.example.com": "http://www.example.com",
+			"http://www.example.com:80": "http://www.example.com",
+			"HTTP://www.example.com:8080": "http://www.example.com:8080",
+			"http://[::1]:8080": "http://[::1]:8080"
+		]
+		for (url, expectedMainLabelText) in expectedMainLabelTexts {
+			let webDAVCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: url)), username: "Alice", password: "Bob", allowedCertificate: nil)
+			XCTAssertEqual(expectedMainLabelText, accountListViewModel.createAccountCellContent(for: webDAVCredential).mainLabelText, url)
+			let s3Credential = try S3Credential(accessKey: "access-key", secretKey: "secret-key", url: XCTUnwrap(URL(string: url)), bucket: "bucket", region: "region")
+			XCTAssertEqual("\(expectedMainLabelText) • bucket", accountListViewModel.createAccountCellContent(for: s3Credential, displayName: "Display Name").detailLabelText, url)
+		}
+	}
+
 	private func assertAccountWithMissingCredentialStaysListed(cloudProviderType: CloudProviderType) throws {
 		// No S3 or WebDAV credential is stored under these account UIDs.
 		let accountListViewModel = AccountListViewModel(with: cloudProviderType, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()))
