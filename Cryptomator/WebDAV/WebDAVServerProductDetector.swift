@@ -48,7 +48,7 @@ nonisolated struct WebDAVServerProductDetector {
 		components.percentEncodedPassword = nil
 		components.percentEncodedQuery = nil
 		components.percentEncodedFragment = nil
-		components.percentEncodedPath = trimmingTrailingSlashes(components.percentEncodedPath)
+		components.trimTrailingSlashes()
 		return components.url
 	}
 
@@ -70,19 +70,13 @@ nonisolated struct WebDAVServerProductDetector {
 		let cutPaths = segments.indices.reversed().filter { WebDAVType.isServerPathMarker(segments[$0]) }.map { segments[..<$0].joined(separator: "/") }
 		var bases = [enteredBase]
 		for path in cutPaths + [""] {
-			components.percentEncodedPath = trimmingTrailingSlashes(path)
+			components.percentEncodedPath = path
+			components.trimTrailingSlashes()
 			if let base = components.url, !bases.contains(base) {
 				bases.append(base)
 			}
 		}
 		return bases
-	}
-
-	private static func trimmingTrailingSlashes(_ path: String) -> String {
-		guard let lastNonSlash = path.lastIndex(where: { $0 != "/" }) else {
-			return ""
-		}
-		return String(path[...lastNonSlash])
 	}
 
 	private func serverType(at base: URL, session: URLSession) async -> WebDAVType? {

@@ -6,10 +6,16 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import Combine
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
+
+enum S3Choice: Hashable {
+	case listed(String)
+	case other
+}
 
 class S3AuthenticationViewModel: ObservableObject {
 	@Published var displayName = ""
@@ -18,28 +24,101 @@ class S3AuthenticationViewModel: ObservableObject {
 	@Published var existingBucket = ""
 	@Published var endpoint = "https://"
 	@Published var region = ""
+	@Published var server = ""
+	@Published var accountID = ""
+	@Published var choice: S3Choice?
+	@Published var otherChoice = ""
+	@Published var forcePathStyle: Bool
 	@Published var loginState = S3LoginState.notLoggedIn
 
-	let title = "S3"
-
-	lazy var saveDisabled: AnyPublisher<Bool, Never> = $secretKey.combineLatest($accessKey, $existingBucket, $endpoint).combineLatest($region, $displayName)
-		.map {
-			let (secretKey, accessKey, existingBucket, endpoint) = $0.0
-			let region = $0.1
-			let displayName = $0.2
-			return secretKey.isEmpty || accessKey.isEmpty || existingBucket.isEmpty || endpoint.isEmpty || region.isEmpty || displayName.isEmpty
+	lazy var saveDisabled: AnyPublisher<Bool, Never> = $displayName.combineLatest($accessKey, $secretKey, $existingBucket)
+		.combineLatest($endpoint.combineLatest($region, $server, $accountID), $choice.combineLatest($otherChoice))
+		.map { [type, composesEndpoint] credentialInput, endpointInput, choiceInput in
+			let input = S3FormInput(displayName: credentialInput.0, accessKey: credentialInput.1, secretKey: credentialInput.2, existingBucket: credentialInput.3, endpoint: endpointInput.0, region: endpointInput.1, server: endpointInput.2, accountID: endpointInput.3, choice: choiceInput.0, otherChoice: choiceInput.1)
+			return !input.isComplete(for: type, composesEndpoint: composesEndpoint)
 		}.eraseToAnyPublisher()
 
+	var title: String {
+		type.displayName
+	}
+
+	var hint: String? {
+		type.hintKey.map { LocalizedString.getValue($0) }
+	}
+
+	var showsServerField: Bool {
+		composesEndpoint && type.requiresServer
+	}
+
+	var showsAccountIDField: Bool {
+		composesEndpoint && type.requiresAccountID
+	}
+
+	var showsChoiceField: Bool {
+		composesEndpoint && !type.choices.isEmpty
+	}
+
+	var showsOtherChoiceField: Bool {
+		showsChoiceField && choice == .other
+	}
+
+	var showsEndpointFields: Bool {
+		!composesEndpoint
+	}
+
+	var showsPathStyleSwitch: Bool {
+		!composesEndpoint
+	}
+
+	var choices: [String] {
+		showsChoiceField ? type.choices : []
+	}
+
+	var choiceLabel: String {
+		LocalizedString.getValue(type.choiceIsEndpointName ? "s3Authentication.endpointName" : "s3Authentication.region")
+	}
+
+	var otherChoicePlaceholder: String {
+		String(format: LocalizedString.getValue("s3Authentication.example"), type.choices.first ?? "")
+	}
+
+	var isReadyToSave: Bool {
+		currentInput.isComplete(for: type, composesEndpoint: composesEndpoint)
+	}
+
+	let type: S3Type
 	let verifier: S3CredentialVerifierType
 	let credentialManager: S3CredentialManagerType
 	let credentialIdentifier: String
+	private let isEditing: Bool
+	private let accountManager: CloudProviderAccountManager
 	private let cloudProviderUpdating: CloudProviderUpdating
 
-	init(displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
+	/// Editing an account always edits its full endpoint and region, even for a preset.
+	private var composesEndpoint: Bool {
+		type != .custom && !isEditing
+	}
+
+	private var currentInput: S3FormInput {
+		S3FormInput(displayName: displayName, accessKey: accessKey, secretKey: secretKey, existingBucket: existingBucket, endpoint: endpoint, region: region, server: server, accountID: accountID, choice: choice, otherChoice: otherChoice)
+	}
+
+	private var requestedForcePathStyle: Bool? {
+		if composesEndpoint {
+			return type.forcesPathStyle ? true : nil
+		}
+		return forcePathStyle ? true : nil
+	}
+
+	init(type: S3Type = .custom, displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
+		self.type = type
 		self.verifier = verifier
 		self.credentialManager = credentialManager
+		self.accountManager = accountManager
 		self.cloudProviderUpdating = cloudProviderUpdating
 		self.displayName = displayName
+		self.isEditing = credential != nil
+		self.forcePathStyle = credential?.forcePathStyle == true
 		if let credential = credential {
 			self.secretKey = credential.secretKey
 			self.accessKey = credential.accessKey
@@ -52,31 +131,52 @@ class S3AuthenticationViewModel: ObservableObject {
 		}
 	}
 
+	func saveS3CredentialIfReady() {
+		if isReadyToSave {
+			saveS3Credential()
+		}
+	}
+
 	func saveS3Credential() {
-		guard !secretKey.isEmpty, !accessKey.isEmpty, !existingBucket.isEmpty, !endpoint.isEmpty, !region.isEmpty, !displayName.isEmpty else {
+		guard isReadyToSave else {
 			loginState = .error(S3AuthenticationError.emptyField)
 			return
 		}
-		guard let url = URL(string: endpoint),
-		      let scheme = url.scheme?.lowercased(),
-		      scheme == "http" || scheme == "https",
-		      url.host != nil else {
-			loginState = .error(S3AuthenticationError.invalidEndpoint)
-			return
+		let url: URL
+		let credentialRegion: String
+		if composesEndpoint {
+			do {
+				(url, credentialRegion) = try type.compose(server: server, accountID: accountID, choice: currentInput.choiceValue)
+			} catch {
+				loginState = .error(error)
+				return
+			}
+		} else {
+			guard let enteredURL = URL(string: endpoint),
+			      let scheme = enteredURL.scheme?.lowercased(),
+			      scheme == "http" || scheme == "https",
+			      let host = enteredURL.host(percentEncoded: false), !host.isEmpty else {
+				loginState = .error(S3AuthenticationError.invalidEndpoint)
+				return
+			}
+			url = enteredURL
+			credentialRegion = region
 		}
 		let credential = S3Credential(accessKey: accessKey,
 		                              secretKey: secretKey,
 		                              url: url,
 		                              bucket: existingBucket,
-		                              region: region,
+		                              region: credentialRegion,
+		                              forcePathStyle: requestedForcePathStyle,
 		                              identifier: credentialIdentifier)
 		loginState = .verifyingCredentials
 		Task {
 			do {
 				let verifiedCredential = try await verifier.verifyCredential(credential)
-				try credentialManager.save(credential: verifiedCredential, displayName: displayName)
-				cloudProviderUpdating.providerShouldUpdate(with: verifiedCredential.identifier)
-				loginState = .loggedIn(verifiedCredential)
+				let savedCredential = composesEndpoint ? reusingMatchingAccount(verifiedCredential) : verifiedCredential
+				try credentialManager.save(credential: savedCredential, displayName: displayName)
+				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
+				loginState = .loggedIn(savedCredential)
 			} catch {
 				handleError(error)
 			}
@@ -86,6 +186,96 @@ class S3AuthenticationViewModel: ObservableObject {
 	private func handleError(_ error: Error) {
 		let convertedError = error.isUnauthorizedError ? S3AuthenticationError.invalidCredentials : error
 		loginState = .error(convertedError)
+	}
+
+	private func reusingMatchingAccount(_ credential: S3Credential) -> S3Credential {
+		let matchingIdentifier: String?
+		do {
+			matchingIdentifier = try matchingAccountIdentifier(for: credential)
+		} catch {
+			DDLogError("Looking up an S3 account that matches the login failed with error: \(error)")
+			matchingIdentifier = nil
+		}
+		guard let matchingIdentifier else {
+			return credential
+		}
+		return S3Credential(accessKey: credential.accessKey,
+		                    secretKey: credential.secretKey,
+		                    url: credential.url,
+		                    bucket: credential.bucket,
+		                    region: credential.region,
+		                    forcePathStyle: credential.forcePathStyle,
+		                    identifier: matchingIdentifier)
+	}
+
+	/**
+	 Returns the identifier of the only plain or same-preset S3 account with the same endpoint, bucket, region and access key. Returns nil when several accounts match. It also returns nil when a candidate's credential can't be read, since that candidate might be the one that matches.
+	 */
+	private func matchingAccountIdentifier(for credential: S3Credential) throws -> String? {
+		let candidateIdentifiers = try accountManager.getAllAccountUIDs(for: .s3(type: .custom)) + accountManager.getAllAccountUIDs(for: .s3(type: type))
+		let normalizedEndpoint = Self.normalizedEndpoint(of: credential.url)
+		var matchingIdentifiers = [String]()
+		for identifier in candidateIdentifiers {
+			guard let candidate = credentialManager.getCredential(with: identifier) else {
+				DDLogInfo("Skipped matching the login to an existing S3 account, because the credential of account \(identifier) can't be read")
+				return nil
+			}
+			if candidate.bucket == credential.bucket, candidate.region == credential.region, candidate.accessKey == credential.accessKey,
+			   let normalizedEndpoint, Self.normalizedEndpoint(of: candidate.url) == normalizedEndpoint {
+				matchingIdentifiers.append(identifier)
+			}
+		}
+		return matchingIdentifiers.count == 1 ? matchingIdentifiers.first : nil
+	}
+
+	private static func normalizedEndpoint(of url: URL) -> String? {
+		guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+			return nil
+		}
+		components.lowercaseScheme()
+		components.encodedHost = components.encodedHost?.lowercased()
+		if (components.scheme == "https" && components.port == 443) || (components.scheme == "http" && components.port == 80) {
+			components.port = nil
+		}
+		components.trimTrailingSlashes()
+		return components.string
+	}
+}
+
+private struct S3FormInput {
+	let displayName: String
+	let accessKey: String
+	let secretKey: String
+	let existingBucket: String
+	let endpoint: String
+	let region: String
+	let server: String
+	let accountID: String
+	let choice: S3Choice?
+	let otherChoice: String
+
+	var choiceValue: String {
+		switch choice {
+		case let .listed(value):
+			return value
+		case .other:
+			return otherChoice
+		case nil:
+			return ""
+		}
+	}
+
+	func isComplete(for type: S3Type, composesEndpoint: Bool) -> Bool {
+		guard !displayName.isEmpty, !accessKey.isEmpty, !secretKey.isEmpty, !existingBucket.isEmpty else {
+			return false
+		}
+		guard composesEndpoint else {
+			return !endpoint.isEmpty && !region.isEmpty
+		}
+		let hasServer = !type.requiresServer || !server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+		let hasAccountID = !type.requiresAccountID || !accountID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+		let hasChoice = type.choices.isEmpty || !choiceValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+		return hasServer && hasAccountID && hasChoice
 	}
 }
 
@@ -99,6 +289,10 @@ enum S3LoginState {
 enum S3AuthenticationError: Error {
 	case emptyField
 	case invalidEndpoint
+	case invalidServerAddress
+	case invalidAccountID
+	case invalidRegion
+	case invalidEndpointName
 	case invalidCredentials
 }
 
@@ -109,6 +303,14 @@ extension S3AuthenticationError: LocalizedError {
 			return nil
 		case .invalidEndpoint:
 			return LocalizedString.getValue("s3Authentication.error.invalidEndpoint")
+		case .invalidServerAddress:
+			return LocalizedString.getValue("s3Authentication.error.invalidServerAddress")
+		case .invalidAccountID:
+			return LocalizedString.getValue("s3Authentication.error.invalidAccountID")
+		case .invalidRegion:
+			return LocalizedString.getValue("s3Authentication.error.invalidRegion")
+		case .invalidEndpointName:
+			return LocalizedString.getValue("s3Authentication.error.invalidEndpointName")
 		case .invalidCredentials:
 			return LocalizedString.getValue("s3Authentication.error.invalidCredentials")
 		}

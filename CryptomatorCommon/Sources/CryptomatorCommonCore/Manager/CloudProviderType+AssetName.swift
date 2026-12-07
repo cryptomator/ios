@@ -24,8 +24,8 @@ public extension CloudProviderType {
 			return type.storageAssetName
 		case .pCloud:
 			return "pcloud"
-		case .s3:
-			return "s3"
+		case let .s3(type):
+			return type.storageAssetName
 		case let .webDAV(type):
 			return type.storageAssetName
 		}
@@ -58,6 +58,45 @@ private extension MicrosoftGraphType {
 			return "onedrive"
 		case .sharePoint:
 			return "sharepoint"
+		}
+	}
+}
+
+private extension S3Type {
+	var storageAssetName: String {
+		switch self {
+		case .custom:
+			return "s3"
+		case .akamai:
+			return "s3-akamai"
+		case .amazonS3:
+			return "s3-amazon-s3"
+		case .backblazeB2:
+			return "s3-backblaze-b2"
+		case .cloudflareR2:
+			return "s3-cloudflare-r2"
+		case .digitalOceanSpaces:
+			return "s3-digitalocean-spaces"
+		case .exoscale:
+			return "s3-exoscale"
+		case .googleCloudStorage:
+			return "s3-google-cloud-storage"
+		case .hetzner:
+			return "s3-hetzner"
+		case .ionos:
+			return "s3-ionos"
+		case .minIO:
+			return "s3-minio"
+		case .ovhCloud:
+			return "s3-ovhcloud"
+		case .scaleway:
+			return "s3-scaleway"
+		case .storj:
+			return "s3-storj"
+		case .vultr:
+			return "s3-vultr"
+		case .wasabi:
+			return "s3-wasabi"
 		}
 	}
 }

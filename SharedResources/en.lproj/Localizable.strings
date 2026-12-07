@@ -77,6 +77,7 @@
 "changePassword.progress" = "Changing Password…";
 
 "chooseCloud.section.moreCloudServices" = "More Cloud Services";
+"chooseCloud.section.s3Services" = "S3 Services";
 "chooseCloud.section.webDAVServices" = "WebDAV Services";
 "chooseCloud.section.yourServices" = "Your Services";
 
@@ -312,8 +313,25 @@
 "s3Authentication.existingBucket" = "Existing Bucket";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Region";
+"s3Authentication.server" = "Server Address";
+"s3Authentication.accountID" = "Account ID";
+"s3Authentication.endpointName" = "Endpoint Name";
+"s3Authentication.otherChoice" = "Other…";
+"s3Authentication.example" = "e.g. %@";
+"s3Authentication.forcePathStyle" = "Force Path-Style Access";
+"s3Authentication.forcePathStyle.footer" = "Turn this on if your server only accepts the bucket in the URL path, as some MinIO, Garage or Ceph setups do. Otherwise, Cryptomator chooses the addressing style automatically.";
 "s3Authentication.error.invalidCredentials" = "Invalid credentials.";
 "s3Authentication.error.invalidEndpoint" = "The provided endpoint does not match the format of a URL.";
+"s3Authentication.error.invalidServerAddress" = "The server address is invalid.";
+"s3Authentication.error.invalidAccountID" = "The account ID is invalid.";
+"s3Authentication.error.invalidRegion" = "The region is invalid.";
+"s3Authentication.error.invalidEndpointName" = "The endpoint name is invalid.";
+"s3Authentication.hint.akamai" = "You find the endpoint name in the details of your bucket, in front of .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Create an application key and use its keyID as access key and its applicationKey as secret key. The master application key doesn't work.";
+"s3Authentication.hint.cloudflareR2" = "Create an R2 API token to get the access key and secret key. Buckets with a jurisdiction need an S3 connection instead.";
+"s3Authentication.hint.googleCloudStorage" = "Create an HMAC key under Cloud Storage > Settings > Interoperability and use its access ID as access key.";
+"s3Authentication.hint.storj" = "Create S3 credentials in the Storj console to get the access key and secret key.";
+"s3Authentication.hint.vultr" = "You find the endpoint name in the hostname of your Object Storage, in front of .vultrobjects.com.";
 
 "trialStatus.active" = "Active";
 "trialStatus.expired" = "Expired";

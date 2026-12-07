@@ -218,13 +218,7 @@ nonisolated extension WebDAVType {
 	 Returns the server's base URL, adding `https://` when the input has no scheme. A pasted WebDAV or browser path is cut before its first `serverPathMarkers` segment, along with the query and fragment. A query or fragment without such a path is rejected.
 	 */
 	private static func serverURL(from server: String) throws -> String {
-		let trimmedServer = server.trimmingCharacters(in: .whitespacesAndNewlines)
-		// A leading scheme only: `URLComponents` parses `host:8443` as scheme `host`, and `://` may also occur inside a query.
-		let hasScheme = trimmedServer.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
-		guard var components = URLComponents(string: hasScheme ? trimmedServer : "https://\(trimmedServer)"),
-		      let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-		      let host = components.host, !host.isEmpty,
-		      components.user == nil, components.password == nil else {
+		guard var components = URLComponents(serverAddress: server) else {
 			throw WebDAVAuthenticationError.invalidServerAddress
 		}
 		var segments = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
@@ -235,7 +229,6 @@ nonisolated extension WebDAVType {
 		} else if components.percentEncodedQuery != nil || components.percentEncodedFragment != nil {
 			throw WebDAVAuthenticationError.invalidServerAddress
 		}
-		components.lowercaseScheme()
 		components.percentEncodedPath = segments.map { "/\($0)" }.joined()
 		guard let serverURL = components.url?.absoluteString else {
 			throw WebDAVAuthenticationError.invalidServerAddress
@@ -255,15 +248,6 @@ nonisolated extension WebDAVType {
 			throw WebDAVAuthenticationError.invalidSpaceID
 		}
 		return encodedSpaceID
-	}
-}
-
-nonisolated extension URLComponents {
-	/// Foundation's `scheme` setter re-encodes the host, which turns the IPv6 zone `%25252` (interface 252) into `%252` (interface 2), so the host is put back afterwards.
-	mutating func lowercaseScheme() {
-		let encodedHost = encodedHost
-		scheme = scheme?.lowercased()
-		self.encodedHost = encodedHost
 	}
 }
 

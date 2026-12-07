@@ -28,15 +28,17 @@ class ChooseCloudViewModel {
 	}
 
 	func reload() {
-		let presets = WebDAVType.presets.map { CloudProviderType.webDAV(type: $0) }
-		let allClouds = builtInClouds + presets
+		let webDAVPresets = WebDAVType.presets.map { CloudProviderType.webDAV(type: $0) }
+		let s3Presets = S3Type.presets.map { CloudProviderType.s3(type: $0) }
+		let allClouds = builtInClouds + webDAVPresets + s3Presets
 		let yourClouds = allClouds.filter(isSetUp)
 		let setUpClouds = Set(yourClouds)
 		let builtInTitle = yourClouds.isEmpty ? questionHeader : LocalizedString.getValue("chooseCloud.section.moreCloudServices")
 		sections = [
 			Section(title: questionHeader ?? LocalizedString.getValue("chooseCloud.section.yourServices"), clouds: yourClouds),
 			Section(title: builtInTitle, clouds: builtInClouds.filter { !setUpClouds.contains($0) }),
-			Section(title: LocalizedString.getValue("chooseCloud.section.webDAVServices"), clouds: presets.filter { !setUpClouds.contains($0) })
+			Section(title: LocalizedString.getValue("chooseCloud.section.webDAVServices"), clouds: webDAVPresets.filter { !setUpClouds.contains($0) }),
+			Section(title: LocalizedString.getValue("chooseCloud.section.s3Services"), clouds: s3Presets.filter { !setUpClouds.contains($0) })
 		].filter { !$0.clouds.isEmpty }
 	}
 

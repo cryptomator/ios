@@ -20,8 +20,8 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 
 	func showEdit(for account: CloudProviderAccount) {
 		switch account.cloudProviderType {
-		case .s3:
-			showEditForS3Account(account)
+		case let .s3(type):
+			showEditForS3Account(account, type: type)
 		case let .webDAV(type):
 			showEditForWebDAVAccount(account, type: type)
 		default:
@@ -29,7 +29,7 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 		}
 	}
 
-	private func showEditForS3Account(_ account: CloudProviderAccount) {
+	private func showEditForS3Account(_ account: CloudProviderAccount, type: S3Type) {
 		let credential: S3Credential
 		let displayName: String
 		do {
@@ -48,7 +48,7 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 			return
 		}
 		let modalNavigationController = BaseNavigationController()
-		let child = S3CredentialCoordinator(credential: credential, displayName: displayName, navigationController: modalNavigationController)
+		let child = S3CredentialCoordinator(credential: credential, displayName: displayName, type: type, navigationController: modalNavigationController)
 		navigationController.present(modalNavigationController, animated: true)
 		childCoordinators.append(child)
 		child.parentCoordinator = self

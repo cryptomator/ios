@@ -164,12 +164,15 @@ class CloudAuthenticatorTests: XCTestCase {
 	}
 
 	func testCredentialSignInLeavesAccessRestoreToItsEditor() async throws {
-		for cloudProviderType in [CloudProviderType.s3(type: .custom), .webDAV(type: .custom)] {
+		for cloudProviderType in [CloudProviderType.s3(type: .custom), .s3(type: .hetzner), .webDAV(type: .custom)] {
 			let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
 			let authenticator = SignInStubbingCloudAuthenticator(signInResult: .success(CloudProviderAccount(accountUID: "account-2", cloudProviderType: cloudProviderType)), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
 
 			_ = try await authenticator.authenticate(cloudProviderType, from: UIViewController())
 			XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled, "\(cloudProviderType)")
+			if case let .s3(type) = cloudProviderType {
+				XCTAssertEqual([type], authenticator.s3SignInTypes)
+			}
 		}
 	}
 
@@ -191,6 +194,17 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssertEqual(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .nextcloud)), account)
 		XCTAssertEqual(["webdav-1"], accountManagerMock.movedAccounts.map(\.accountUID))
 		XCTAssertEqual([.webDAV(type: .nextcloud)], accountManagerMock.movedAccounts.map(\.type))
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountKeepsPlainAccountOnPlainDuplicate() throws {
+		let plainAccount = CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .custom))
+		accountManagerMock.getAccountResult = .success(plainAccount)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .custom)
+
+		XCTAssertEqual(plainAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
 		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
 	}
 
@@ -236,6 +250,61 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
 	}
 
+	// MARK: - Save S3 account
+
+	func testSaveS3AccountMovesPlainDuplicateToPreset() throws {
+		accountManagerMock.getAccountResult = .success(CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .custom)))
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .hetzner)), account)
+		XCTAssertEqual(["s3-1"], accountManagerMock.movedAccounts.map(\.accountUID))
+		XCTAssertEqual([.s3(type: .hetzner)], accountManagerMock.movedAccounts.map(\.type))
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountKeepsAccountOfSamePreset() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .hetzner))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountKeepsOtherPresetAccountOnPresetDuplicate() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .wasabi))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountSavesNewPresetAccount() throws {
+		accountManagerMock.getAccountResult = .failure(CloudProviderAccountError.accountNotFoundError)
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .hetzner)), account)
+		XCTAssertEqual([account], accountManagerMock.savedAccounts)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountRethrowsDatabaseError() {
+		accountManagerMock.getAccountResult = .failure(MockError.notMocked)
+
+		XCTAssertThrowsError(try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
 	private func makeAuthenticator(deauthenticateError: Error?, hasStoredLogin: @escaping () throws -> Bool) -> CloudAuthenticator {
 		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
 			removedAccountUIDs.append(accountUID)
@@ -255,6 +324,7 @@ class CloudAuthenticatorTests: XCTestCase {
 /// Stubs only the provider-specific sign-in, so that the dispatcher runs as in production.
 private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
 	private let signInResult: Result<CloudProviderAccount, Error>
+	private(set) var s3SignInTypes = [S3Type]()
 
 	init(signInResult: Result<CloudProviderAccount, Error>, accountManager: CloudProviderAccountManager, cloudProviderUpdating: CloudProviderUpdating) {
 		self.signInResult = signInResult
@@ -289,7 +359,8 @@ private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
 		return try signInResult.get()
 	}
 
-	override func authenticateS3(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateS3(type: S3Type, from viewController: UIViewController) async throws -> CloudProviderAccount {
+		s3SignInTypes.append(type)
 		return try signInResult.get()
 	}
 }
@@ -328,6 +399,12 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 private extension WebDAVCredential {
 	static func webDAVMock(identifier: String) -> WebDAVCredential {
 		WebDAVCredential(baseURL: URL(string: "https://example.com/remote.php/webdav")!, username: "user", password: "pass", allowedCertificate: nil, identifier: identifier)
+	}
+}
+
+private extension S3Credential {
+	static func s3Mock(identifier: String) -> S3Credential {
+		S3Credential(accessKey: "access-key", secretKey: "secret-key", url: URL(string: "https://fsn1.your-objectstorage.com")!, bucket: "bucket", region: "fsn1", identifier: identifier)
 	}
 }
 

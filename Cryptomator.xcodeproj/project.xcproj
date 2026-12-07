@@ -169,6 +169,7 @@
             { "path": "UIViewController+Alert.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "UIViewController+ProgressHUDError.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "URL+Zip.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "URLComponents+ServerAddress.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailItem.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetector.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             {
@@ -341,6 +342,7 @@
             { "path": "S3AuthenticationViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "S3AuthenticationViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "S3CredentialVerifier.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "S3Type+Preset.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
           ],
         }, {
           "kind": "group",
@@ -854,6 +856,7 @@
         { "path": "MoveVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RenameVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "S3AuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "S3TypePresetTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsCoordinatorLogArchiveTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "XPCCacheControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

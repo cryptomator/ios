@@ -53,6 +53,22 @@ public enum WebDAVType: Codable, CaseIterable, Sendable {
 	case yandexDisk
 }
 
-public enum S3Type: Codable, Sendable {
+/// The case names are persisted as JSON, so a case must never be renamed.
+public enum S3Type: Codable, CaseIterable, Sendable {
 	case custom
+	case akamai
+	case amazonS3
+	case backblazeB2
+	case cloudflareR2
+	case digitalOceanSpaces
+	case exoscale
+	case googleCloudStorage
+	case hetzner
+	case ionos
+	case minIO
+	case ovhCloud
+	case scaleway
+	case storj
+	case vultr
+	case wasabi
 }
