@@ -60,27 +60,13 @@ class SaveFileIntentHandler: NSObject, SaveFileIntentHandling {
 		return .success
 	}
 
-	@available(iOSApplicationExtension 14.0, *)
 	func provideFolderOptionsCollection(for intent: SaveFileIntent) async throws -> INObjectCollection<VaultFolder> {
 		// Returns an empty collection, since dynamic options are only supported to use the magic variable in the Shortcuts app
 		return INObjectCollection(items: [])
 	}
 
-	@available(iOS, introduced: 13.0, deprecated: 14.0, message: "")
-	func provideFolderOptions(for intent: SaveFileIntent, with completion: @escaping ([VaultFolder]?, Error?) -> Void) {
-		// Returns an empty collection, since dynamic options are only supported to use the magic variable in the Shortcuts app
-		completion([], nil)
-	}
-
-	@available(iOSApplicationExtension 14.0, *)
 	func provideFileOptionsCollection(for intent: SaveFileIntent) async throws -> INObjectCollection<INFile> {
 		return INObjectCollection(items: [])
-	}
-
-	@available(iOS, introduced: 13.0, deprecated: 14.0, message: "")
-	func provideFileOptionsCollection(for intent: SaveFileIntent, with completion: @escaping ([INFile]?, Error?) -> Void) {
-		// Returns an empty collection, since dynamic options are only supported to use the magic variable in the Shortcuts app
-		completion([], nil)
 	}
 
 	private func copy(_ file: INFile, to destinationURL: URL) throws {
