@@ -16,7 +16,6 @@
 "common.button.create" = "Vytvoriť";
 "common.button.createFolder" = "Vytvoriť adresár";
 "common.button.done" = "Hotovo";
-"common.button.download" = "Stiahnuť";
 "common.button.edit" = "Upraviť";
 "common.button.enable" = "Povoliť";
 "common.button.next" = "Ďalej";
@@ -326,7 +325,6 @@
 
 "upgrade.title" = "Ponuka aktualizácie";
 "upgrade.notEligible.alert.title" = "Aktualizácia zlyhala";
-"upgrade.notEligible.alert.message" = "Cryptomator evie detekovať staršiu verziu nainštalovanú vo Vašom zariadení. Ak s te si ju kúpili, prosím znovu si ju stiahnite z App Store a skúste znovu.";
 "upgrade.info" = "Ďakujeme za dôveru v Cryptomator od jeho prvej verzie. Ako lojálny uživateľ máte právo na bezplatnú aktualizáciu.";
 
 "urlSession.error.httpError.401" = "Nesprávne používateľské meno alebo heslo.";
