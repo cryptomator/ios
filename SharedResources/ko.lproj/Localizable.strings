@@ -307,8 +307,17 @@
 "s3Authentication.existingBucket" = "이미 존재하는 버킷";
 "s3Authentication.endpoint" = "엔드포인트";
 "s3Authentication.region" = "지역";
+"s3Authentication.server" = "서버 주소";
+"s3Authentication.accountID" = "계정 ID";
+"s3Authentication.endpointName" = "엔드포인트 이름";
+"s3Authentication.otherChoice" = "기타…";
 "s3Authentication.error.invalidCredentials" = "로그인 정보가 틀립니다.";
 "s3Authentication.error.invalidEndpoint" = "주어진 엔드포인트가 URL의 형식과 일치하지 않습니다.";
+"s3Authentication.hint.akamai" = "엔드포인트 이름은 버킷 세부 정보의 .linodeobjects.com 앞부분에서 확인할 수 있습니다.";
+"s3Authentication.hint.backblazeB2" = "애플리케이션 키를 생성한 후 keyID를 액세스 키로, applicationKey를 시크릿 키로 사용하세요. 마스터 애플리케이션 키는 작동하지 않습니다.";
+"s3Authentication.hint.cloudflareR2" = "R2 API 토큰을 생성하여 액세스 키와 시크릿 키를 발급받으세요. 관할권이 설정된 버킷은 대신 S3 연결을 사용해야 합니다.";
+"s3Authentication.hint.storj" = "Storj 콘솔에서 S3 자격 증명을 생성하여 액세스 키와 시크릿 키를 발급받으세요.";
+"s3Authentication.hint.vultr" = "엔드포인트 이름은 Object Storage 호스트 이름의 .vultrobjects.com 앞부분에서 확인할 수 있습니다.";
 
 "trialStatus.active" = "활성화됨";
 "trialStatus.expired" = "만료됨";
