@@ -228,7 +228,6 @@
 "purchase.unlockedFullVersion.message" = "U kunt nu de volledige versie van Cryptomator gebruiken. Veel plezier met encrypteren!";
 "purchase.unlockedFullVersion.title" = "Dank u";
 "purchase.error.paymentNotAllowed" = "In-app aankopen zijn niet toegestaan op dit apparaat. Controleer je scherminstellingen onder Content & Privacy beperkingen om aankopen in te schakelen.";
-"purchase.error.unknown" = "Deze aankoop is niet beschikbaar in de App Store om een onbekende reden. Probeer het later opnieuw.\n\nAls deze fout aanhoudt, probeer je apparaat opnieuw op te starten of meld je af en weer aan met je Apple ID in de iOS-instellingen.";
 "purchase.lifetime.hasSubscription.alert.title" = "Je hebt een actief abonnement";
 "purchase.lifetime.hasSubscription.hint" = "Annuleer je abonnement na aankoop om dubbele kosten te voorkomen.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement beheren";
@@ -386,10 +385,21 @@
 "vaultProviderFactory.error.unsupportedVaultConfig" = "De kluisconfiguratie wordt niet ondersteund. Zorg ervoor dat u de nieuwste versie van Cryptomator gebruikt.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Kluisversie %ld wordt niet ondersteund. Deze kluis is gemaakt met een oudere of nieuwere versie van Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contract";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Als tweestapsverificatie is ingeschakeld, maak dan een app-wachtwoord aan en gebruik het in plaats van je accountwachtwoord.";
+"webDAVAuthentication.hint.disroot" = "Gebruik je Disroot gebruikersnaam of je e-mailadres als je je eigen domein gebruikt. Als tweestapsverificatie is ingeschakeld, maak dan een app-wachtwoord aan en gebruik het in plaats van je accountwachtwoord.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Als tweestapsverificatie is ingeschakeld, voeg dan de huidige eenmalige code toe aan je wachtwoord. De code is 30 minuten geldig.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Als tweestapsverificatie is ingeschakeld, voeg dan de huidige eenmalige code toe aan je wachtwoord. De code is 60 minuten geldig.";
+"webDAVAuthentication.hint.icedrive" = "WebDAV vereist een betaald abonnement. Gebruik de WebDAV toegangssleutel van uw Icedrive account als wachtwoord.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV is niet beschikbaar bij het gratis abonnement.";
+"webDAVAuthentication.hint.koofr" = "Maak een app-wachtwoord in uw Koofr account en gebruik het in plaats van uw accountwachtwoord.";
+"webDAVAuthentication.hint.magentaCloud" = "Maak een WebDAV protocol wachtwoord in uw MagentaCLOUD instellingen en gebruik het in plaats van uw account wachtwoord.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS gebruiken?";
 "webDAVAuthentication.httpConnection.alert.message" = "Het gebruik van HTTP is onveilig. We raden aan om in plaats daarvan HTTPS te gebruiken. Als u de risico's weet, kunt u doorgaan met HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Verander naar HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "HTTP behouden";
+"webDAVAuthentication.server" = "Server Adres";
+"webDAVAuthentication.spaceID" = "Space ID";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Server lijkt niet compatibel te zijn met WebDAV. Controleer of je de juiste URL hebt gebruikt.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Certificaat van deze server is niet vertrouwd. Je moet mogelijk deze WebDAV verbinding opnieuw toevoegen.";
