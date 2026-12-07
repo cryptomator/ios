@@ -17,13 +17,15 @@ class RelinkVaultCoordinator: NSObject, PoppingCloseCoordinator {
 	var navigationController: UINavigationController
 	let oldTopViewController: UIViewController?
 	private let vaultInfo: VaultInfo
-	private let viewModel: RelinkVaultViewModel
+	private let viewModel: RelinkVaultViewModelProtocol
+	private let cloudProviderManager: CloudProviderManager
 
-	init(vaultInfo: VaultInfo, navigationController: UINavigationController) {
+	init(vaultInfo: VaultInfo, viewModel: RelinkVaultViewModelProtocol, navigationController: UINavigationController, cloudProviderManager: CloudProviderManager = CloudProviderDBManager.shared) {
 		self.vaultInfo = vaultInfo
+		self.viewModel = viewModel
 		self.navigationController = navigationController
 		self.oldTopViewController = navigationController.topViewController
-		self.viewModel = RelinkVaultViewModel(vaultInfo: vaultInfo)
+		self.cloudProviderManager = cloudProviderManager
 	}
 
 	func start() {
@@ -82,7 +84,7 @@ class RelinkVaultCoordinator: NSObject, PoppingCloseCoordinator {
 
 	private func getProvider() -> CloudProvider? {
 		do {
-			return try CloudProviderDBManager.shared.getProvider(with: vaultInfo.delegateAccountUID)
+			return try cloudProviderManager.getProvider(with: vaultInfo.delegateAccountUID)
 		} catch {
 			handleError(error: error)
 			return nil

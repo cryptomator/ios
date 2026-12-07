@@ -31,7 +31,14 @@ enum RelinkVaultViewModelError: LocalizedError {
 /**
  The checks only read, thus a refused folder never locks the vault or changes stored state.
  */
-class RelinkVaultViewModel {
+protocol RelinkVaultViewModelProtocol {
+	func checkLocalFolder(at rootURL: URL) async throws -> VaultRelinkTarget
+	func checkCloudFolder(at vaultPath: CloudPath, provider: CloudProvider) async throws -> VaultRelinkTarget
+	func relinkLocalVault(to rootURL: URL, validated: VaultRelinkTarget) async throws
+	func relinkCloudVault(to vaultPath: CloudPath, validated: VaultRelinkTarget) async throws
+}
+
+class RelinkVaultViewModel: RelinkVaultViewModelProtocol {
 	private let vaultInfo: VaultInfo
 	private let vaultManager: VaultManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector

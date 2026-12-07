@@ -104,7 +104,7 @@ class VaultDetailCoordinator: Coordinator {
 	}
 
 	func relinkVault() {
-		let child = RelinkVaultCoordinator(vaultInfo: vaultInfo, navigationController: navigationController)
+		let child = RelinkVaultCoordinator(vaultInfo: vaultInfo, viewModel: RelinkVaultViewModel(vaultInfo: vaultInfo), navigationController: navigationController)
 		child.parentCoordinator = self
 		childCoordinators.append(child)
 		child.start()

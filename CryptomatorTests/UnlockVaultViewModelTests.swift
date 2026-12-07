@@ -158,8 +158,12 @@ private class VaultAccountManagerStub: VaultAccountManager {
 	}
 }
 
-private class CloudProviderManagerStub: CloudProviderManager {
-	let provider: CloudProvider = CryptomatorCommonCore.CloudProviderMock()
+class CloudProviderManagerStub: CloudProviderManager {
+	let provider: CloudProvider
+
+	init(provider: CloudProvider = CryptomatorCommonCore.CloudProviderMock()) {
+		self.provider = provider
+	}
 
 	func getProvider(with accountUID: String) throws -> CloudProvider {
 		return provider

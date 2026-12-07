@@ -862,6 +862,7 @@
         { "path": "UnlockVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountReauthenticationOutcomeTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "QuickUnlockFailureTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "RelinkVaultCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RelinkVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CloudProviderType+AccountRecoveryTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
