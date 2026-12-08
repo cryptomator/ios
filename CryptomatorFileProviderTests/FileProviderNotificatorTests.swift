@@ -172,6 +172,15 @@ class FileProviderNotificatorTests: XCTestCase {
 		}
 	}
 
+	func testExpiringContainerChangesExpiresEarlierAnchorsAndDropsTheLog() throws {
+		let earlierAnchor = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
+
+		notificator.expireContainerChanges()
+		assertExpired(notificator.containerChanges(for: .rootContainer, since: earlierAnchor, limit: nil))
+		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: notificator.currentContainerSyncAnchor)).items.isEmpty)
+	}
+
 	func testAnchorBelowTheEvictedEntriesExpires() throws {
 		let initialAnchor = try JSONDecoder().decode(ContainerSyncAnchor.self, from: notificator.currentContainerSyncAnchor)
 		for id in Int64(2) ... 1002 {

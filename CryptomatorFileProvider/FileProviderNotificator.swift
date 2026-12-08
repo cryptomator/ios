@@ -17,6 +17,7 @@ public protocol FileProviderNotificatorType: FileProviderItemUpdateDelegate {
 	func getItemIdentifiersToDeleteFromWorkingSet() -> [NSFileProviderItemIdentifier]
 	func popUpdateWorkingSetItems() -> [NSFileProviderItem]
 	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges
+	func expireContainerChanges()
 }
 
 public enum ContainerChanges {
@@ -29,7 +30,7 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	private var signalDeleteWorkingSetItemIdentifier = Set<NSFileProviderItemIdentifier>()
 	private var signalUpdateWorkingSetItem = [NSFileProviderItemIdentifier: NSFileProviderItem]()
 	private static let changeLogCapacity = 1000
-	private let epoch = UUID()
+	private var epoch = UUID()
 	private var generation: UInt64 = 0
 	/// Every entry with a generation above it is still in `changeLog`, unless `forgetItems(withIdentifiers:)` removed it.
 	private var floor: UInt64 = 0
@@ -131,6 +132,16 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		} catch {
 			DDLogInfo("Changes of \(containerIdentifier) expired: \(error)")
 			return .expired
+		}
+	}
+
+	/// Drops the logged changes and expires every container anchor handed out so far. Call it whenever the vault locks or unlocks, so that no reader receives a snapshot logged before.
+	public func expireContainerChanges() {
+		queue.sync(flags: .barrier) {
+			epoch = UUID()
+			generation = 0
+			floor = 0
+			changeLog.removeAll()
 		}
 	}
 

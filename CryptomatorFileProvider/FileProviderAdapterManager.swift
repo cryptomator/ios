@@ -17,6 +17,7 @@ import GRDB
 protocol FileProviderAdapterProviding {
 	var unlockMonitor: UnlockMonitorType { get }
 	func getAdapter(forDomain domain: NSFileProviderDomain, dbPath: URL, delegate: LocalURLProviderType, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> FileProviderAdapterType
+	func performWhileUnlocked(domainIdentifier: NSFileProviderDomainIdentifier, _ body: () -> Void) -> Bool
 }
 
 /// @unchecked Sendable: `queue` serializes all operations on the adapter cache and on `moveLeftoverLocks`, and every other stored property is immutable
@@ -145,9 +146,22 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	}
 
 	public func vaultIsUnlocked(domainIdentifier: NSFileProviderDomainIdentifier) -> Bool {
+		performWhileUnlocked(domainIdentifier: domainIdentifier) {}
+	}
+
+	/**
+	 Runs `body` only if the vault is unlocked, after locking a vault whose keep-unlocked time has run out, and keeps it from locking until `body` returns. It never unlocks the vault and doesn't count as a use of it.
+
+	 `body` runs on `queue`, so it must not call back into the manager.
+	 */
+	func performWhileUnlocked(domainIdentifier: NSFileProviderDomainIdentifier, _ body: () -> Void) -> Bool {
 		queue.sync {
 			updateLockStatus(domainIdentifier: domainIdentifier)
-			return adapterCache.getItem(identifier: domainIdentifier) != nil
+			guard adapterCache.getItem(identifier: domainIdentifier) != nil else {
+				return false
+			}
+			body()
+			return true
 		}
 	}
 
@@ -240,6 +254,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	private func createAdapterCacheItem(domainIdentifier: NSFileProviderDomainIdentifier, cloudProvider: CloudProvider, moveLeftoverLockActivation: MoveLeftoverLockActivation?, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> AdapterCacheItem {
+		// First, because the new adapter and its working set observer can log changes right away.
+		notificator.expireContainerChanges()
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
 		let cachedFileManager = CachedFileDBManager(database: database,
@@ -283,7 +299,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	 Locks the vault.
 
 	 Locks the vault associated with the `domainIdentifier` by evicting the cached providers of its account and removing the adapter and, if present, the cached masterkey from the cache.
-	 Additionally an update of the working set is triggered to invalidate the working set cache.
+	 Additionally the logged container changes are dropped and an update of the working set is triggered to invalidate the working set cache.
 	 */
 	private func lockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
 		if let generation = adapterCache.getItem(identifier: domainIdentifier)?.moveLeftoverLockActivation?.generation {
@@ -293,6 +309,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		adapterCache.removeItem(identifier: domainIdentifier)
 		try masterkeyCacheManager.removeCachedMasterkey(forVaultUID: domainIdentifier.rawValue)
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))
+		notificator.expireContainerChanges()
 		notificator.refreshWorkingSet()
 	}
 

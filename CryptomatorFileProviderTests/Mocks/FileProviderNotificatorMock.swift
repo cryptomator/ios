@@ -94,6 +94,20 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 		return containerChangesForSinceLimitClosure.map({ $0(containerIdentifier, anchorData, limit) }) ?? containerChangesForSinceLimitReturnValue
 	}
 
+	// MARK: - expireContainerChanges
+
+	var expireContainerChangesCallsCount = 0
+	var expireContainerChangesCalled: Bool {
+		expireContainerChangesCallsCount > 0
+	}
+
+	var expireContainerChangesClosure: (() -> Void)?
+
+	func expireContainerChanges() {
+		expireContainerChangesCallsCount += 1
+		expireContainerChangesClosure?()
+	}
+
 	// MARK: - signalUpdate
 
 	var signalUpdateForCallsCount = 0

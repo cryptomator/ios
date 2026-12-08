@@ -151,15 +151,24 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 		observer.finishEnumeratingChanges(upTo: currentSyncAnchor, moreComing: false)
 	}
 
+	/// The change log keeps decrypted names after the vault locks, so they are read and handed to the observer only while the vault stays unlocked.
 	private func enumerateContainerChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
-		switch notificator.containerChanges(for: enumeratedItemIdentifier, since: anchor.rawValue, limit: Self.changeLimit(for: observer)) {
-		case .expired:
-			observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
-		case let .changes(items, currentAnchor):
+		let limit = Self.changeLimit(for: observer)
+		var currentAnchor: Data?
+		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			guard case let .changes(items, changesAnchor) = notificator.containerChanges(for: enumeratedItemIdentifier, since: anchor.rawValue, limit: limit) else {
+				return
+			}
 			DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) delivered: \(items.map(\.itemIdentifier.rawValue))")
 			observer.didUpdate(items)
-			observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(currentAnchor), moreComing: false)
+			currentAnchor = changesAnchor
 		}
+		guard let currentAnchor = currentAnchor else {
+			DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) expired")
+			observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+			return
+		}
+		observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(currentAnchor), moreComing: false)
 	}
 
 	/// The system enforces at most 100 times the suggested batch size, so more changes than that expire the anchor instead.

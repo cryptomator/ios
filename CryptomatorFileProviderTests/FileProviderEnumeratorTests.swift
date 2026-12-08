@@ -37,6 +37,10 @@ class FileProviderEnumeratorTestCase: XCTestCase {
 		adapterProvidingMock = FileProviderAdapterProvidingMock()
 		adapterMock = FileProviderAdapterTypeMock()
 		adapterProvidingMock.unlockMonitor = UnlockMonitor()
+		adapterProvidingMock.performWhileUnlockedDomainIdentifierClosure = { _, body in
+			body()
+			return true
+		}
 		localURLProviderMock = LocalURLProviderMock()
 		taskRegistratorMock = SessionTaskRegistratorMock()
 	}
@@ -199,11 +203,17 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		notificatorMock.containerChangesForSinceLimitReturnValue = .expired
 		enumerator.enumerateChanges(for: changeObserverMock, from: NSFileProviderSyncAnchor(Data("Old".utf8)))
 
-		let error = try XCTUnwrap(changeObserverMock.finishEnumeratingWithErrorReceivedError as NSError?)
-		XCTAssertEqual(NSFileProviderErrorDomain, error.domain)
-		XCTAssertEqual(NSFileProviderError.syncAnchorExpired.rawValue, error.code)
-		XCTAssertFalse(changeObserverMock.didUpdateCalled)
-		XCTAssertFalse(changeObserverMock.finishEnumeratingChangesUpToMoreComingCalled)
+		try assertChangesExpired()
+	}
+
+	func testEnumerateChangesOfLockedVaultExpiresWithoutReadingTheLog() throws {
+		let enumerator = createFullyMockedEnumerator(for: .rootContainer)
+		adapterProvidingMock.performWhileUnlockedDomainIdentifierClosure = { _, _ in false }
+		enumerator.enumerateChanges(for: changeObserverMock, from: NSFileProviderSyncAnchor(Data("Old".utf8)))
+
+		XCTAssertEqual([domain.identifier], adapterProvidingMock.performWhileUnlockedDomainIdentifierReceivedInvocations)
+		XCTAssertFalse(notificatorMock.containerChangesForSinceLimitCalled)
+		try assertChangesExpired()
 	}
 
 	func testEnumerateChangesLimitsToHundredTimesTheSuggestedBatchSize() {
@@ -225,6 +235,14 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		XCTAssertEqual(workingSetAnchor, currentSyncAnchor(of: .workingSet)?.rawValue)
 		XCTAssertEqual(containerAnchor, currentSyncAnchor(of: .rootContainer)?.rawValue)
 		XCTAssertEqual(containerAnchor, currentSyncAnchor(of: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))?.rawValue)
+	}
+
+	private func assertChangesExpired(file: StaticString = #filePath, line: UInt = #line) throws {
+		let error = try XCTUnwrap(changeObserverMock.finishEnumeratingWithErrorReceivedError as NSError?, file: file, line: line)
+		XCTAssertEqual(NSFileProviderErrorDomain, error.domain, file: file, line: line)
+		XCTAssertEqual(NSFileProviderError.syncAnchorExpired.rawValue, error.code, file: file, line: line)
+		XCTAssertFalse(changeObserverMock.didUpdateCalled, file: file, line: line)
+		XCTAssertFalse(changeObserverMock.finishEnumeratingChangesUpToMoreComingCalled, file: file, line: line)
 	}
 
 	private func changeLimit(suggestedBatchSize: Int?) -> Int? {
