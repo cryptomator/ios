@@ -290,6 +290,7 @@
 "s3Authentication.accountID" = "ID da conta";
 "s3Authentication.endpointName" = "Nome do Endpoint";
 "s3Authentication.otherChoice" = "Outros…";
+"s3Authentication.example" = "p. ex.: %@";
 "s3Authentication.error.invalidCredentials" = "Credenciais inválidas.";
 "s3Authentication.error.invalidEndpoint" = "O endpoint fornecido é diferente do formato de uma URL.";
 
@@ -316,6 +317,7 @@
 
 "upgrade.title" = "Promoção de Atualização";
 "upgrade.notEligible.alert.title" = "Falha ao atualizar";
+"upgrade.notEligible.alert.contactSupport" = "Contatar o suporte";
 "upgrade.info" = "Obrigado por confiar no Cryptomator desde a primeira versão. Como um usuário leal, você esta elegível a receber uma melhoria gratuita.";
 
 "urlSession.error.httpError.401" = "Nome de usuário e/ou senha inválidos.";
@@ -330,12 +332,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Você já adicionou este cofre.";
 
 "vaultDetail.button.changeVaultPassword" = "Mudar a senha";
+"vaultDetail.button.editAccount" = "Editar conta";
 "vaultDetail.button.lock" = "Bloquear agora";
 "vaultDetail.button.moveVault" = "Mover";
 "vaultDetail.button.relinkVault" = "Localizar pasta do cofre";
 "vaultDetail.button.removeVault" = "Remover da lista de cofres";
 "vaultDetail.button.renameVault" = "Renomear";
 "vaultDetail.button.shareVault" = "Compartilhar cofre";
+"vaultDetail.button.signInAgain" = "Inicie sessão novamente";
 "vaultDetail.shareVault.footer" = "Colabore com segurança com sua equipe usando o Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Escolha uma senha forte para o seu cofre que apenas você saiba dela e guarde-a em um local seguro.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ao ativar o %@, a senha do seu cofre será armazenada nas Chaves do iCloud.";
