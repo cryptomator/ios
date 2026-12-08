@@ -76,6 +76,7 @@
 "changePassword.progress" = "Zmena hesla…";
 
 "chooseCloud.section.moreCloudServices" = "Viac cloudových služieb";
+"chooseCloud.section.s3Services" = "Služby S3";
 "chooseCloud.section.webDAVServices" = "Služby WebDAV";
 "chooseCloud.section.yourServices" = "Vaše služby";
 
@@ -297,12 +298,19 @@
 "s3Authentication.accountID" = "ID účtu";
 "s3Authentication.endpointName" = "Názov koncového bodu";
 "s3Authentication.otherChoice" = "Iné…";
+"s3Authentication.example" = "napr. %@";
+"s3Authentication.forcePathStyle" = "Vynútiť prístup v štýle cesty";
+"s3Authentication.forcePathStyle.footer" = "Zapnite túto možnosť, ak váš server akceptuje iba segment v ceste URL, ako to robia niektoré nastavenia MinIO, Garage alebo Ceph. V opačnom prípade Cryptomator automaticky vyberie štýl adresovania.";
 "s3Authentication.error.invalidCredentials" = "Neplatné prihlasovacie údaje.";
 "s3Authentication.error.invalidEndpoint" = "Poskytnutý koncový bod nespĺňa formát URL.";
 "s3Authentication.error.invalidServerAddress" = "Adresa servera je neplatná.";
+"s3Authentication.error.invalidAccountID" = "ID účtu je neplatné.";
+"s3Authentication.error.invalidRegion" = "Región je neplatný.";
+"s3Authentication.error.invalidEndpointName" = "Názov koncového bodu je neplatný.";
 "s3Authentication.hint.akamai" = "Názov koncového bodu nájdete v detailoch vášho kontajnera, pred doménou .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Vytvorte aplikačný kľúč a použite jeho ID kľúča ako prístupový kľúč a jeho applicationKey ako tajný kľúč. Hlavný aplikačný kľúč nefunguje.";
 "s3Authentication.hint.cloudflareR2" = "Vytvorte token rozhrania R2 API na získanie prístupového kľúča a tajného kľúča. Kontajnery s jurisdikciou potrebujú namiesto toho pripojenie S3.";
+"s3Authentication.hint.googleCloudStorage" = "Vytvorte kľúč HMAC v časti Cloudové úložisko > Nastavenia > Interoperabilita a použite jeho prístupové ID ako prístupový kľúč.";
 "s3Authentication.hint.storj" = "Vytvorte si prihlasovacie údaje S3 v konzole Storj, aby ste získali prístupový kľúč a tajný kľúč.";
 "s3Authentication.hint.vultr" = "Názov koncového bodu nájdete v názve hostiteľa vášho objektového úložiska, pred doménou .vultrobjects.com.";
 
@@ -325,6 +333,8 @@
 
 "upgrade.title" = "Ponuka aktualizácie";
 "upgrade.notEligible.alert.title" = "Aktualizácia zlyhala";
+"upgrade.notEligible.alert.supportMessage" = "Kúpili ste si Cryptomator 1.x? Pošlite nám potvrdenie z App Store a my vám pomôžeme získať bezplatný upgrade.";
+"upgrade.notEligible.alert.contactSupport" = "Kontaktovať podporu";
 "upgrade.info" = "Ďakujeme za dôveru v Cryptomator od jeho prvej verzie. Ako lojálny uživateľ máte právo na bezplatnú aktualizáciu.";
 
 "urlSession.error.httpError.401" = "Nesprávne používateľské meno alebo heslo.";
