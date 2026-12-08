@@ -875,14 +875,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 A move across folders also tells the source, because a download that finished during the move can have republished the item there. When the item is back at its source, the target is listed again instead.
 
-	 While the item's deletion is pending, the item itself is not signalled, because the deletion already removed it from Files and waits for the move to finish. The source is still listed again, unless a refused move put the item back there. The pending deletion names the target, so a listing of the source would then show the item again.
+	 While the item's deletion is pending, the item itself is not signalled, because the deletion already removed it from Files and waits for the move to finish. The source is still listed again. When a refused move put the item back there, the deletion fails and shows it again.
 	 */
 	private func signalMoveOutcome(_ item: FileProviderItem, of taskRecord: ReparentTaskRecord) {
 		if isDeletionPending(item.metadata) {
-			let isBackAtSource = item.metadata.parentID == taskRecord.oldParentID && item.metadata.name == taskRecord.sourceCloudPath.lastPathComponent
-			if !isBackAtSource {
-				notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.oldParentID)])
-			}
+			notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.oldParentID)])
 			return
 		}
 		let movedAcrossFolders = taskRecord.newParentID != taskRecord.oldParentID
@@ -1021,7 +1018,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		completionHandler(error)
 	}
 
-	/// Deletion tasks are never retried, and a pending record hides the item until the next unlock. Restoring it now shows the item again at once.
+	/**
+	 Deletion tasks are never retried, and a pending record hides the item until the next unlock. Restoring it now shows the item again at once.
+
+	 When the item left the position it was deleted at, the record also hid the other item that holds that position, so its folder is listed again once the record is gone.
+	 */
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
 		do {
 			try deletionTaskManager.removeTaskRecord(taskRecord)
@@ -1030,6 +1031,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			itemMetadata.isMaybeOutdated = false
 			try itemMetadataManager.updateMetadata(itemMetadata)
 			try notificator?.signalUpdate(for: item(for: itemIdentifier))
+			if !taskRecord.matchesPosition(of: itemMetadata) {
+				notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.parentID)])
+			}
 		} catch {
 			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
 		}

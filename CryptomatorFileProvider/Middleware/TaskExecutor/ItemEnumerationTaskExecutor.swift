@@ -170,7 +170,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	func filterOutWaitingDeletionTasks(parentID: Int64, for itemMetadata: [ItemMetadata]) throws -> [ItemMetadata] {
 		let runningDeletionTasks = try deletionTaskManager.getTaskRecordsForItemsWhichWere(in: parentID)
 		return itemMetadata.filter { element in
-			!runningDeletionTasks.contains { $0.parentID == element.parentID && $0.cloudPath.lastPathComponent == element.name }
+			!runningDeletionTasks.contains { $0.matchesPosition(of: element) }
 		}
 	}
 

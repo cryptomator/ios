@@ -787,10 +787,11 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 	}
 
 	func testMoveOnlyRelistsItsSourceWhileItsItemIsBeingDeleted() async throws {
-		try await deleteItemWhileItsMoveIsPending(refusingTheMove: false) { adapter, fileIdentifier in
+		let deletedFiles = try await deleteItemWhileItsMoveIsPending(refusingTheMove: false) { adapter, fileIdentifier in
 			_ = try await adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
 		}
 
+		XCTAssertEqual(["/Folder/a.txt"], deletedFiles)
 		XCTAssertEqual([3], reparentTaskManagerMock.finishMoveReceivedInvocations.map(\.correspondingItem))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForAlsoNotifyingCalled)
@@ -798,30 +799,34 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 	}
 
 	func testRenameOnlyRelistsItsFolderWhileItsItemIsBeingDeleted() async throws {
-		try await deleteItemWhileItsMoveIsPending(refusingTheMove: false) { adapter, fileIdentifier in
+		let deletedFiles = try await deleteItemWhileItsMoveIsPending(refusingTheMove: false) { adapter, fileIdentifier in
 			_ = try await adapter.renameItem(withIdentifier: fileIdentifier, toName: "b.txt")
 		}
 
+		XCTAssertEqual(["/b.txt"], deletedFiles)
 		XCTAssertEqual([3], reparentTaskManagerMock.finishMoveReceivedInvocations.map(\.correspondingItem))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
 		XCTAssertEqual([[.rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 	}
 
-	func testRefusedMoveSignalsNothingWhileItsItemIsBeingDeleted() async throws {
-		try await deleteItemWhileItsMoveIsPending(refusingTheMove: true) { adapter, fileIdentifier in
+	func testRefusedMoveFailsTheDeletionAndShowsTheItemAtItsSourceWhileItIsBeingDeleted() async throws {
+		let deletedFiles = try await deleteItemWhileItsMoveIsPending(refusingTheMove: true) { adapter, fileIdentifier in
 			_ = try await adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
 		}
 
 		let restoredMetadata = try XCTUnwrap(reparentTaskManagerMock.associatedItemMetadata[3])
 		XCTAssertEqual("a.txt", restoredMetadata.name, "The refused move must have put the item back")
 		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, restoredMetadata.parentID)
-		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
+		XCTAssert(deletedFiles.isEmpty, "The deletion must not delete at the target")
+		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty)
+		XCTAssertNil(deletionTaskManagerMock.deletionTasks[3])
+		XCTAssertEqual([NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map(\.itemIdentifier))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForAlsoNotifyingCalled)
-		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+		XCTAssertEqual([[.rootContainer], [NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 	}
 
-	/// Seeds the file 3 named a.txt next to the folder 2 in the root, moves the file with `move`, deletes it while the move is pending, then lets the move finish.
-	private func deleteItemWhileItsMoveIsPending(refusingTheMove: Bool, move: (FileProviderAdapter, NSFileProviderItemIdentifier) async throws -> Void) async throws {
+	/// Seeds the file 3 named a.txt next to the folder 2 named Folder in the root, moves the file with `move`, deletes it while the move is pending, then lets the move finish. Returns the paths of the deleted files.
+	private func deleteItemWhileItsMoveIsPending(refusingTheMove: Bool, move: (FileProviderAdapter, NSFileProviderItemIdentifier) async throws -> Void) async throws -> [String] {
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)
 		metadataManagerMock.cachedMetadata[2] = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
@@ -838,7 +843,10 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 				throw CloudProviderError.invalidPath
 			}
 		}
-		provider.deleteFileResponse = { _ in }
+		let deletedFiles = OSAllocatedUnfairLock(initialState: [String]())
+		provider.deleteFileResponse = { cloudPath in
+			deletedFiles.withLock { $0.append(cloudPath.path) }
+		}
 		let adapter = createAdapter(provider: provider)
 		let fileIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
 
@@ -848,6 +856,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertNotNil(deletionTaskManagerMock.deletionTasks[3], "The deletion must be pending when the move finishes")
 		letMoveFinish.yield()
 		await adapter.awaitWorkflows()
+		return deletedFiles.withLock { $0 }
 	}
 
 	func testValidateItemName() throws {

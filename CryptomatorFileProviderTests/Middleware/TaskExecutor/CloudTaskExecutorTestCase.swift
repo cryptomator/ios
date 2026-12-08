@@ -517,7 +517,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard let itemMetadata = associatedItemMetadata[deletionTask.correspondingItem] else {
 				throw DBManagerError.missingItemMetadata
 			}
-			return DeletionTask(itemMetadata: itemMetadata, cloudPath: deletionTask.cloudPath)
+			return DeletionTask(taskRecord: deletionTask, itemMetadata: itemMetadata, cloudPath: deletionTask.cloudPath)
 		}
 	}
 

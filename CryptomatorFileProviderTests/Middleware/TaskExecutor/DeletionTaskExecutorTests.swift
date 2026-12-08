@@ -80,6 +80,35 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
 	}
 
+	func testItemMovedSinceDeletionIsNotDeleted() async throws {
+		let itemMetadata = ItemMetadata(id: 2, name: "TestFile", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
+		let taskRecord = try deletionTaskManagerMock.createTaskRecord(for: itemMetadata, cloudPath: CloudPath("/TestFile"))
+		let deletionTask = try deletionTaskManagerMock.getTask(for: taskRecord)
+		itemMetadata.name = "TestFile (1)"
+
+		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
+			guard case FileProviderAdapterError.itemMovedSinceDeletion = error else {
+				XCTFail("Threw the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssert(cloudProviderMock.deletedFiles.isEmpty, "Unexpected deletion in the cloud")
+		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
+	}
+
+	func testItemWhoseAncestorMovedIsDeletedAtItsQueuedPath() async throws {
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "Renamed", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
+		let itemMetadata = ItemMetadata(id: 2, name: "TestFile", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
+		let taskRecord = try deletionTaskManagerMock.createTaskRecord(for: itemMetadata, cloudPath: CloudPath("/Folder/TestFile"))
+		let deletionTask = try deletionTaskManagerMock.getTask(for: taskRecord)
+
+		try await taskExecutor.execute(task: deletionTask)
+		XCTAssertEqual(["/Folder/TestFile"], cloudProviderMock.deletedFiles)
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	}
+
 	func testFolderMissingInCloudCountsAsDeleted() async throws {
 		let provider = CloudProviderErrorMock()
 		provider.deleteFolderResponse = { _ in

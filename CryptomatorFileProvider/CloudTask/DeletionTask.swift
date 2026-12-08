@@ -9,6 +9,7 @@
 import CryptomatorCloudAccessCore
 
 struct DeletionTask: CloudTask {
+	let taskRecord: DeletionTaskRecord
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
 }

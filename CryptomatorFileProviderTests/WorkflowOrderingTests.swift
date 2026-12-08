@@ -267,7 +267,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 
 	private func makeDeletionTask(id: Int64, at cloudPath: CloudPath) -> DeletionTask {
 		let itemMetadata = ItemMetadata(id: id, name: cloudPath.lastPathComponent, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		return DeletionTask(itemMetadata: itemMetadata, cloudPath: cloudPath)
+		return DeletionTask(taskRecord: DeletionTaskRecord(correspondingItem: id, cloudPath: cloudPath, parentID: itemMetadata.parentID, itemType: itemMetadata.type), itemMetadata: itemMetadata, cloudPath: cloudPath)
 	}
 
 	private func makeUploadTask(id: Int64, at cloudPath: CloudPath) throws -> UploadTask {
