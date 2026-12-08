@@ -40,18 +40,18 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 		case .folder:
 			if let moveLeftoverLock = moveLeftoverLock {
 				try await moveLeftoverLock.lock.withFolderMutation(token: moveLeftoverLock.token, refusal: .folderDeletionLocked(name: itemMetadata.name)) { _ in
-					try await deleteFolderInLockedVault(itemMetadata, at: cloudPath)
+					try await deleteFolderConfirmingAbsence(itemMetadata, at: cloudPath)
 				}
 			} else {
-				try await provider.deleteFolder(at: cloudPath)
+				try await deleteFolderConfirmingAbsence(itemMetadata, at: cloudPath)
 			}
 		default:
 			throw FileProviderAdapterError.unsupportedItemType
 		}
 	}
 
-	/// The cleanup that runs before this delete can remove the folder's reference, so `itemNotFound` counts as deleted. A metadata read has to confirm it, because `deleteFolder` also throws `itemNotFound` for a folder that exists but can't be listed.
-	private func deleteFolderInLockedVault(_ itemMetadata: ItemMetadata, at cloudPath: CloudPath) async throws {
+	/// `itemNotFound` counts as deleted, because the folder can be gone already: the cloud never created a folder whose creation failed, and the cleanup that runs before a delete in a locked vault can remove its reference. A metadata read has to confirm it, because `deleteFolder` also throws `itemNotFound` for a folder that exists but can't be listed.
+	private func deleteFolderConfirmingAbsence(_ itemMetadata: ItemMetadata, at cloudPath: CloudPath) async throws {
 		do {
 			try await provider.deleteFolder(at: cloudPath)
 		} catch CloudProviderError.itemNotFound {

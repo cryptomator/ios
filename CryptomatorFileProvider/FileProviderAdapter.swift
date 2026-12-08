@@ -507,6 +507,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			markPackageSubtreeAsUploadError(folder, error: error)
 			throw error
 		}
+		// A pending deletion already removed the package from Files and its children from the cache.
+		if isDeletionPending(item.metadata) {
+			return
+		}
 		notificator?.signalUpdate(for: item)
 		await schedulePackageChildren(of: folder)
 	}
@@ -547,7 +551,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			itemMetadata.statusCode = .uploadError
 			try itemMetadataManager.updateMetadata(itemMetadata)
 			let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, error: error)
-			notificator?.signalUpdate(for: item)
+			signalUpdateUnlessDeletionIsPending(for: item)
 		} catch {
 			DDLogError("Marking folder \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
 		}
@@ -828,7 +832,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			DDLogError("Marking the creation of folder \(id) as failed itself failed with error: \(lookupError)")
 			return
 		}
-		// A folder deleted in the meantime has no row left to mark.
+		// A folder whose deletion already finished has no row left to mark.
 		if let itemMetadata = itemMetadata {
 			markFolderAsUploadError(itemMetadata, error: error)
 		}
@@ -874,7 +878,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 While the item's deletion is pending, the item itself is not signalled, because the deletion already removed it from Files and waits for the move to finish. The source is still listed again, unless a refused move put the item back there. The pending deletion names the target, so a listing of the source would then show the item again.
 	 */
 	private func signalMoveOutcome(_ item: FileProviderItem, of taskRecord: ReparentTaskRecord) {
-		if (try? hasPendingDeletion(item.metadata)) == true {
+		if isDeletionPending(item.metadata) {
 			let isBackAtSource = item.metadata.parentID == taskRecord.oldParentID && item.metadata.name == taskRecord.sourceCloudPath.lastPathComponent
 			if !isBackAtSource {
 				notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.oldParentID)])
@@ -1399,6 +1403,24 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
+	/// An accepted deletion already removed the item from Files, but its row stays until the deletion finishes. A signal would show it again.
+	private func signalUpdateUnlessDeletionIsPending(for item: FileProviderItem) {
+		if isDeletionPending(item.metadata) {
+			return
+		}
+		notificator?.signalUpdate(for: item)
+	}
+
+	/// A failed lookup counts as no pending deletion, because a wrongly shown item is less harmful than a stale one.
+	private func isDeletionPending(_ itemMetadata: ItemMetadata) -> Bool {
+		do {
+			return try hasPendingDeletion(itemMetadata)
+		} catch {
+			DDLogError("Looking up the pending deletion of item \(itemMetadata.id ?? -1) failed with error: \(error)")
+			return false
+		}
+	}
+
 	// MARK: Favorite Rank
 
 	public nonisolated func setFavoriteRank(_ favoriteRank: NSNumber?, forItemIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: (NSFileProviderItem?, Error?) -> Void) {
@@ -1563,7 +1585,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				if let onSuccess = onSuccess {
 					onSuccess(item)
 				} else {
-					self.notificator?.signalUpdate(for: item)
+					self.signalUpdateUnlessDeletionIsPending(for: item)
 				}
 			} catch {
 				// Domain and code only, because a `FileManager` error names the path it failed on.

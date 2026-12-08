@@ -73,6 +73,12 @@ class FileProviderItemTests: XCTestCase {
 		XCTAssertTrue(expectedError.isEqual(actualError))
 	}
 
+	func testFailedFolderKeepsAnUploadErrorWhenReadAgain() {
+		let metadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		let item = FileProviderItem(metadata: metadata, domainIdentifier: .test)
+		XCTAssertNotNil(item.uploadingError)
+	}
+
 	func testIsDownloadedOnlyForLocallyExistingFile() throws {
 		let cloudPath = CloudPath("/test.txt")
 		let metadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
@@ -175,6 +181,13 @@ class FileProviderItemTests: XCTestCase {
 		let cloudPath = CloudPath("/test")
 		let metadata = ItemMetadata(id: 2, name: "test", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let item = FileProviderItem(metadata: metadata, domainIdentifier: .test)
+		let userInfo = try XCTUnwrap(item.userInfo)
+		XCTAssertFalse(userInfo["enableRetryFailedUploadAction"] as? Bool ?? true)
+	}
+
+	func testRetryFailedUploadActionDisabledForFolder() throws {
+		let metadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		let item = FileProviderItem(metadata: metadata, domainIdentifier: .test, error: NSFileProviderError(.serverUnreachable)._nsError)
 		let userInfo = try XCTUnwrap(item.userInfo)
 		XCTAssertFalse(userInfo["enableRetryFailedUploadAction"] as? Bool ?? true)
 	}

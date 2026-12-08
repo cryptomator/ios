@@ -80,6 +80,49 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
 	}
 
+	func testFolderMissingInCloudCountsAsDeleted() async throws {
+		let provider = CloudProviderErrorMock()
+		provider.deleteFolderResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		provider.fetchItemMetadataResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, moveLeftoverLock: nil)
+		try await taskExecutor.execute(task: createFolderDeletionTask())
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+	}
+
+	func testUnlistableFolderIsNotDeletedWithoutLock() async throws {
+		let provider = CloudProviderErrorMock()
+		provider.deleteFolderResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+		}
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, moveLeftoverLock: nil)
+		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: createFolderDeletionTask())) { error in
+			XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+		}
+		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
+	}
+
+	func testFolderIsNotDeletedWhenItsAbsenceCannotBeConfirmed() async throws {
+		let provider = CloudProviderErrorMock()
+		provider.deleteFolderResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		provider.fetchItemMetadataResponse = { _ in
+			throw CloudProviderError.noInternetConnection
+		}
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, moveLeftoverLock: nil)
+		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: createFolderDeletionTask())) { error in
+			XCTAssertEqual(.noInternetConnection, error as? CloudProviderError)
+		}
+		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected removal of ItemMetadata")
+	}
+
 	// MARK: - Move Leftover Lock
 
 	func testFolderDeleteIsRefusedWhenLockIsUnreadable() async throws {
