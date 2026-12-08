@@ -1026,14 +1026,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
 		do {
 			try deletionTaskManager.removeTaskRecord(taskRecord)
-			// A listing during the deletion flagged the row as maybe outdated, so its cleanup would remove the restored item.
 			let itemMetadata = try getCachedMetadata(for: itemIdentifier)
-			itemMetadata.isMaybeOutdated = false
-			try itemMetadataManager.updateMetadata(itemMetadata)
-			try notificator?.signalUpdate(for: item(for: itemIdentifier))
+			// Before the row update, so that the folder is listed again even when that update or rebuilding the item throws.
 			if !taskRecord.matchesPosition(of: itemMetadata) {
 				notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.parentID)])
 			}
+			// A listing during the deletion flagged the row as maybe outdated, so its cleanup would remove the restored item.
+			itemMetadata.isMaybeOutdated = false
+			try itemMetadataManager.updateMetadata(itemMetadata)
+			try notificator?.signalUpdate(for: item(for: itemIdentifier))
 		} catch {
 			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
 		}

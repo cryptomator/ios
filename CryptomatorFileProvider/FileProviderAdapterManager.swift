@@ -307,10 +307,13 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		}
 		vaultManager.providerShouldUpdate(forVaultUID: domainIdentifier.rawValue)
 		adapterCache.removeItem(identifier: domainIdentifier)
+		let notificatorLookup = Result { try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: "")) }
+		// Before removing the cached masterkey, so that the logged changes and the item names in them go even when that removal throws. A failed lookup is thrown only after the removal, so that it never keeps the masterkey cached.
+		if case let .success(notificator) = notificatorLookup {
+			notificator.expireContainerChanges()
+		}
 		try masterkeyCacheManager.removeCachedMasterkey(forVaultUID: domainIdentifier.rawValue)
-		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))
-		notificator.expireContainerChanges()
-		notificator.refreshWorkingSet()
+		try notificatorLookup.get().refreshWorkingSet()
 	}
 
 	private func unsynchronizedForceLockVault(with domainIdentifier: NSFileProviderDomainIdentifier) {

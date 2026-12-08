@@ -407,6 +407,19 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual(1, fileProviderNotificatorMock.refreshWorkingSetCallsCount)
 	}
 
+	func testLockVaultExpiresContainerChangesIfRemovingTheMasterkeyFailed() {
+		masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDThrowableError = ErrorMock.test
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertFalse(fileProviderNotificatorMock.refreshWorkingSetCalled, "The masterkey removal must have thrown")
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
+	}
+
+	func testLockVaultRemovesTheMasterkeyIfTheNotificatorLookupFailed() {
+		notificatorManagerMock.getFileProviderNotificatorForThrowableError = ErrorMock.test
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
+	}
+
 	func testGracefulLockVaultDisablesMaintenanceModeIfLockFailed() {
 		let maintenanceManagerMock = MaintenanceManagerMock()
 		masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDThrowableError = ErrorMock.test
