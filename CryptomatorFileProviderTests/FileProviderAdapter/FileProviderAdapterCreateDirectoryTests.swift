@@ -32,7 +32,7 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(fileProviderItem.metadata, try metadataManagerMock.cachedMetadata[XCTUnwrap(fileProviderItem.metadata.id)])
 	}
 
-	func testFailedCreationSignalsTheCollisionRenameItSaved() async throws {
+	func testFailedCreationMarksTheCollisionRenameItSavedAsFailed() async throws {
 		metadataManagerMock = CopyingMetadataManagerMock()
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)
@@ -56,6 +56,11 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(placeholderItem.itemIdentifier, signalledItem.itemIdentifier)
 		XCTAssertEqual("Reports", placeholderItem.filename)
 		XCTAssert(signalledItem.filename.hasPrefix("Reports ("), "Signalled the name \(signalledItem.filename) instead of the saved rename")
+		XCTAssertEqual(.uploadError, signalledItem.metadata.statusCode)
+		XCTAssertNotNil(signalledItem.uploadingError)
+		let savedRow = try XCTUnwrap(metadataManagerMock.getCachedMetadata(for: XCTUnwrap(signalledItem.metadata.id)))
+		XCTAssertEqual(.uploadError, savedRow.statusCode)
+		XCTAssertEqual(signalledItem.filename, savedRow.name)
 	}
 
 	/// Hands out copies, as the database decodes a fresh row for every read, so that a rename saved through one instance doesn't show through another.

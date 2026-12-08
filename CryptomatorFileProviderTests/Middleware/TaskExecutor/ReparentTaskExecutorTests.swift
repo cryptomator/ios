@@ -87,10 +87,24 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	func testMoveStillSucceedsWhenTheUploadRecordLookupFails() async throws {
 		let reparentTask = try createReparentTask(type: .file)
 		uploadTaskManagerMock.getTaskRecordForThrowableError = CloudTaskTestError.correctPassthrough
+		let localURL = URL(fileURLWithPath: "/cached/Moved")
+		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
 
 		let item = try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)
 		XCTAssertNil(item.error)
+		XCTAssertEqual(localURL, item.localURL, "Dropped the cached file info it could read")
 		assertFinished(reparentTask, returning: item)
+	}
+
+	func testMovedItemCarriesItsUploadErrorWhenTheCachedFileLookupFails() async throws {
+		let reparentTask = try createReparentTask(type: .file)
+		cachedFileManagerMock.getLocalCachedFileInfoForThrowableError = CloudTaskTestError.correctPassthrough
+		let uploadError = NSFileProviderError(.serverUnreachable) as NSError
+		uploadTaskManagerMock.getTaskRecordForReturnValue = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: uploadError.code, uploadErrorDomain: uploadError.domain, uploadStartedAt: nil)
+
+		let item = try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)
+		XCTAssertEqual(uploadError, item.error as NSError?)
+		XCTAssertNil(item.localURL)
 	}
 
 	func testMovedItemCarriesItsRecordedUploadError() async throws {

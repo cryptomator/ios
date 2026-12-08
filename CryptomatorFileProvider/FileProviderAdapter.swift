@@ -201,7 +201,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				let item = localItemImportResult.item
 				let itemID = item.metadata.id!
 				completionHandler(item, nil)
-				self.startWorkflow(localItemImportResult.uploadWorkflow, for: item.itemIdentifier, onFailure: {
+				self.startWorkflow(localItemImportResult.uploadWorkflow, for: item.itemIdentifier, onFailure: { _ in
 					self.recordUploadFailure(ofItemWithID: itemID)
 				})
 			}
@@ -530,7 +530,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	/// Marks the descendants too, because nothing schedules them once their folder failed.
 	private func markPackageSubtreeAsUploadError(_ folder: ImportedPackageFolder, error: Error) {
-		markPackageFolderAsUploadError(folder.itemMetadata, error: error)
+		markFolderAsUploadError(folder.itemMetadata, error: error)
 		for child in folder.children {
 			switch child {
 			case let .file(itemMetadata, _):
@@ -542,14 +542,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// `markUploadAsError` cannot be used, because it creates an `UploadTaskRecord`, which only a file may have.
-	private func markPackageFolderAsUploadError(_ itemMetadata: ItemMetadata, error: Error) {
+	private func markFolderAsUploadError(_ itemMetadata: ItemMetadata, error: Error) {
 		do {
 			itemMetadata.statusCode = .uploadError
 			try itemMetadataManager.updateMetadata(itemMetadata)
 			let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, error: error)
 			notificator?.signalUpdate(for: item)
 		} catch {
-			DDLogError("Package import: marking folder \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
+			DDLogError("Marking folder \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
 		}
 	}
 
@@ -731,7 +731,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
 			return
 		}
-		startWorkflow(workflow, for: itemIdentifier, onFailure: {
+		startWorkflow(workflow, for: itemIdentifier, onFailure: { _ in
 			self.recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
 		})
 	}
@@ -812,20 +812,25 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			let workflow = self.workflowFactory.createWorkflow(for: task)
 			completionHandler(placeholderItem, nil)
-			self.startWorkflow(workflow, for: placeholderItem.itemIdentifier, onFailure: {
-				self.signalSavedItem(withIdentifier: placeholderItem.itemIdentifier)
+			let folderID = placeholderItem.metadata.id!
+			self.startWorkflow(workflow, for: placeholderItem.itemIdentifier, onFailure: { error in
+				self.markFolderCreationAsFailed(ofFolderWithID: folderID, error: error)
 			})
 		}
 	}
 
-	/// A failed folder creation can have saved a collision rename before it failed, which Files only learns from the saved row.
-	private func signalSavedItem(withIdentifier identifier: NSFileProviderItemIdentifier) {
+	/// Reads the row back instead of marking the placeholder, because a failed folder creation can have saved a collision rename before it failed. Files learns that name only from the signalled item.
+	private func markFolderCreationAsFailed(ofFolderWithID id: Int64, error: Error) {
+		let itemMetadata: ItemMetadata?
 		do {
-			try notificator?.signalUpdate(for: item(for: identifier))
-		} catch let error as NSFileProviderError where error.code == .noSuchItem {
+			itemMetadata = try itemMetadataManager.getCachedMetadata(for: id)
+		} catch let lookupError {
+			DDLogError("Marking the creation of folder \(id) as failed itself failed with error: \(lookupError)")
 			return
-		} catch {
-			DDLogError("Signalling the saved state of item \(identifier) failed with error: \(error)")
+		}
+		// A folder deleted in the meantime has no row left to mark.
+		if let itemMetadata = itemMetadata {
+			markFolderAsUploadError(itemMetadata, error: error)
 		}
 	}
 
@@ -858,7 +863,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let taskRecord = result.reparentTaskRecord
 		startWorkflow(workflow, for: itemIdentifier, onSuccess: { item in
 			self.signalMoveOutcome(item, of: taskRecord)
-		}, onFailure: {
+		}, onFailure: { _ in
 			self.reconcileFailedMove(taskRecord)
 		})
 	}
@@ -985,6 +990,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		let workflow = workflowFactory.createWorkflow(for: deletionTask)
+		// Only now, because Files keeps a refused item and may still need its pending updates.
+		forgetItems([taskRecord.correspondingItem])
 		completionHandler(nil)
 		start(for: itemIdentifier) {
 			do {
@@ -1040,7 +1047,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
 		let cloudPath = try itemMetadataManager.getCloudPath(for: itemMetadata.id!)
 		let removedDescendantIDs = try deleteItemHelper.removeItemFromCache(itemMetadata)
-		forgetItems([itemMetadata.id!] + removedDescendantIDs)
+		forgetItems(removedDescendantIDs)
 		return try deletionTaskManager.createTaskRecord(for: itemMetadata, cloudPath: cloudPath)
 	}
 
@@ -1549,7 +1556,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// Signals the resulting item unless `onSuccess` takes it.
-	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier, onSuccess: (@MainActor (FileProviderItem) -> Void)? = nil, onFailure: (@MainActor () -> Void)? = nil) {
+	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier, onSuccess: (@MainActor (FileProviderItem) -> Void)? = nil, onFailure: (@MainActor (Error) -> Void)? = nil) {
 		start(for: identifier) {
 			do {
 				let item = try await self.scheduler.schedule(workflow)
@@ -1562,7 +1569,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				// Domain and code only, because a `FileManager` error names the path it failed on.
 				let error = error as NSError
 				DDLogError("Workflow for identifier: \(identifier) failed with \(error.domain) \(error.code)")
-				onFailure?()
+				onFailure?(error)
 			}
 		}
 	}

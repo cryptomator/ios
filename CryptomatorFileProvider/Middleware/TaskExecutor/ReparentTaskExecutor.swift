@@ -83,17 +83,20 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return makeItem(for: itemMetadata)
 	}
 
-	/// Falls back to an item without local state when reading that state fails, because the move's outcome is already saved.
+	/// Leaves out what it cannot read instead of throwing, because the move's outcome is already saved.
 	/// Carries a failed upload's error, because Files offers Retry on an `.uploadError` item only together with the error.
 	private func makeItem(for itemMetadata: ItemMetadata) -> FileProviderItem {
-		let localCachedFileInfo: LocalCachedFileInfo?
-		let uploadError: Error?
+		var localCachedFileInfo: LocalCachedFileInfo?
 		do {
 			localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
+		} catch {
+			DDLogError("Getting the cached file info of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
+		}
+		var uploadError: Error?
+		do {
 			uploadError = try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError
 		} catch {
-			DDLogError("Getting the local state of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
-			return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier)
+			DDLogError("Getting the upload task of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
 		}
 		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
 	}

@@ -479,8 +479,12 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	class DeletionTaskManagerMock: DeletionTaskManager, @unchecked Sendable {
 		var deletionTasks = [Int64: DeletionTaskRecord]()
 		var associatedItemMetadata = [Int64: ItemMetadata]()
+		var createTaskRecordThrowableError: Error?
 
 		func createTaskRecord(for item: ItemMetadata, cloudPath: CloudPath) throws -> DeletionTaskRecord {
+			if let error = createTaskRecordThrowableError {
+				throw error
+			}
 			let deletionTask = DeletionTaskRecord(correspondingItem: item.id!, cloudPath: cloudPath, parentID: item.parentID, itemType: item.type)
 			deletionTasks[item.id!] = deletionTask
 			associatedItemMetadata[item.id!] = item
