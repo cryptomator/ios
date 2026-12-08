@@ -75,6 +75,11 @@
 "changePassword.header.newPasswordConfirmation.title" = "Подтвердите новый пароль.";
 "changePassword.progress" = "Изменение пароля…";
 
+"chooseCloud.section.moreCloudServices" = "Облачные сервисы";
+"chooseCloud.section.s3Services" = "Сервисы S3";
+"chooseCloud.section.webDAVServices" = "Сервисы WebDAV";
+"chooseCloud.section.yourServices" = "Ваши сервисы";
+
 "chooseFolder.emptyFolder.footer" = "Папка пуста";
 "chooseFolder.createNewFolder.header.title" = "Выберите имя для папки.";
 "chooseFolder.createNewFolder.cells.name" = "Имя папки";
@@ -233,6 +238,7 @@
 "purchase.unlockedFullVersion.message" = "Теперь у вас полная версия Cryptomator. Удачного шифрования!";
 "purchase.unlockedFullVersion.title" = "Спасибо!";
 "purchase.error.paymentNotAllowed" = "Покупки внутри приложения не разрешены на этом устройстве. Проверьте настройки экранного времени в разделе ограничений конфиденциальности и контента.";
+"purchase.error.unknown" = "Покупка в App Store недоступна по неизвестной причине. Повторите попытку позже.\n\nЕсли эта ошибка повторится, попробуйте перезапустить устройство или выйти и войти в аккаунт Apple ID в настройках iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "У вас есть активная подписка";
 "purchase.lifetime.hasSubscription.alert.message" = "После покупки бессрочной лицензии отмените годовую подписку, чтобы не оплачивать их обе.";
 "purchase.lifetime.hasSubscription.hint" = "Отмените подписку после покупки, чтобы избежать двойных платежей.";
@@ -310,11 +316,19 @@
 "s3Authentication.accountID" = "ID аккаунта";
 "s3Authentication.endpointName" = "Имя конечной точки";
 "s3Authentication.otherChoice" = "Другие…";
+"s3Authentication.example" = "например %@";
+"s3Authentication.forcePathStyle" = "Принудительный доступ к путям";
+"s3Authentication.forcePathStyle.footer" = "Включите, если сервер принимает только бакет в URL-пути, как это делают некоторые настройки MinIO, Garage или Ceph. В противном случае Cryptomator автоматически выбирает стиль адресации.";
 "s3Authentication.error.invalidCredentials" = "Неверные учётные данные.";
 "s3Authentication.error.invalidEndpoint" = "Предоставленная конечная точка не соответствует формату URL.";
+"s3Authentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
+"s3Authentication.error.invalidAccountID" = "Некорректный ID аккаунта.";
+"s3Authentication.error.invalidRegion" = "Некорректный регион.";
+"s3Authentication.error.invalidEndpointName" = "Некорректное имя конечной точки.";
 "s3Authentication.hint.akamai" = "Имя конечной точки см. в сведениях о вашем сегменте, перед .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Создайте ключ приложения и используйте его keyID как ключ доступа, а ApplicationKey - как секретный ключ. Мастер-ключ приложения не работает.";
 "s3Authentication.hint.cloudflareR2" = "Создайте токен API R2, чтобы получить ключ доступа и секретный ключ. Для групп с юрисдикцией требуется подключение S3.";
+"s3Authentication.hint.googleCloudStorage" = "Создайте ключ HMAC в \"Облачное хранилище > Настройки > Совместимость\" и используйте его ID доступа как ключ доступа.";
 "s3Authentication.hint.storj" = "Создайте учётные данные S3 в консоли Storj для получения ключа доступа и секретного ключа.";
 "s3Authentication.hint.vultr" = "Имя конечной точки см. в имени хоста хранилища объектов, перед .vultrobjects.com.";
 
@@ -341,6 +355,8 @@
 
 "upgrade.title" = "Предложения по обновлению";
 "upgrade.notEligible.alert.title" = "Ошибка обновления";
+"upgrade.notEligible.alert.supportMessage" = "Купили Cryptomator 1.x? Отправьте нам квитанцию в App Store, и мы поможем вам получить бесплатное обновление.";
+"upgrade.notEligible.alert.contactSupport" = "Поддержка";
 "upgrade.info" = "Спасибо за доверие к Cryptomator с первой его версии. Как преданный пользователь, вы имеете право на бесплатное обновление.";
 
 "urlSession.error.httpError.401" = "Неверное имя пользователя и/или пароль.";
@@ -407,6 +423,10 @@
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Версия хранилища %ld не поддерживается. Это хранилище было создано в устаревшей или более новой версии Cryptomator.";
 
 "webDAVAuthentication.contract" = "Договор";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "Эти URL и логин уже используются другой учётной записью.";
+"webDAVAuthentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
+"webDAVAuthentication.error.invalidSpaceID" = "Некорректный ID раздела.";
+"webDAVAuthentication.error.notWebDAVFolder" = "Этот адрес не является папкой WebDAV. Проверьте адрес или выберите провайдера из сервисов WebDAV в списке облачных сервисов.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Если двухфакторная аутентификация включена, создайте пароль приложения и используйте его вместо пароля учётной записи.";
 "webDAVAuthentication.hint.disroot" = "Используйте логин Disroot, или адрес электронной почты, если вы используете свой собственный домен. Если включена двухфакторная аутентификация, создайте пароль приложения и используйте его вместо пароля учётной записи.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Если включена двухфакторная аутентификация, добавьте текущий одноразовый код к паролю. Код действителен в течение 30 минут.";
@@ -415,12 +435,16 @@
 "webDAVAuthentication.hint.kDrive" = "WebDAV недоступен на бесплатном плане.";
 "webDAVAuthentication.hint.koofr" = "Создайте пароль приложения в своей учётной записи Koofr и используйте его вместо пароля учётной записи.";
 "webDAVAuthentication.hint.magentaCloud" = "Создайте пароль для протокола WebDAV в настройках MagentaCLOUD и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.openCloud" = "Создайте токен приложения в настройках и используйте его в качестве пароля. ID пространства находится в информационной панели.";
 "webDAVAuthentication.httpConnection.alert.title" = "Использовать HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Протокол HTTP небезопасен. Рекомендуем использовать HTTPS. Продолжайте с HTTP, только если вы понимаете риски.";
 "webDAVAuthentication.httpConnection.change" = "Изменить на HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Оставить HTTP";
 "webDAVAuthentication.server" = "Адрес сервера";
 "webDAVAuthentication.spaceID" = "ID области";
+"webDAVAuthentication.wrongPath.alert.title" = "Не папка WebDAV";
+"webDAVAuthentication.wrongPath.alert.message" = "Этот адрес принадлежит серверу %@, но не является папкой сервера WebDAV. Подключиться к его папке WebDAV?";
+"webDAVAuthentication.wrongPath.alert.retry" = "Использовать %@";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Похоже, сервер не совместим с WebDAV. Проверьте, правильно ли указан URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Сертификат этого сервера ненадёжен. Возможно, вам придётся добавить это подключение WebDAV ещё раз.";
