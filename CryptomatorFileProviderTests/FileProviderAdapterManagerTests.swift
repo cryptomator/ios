@@ -89,6 +89,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual(1, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCallsCount)
 		XCTAssertEqual(vaultUID, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDReceivedArguments?.vaultUID)
 		try assertLastUsedDateSet()
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
 	}
 
 	func testGetAdapterNotCachedAutoUnlockVaultManagerFailed() throws {
@@ -402,7 +403,21 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 		XCTAssertEqual(1, notificatorManagerMock.getFileProviderNotificatorForCallsCount)
 		XCTAssertEqual(domain.identifier, notificatorManagerMock.getFileProviderNotificatorForReceivedDomain?.identifier)
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
 		XCTAssertEqual(1, fileProviderNotificatorMock.refreshWorkingSetCallsCount)
+	}
+
+	func testLockVaultExpiresContainerChangesIfRemovingTheMasterkeyFailed() {
+		masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDThrowableError = ErrorMock.test
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertFalse(fileProviderNotificatorMock.refreshWorkingSetCalled, "The masterkey removal must have thrown")
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
+	}
+
+	func testLockVaultRemovesTheMasterkeyIfTheNotificatorLookupFailed() {
+		notificatorManagerMock.getFileProviderNotificatorForThrowableError = ErrorMock.test
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 	}
 
 	func testGracefulLockVaultDisablesMaintenanceModeIfLockFailed() {
@@ -528,6 +543,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual(domain.identifier, cacheItemIdentifierReceivedArguments.identifier)
 
 		try assertLastUsedDateSet()
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
 	}
 
 	func testUnlockVaultWithKekVaultManagerFailed() {
@@ -644,5 +660,19 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertFalse(maintenanceManagerMock.disableMaintenanceModeCalled)
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 		XCTAssert(cache.isEmpty)
+	}
+
+	func testPerformWhileUnlockedRunsOnlyForAnUnlockedVault() {
+		var cache = [domain.identifier: AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: MaintenanceManagerMock(), workingSetObserver: workingSetObservationMock)]
+		adapterCacheMock.getItemIdentifierClosure = { return cache[$0] }
+		adapterCacheMock.removeItemIdentifierClosure = { cache[$0] = nil }
+		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = false
+		var bodyRunCount = 0
+		XCTAssert(fileProviderAdapterManager.performWhileUnlocked(domainIdentifier: domain.identifier) { bodyRunCount += 1 })
+		XCTAssertEqual(1, bodyRunCount)
+
+		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
+		XCTAssertFalse(fileProviderAdapterManager.performWhileUnlocked(domainIdentifier: domain.identifier) { bodyRunCount += 1 })
+		XCTAssertEqual(1, bodyRunCount)
 	}
 }

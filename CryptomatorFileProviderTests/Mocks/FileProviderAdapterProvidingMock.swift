@@ -48,6 +48,25 @@ final class FileProviderAdapterProvidingMock: FileProviderAdapterProviding {
 		getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorReceivedInvocations.append((domain: domain, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator))
 		return try getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorClosure.map({ try $0(domain, dbPath, delegate, notificator, taskRegistrator) }) ?? getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorReturnValue
 	}
+
+	// MARK: - performWhileUnlocked
+
+	var performWhileUnlockedDomainIdentifierCallsCount = 0
+	var performWhileUnlockedDomainIdentifierCalled: Bool {
+		performWhileUnlockedDomainIdentifierCallsCount > 0
+	}
+
+	var performWhileUnlockedDomainIdentifierReceivedDomainIdentifier: NSFileProviderDomainIdentifier?
+	var performWhileUnlockedDomainIdentifierReceivedInvocations: [NSFileProviderDomainIdentifier] = []
+	var performWhileUnlockedDomainIdentifierReturnValue: Bool!
+	var performWhileUnlockedDomainIdentifierClosure: ((NSFileProviderDomainIdentifier, () -> Void) -> Bool)?
+
+	func performWhileUnlocked(domainIdentifier: NSFileProviderDomainIdentifier, _ body: () -> Void) -> Bool {
+		performWhileUnlockedDomainIdentifierCallsCount += 1
+		performWhileUnlockedDomainIdentifierReceivedDomainIdentifier = domainIdentifier
+		performWhileUnlockedDomainIdentifierReceivedInvocations.append(domainIdentifier)
+		return performWhileUnlockedDomainIdentifierClosure.map({ $0(domainIdentifier, body) }) ?? performWhileUnlockedDomainIdentifierReturnValue
+	}
 }
 
 // swiftlint:enable all

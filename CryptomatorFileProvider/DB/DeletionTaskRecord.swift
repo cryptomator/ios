@@ -27,6 +27,10 @@ extension DeletionTaskRecord {
 	var itemMetadata: QueryInterfaceRequest<ItemMetadata> {
 		request(for: DeletionTaskRecord.itemMetadata)
 	}
+
+	func matchesPosition(of itemMetadata: ItemMetadata) -> Bool {
+		return parentID == itemMetadata.parentID && cloudPath.lastPathComponent == itemMetadata.name
+	}
 }
 
 extension DeletionTaskRecord: PersistableRecord {

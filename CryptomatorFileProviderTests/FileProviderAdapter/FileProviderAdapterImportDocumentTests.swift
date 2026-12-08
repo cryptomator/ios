@@ -146,7 +146,8 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let fileContent = "TestContent"
 		try fileContent.write(to: fileURL, atomically: true, encoding: .utf8)
 
-		let adapter = createFullyMockedAdapter()
+		// Keeps the upload pending, because a failed one would record its failure on the metadata the mock shares with the returned item.
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
 		let importedItem = try await adapter.importDocument(at: fileURL, toParentItemIdentifier: .rootContainer)
 
 		let item = try XCTUnwrap(importedItem, "Item is nil")
@@ -166,6 +167,35 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		// Check that the correct uploadTask was created
 		XCTAssertEqual([itemID], uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.id })
 		assertLocalURLProviderCalledWithItemID()
+	}
+
+	/// Without an error code, the task record would count as a running upload.
+	func testImportDocumentRecordsAFailedUpload() async throws {
+		try cacheRootItemMetadata()
+		let fileURL = try createFileToImport()
+		let adapter = createFullyMockedAdapter()
+
+		_ = try await adapter.importDocument(at: fileURL, toParentItemIdentifier: .rootContainer)
+		await adapter.awaitWorkflows()
+
+		assertUploadFailureRecorded(forItemWithID: itemID)
+	}
+
+	func testUploadFileRecordsAFailedUpload() async throws {
+		try cacheRootItemMetadata()
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: itemID, name: "Edited.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false))
+		let adapter = createFullyMockedAdapter()
+
+		adapter.uploadFile(taskRecord: UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()), itemIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID))
+		await adapter.awaitWorkflows()
+
+		assertUploadFailureRecorded(forItemWithID: itemID)
+	}
+
+	private func assertUploadFailureRecorded(forItemWithID id: Int64, file: StaticString = #filePath, line: UInt = #line) {
+		let recordedFailure = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedArguments
+		XCTAssertEqual(id, recordedFailure?.id, "No error code was recorded on the task record", file: file, line: line)
+		XCTAssertEqual(NSFileProviderErrorDomain, recordedFailure?.uploadErrorDomain, file: file, line: line)
 	}
 
 	/// The Files app is told the import failed, so an item left behind would upload what the user believes was never imported.

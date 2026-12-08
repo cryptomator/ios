@@ -86,7 +86,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		}
 		let itemMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 
-		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DeletionTask(itemMetadata: itemMetadata, cloudPath: CloudPath("/Folder"))))
+		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DeletionTask(taskRecord: DeletionTaskRecord(correspondingItem: 2, cloudPath: CloudPath("/Folder"), parentID: itemMetadata.parentID, itemType: itemMetadata.type), itemMetadata: itemMetadata, cloudPath: CloudPath("/Folder"))))
 		assertNotMarked()
 	}
 

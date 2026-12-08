@@ -255,11 +255,11 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 	}
 
 	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider and it signals updates.
-	func createAdapter(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration? = nil) -> FileProviderAdapter {
+	func createAdapter(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration? = nil, notificator: FileProviderItemUpdateDelegate? = nil) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: moveLeftoverLock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: notificator ?? fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: moveLeftoverLock)
 		}
 	}
 }

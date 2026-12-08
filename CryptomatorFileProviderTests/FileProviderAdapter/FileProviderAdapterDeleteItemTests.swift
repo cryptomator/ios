@@ -179,6 +179,32 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 
 	// MARK: - Cloud Deletion
 
+	func testDeleteForgetsTheItemWithItsDescendantsAndAgainOnceDeleted() async throws {
+		let folderIdentifier = try cacheItem(type: .folder)
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		let provider = CloudProviderErrorMock()
+		provider.deleteFolderResponse = { _ in }
+		let adapter = createAdapter(provider: provider)
+
+		try await adapter.deleteItem(withIdentifier: folderIdentifier)
+		await adapter.awaitWorkflows()
+
+		let childIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
+		XCTAssertEqual([[childIdentifier], [folderIdentifier], [folderIdentifier]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+	}
+
+	func testRefusedDeleteForgetsOnlyTheDescendantsItRemoved() async throws {
+		let folderIdentifier = try cacheItem(type: .folder)
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		deletionTaskManagerMock.createTaskRecordThrowableError = CloudTaskTestError.correctPassthrough
+		let adapter = createAdapter(provider: CloudProviderErrorMock())
+
+		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: folderIdentifier))
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([[NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+	}
+
 	func testFailedCloudDeleteSignalsItemAgain() async throws {
 		let itemIdentifier = try cacheItem(type: .file)
 		let provider = CloudProviderErrorMock()

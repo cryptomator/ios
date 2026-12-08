@@ -101,23 +101,36 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	 - Precondition: The passed `taskItemMetadata` has already been stored in the database, i.e. it has an `id`.
 	 - Postcondition: `itemMetadata.statusCode == .isUploaded && itemMetadata.isPlaceholderItem == false`.
-	 - Postcondition: If the file sizes (local & cloud) do not match, there is no more a local file under the `localURL` and no `LocalCachedFileInfo` entry for the `itemMetadata.id`.
-	 - Postcondition: If the file sizes (local & cloud) match, the `lastModifiedDate` from the cloud was stored together with the `localURL` as `LocalCachedFileInfo` in the database for the `itemMetadata.id`.
+	 - Postcondition: The task record of the upload was removed.
+	 - Postcondition: If the file sizes (local & cloud) do not match, there is no more a local file under the `localURL` and no `LocalCachedFileInfo` entry for the `itemMetadata.id`, unless removing them failed.
+	 - Postcondition: If the file sizes (local & cloud) match, the `lastModifiedDate` from the cloud was stored together with the `localURL` as `LocalCachedFileInfo` in the database for the `itemMetadata.id`, unless storing it failed.
+	 - Postcondition: Once the metadata and the task record removal are saved, nothing throws: a failed cache step is only logged.
 	 */
 	func uploadPostProcessing(taskItemMetadata: ItemMetadata, cloudItemMetadata: CloudItemMetadata, localURL: URL, localFileSizeBeforeUpload: Int?) throws -> FileProviderItem {
 		taskItemMetadata.statusCode = .isUploaded
 		taskItemMetadata.isPlaceholderItem = false
 		taskItemMetadata.lastModifiedDate = cloudItemMetadata.lastModifiedDate
 		taskItemMetadata.size = cloudItemMetadata.size
+		// If either of the next two steps fails, the task record is still in place, so `handleUploadError` records the failure as a retryable upload error.
 		try itemMetadataManager.updateMetadata(taskItemMetadata)
 		try uploadTaskManager.removeTaskRecord(for: taskItemMetadata)
 		if localFileSizeBeforeUpload == cloudItemMetadata.size {
 			DDLogInfo("uploadPostProcessing: received cloudItemMetadata seem to be correct: localSize = \(localFileSizeBeforeUpload ?? -1); cloudItemSize = \(cloudItemMetadata.size ?? -1)")
-			try cachedFileManager.cacheLocalFileInfo(for: taskItemMetadata.id!, localURL: localURL, lastModifiedDate: cloudItemMetadata.lastModifiedDate)
-			return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
+			do {
+				try cachedFileManager.cacheLocalFileInfo(for: taskItemMetadata.id!, localURL: localURL, lastModifiedDate: cloudItemMetadata.lastModifiedDate)
+				return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
+			} catch let error as NSError {
+				// Keeps the cached file, because an edit registered during the upload may own those bytes, and no task record protects them anymore. The next open checks it against the cloud.
+				DDLogError("uploadPostProcessing: caching the local file info of item \(taskItemMetadata.id ?? -1) failed with \(error.domain) \(error.code)")
+				return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier)
+			}
 		} else {
 			DDLogInfo("uploadPostProcessing: received cloudItemMetadata do not belong to the version that was uploaded - size differs!")
-			try cachedFileManager.removeCachedFile(for: taskItemMetadata.id!)
+			do {
+				try cachedFileManager.removeCachedFile(for: taskItemMetadata.id!)
+			} catch let error as NSError {
+				DDLogError("uploadPostProcessing: removing the outdated cached file of item \(taskItemMetadata.id ?? -1) failed with \(error.domain) \(error.code)")
+			}
 			return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier)
 		}
 	}

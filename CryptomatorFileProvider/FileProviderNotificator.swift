@@ -12,22 +12,32 @@ import Foundation
 
 public protocol FileProviderNotificatorType: FileProviderItemUpdateDelegate {
 	var currentSyncAnchor: Data { get }
+	var currentContainerSyncAnchor: Data { get }
 	func invalidatedWorkingSet()
 	func getItemIdentifiersToDeleteFromWorkingSet() -> [NSFileProviderItemIdentifier]
-	func popDeleteContainerItemIdentifiers() -> [NSFileProviderItemIdentifier]
 	func popUpdateWorkingSetItems() -> [NSFileProviderItem]
-	func popUpdateContainerItems() -> [NSFileProviderItem]
+	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges
+	func expireContainerChanges()
+}
+
+public enum ContainerChanges {
+	case expired
+	case changes([NSFileProviderItem], anchor: Data)
 }
 
 /// @unchecked Sendable: state confined to `queue`
 public final class FileProviderNotificator: FileProviderNotificatorType, @unchecked Sendable {
-	private var signalDeleteContainerItemIdentifier = Set<NSFileProviderItemIdentifier>()
-	private var signalUpdateContainerItem = [NSFileProviderItemIdentifier: NSFileProviderItem]()
 	private var signalDeleteWorkingSetItemIdentifier = Set<NSFileProviderItemIdentifier>()
 	private var signalUpdateWorkingSetItem = [NSFileProviderItemIdentifier: NSFileProviderItem]()
+	private static let changeLogCapacity = 1000
+	private var epoch = UUID()
+	private var generation: UInt64 = 0
+	/// Every entry with a generation above it is still in `changeLog`, unless `forgetItems(withIdentifiers:)` removed it.
+	private var floor: UInt64 = 0
+	private var changeLog = [ChangeLogEntry]()
 
 	/**
-	 The current sync anchor for all FileProviderEnumerators.
+	 The current sync anchor of the working set. Folders and file subscriptions use `currentContainerSyncAnchor` instead.
 
 	 The current anchor is the date and time of the `signalEnumerator` call as this guarantees us a different sync anchor each time  `signalEnumerator` gets called.
 	 This is necessary as `finishEnumeratingChanges(upTo:, moreComing:)` expects "[...] that the sync anchor passed here be different than the sync
@@ -43,6 +53,13 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		} catch {
 			return Data()
 		}
+	}
+
+	public var currentContainerSyncAnchor: Data {
+		let anchor = queue.sync {
+			return ContainerSyncAnchor(epoch: epoch, generation: generation)
+		}
+		return Self.encode(anchor)
 	}
 
 	private(set) var currentAnchor: SyncAnchor
@@ -74,14 +91,6 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		}
 	}
 
-	public func popDeleteContainerItemIdentifiers() -> [NSFileProviderItemIdentifier] {
-		return queue.sync(flags: .barrier) {
-			let identifiers = Array(signalDeleteContainerItemIdentifier)
-			signalDeleteContainerItemIdentifier.removeAll()
-			return identifiers
-		}
-	}
-
 	public func popUpdateWorkingSetItems() -> [NSFileProviderItem] {
 		return queue.sync(flags: .barrier) {
 			let items = signalUpdateWorkingSetItem.map { $0.value }
@@ -90,17 +99,104 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		}
 	}
 
-	public func popUpdateContainerItems() -> [NSFileProviderItem] {
-		return queue.sync(flags: .barrier) {
-			let items = signalUpdateContainerItem.map { $0.value }
-			signalUpdateContainerItem.removeAll()
-			return items
+	/**
+	 Reads the container's changes since `anchorData` without consuming them, because several enumerators can read the same container.
+
+	 A folder receives the updates of its children and those that `signalUpdate(for:alsoNotifying:)` also addressed to it. A file subscription receives only the updates of its own item. Each arrives as the item's latest snapshot.
+	 */
+	public func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges {
+		do {
+			let (items, anchor) = try queue.sync {
+				let anchor = try readableAnchor(from: anchorData)
+				var latestSnapshots = [NSFileProviderItemIdentifier: NSFileProviderItem]()
+				var changedItemIdentifiers = Set<NSFileProviderItemIdentifier>()
+				for entry in changeLog where entry.generation > anchor.generation {
+					switch entry.kind {
+					case let .relist(identifier):
+						if identifier == containerIdentifier {
+							throw ContainerChangesExpiry.relistRequested
+						}
+					case let .update(item, scopes):
+						latestSnapshots[item.itemIdentifier] = item
+						if scopes.contains(containerIdentifier) {
+							changedItemIdentifiers.insert(item.itemIdentifier)
+						}
+					}
+				}
+				if let limit = limit, changedItemIdentifiers.count > limit {
+					throw ContainerChangesExpiry.overLimit
+				}
+				return (changedItemIdentifiers.compactMap { latestSnapshots[$0] }, ContainerSyncAnchor(epoch: epoch, generation: generation))
+			}
+			return .changes(items, anchor: Self.encode(anchor))
+		} catch {
+			DDLogInfo("Changes of \(containerIdentifier) expired: \(error)")
+			return .expired
 		}
 	}
 
+	/// Drops the logged changes and expires every container anchor handed out so far. Call it whenever the vault locks or unlocks, so that no reader receives a snapshot logged before.
+	public func expireContainerChanges() {
+		queue.sync(flags: .barrier) {
+			epoch = UUID()
+			generation = 0
+			floor = 0
+			changeLog.removeAll()
+		}
+	}
+
+	/// Must run on `queue`.
+	private func readableAnchor(from anchorData: Data) throws -> ContainerSyncAnchor {
+		guard let anchor = try? JSONDecoder().decode(ContainerSyncAnchor.self, from: anchorData) else {
+			throw ContainerChangesExpiry.unreadable
+		}
+		guard anchor.epoch == epoch else {
+			throw ContainerChangesExpiry.foreignEpoch
+		}
+		guard anchor.generation <= generation else {
+			throw ContainerChangesExpiry.future
+		}
+		guard anchor.generation >= floor else {
+			throw ContainerChangesExpiry.belowFloor
+		}
+		return anchor
+	}
+
 	public func signalUpdate(for item: NSFileProviderItem) {
-		appendItemToUpdateContainer(item)
-		signalEnumerator(for: [item.parentItemIdentifier, item.itemIdentifier])
+		signalUpdate(for: item, alsoNotifying: [])
+	}
+
+	public func signalUpdate(for item: NSFileProviderItem, alsoNotifying extraContainers: [NSFileProviderItemIdentifier]) {
+		var scopes = Set([item.parentItemIdentifier] + extraContainers)
+		if Self.isFolder(item) {
+			scopes.remove(item.itemIdentifier)
+		} else {
+			scopes.insert(item.itemIdentifier)
+		}
+		appendToChangeLog([.update(item, scopes: scopes)])
+		signalEnumerator(for: [item.parentItemIdentifier, item.itemIdentifier] + extraContainers)
+	}
+
+	public func requestRelist(of containerIdentifiers: [NSFileProviderItemIdentifier]) {
+		var distinctIdentifiers = [NSFileProviderItemIdentifier]()
+		for identifier in containerIdentifiers where !distinctIdentifiers.contains(identifier) {
+			distinctIdentifiers.append(identifier)
+		}
+		appendToChangeLog(distinctIdentifiers.map { .relist($0) })
+		signalEnumerator(for: distinctIdentifiers)
+	}
+
+	/// Leaves `generation` and `floor` as they are, so that the anchors readers hold stay valid.
+	public func forgetItems(withIdentifiers identifiers: [NSFileProviderItemIdentifier]) {
+		let identifiers = Set(identifiers)
+		queue.sync(flags: .barrier) {
+			changeLog.removeAll { entry in
+				guard case let .update(item, _) = entry.kind else {
+					return false
+				}
+				return identifiers.contains(item.itemIdentifier)
+			}
+		}
 	}
 
 	public func removeItemFromWorkingSet(with identifier: NSFileProviderItemIdentifier) {
@@ -114,10 +210,29 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		}
 	}
 
-	private func appendItemToUpdateContainer(_ item: NSFileProviderItem) {
+	private func appendToChangeLog(_ kinds: [ChangeLogEntry.Kind]) {
 		queue.sync(flags: .barrier) {
-			signalUpdateContainerItem[item.itemIdentifier] = item
+			for kind in kinds {
+				generation += 1
+				changeLog.append(ChangeLogEntry(generation: generation, kind: kind))
+			}
+			let overflow = changeLog.count - Self.changeLogCapacity
+			if overflow > 0 {
+				floor = changeLog[overflow - 1].generation
+				changeLog.removeFirst(overflow)
+			}
 		}
+	}
+
+	private static func isFolder(_ item: NSFileProviderItem) -> Bool {
+		return (item as? FileProviderItem)?.metadata.type == .folder
+	}
+
+	/// Sorts the keys, so that the same anchor always encodes to the same bytes.
+	private static func encode(_ anchor: ContainerSyncAnchor) -> Data {
+		let encoder = JSONEncoder()
+		encoder.outputFormatting = .sortedKeys
+		return (try? encoder.encode(anchor)) ?? Data()
 	}
 
 	/**
@@ -159,6 +274,9 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 
 public protocol FileProviderItemUpdateDelegate: AnyObject, Sendable {
 	func signalUpdate(for item: NSFileProviderItem)
+	func signalUpdate(for item: NSFileProviderItem, alsoNotifying extraContainers: [NSFileProviderItemIdentifier])
+	func requestRelist(of containerIdentifiers: [NSFileProviderItemIdentifier])
+	func forgetItems(withIdentifiers identifiers: [NSFileProviderItemIdentifier])
 	func removeItemFromWorkingSet(with identifier: NSFileProviderItemIdentifier)
 	func removeItemsFromWorkingSet(with identifiers: [NSFileProviderItemIdentifier])
 	func refreshWorkingSet()
@@ -182,4 +300,28 @@ extension SyncAnchor {
 	static var initial: SyncAnchor {
 		return SyncAnchor(invalidated: false, date: Date())
 	}
+}
+
+struct ContainerSyncAnchor: Codable {
+	let epoch: UUID
+	let generation: UInt64
+}
+
+private struct ChangeLogEntry {
+	enum Kind {
+		case update(NSFileProviderItem, scopes: Set<NSFileProviderItemIdentifier>)
+		case relist(NSFileProviderItemIdentifier)
+	}
+
+	let generation: UInt64
+	let kind: Kind
+}
+
+private enum ContainerChangesExpiry: Error {
+	case unreadable
+	case foreignEpoch
+	case future
+	case belowFloor
+	case relistRequested
+	case overLimit
 }

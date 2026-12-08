@@ -12,7 +12,7 @@ import GRDB
 
 protocol ReparentTaskManager: Sendable {
 	func createTaskRecord(for itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64) throws -> ReparentTaskRecord
-	func removeTaskRecord(_ task: ReparentTaskRecord) throws
+	func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord]
 	func getTaskRecordsForItemsWhichAreSoon(in parentID: Int64) throws -> [ReparentTaskRecord]
@@ -25,6 +25,13 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 	init(database: DatabaseWriter) throws {
 		self.database = database
 		_ = try database.write { db in
+			// A move that a restart interrupted counts as finished, so that its row stops showing a stale "Waiting".
+			for taskRecord in try ReparentTaskRecord.fetchAll(db) {
+				if let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) {
+					itemMetadata.statusCode = try Self.statusAfterMove(ofItemWithID: taskRecord.correspondingItem, db)
+					try itemMetadata.update(db)
+				}
+			}
 			try ReparentTaskRecord.deleteAll(db)
 		}
 	}
@@ -40,10 +47,34 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 		}
 	}
 
-	func removeTaskRecord(_ task: ReparentTaskRecord) throws {
-		_ = try database.write { db in
-			try task.delete(db)
+	/**
+	 Leaves the item at its target and releases the record, after the move succeeded or failed.
+
+	 Writes only the target name and parent, the status and a cleared `isMaybeOutdated` onto the current row, so that edits made since survive. A row that a download wrote back with the source name and parent is put at the target again.
+
+	 Returns `nil` and changes nothing when a later move of the item replaced the record or the item is gone.
+	 */
+	func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
+		return try database.write { db in
+			guard try ReparentTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) == taskRecord, let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
+				return nil
+			}
+			itemMetadata.name = taskRecord.targetCloudPath.lastPathComponent
+			itemMetadata.parentID = taskRecord.newParentID
+			itemMetadata.isMaybeOutdated = false
+			itemMetadata.statusCode = try Self.statusAfterMove(ofItemWithID: taskRecord.correspondingItem, db)
+			try itemMetadata.update(db)
+			try taskRecord.delete(db)
+			return itemMetadata
 		}
+	}
+
+	/// A move marks its item as uploading, so the status after it has to come from the file's own upload record: running, failed or none.
+	private static func statusAfterMove(ofItemWithID itemID: Int64, _ db: Database) throws -> ItemStatus {
+		guard let uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: itemID) else {
+			return .isUploaded
+		}
+		return uploadTaskRecord.uploadErrorCode == nil ? .isUploading : .uploadError
 	}
 
 	/**
@@ -65,7 +96,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			}
 			itemMetadata.name = sourceName
 			itemMetadata.parentID = taskRecord.oldParentID
-			itemMetadata.statusCode = .isUploaded
+			itemMetadata.statusCode = try Self.statusAfterMove(ofItemWithID: taskRecord.correspondingItem, db)
 			try itemMetadata.update(db)
 			try taskRecord.delete(db)
 			return itemMetadata

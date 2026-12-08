@@ -50,6 +50,19 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 		XCTAssertNil(itemList.nextPageToken)
 	}
 
+	func testListingForgetsTheItemsItsCleanupRemoved() async throws {
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 2, name: "Gone", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, _ in CloudItemList(items: [], nextPageToken: nil) }
+		let adapter = createAdapter(provider: provider)
+
+		_ = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+
+		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+		XCTAssertEqual([[NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+	}
+
 	// MARK: Enumerate Working Set
 
 	func testWorkingSet() async throws {

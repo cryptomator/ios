@@ -30,6 +30,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	private let reparentTaskManager: ReparentTaskManager
 	private let itemMetadataManager: ItemMetadataManager
 	private let cachedFileManager: CachedFileManager
+	private let uploadTaskManager: UploadTaskManager
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 	@Dependency(\.permissionProvider) private var permissionProvider
@@ -39,12 +40,14 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	     reparentTaskManager: ReparentTaskManager,
 	     itemMetadataManager: ItemMetadataManager,
 	     cachedFileManager: CachedFileManager,
+	     uploadTaskManager: UploadTaskManager,
 	     moveLeftoverLock: MoveLeftoverLockGeneration?) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.reparentTaskManager = reparentTaskManager
 		self.itemMetadataManager = itemMetadataManager
 		self.cachedFileManager = cachedFileManager
+		self.uploadTaskManager = uploadTaskManager
 		self.moveLeftoverLock = moveLeftoverLock
 	}
 
@@ -54,9 +57,8 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	 - Precondition: The passed task is a `ReparentTask`.
 	 - Precondition: The `ItemMetadata` associated with the `identifier` exists in the database.
 	 - Precondition: The `ReparentTask` associated with the `identifier` exists in the database.
-	 - Postcondition: The item in the cloud has the same parent folder and name as in the database.
-	 - Postcondition: The `ItemMetadata` entry associated with the `identifier` has the `statusCode == .isUploaded`.
-	 - Postcondition: The `ItemMetadata` entry associated with the `identifier` has the `statusCode == .isUploaded`.
+	 - Postcondition: Unless a later move of the item replaced the task record, the item in the cloud has the same parent folder and name as in the database.
+	 - Postcondition: Unless a later move of the item replaced the task record, the `ItemMetadata` entry associated with the `identifier` has the `statusCode` its upload record implies: `.isUploaded` without one.
 	 */
 	func execute(task: CloudTask) async throws -> FileProviderItem {
 		guard let reparentTask = task as? ReparentTask else {
@@ -72,15 +74,31 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 				throw error
 			}
 			DDLogInfo("Moving item \(reparentTask.taskRecord.correspondingItem) was refused with \(error), so it was put back at its source")
-			let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: restoredItemMetadata)
-			return FileProviderItem(metadata: restoredItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
+			return makeItem(for: restoredItemMetadata)
 		}
-		let itemMetadata = reparentTask.itemMetadata
-		itemMetadata.statusCode = .isUploaded
-		try itemMetadataManager.updateMetadata(itemMetadata)
-		let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
-		try reparentTaskManager.removeTaskRecord(reparentTask.taskRecord)
-		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
+		// A later move that replaced the record owns the item now.
+		guard let itemMetadata = try reparentTaskManager.finishMove(reparentTask.taskRecord) ?? itemMetadataManager.getCachedMetadata(for: reparentTask.taskRecord.correspondingItem) else {
+			throw NSFileProviderError(.noSuchItem)
+		}
+		return makeItem(for: itemMetadata)
+	}
+
+	/// Leaves out what it cannot read instead of throwing, because the move's outcome is already saved.
+	/// Carries a failed upload's error, because Files offers Retry on an `.uploadError` item only together with the error.
+	private func makeItem(for itemMetadata: ItemMetadata) -> FileProviderItem {
+		var localCachedFileInfo: LocalCachedFileInfo?
+		do {
+			localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
+		} catch {
+			DDLogError("Getting the cached file info of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
+		}
+		var uploadError: Error?
+		do {
+			uploadError = try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError
+		} catch {
+			DDLogError("Getting the upload task of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
+		}
+		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
 	}
 
 	/// A provider throws `invalidPath` before sending any request, and a bound folder move rethrows `itemAlreadyExists` unwrapped only before its commit point, so the move copied nothing.

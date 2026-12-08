@@ -67,7 +67,7 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 			guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
 				throw DBManagerError.missingItemMetadata
 			}
-			return DeletionTask(itemMetadata: itemMetadata, cloudPath: taskRecord.cloudPath)
+			return DeletionTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: taskRecord.cloudPath)
 		}
 	}
 }
