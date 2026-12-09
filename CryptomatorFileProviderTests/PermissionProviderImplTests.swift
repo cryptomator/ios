@@ -26,7 +26,7 @@ final class PermissionProviderImplTests: XCTestCase {
 
 	// MARK: Full Version
 
-	func testUploadingItemRestrictsCapabilityToRead() {
+	func testUploadingItemRestrictsCapabilityToReadAndDelete() {
 		withDependencies {
 			$0.hubRepository = hubRepositoryMock
 			$0.fullVersionChecker = fullVersionCheckerMock
@@ -35,7 +35,7 @@ final class PermissionProviderImplTests: XCTestCase {
 
 			let metadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
 			let actualCapabilities = PermissionProviderImpl().getPermissions(for: metadata, at: .test)
-			XCTAssertEqual(NSFileProviderItemCapabilities.allowsReading, actualCapabilities)
+			XCTAssertEqual([.allowsReading, .allowsDeleting], actualCapabilities)
 		}
 	}
 
@@ -135,7 +135,7 @@ final class PermissionProviderImplTests: XCTestCase {
 
 	// MARK: Cryptomator Hub
 
-	func testUploadingItemRestrictsCapabilityToReadWithActiveHubSubscription() {
+	func testUploadingItemRestrictsCapabilityToReadAndDeleteWithActiveHubSubscription() {
 		withDependencies {
 			$0.hubRepository = hubRepositoryMock
 			$0.fullVersionChecker = fullVersionCheckerMock
@@ -145,7 +145,7 @@ final class PermissionProviderImplTests: XCTestCase {
 
 			let metadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
 			let actualCapabilities = PermissionProviderImpl().getPermissions(for: metadata, at: .test)
-			XCTAssertEqual(NSFileProviderItemCapabilities.allowsReading, actualCapabilities)
+			XCTAssertEqual([.allowsReading, .allowsDeleting], actualCapabilities)
 		}
 	}
 

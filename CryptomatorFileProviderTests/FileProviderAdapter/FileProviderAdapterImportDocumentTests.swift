@@ -449,18 +449,34 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		assertPackageImportRolledBack()
 	}
 
-	/// A pending deletion on the path must count as a collision for a package root, unlike for any other placeholder.
-	func testLocalPackageImportReportsCollisionForRootWithPendingDeletion() throws {
+	/// The path lookup skips the pending row, so the package root gets a row of its own, which the deletion leaves alone when it finishes.
+	func testLocalPackageImportWithPendingDeletionNameGetsOwnRoot() throws {
 		try cacheRootItemMetadata()
 		let packageURL = try createPackage()
 		let existingItemMetadata = ItemMetadata(name: "Design Notes.rtfd", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(existingItemMetadata)
-		_ = try deletionTaskManagerMock.createTaskRecord(for: existingItemMetadata, cloudPath: CloudPath("/Design Notes.rtfd"))
+		_ = try deletionTaskManagerMock.createTask(for: existingItemMetadata, cloudPath: CloudPath("/Design Notes.rtfd"))
 
-		XCTAssertThrowsError(try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)) { error in
-			XCTAssertEqual(NSFileProviderErrorDomain, (error as NSError).domain)
-			XCTAssertEqual(NSFileProviderError.filenameCollision.rawValue, (error as NSError).code)
-		}
+		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
+
+		XCTAssertNotEqual(existingItemMetadata.id, result.rootFolder.itemMetadata.id)
+		XCTAssertEqual("Design Notes.rtfd", result.rootFolder.itemMetadata.name)
+		XCTAssertEqual(existingItemMetadata, try metadataManagerMock.cachedMetadata[XCTUnwrap(existingItemMetadata.id)])
+	}
+
+	func testImportWithPendingDeletionNameSucceeds() async throws {
+		try cacheRootItemMetadata()
+		let existingItemMetadata = ItemMetadata(id: itemID, name: "ItemToBeImported.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(existingItemMetadata)
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID))
+
+		let importedItem = try await adapter.importDocument(at: createFileToImport(), toParentItemIdentifier: .rootContainer)
+
+		let importedID = try XCTUnwrap(importedItem?.metadata.id)
+		XCTAssertNotEqual(itemID, importedID)
+		XCTAssertEqual("ItemToBeImported.txt", metadataManagerMock.cachedMetadata[importedID]?.name)
+		XCTAssertEqual(existingItemMetadata, metadataManagerMock.cachedMetadata[itemID])
 	}
 
 	func testImportDocumentReportsPlainDirectoryAsNoSuchItem() async throws {
@@ -610,6 +626,51 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		try assertPackageFileMarkedAsUploadError(logo)
 		try assertPackageFileMarkedAsUploadError(note)
 		XCTAssertNotNil(try cachedFileManagerMock.cachedLocalFileInfo[XCTUnwrap(note.itemMetadata.id)])
+	}
+
+	func testDeletingPackageSubfolderDuringParentCreationSchedulesNoCreation() async throws {
+		try cacheRootItemMetadata()
+		let packageURL = try createNestedPackage()
+		let provider = CloudProviderGraphMock()
+		let scheduler = GraphWorkflowSchedulerMock()
+		let adapter = createPackageAdapter(provider: provider, scheduler: scheduler)
+		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
+		let attachments = try XCTUnwrap(result.rootFolder.children.first { $0.itemMetadata.name == "Attachments" })
+		let logo = try XCTUnwrap(attachments.children.first { $0.itemMetadata.name == "logo.png" })
+		_ = try deletionTaskManagerMock.createTask(for: attachments.itemMetadata, cloudPath: CloudPath("/Design Notes.rtfd/Attachments"))
+
+		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
+		await adapter.awaitWorkflows()
+
+		XCTAssertNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd/Attachments")), "Created a folder whose deletion is pending")
+		XCTAssertNotNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd/TXT.rtf")))
+		try assertPersisted(attachments.itemMetadata, statusCode: .uploadError)
+		try assertPersisted(logo.itemMetadata, statusCode: .uploadError)
+	}
+
+	func testPackageChildrenOfPendingDeleteFolderAreMarkedFailed() async throws {
+		try cacheRootItemMetadata()
+		let packageURL = try createPackage()
+		let provider = CloudProviderGraphMock()
+		let adapter = createPackageAdapter(provider: provider, scheduler: GraphWorkflowSchedulerMock())
+		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
+		let file = try XCTUnwrap(result.rootFolder.children.first)
+		// The package's deletion is admitted while its folder is being created: the lookup before the creation finds none, every later one finds it.
+		let lookups = OSAllocatedUnfairLock(initialState: 0)
+		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { _ in
+			lookups.withLock { lookups in
+				lookups += 1
+				return lookups > 1
+			}
+		}
+
+		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
+		await adapter.awaitWorkflows()
+
+		XCTAssertNotNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd")))
+		XCTAssertNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd/TXT.rtf")), "Uploaded into a package whose deletion is pending")
+		try assertPersisted(file.itemMetadata, statusCode: .uploadError)
+		XCTAssert(fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.isEmpty, "Signalled an item whose deletion is pending")
 	}
 
 	func testCollidingPackageRootIsRenamedAndImportSucceeds() async throws {
@@ -791,6 +852,8 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let importedItem = try await adapter.importDocument(at: fileURL, toParentItemIdentifier: .rootContainer)
 
 		let fileProviderItem = try XCTUnwrap(importedItem, "Can't cast to FileProviderItem")
+		let replacementID = try XCTUnwrap(fileProviderItem.metadata.id)
+		XCTAssertNotEqual(itemID, replacementID, "The import took the row of the item whose deletion is pending")
 		XCTAssertEqual(existingItemMetadata.name, fileProviderItem.metadata.name)
 		XCTAssertEqual(existingItemMetadata.type, fileProviderItem.metadata.type)
 		XCTAssertEqual(11, fileProviderItem.metadata.size)
@@ -799,19 +862,15 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		XCTAssert(fileProviderItem.metadata.isPlaceholderItem)
 		XCTAssertFalse(fileProviderItem.metadata.isMaybeOutdated)
 
-		XCTAssertEqual(expectedFileURL, fileProviderItem.localURL)
+		// The original stays as it was, because a refused deletion brings it back.
+		XCTAssertEqual(existingItemMetadata, metadataManagerMock.cachedMetadata[itemID])
+		XCTAssertEqual(existingFileContent, try String(contentsOf: expectedFileURL, encoding: .utf8))
+		XCTAssertEqual(Date(timeIntervalSince1970: 0), cachedFileManagerMock.cachedLocalFileInfo[itemID]?.lastModifiedDate)
 
-		// Check local file was overwritten
-		let localFileContent = try String(contentsOf: expectedFileURL, encoding: .utf8)
-		XCTAssertEqual(fileContent, localFileContent)
-
-		// Check CachedFileInfo is updated
-		let cachedLocalFileInfo = try XCTUnwrap(cachedFileManagerMock.cachedLocalFileInfo[itemID], "CachedLocalFileInfo does not exists")
-		XCTAssertEqual(expectedFileURL, cachedLocalFileInfo.localURL)
-		XCTAssertEqual(itemID, cachedLocalFileInfo.correspondingItem)
-		XCTAssertNotNil(cachedLocalFileInfo.lastModifiedDate)
-		XCTAssertNotEqual(Date(timeIntervalSince1970: 0), cachedLocalFileInfo.lastModifiedDate)
-		assertLocalURLProviderCalledWithItemID()
+		let replacementURL = try XCTUnwrap(fileProviderItem.localURL)
+		XCTAssertNotEqual(expectedFileURL, replacementURL)
+		XCTAssertEqual(fileContent, try String(contentsOf: replacementURL, encoding: .utf8))
+		XCTAssertEqual(replacementURL, cachedFileManagerMock.cachedLocalFileInfo[replacementID]?.localURL)
 	}
 
 	// MARK: Unicode Normalization

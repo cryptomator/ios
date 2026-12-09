@@ -505,6 +505,7 @@
         { "path": "FileProviderItemList.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "FileProviderNotificator.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "FileProviderNotificatorManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+        { "path": "InFlightDeletions.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "ItemStatus.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "LocalURLProviderType.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "NSFileProviderDomainProvider.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },

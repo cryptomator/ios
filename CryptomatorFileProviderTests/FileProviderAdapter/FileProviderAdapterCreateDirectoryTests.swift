@@ -33,6 +33,58 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(fileProviderItem.metadata, try metadataManagerMock.cachedMetadata[XCTUnwrap(fileProviderItem.metadata.id)])
 	}
 
+	func testCreateDirectoryInPendingDeleteFolderIsRefused() async throws {
+		let folderIdentifier = try cacheRootAndFolder(named: "Folder")
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Folder"))
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+
+		await XCTAssertThrowsAsyncError(try await adapter.createDirectory(withName: "Child", inParentItemIdentifier: folderIdentifier)) { error in
+			guard case FileProviderAdapterError.parentFolderNotFound = error else {
+				XCTFail("Threw the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertEqual(2, metadataManagerMock.cachedMetadata.count)
+	}
+
+	func testCloudPathFailureRemovesPlaceholder() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		// Fails only the lookup of the new placeholder, after it was written.
+		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { id in
+			if id != rootID {
+				throw CloudTaskTestError.correctPassthrough
+			}
+			return false
+		}
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+
+		await XCTAssertThrowsAsyncError(try await adapter.createDirectory(withName: "Folder", inParentItemIdentifier: .rootContainer))
+
+		XCTAssertEqual([rootID], Array(metadataManagerMock.cachedMetadata.keys), "Left the placeholder row behind")
+	}
+
+	func testCreateDirectoryWithPendingDeletionNameGetsOwnRow() async throws {
+		_ = try cacheRootAndFolder(named: "Notes")
+		let deletedMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[2])
+		_ = try deletionTaskManagerMock.createTask(for: deletedMetadata, cloudPath: CloudPath("/Notes"))
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+
+		let item = try await adapter.createDirectory(withName: "Notes", inParentItemIdentifier: .rootContainer)
+
+		let createdID = try XCTUnwrap(item?.metadata.id)
+		XCTAssertNotEqual(2, createdID)
+		XCTAssertEqual("Notes", metadataManagerMock.cachedMetadata[createdID]?.name)
+		XCTAssertEqual(deletedMetadata, metadataManagerMock.cachedMetadata[2])
+	}
+
+	private func cacheRootAndFolder(named name: String) throws -> NSFileProviderItemIdentifier {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 2, name: name, type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)
+	}
+
 	func testFailedCreationMarksTheCollisionRenameItSavedAsFailed() async throws {
 		metadataManagerMock = CopyingMetadataManagerMock()
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)

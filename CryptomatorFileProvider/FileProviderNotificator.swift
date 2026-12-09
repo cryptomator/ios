@@ -186,10 +186,13 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		signalEnumerator(for: distinctIdentifiers)
 	}
 
-	/// Leaves `generation` and `floor` as they are, so that the anchors readers hold stay valid.
+	/// Leaves `generation` and `floor` as they are, so that the anchors readers hold stay valid. Also drops the items' queued working set updates.
 	public func forgetItems(withIdentifiers identifiers: [NSFileProviderItemIdentifier]) {
 		let identifiers = Set(identifiers)
 		queue.sync(flags: .barrier) {
+			for identifier in identifiers {
+				signalUpdateWorkingSetItem[identifier] = nil
+			}
 			changeLog.removeAll { entry in
 				guard case let .update(item, _) = entry.kind else {
 					return false
@@ -252,8 +255,14 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		}
 	}
 
+	/// Also drops the items' queued updates, which would otherwise be delivered after the deletions and bring them back.
 	public func removeItemsFromWorkingSet(with identifiers: [NSFileProviderItemIdentifier]) {
-		identifiers.forEach { appendIdentifierToDeleteWorkingSet($0) }
+		queue.sync(flags: .barrier) {
+			for identifier in identifiers {
+				signalDeleteWorkingSetItemIdentifier.insert(identifier)
+				signalUpdateWorkingSetItem[identifier] = nil
+			}
+		}
 	}
 
 	public func updateWorkingSetItems(_ items: [NSFileProviderItem]) {

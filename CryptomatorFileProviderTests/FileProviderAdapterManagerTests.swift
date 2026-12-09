@@ -10,6 +10,7 @@ import CryptomatorCloudAccessCore
 import Dependencies
 import FileProvider
 import GRDB
+import os
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorCryptoLib
@@ -684,5 +685,321 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
 		XCTAssertFalse(fileProviderAdapterManager.performWhileUnlocked(domainIdentifier: domain.identifier) { bodyRunCount += 1 })
 		XCTAssertEqual(1, bodyRunCount)
+	}
+
+	// MARK: Interrupted Deletions
+
+	func testInterruptedDeletionOfItemGoneFromCloudIsFinished() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		let uploads = OSAllocatedUnfairLock(initialState: 0)
+		provider.uploadFileResponse = { _, _, _ in
+			uploads.withLock { $0 += 1 }
+			throw CloudProviderError.noInternetConnection
+		}
+		let (database, fileID) = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.serverUnreachable.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(0, uploads.withLock { $0 }, "Re-sent the upload of an item the cloud no longer holds")
+		try readSynchronously(database) { db in
+			XCTAssertNil(try ItemMetadata.fetchOne(db, key: fileID))
+			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db))
+			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db))
+		}
+	}
+
+	func testInterruptedDeletionOfItemStillInCloudIsRestored() async throws {
+		try await assertInterruptedDeletionIsRestored { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+	}
+
+	func testInterruptedDeletionThatCannotBeCheckedIsRestored() async throws {
+		try await assertInterruptedDeletionIsRestored { _ in
+			throw CloudProviderError.noInternetConnection
+		}
+	}
+
+	func testRestoredActiveUploadResumes() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		let (database, _) = try seedInterruptedDeletionOfFile(uploadErrorCode: nil)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+		// The restore submits the resumed upload, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db))
+		}
+		XCTAssertNoThrow(try MaintenanceDBManager(database: database).enableMaintenanceMode())
+	}
+
+	func testRestoredConnectivityFailedUploadResumes() async throws {
+		let (provider, uploads) = makeProviderHoldingItems()
+		// Held until the unlock returned, so that the restore runs after stuck upload recovery looked, and the counted upload is the restore's.
+		let releaseCheck = OneShotSignal<Void>()
+		let holdingResponse = try XCTUnwrap(provider.fetchItemMetadataResponse)
+		provider.fetchItemMetadataResponse = { cloudPath in
+			try await releaseCheck.value
+			return try await holdingResponse(cloudPath)
+		}
+		_ = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.serverUnreachable.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		releaseCheck.fulfill(())
+		await adapter.awaitWorkflows()
+		// The restore submits the resumed upload, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(1, uploads.withLock { $0 })
+	}
+
+	func testRestoredUploadThatFailedOtherwiseIsNotResumed() async throws {
+		let (provider, uploads) = makeProviderHoldingItems()
+		let (database, _) = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.insufficientQuota.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(0, uploads.withLock { $0 })
+		try readSynchronously(database) { db in
+			XCTAssertEqual([NSFileProviderError.insufficientQuota.rawValue], try UploadTaskRecord.fetchAll(db).map(\.uploadErrorCode))
+		}
+	}
+
+	/// The folder's restore runs while the file's own record still hides it, so only the file's restore may resume its upload.
+	func testUploadHiddenByAnotherRecordResumesWithTheLastRestore() async throws {
+		let (provider, uploads) = makeProviderHoldingItems()
+		let releaseFileCheck = OneShotSignal<Void>()
+		let holdingResponse = try XCTUnwrap(provider.fetchItemMetadataResponse)
+		provider.fetchItemMetadataResponse = { cloudPath in
+			if cloudPath == CloudPath("/Folder/File") {
+				try await releaseFileCheck.value
+			}
+			return try await holdingResponse(cloudPath)
+		}
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(folderMetadata)
+		let fileMetadata = try seedFileWithActiveUpload(named: "File", in: XCTUnwrap(folderMetadata.id), database: database)
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier))
+		_ = try deletionTaskManager.createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
+		_ = try deletionTaskManager.createTask(for: fileMetadata, cloudPath: CloudPath("/Folder/File"))
+
+		let adapter = try unlockVault(providing: provider)
+		try await waitUntil { try database.read { db in try DeletionTaskRecord.fetchCount(db) == 1 } }
+		// Lets the folder's restore run, along with any upload it wrongly submitted.
+		await drainMainQueue()
+		await drainMainQueue()
+		releaseFileCheck.fulfill(())
+		await adapter.awaitWorkflows()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(1, uploads.withLock { $0 })
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db))
+		}
+	}
+
+	/// Stuck upload recovery skips the creations that a pending deletion hides, so the restore has to end them.
+	func testRestoreMarksTheInterruptedCreationsBelowTheItemAsFailed() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+		}
+		provider.fetchItemListResponse = { cloudPath, _ in
+			CloudItemList(items: [CloudItemMetadata(name: "Notes.rtfd", cloudPath: cloudPath.appendingPathComponent("Notes.rtfd"), itemType: .folder, lastModifiedDate: nil, size: nil)])
+		}
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(folderMetadata)
+		let folderID = try XCTUnwrap(folderMetadata.id)
+		let packageMetadata = ItemMetadata(name: "Notes.rtfd", type: .folder, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(packageMetadata)
+		let packageID = try XCTUnwrap(packageMetadata.id)
+		let packageFileMetadata = ItemMetadata(name: "TXT.rtf", type: .file, size: nil, parentID: packageID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(packageFileMetadata)
+		let packageFileID = try XCTUnwrap(packageFileMetadata.id)
+		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+		// The restore submits the folder's marking, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db))
+			XCTAssertEqual(.uploadError, try ItemMetadata.fetchOne(db, key: packageID)?.statusCode)
+			XCTAssertEqual(.uploadError, try ItemMetadata.fetchOne(db, key: packageFileID)?.statusCode)
+			let uploadTaskRecords = try UploadTaskRecord.fetchAll(db)
+			XCTAssertEqual([packageFileID], uploadTaskRecords.map(\.correspondingItem))
+			XCTAssertEqual([NSFileProviderError.noSuchItem.rawValue], uploadTaskRecords.map(\.uploadErrorCode))
+		}
+		let listing = try await adapter.enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: folderID), withPageToken: nil)
+		XCTAssertEqual(2, listing.items.filter { $0.metadata.name == "Notes.rtfd" }.count, "A creation that nothing resumes kept the cloud item of its name out of Files")
+	}
+
+	func testConfirmationIsClaimedAcrossTwoUnlocks() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		let fetchCount = OSAllocatedUnfairLock(initialState: 0)
+		let fetchStarted = XCTestExpectation(description: "Fetch started")
+		let releaseFetch = OneShotSignal<Void>()
+		provider.fetchItemMetadataResponse = { _ in
+			fetchCount.withLock { $0 += 1 }
+			fetchStarted.fulfill()
+			try await releaseFetch.value
+			throw CloudProviderError.itemNotFound
+		}
+		_ = try seedInterruptedDeletionOfFile(uploadErrorCode: nil)
+
+		let firstAdapter = try unlockVault(providing: provider)
+		await fulfillment(of: [fetchStarted], timeout: 5.0)
+		let secondAdapter = try unlockVault(providing: provider)
+		await secondAdapter.awaitWorkflows()
+		releaseFetch.fulfill(())
+		await firstAdapter.awaitWorkflows()
+
+		XCTAssertEqual(1, fetchCount.withLock { $0 })
+	}
+
+	func testForceLockedDeleteIsNotConfirmedByNextAdapter() async throws {
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let fileMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
+		let fileID = try XCTUnwrap(fileMetadata.id)
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		let deleteStarted = XCTestExpectation(description: "Delete started")
+		let releaseDelete = OneShotSignal<Void>()
+		let deletions = OSAllocatedUnfairLock(initialState: 0)
+		provider.deleteFileResponse = { _ in
+			deleteStarted.fulfill()
+			try await releaseDelete.value
+			deletions.withLock { $0 += 1 }
+		}
+		let confirmations = OSAllocatedUnfairLock(initialState: 0)
+		provider.fetchItemMetadataResponse = { _ in
+			confirmations.withLock { $0 += 1 }
+			throw CloudProviderError.itemNotFound
+		}
+		let firstAdapter = try unlockVault(providing: provider)
+		let deleteAccepted = XCTestExpectation(description: "Delete accepted")
+		firstAdapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: fileID)) { error in
+			XCTAssertNil(error)
+			deleteAccepted.fulfill()
+		}
+		await fulfillment(of: [deleteAccepted, deleteStarted], timeout: 5.0)
+
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		let secondAdapter = try unlockVault(providing: provider)
+		await secondAdapter.awaitWorkflows()
+		releaseDelete.fulfill(())
+		await firstAdapter.awaitWorkflows()
+
+		XCTAssertEqual(0, confirmations.withLock { $0 })
+		XCTAssertEqual(1, deletions.withLock { $0 })
+		try readSynchronously(database) { db in
+			XCTAssertNil(try ItemMetadata.fetchOne(db, key: fileID))
+		}
+	}
+
+	private func assertInterruptedDeletionIsRestored(fetchResponse: @escaping @Sendable (CloudPath) async throws -> CloudItemMetadata, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = fetchResponse
+		let (database, fileID) = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.insufficientQuota.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+
+		try readSynchronously(database) { db in
+			XCTAssertNotNil(try ItemMetadata.fetchOne(db, key: fileID), file: file, line: line)
+			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db), file: file, line: line)
+		}
+		XCTAssert(fileProviderNotificatorMock.requestRelistOfReceivedInvocations.contains([.rootContainer]), "Never listed the restored item's folder again", file: file, line: line)
+	}
+
+	/// Reports every item as still in the cloud, so that each confirmation restores its item, and counts the uploads.
+	private func makeProviderHoldingItems() -> (CloudTaskExecutorTestCase.CloudProviderErrorMock, OSAllocatedUnfairLock<Int>) {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
+		}
+		let uploads = OSAllocatedUnfairLock(initialState: 0)
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			uploads.withLock { $0 += 1 }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		return (provider, uploads)
+	}
+
+	private func seedFileWithActiveUpload(named name: String, in parentID: Int64, database: DatabaseWriter) throws -> ItemMetadata {
+		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
+		let fileID = try XCTUnwrap(fileMetadata.id)
+		let localURL = tmpURL.appendingPathComponent(name)
+		try Data("Content".utf8).write(to: localURL)
+		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
+		try database.write { db in
+			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()).insert(db)
+		}
+		return fileMetadata
+	}
+
+	private func waitUntil(_ condition: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let deadline = Date().addingTimeInterval(5)
+		while try !condition() {
+			guard Date() < deadline else {
+				XCTFail("Timed out", file: file, line: line)
+				return
+			}
+			try await Task.sleep(nanoseconds: 10_000_000)
+		}
+	}
+
+	private func drainMainQueue() async {
+		await withCheckedContinuation { continuation in
+			DispatchQueue.main.async {
+				continuation.resume()
+			}
+		}
+	}
+
+	/// Seeds a file with a cached copy, an upload record and the deletion record a restart left behind.
+	private func seedInterruptedDeletionOfFile(uploadErrorCode: Int?) throws -> (DatabaseWriter, Int64) {
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let fileMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: uploadErrorCode == nil ? .isUploading : .uploadError, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
+		let fileID = try XCTUnwrap(fileMetadata.id)
+		let localURL = tmpURL.appendingPathComponent("File")
+		try Data("Content".utf8).write(to: localURL)
+		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
+		try database.write { db in
+			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: uploadErrorCode.map { _ in Date() }, uploadErrorCode: uploadErrorCode, uploadErrorDomain: uploadErrorCode.map { _ in NSFileProviderErrorDomain }, uploadStartedAt: Date()).insert(db)
+		}
+		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).createTask(for: fileMetadata, cloudPath: CloudPath("/File"))
+		return (database, fileID)
+	}
+
+	/// Picks GRDB's synchronous read, which an async test would otherwise resolve to the async overload.
+	private func readSynchronously(_ database: DatabaseWriter, _ block: (Database) throws -> Void) throws {
+		try database.read(block)
+	}
+
+	private func unlockVault(providing provider: CloudProvider) throws -> FileProviderAdapter {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = provider
+		try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		return try XCTUnwrap(adapterCacheMock.cacheItemIdentifierReceivedArguments?.item.adapter as? FileProviderAdapter)
 	}
 }

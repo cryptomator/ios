@@ -62,7 +62,7 @@ class WorkingSetObserver: WorkingSetObserving, @unchecked Sendable {
 	}
 
 	func handleWorkingSetUpdate(items: [FileProviderItem]) {
-		let newWorkingSet = Set(items)
+		let newWorkingSet = Set(removingHiddenItems(from: items))
 		let currentWorkingSetItemIdentifiers = Set(currentWorkingSetItems.map { $0.itemIdentifier })
 		let newWorkingSetItemIdentifiers = Set(newWorkingSet.map { $0.itemIdentifier })
 		let removedItems = Array(currentWorkingSetItemIdentifiers.subtracting(newWorkingSetItemIdentifiers))
@@ -77,6 +77,23 @@ class WorkingSetObserver: WorkingSetObserving, @unchecked Sendable {
 			notificator.refreshWorkingSet()
 		}
 		currentWorkingSetItems = newWorkingSet
+	}
+
+	/// An observation fetched before a deletion was admitted can be delivered after it, so the items are checked again as the update is handled.
+	private func removingHiddenItems(from items: [FileProviderItem]) -> [FileProviderItem] {
+		do {
+			return try database.read { db in
+				try items.filter { item in
+					guard let id = item.metadata.id else {
+						return true
+					}
+					return try !DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf: id, in: db)
+				}
+			}
+		} catch {
+			DDLogError("Working set: looking up pending deletions failed with error: \(error)")
+			return items
+		}
 	}
 
 	func createFileProviderItems(from metadataList: [ItemMetadata]) throws -> [FileProviderItem] {

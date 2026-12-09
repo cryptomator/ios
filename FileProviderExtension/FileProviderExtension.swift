@@ -228,9 +228,9 @@ class FileProviderExtension: NSFileProviderExtension {
 			serviceSources.append(FileImportingServiceSource(domain: domain, notificator: notificator, dbPath: dbPath, delegate: localURLProvider, taskRegistrator: taskRegistrator))
 		}
 		#endif
-		let cacheManagingServiceSource = CacheManagingServiceSource(notificator: notificator)
-		cacheManagingServiceSource.getItem = { [weak self] itemIdentifier in
-			try? self?.item(for: itemIdentifier)
+		let cacheManagingServiceSource = CacheManagingServiceSource()
+		cacheManagingServiceSource.signalItemUpdate = { [weak self] itemIdentifier in
+			(try? self?.getAdapterWithWrappedError())?.signalUpdate(forItemWithIdentifier: itemIdentifier)
 		}
 		serviceSources.append(cacheManagingServiceSource)
 		serviceSources.append(VaultLockingServiceSource(domain: domain))

@@ -38,6 +38,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let signInStatusManager: CloudAccountSignInStatusManager
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
+	private let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
@@ -49,7 +50,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     itemEnumerationTaskManager: ItemEnumerationTaskManager,
 	     deleteItemHelper: DeleteItemHelper,
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
-	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
+	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
+	     onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
@@ -61,6 +63,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.deleteItemHelper = deleteItemHelper
 		self.signInStatusManager = signInStatusManager
 		self.onItemsRemoved = onItemsRemoved
+		self.onListingDeferred = onListingDeferred
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
@@ -76,6 +79,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		let itemMetadata = enumerationTask.itemMetadata
 		let cloudPath = enumerationTask.cloudPath
+		try refuseHiddenItem(itemMetadata)
 		// The cloud knows nothing about an item whose creation failed or never ran, so its local rows are all there is. The root
 		// is excluded, because its row carries the placeholder flag from the initial migration.
 		if itemMetadata.isPlaceholderItem, itemMetadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
@@ -96,6 +100,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	func fetchItemList(folderMetadata: ItemMetadata, folderCloudPath: CloudPath, pageToken: String?) async throws -> FileProviderItemList {
 		do {
 			let itemList = try await provider.fetchItemList(forFolderAt: folderCloudPath, withPageToken: pageToken)
+			try refuseHiddenItem(folderMetadata)
 			if pageToken == nil {
 				// Only a first page proves that the cloud accepted the credential, because a continuation page can come from a cache.
 				signInStatusManager.clearSignInRequired(forVaultUID: domainIdentifier.rawValue)
@@ -109,11 +114,15 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			}
 			metadataList = try filterOutWaitingReparentTasks(parentID: folderMetadata.id!, for: metadataList)
 			metadataList = try filterOutWaitingDeletionTasks(parentID: folderMetadata.id!, for: metadataList)
-			try itemMetadataManager.cacheMetadata(metadataList)
+			let deferringPlaceholderIDs = try itemMetadataManager.cacheMetadata(metadataList)
+			// An item left uncached has no id to show it by. The placeholder whose creation it waits for is appended below and stands in for it.
+			metadataList.removeAll { $0.id == nil }
+			if !deferringPlaceholderIDs.isEmpty {
+				onListingDeferred?(deferringPlaceholderIDs)
+			}
 			let reparentMetadata = try getReparentMetadata(for: folderMetadata.id!)
-			metadataList.append(contentsOf: reparentMetadata)
 			let placeholderMetadata = try itemMetadataManager.getPlaceholderMetadata(withParentID: folderMetadata.id!)
-			metadataList.append(contentsOf: placeholderMetadata)
+			try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: reparentMetadata + placeholderMetadata))
 			let items = try FileProviderItem.items(from: metadataList, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 			if let nextPageToken = itemList.nextPageToken {
 				let nextPageTokenData = Data(nextPageToken.utf8)
@@ -132,6 +141,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			throw originalError
 		}
 		do {
+			// The children of a folder deleted during the failed fetch carry no records of their own, so the cached list's filter would still serve them.
+			try refuseHiddenItem(folderMetadata)
 			let itemList = try buildCachedItemList(folderMetadata: folderMetadata)
 			DDLogInfo("Offline fallback: serving \(itemList.items.count) cached items for folder \(folderCloudPath.path)")
 			return itemList
@@ -150,7 +161,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	}
 
 	private func buildCachedItemList(folderMetadata: ItemMetadata) throws -> FileProviderItemList {
-		let cachedMetadata = try itemMetadataManager.getCachedMetadata(withParentID: folderMetadata.id!)
+		let cachedMetadata = try filterOutItemsWithDeletionRecord(from: itemMetadataManager.getCachedMetadata(withParentID: folderMetadata.id!))
 		let items = try FileProviderItem.items(from: cachedMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 		return FileProviderItemList(items: items, nextPageToken: nil)
 	}
@@ -167,10 +178,33 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 	}
 
+	/// Matches the rows the folder holds rather than the folders the records name, because a refused move puts an item whose deletion waits behind it back at its source.
 	func filterOutWaitingDeletionTasks(parentID: Int64, for itemMetadata: [ItemMetadata]) throws -> [ItemMetadata] {
-		let runningDeletionTasks = try deletionTaskManager.getTaskRecordsForItemsWhichWere(in: parentID)
+		let pendingDeletionItemIDs = try Set(deletionTaskManager.getAllTaskRecords().map { $0.correspondingItem })
+		guard !pendingDeletionItemIDs.isEmpty else {
+			return itemMetadata
+		}
+		let pendingDeletionNames = try itemMetadataManager.getCachedMetadata(withParentID: parentID)
+			.filter { pendingDeletionItemIDs.contains($0.id!) }
+			.map { $0.name }
 		return itemMetadata.filter { element in
-			!runningDeletionTasks.contains { $0.matchesPosition(of: element) }
+			!pendingDeletionNames.contains(element.name)
+		}
+	}
+
+	/// Keyed on the row's own id, because a row can sit in another folder than the one its record names.
+	private func filterOutItemsWithDeletionRecord(from itemMetadata: [ItemMetadata]) throws -> [ItemMetadata] {
+		guard !itemMetadata.isEmpty else {
+			return itemMetadata
+		}
+		let pendingDeletionItemIDs = try Set(deletionTaskManager.getAllTaskRecords().map { $0.correspondingItem })
+		return itemMetadata.filter { !pendingDeletionItemIDs.contains($0.id!) }
+	}
+
+	/// Checked again after every network wait, because a deletion admitted meanwhile hides the item, and caching rows under it would show them again.
+	private func refuseHiddenItem(_ itemMetadata: ItemMetadata) throws {
+		if try deletionTaskManager.hasPendingDeletion(onItemOrAncestorOf: itemMetadata.id!) {
+			throw CloudProviderError.itemNotFound
 		}
 	}
 
@@ -182,6 +216,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			// A refused file doesn't mark the account, so as `notAuthenticated` it would make Files ask for an unlock.
 			throw CocoaError(.fileReadNoPermission)
 		}
+		// The row is left out of the reconciler's pool while its deletion is pending, so caching would insert a second row.
+		try refuseHiddenItem(fileMetadata)
 		let fileProviderItemMetadata = ItemMetadata(item: cloudItem, withParentID: fileMetadata.parentID)
 		try itemMetadataManager.cacheMetadata(fileProviderItemMetadata)
 		assert(fileProviderItemMetadata.id == fileMetadata.id)
@@ -198,9 +234,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		// Keeps a row whose deletion is pending, because it restores the item if the cloud delete fails.
 		// Keeps a row whose move is pending, because the cloud lists it under its new name only once the move ran.
-		let pendingDeletionItemIDs = try deletionTaskManager.getTaskRecordsForItemsWhichWere(in: parentID).map { $0.correspondingItem }
-		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
-		let pendingItemIDs = Set(pendingDeletionItemIDs + pendingMoveItemIDs)
+		let pendingMoveItemIDs = try Set(reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem })
 		var removedItemIDs = [Int64]()
 		// Reports the removals already committed when a later one ends the loop with an error.
 		defer {
@@ -208,7 +242,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 				onItemsRemoved?(removedItemIDs)
 			}
 		}
-		for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
+		for outdatedItem in try filterOutItemsWithDeletionRecord(from: outdatedItems) where !pendingMoveItemIDs.contains(outdatedItem.id!) {
 			do {
 				try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
 				try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)

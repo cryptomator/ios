@@ -10,7 +10,7 @@ import CryptomatorCloudAccessCore
 import Foundation
 import GRDB
 
-struct DeletionTaskRecord: Decodable, FetchableRecord, TableRecord {
+struct DeletionTaskRecord: Decodable, Equatable, FetchableRecord, TableRecord {
 	static let databaseTableName = "deletionTasks"
 	let correspondingItem: Int64
 	let cloudPath: CloudPath

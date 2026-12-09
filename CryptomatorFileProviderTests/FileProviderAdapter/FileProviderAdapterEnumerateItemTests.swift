@@ -30,6 +30,17 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 		}
 	}
 
+	func testEnumeratingHiddenFolderThrowsItemNotFound() async throws {
+		let metadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(metadata)
+		_ = try deletionTaskManagerMock.createTask(for: metadata, cloudPath: CloudPath("/Folder"))
+
+		await XCTAssertThrowsAsyncError(try await adapter.enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), withPageToken: nil)) { error in
+			XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+		}
+		XCTAssert(itemEnumerationTaskManagerMock.createdTasks.isEmpty)
+	}
+
 	func testEnumerateItemsOfflineFallbackToCache() async throws {
 		let metadata = ItemMetadata(id: 2, name: "noInternetConnection", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false, favoriteRank: nil, tagData: Data(), lastEnumeratedAt: Date())
 		try metadataManagerMock.cacheMetadata(metadata)
@@ -61,6 +72,101 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 
 		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
 		XCTAssertEqual([[NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+	}
+
+	// MARK: Placeholder Being Created
+
+	func testListingThatWaitedForAnUploadListsTheFolderAgainWhenTheUploadEnds() async throws {
+		let placeholderID = try cacheRootAndPlaceholder(named: "Report.pdf", type: .file)
+		let adapter = createAdapter(provider: listingProvider(listing: "Report.pdf", type: .file))
+
+		let waitingListing = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+
+		XCTAssertEqual([placeholderID], waitingListing.items.map(\.metadata.id))
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+
+		// Without a cached file the upload executor returns an error-bearing item rather than throwing.
+		adapter.uploadFile(taskRecord: UploadTaskRecord(correspondingItem: placeholderID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()), itemIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: placeholderID))
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([[.rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+		let relisting = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+		XCTAssertEqual(2, Set(relisting.items.map(\.metadata.id)).count, "The failed upload's placeholder and the cloud item it collided with")
+	}
+
+	func testRecoveryMarksAnInterruptedFolderCreationAsFailed() async throws {
+		let placeholderID = try cacheRootAndPlaceholder(named: "Photos", type: .folder)
+		let adapter = createAdapter(provider: listingProvider(listing: "Photos", type: .folder))
+
+		adapter.recoverStuckUploads()
+		await adapter.awaitWorkflows()
+
+		try assertPersisted(XCTUnwrap(metadataManagerMock.cachedMetadata[placeholderID]), statusCode: .uploadError)
+		assertSignalledFailedCreation(ofItemWithID: placeholderID)
+		let listing = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+		XCTAssertEqual(2, Set(listing.items.map(\.metadata.id)).count, "A folder creation that nothing resumes kept the cloud item of its name out of Files")
+	}
+
+	func testRecoveryMarksAnInterruptedFileCreationAsFailed() async throws {
+		let placeholderID = try cacheRootAndPlaceholder(named: "Report.pdf", type: .file)
+		let adapter = createAdapter(provider: listingProvider(listing: "Report.pdf", type: .file))
+
+		adapter.recoverStuckUploads()
+		await adapter.awaitWorkflows()
+
+		try assertPersisted(XCTUnwrap(metadataManagerMock.cachedMetadata[placeholderID]), statusCode: .uploadError)
+		let recordedFailures = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations
+		XCTAssertEqual([placeholderID], recordedFailures.map(\.id))
+		XCTAssertEqual([NSFileProviderError.noSuchItem.rawValue], recordedFailures.map(\.uploadErrorCode))
+		XCTAssertEqual([NSFileProviderErrorDomain], recordedFailures.map(\.uploadErrorDomain))
+		assertSignalledFailedCreation(ofItemWithID: placeholderID)
+		let listing = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+		XCTAssertEqual(2, Set(listing.items.map(\.metadata.id)).count, "A file creation that nothing resumes kept the cloud item of its name out of Files")
+	}
+
+	func testRecoveryLeavesAnInterruptedCreationWhoseDeletionIsPendingAlone() async throws {
+		let placeholderID = try cacheRootAndPlaceholder(named: "Report.pdf", type: .file)
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[placeholderID]), cloudPath: CloudPath("/Report.pdf"))
+
+		adapter.recoverStuckUploads()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(.isUploading, metadataManagerMock.persistedSnapshots[placeholderID]?.statusCode, "Marked an item whose deletion is pending")
+		XCTAssertFalse(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+	}
+
+	func testRecoveryLeavesAPlaceholderWithARunningUploadToTheUpload() throws {
+		let placeholderID = try cacheRootAndPlaceholder(named: "Report.pdf", type: .file)
+		metadataManagerMock.uploadTaskRecords = {
+			[UploadTaskRecord(correspondingItem: placeholderID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())]
+		}
+
+		adapter.recoverStuckUploads()
+
+		XCTAssertEqual(.isUploading, metadataManagerMock.cachedMetadata[placeholderID]?.statusCode)
+		XCTAssertFalse(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+	}
+
+	private func assertSignalledFailedCreation(ofItemWithID id: Int64, file: StaticString = #filePath, line: UInt = #line) {
+		let signalledItems = fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.compactMap { $0 as? FileProviderItem }.filter { $0.metadata.id == id }
+		XCTAssertEqual([.uploadError], signalledItems.map(\.metadata.statusCode), "Files never learned that the creation failed", file: file, line: line)
+		XCTAssert(signalledItems.allSatisfy { $0.uploadingError != nil }, file: file, line: line)
+	}
+
+	private func cacheRootAndPlaceholder(named name: String, type: CloudItemType) throws -> Int64 {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		let placeholder = ItemMetadata(id: 2, name: name, type: type, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try metadataManagerMock.cacheMetadata(placeholder)
+		return try XCTUnwrap(placeholder.id)
+	}
+
+	private func listingProvider(listing name: String, type: CloudItemType) -> CloudProviderErrorMock {
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { cloudPath, _ in
+			CloudItemList(items: [CloudItemMetadata(name: name, cloudPath: cloudPath.appendingPathComponent(name), itemType: type, lastModifiedDate: nil, size: nil)])
+		}
+		return provider
 	}
 
 	// MARK: Enumerate Working Set

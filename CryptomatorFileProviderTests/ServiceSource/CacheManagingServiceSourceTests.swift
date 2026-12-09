@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCloudAccessCore
-import Dependencies
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
@@ -16,15 +15,13 @@ class CacheManagingServiceSourceTests: XCTestCase {
 	var serviceSource: CacheManagingServiceSource!
 	var cacheManagerFactoryMock: CachedFileManagerFactoryMock!
 	var domainProviderMock: NSFileProviderDomainProviderMock!
-	var notificatorMock: FileProviderNotificatorTypeMock!
 	let domains = [NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("1")),
 	               NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("2"))]
 
 	override func setUpWithError() throws {
 		cacheManagerFactoryMock = CachedFileManagerFactoryMock()
 		domainProviderMock = NSFileProviderDomainProviderMock()
-		notificatorMock = FileProviderNotificatorTypeMock()
-		serviceSource = CacheManagingServiceSource(notificator: notificatorMock, cachedManagerFactory: cacheManagerFactoryMock, domainProvider: domainProviderMock)
+		serviceSource = CacheManagingServiceSource(cachedManagerFactory: cacheManagerFactoryMock, domainProvider: domainProviderMock)
 	}
 
 	func testClearCache() {
@@ -53,38 +50,24 @@ class CacheManagingServiceSourceTests: XCTestCase {
 		XCTAssertEqual(1, cacheManagerMocks[1].clearCacheCallsCount)
 	}
 
-	func testEvictFileFromCache() throws {
+	func testEvictFileFromCache() {
 		let expectation = XCTestExpectation()
 		let cacheManagerMock = CachedFileManagerMock()
 		cacheManagerFactoryMock.createCachedFileManagerForReturnValue = cacheManagerMock
-		let permissionProviderMock = PermissionProviderMock()
 		let domainIdentifier = NSFileProviderDomainIdentifier("Test-Domain")
 		let itemID: Int64 = 2
 		let itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: itemID)
-		var testItem: FileProviderItem?
-		withDependencies {
-			$0.permissionProvider = permissionProviderMock
-		} operation: {
-			permissionProviderMock.getPermissionsForAtReturnValue = .allowsReading
-			testItem = FileProviderItem(metadata: ItemMetadata(id: itemID, name: "Test", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false), domainIdentifier: .test)
-			serviceSource.getItem = { receivedItemIdentifier in
-				guard itemIdentifier == receivedItemIdentifier else {
-					return nil
-				}
-				return testItem
-			}
-			serviceSource.evictFileFromCache(with: itemIdentifier) { error in
-				XCTAssertNil(error)
-				expectation.fulfill()
-			}
+		var signalledItemIdentifiers = [NSFileProviderItemIdentifier]()
+		serviceSource.signalItemUpdate = { signalledItemIdentifiers.append($0) }
+		serviceSource.evictFileFromCache(with: itemIdentifier) { error in
+			XCTAssertNil(error)
+			expectation.fulfill()
 		}
 		wait(for: [expectation], timeout: 5.0)
 
 		XCTAssertEqual([itemID], cacheManagerMock.removeCachedFileForReceivedInvocations)
 		XCTAssertEqual([domainIdentifier], cacheManagerFactoryMock.createCachedFileManagerForReceivedInvocations.map { $0.identifier })
-		// Assert signaled an update for the evicted item
-		let unwrappedTestItem = try XCTUnwrap(testItem)
-		XCTAssertEqual([unwrappedTestItem], notificatorMock.signalUpdateForReceivedInvocations as? [FileProviderItem])
+		XCTAssertEqual([itemIdentifier], signalledItemIdentifiers)
 	}
 
 	func testGetLocalCacheSizeInBytes() {
@@ -121,6 +104,5 @@ class CacheManagingServiceSourceTests: XCTestCase {
 		// Assert called `getLocalCacheSizeInBytes()` for every domain
 		XCTAssertEqual(1, firstCacheManagerMock.getLocalCacheSizeInBytesCallsCount)
 		XCTAssertEqual(1, secondCacheManagerMock.getLocalCacheSizeInBytesCallsCount)
-		XCTAssertFalse(notificatorMock.signalUpdateForCalled)
 	}
 }

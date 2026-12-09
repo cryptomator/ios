@@ -14,19 +14,25 @@ import GRDB
 protocol ItemMetadataManager: Sendable {
 	func cacheMetadata(_ metadata: ItemMetadata) throws
 	func updateMetadata(_ metadata: ItemMetadata) throws
-	func cacheMetadata(_ metadataList: [ItemMetadata]) throws
+	/// Returns the ids of the placeholders whose creation runs and whose name a listed item shares, also by case alone. That item is left uncached with a `nil` id, because until the creation ends it can be the placeholder's own item.
+	@discardableResult
+	func cacheMetadata(_ metadataList: [ItemMetadata]) throws -> Set<Int64>
 	/// Resolves the cloud path by walking the `parentID` chain to root.
 	func getCloudPath(for id: Int64) throws -> CloudPath
 	/**
 	 Returns the item metadata that has the same path.
 
-	 An exactly matching item wins; otherwise the path is case-insensitively checked for equality.
+	 An exactly matching item wins; otherwise the path is case-insensitively checked for equality. A row whose deletion is pending is skipped, and an item that reached the cloud wins over a placeholder of the same name.
 
 	 However, it is stored and returned case-preserving in the database, because this is important for the `VaultDecorator` since the two cleartext paths "/foo" and "/Foo" lead to different ciphertext paths.
 	 */
 	func getCachedMetadata(for cloudPath: CloudPath) throws -> ItemMetadata?
 	func getCachedMetadata(for id: Int64) throws -> ItemMetadata?
+	/// Returns `nil` for a missing row and for one whose deletion is pending on it or on an ancestor. Reads both in one transaction, so that a deletion finishing in between cannot pass a removed row as visible.
+	func getVisibleCachedMetadata(for id: Int64) throws -> ItemMetadata?
 	func getPlaceholderMetadata(withParentID parentID: Int64) throws -> [ItemMetadata]
+	/// Returns the placeholders that count as being created but have no upload task record, which is why no stuck upload recovery resumes them.
+	func getUnfinishedPlaceholdersWithoutUploadTask() throws -> [ItemMetadata]
 	func getCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata]
 	func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws
 	func getMaybeOutdatedItems(withParentID parentID: Int64) throws -> [ItemMetadata]
@@ -37,7 +43,7 @@ protocol ItemMetadataManager: Sendable {
 	 Returns every descendant of the given folder, walking the `parentID` chain downward (deep, not just direct children).
 	 */
 	func getAllCachedMetadata(inside parent: ItemMetadata) throws -> [ItemMetadata]
-	// Returns all items that have a `favoriteRank` or `tagData`.
+	/// Returns the items that have a `favoriteRank` or `tagData`, except those that a pending deletion hides.
 	func getAllCachedMetadataInsideWorkingSet() throws -> [ItemMetadata]
 	func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws
 	func setTagData(to tagData: Data?, forItemWithID id: Int64) throws
@@ -61,13 +67,16 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws {
+	@discardableResult
+	func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws -> Set<Int64> {
 		// Sorted because `Dictionary` iteration order is unspecified, and it decides which folder's rows get the lower ids.
 		let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
-		try database.write { db in
+		return try database.write { db in
+			var deferringPlaceholderIDs = Set<Int64>()
 			for (parentID, siblings) in itemMetadataListByParentID {
-				try reconcile(siblings, inFolder: parentID, database: db)
+				try deferringPlaceholderIDs.formUnion(reconcile(siblings, inFolder: parentID, database: db))
 			}
+			return deferringPlaceholderIDs
 		}
 	}
 
@@ -89,10 +98,28 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
+	func getVisibleCachedMetadata(for id: Int64) throws -> ItemMetadata? {
+		return try database.read { db in
+			guard try !DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf: id, in: db) else {
+				return nil
+			}
+			return try getCachedMetadata(for: id, database: db)
+		}
+	}
+
 	func getPlaceholderMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
 		return try database.read { db in
 			return try ItemMetadata
 				.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.isPlaceholderItem && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+				.fetchAll(db)
+		}
+	}
+
+	func getUnfinishedPlaceholdersWithoutUploadTask() throws -> [ItemMetadata] {
+		return try database.read { db in
+			return try ItemMetadata
+				.filter(ItemMetadata.Columns.isPlaceholderItem && ItemMetadata.Columns.statusCode != ItemStatus.uploadError && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+				.filter(sql: "NOT EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)")
 				.fetchAll(db)
 		}
 	}
@@ -152,12 +179,12 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 			}
 			return try ItemMetadata.fetchAll(db, sql: """
 			WITH RECURSIVE descendants(id, depth) AS (
-				SELECT id, 0 FROM itemMetadata WHERE parentID = ? AND id != parentID
+				SELECT id, 1 FROM itemMetadata WHERE parentID = ? AND id != parentID
 				UNION ALL
 				SELECT m.id, d.depth + 1
 				FROM itemMetadata m
 				JOIN descendants d ON m.parentID = d.id
-				WHERE d.depth < 1024
+				WHERE d.depth < \(ItemMetadata.maxSubtreeDepth)
 			)
 			SELECT * FROM itemMetadata WHERE id IN (SELECT id FROM descendants)
 			""", arguments: [parentID])
@@ -166,12 +193,13 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	func getAllCachedMetadataInsideWorkingSet() throws -> [ItemMetadata] {
 		return try database.read { db in
-			try ItemMetadata.filter(ItemMetadata.Columns.tagData != nil || ItemMetadata.Columns.favoriteRank != nil).fetchAll(db)
+			try ItemMetadata.filterWorkingSet().fetchAll(db)
 		}
 	}
 
 	func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws {
 		try database.write { db in
+			try refuseHiddenItem(withID: id, database: db)
 			let cachedMetadata = try getCachedMetadata(for: id, database: db)
 			cachedMetadata?.favoriteRank = favoriteRank
 			try cachedMetadata?.update(db)
@@ -180,6 +208,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	func setTagData(to tagData: Data?, forItemWithID id: Int64) throws {
 		try database.write { db in
+			try refuseHiddenItem(withID: id, database: db)
 			let cachedMetadata = try getCachedMetadata(for: id, database: db)
 			cachedMetadata?.tagData = tagData
 			try cachedMetadata?.update(db)
@@ -198,8 +227,17 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		return try ItemMetadata.fetchOne(database, key: id)
 	}
 
+	/// Inside the write, so that a deletion admitted after the caller looked the item up still refuses the change.
+	private func refuseHiddenItem(withID id: Int64, database: Database) throws {
+		if try DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf: id, in: database) {
+			throw NSFileProviderError(.noSuchItem)
+		}
+	}
+
 	/**
 	 Returns every child of the folder, ordered by id so that case-only duplicate siblings resolve to a stable row.
+
+	 A row whose deletion is pending is left out, so that neither a path lookup nor the reconciler hands its id to a new item of the same name.
 
 	 Callers match names in Swift rather than SQL: `==` on `String` treats canonically equivalent (NFC/NFD) spellings as equal, whereas SQLite compares bytes and its `NOCASE` collation folds ASCII only. Narrowing this to a `WHERE name = ?` would break that equivalence.
 	 */
@@ -207,12 +245,15 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		return try ItemMetadata
 			.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.id != rootID)
+			.filter(sql: "NOT EXISTS (SELECT 1 FROM deletionTasks WHERE deletionTasks.correspondingItem = itemMetadata.id)")
 			.order(ItemMetadata.Columns.id)
 			.fetchAll(database)
 	}
 
 	private func childOfFolder(parentID: Int64, name: String, database: Database) throws -> ItemMetadata? {
-		let children = try childrenOfFolder(parentID: parentID, database: database)
+		let allChildren = try childrenOfFolder(parentID: parentID, database: database)
+		// An item that reached the cloud wins over a placeholder of the same name, which a listing never claims.
+		let children = allChildren.filter { !$0.isPlaceholderItem } + allChildren.filter { $0.isPlaceholderItem }
 		// Exact spelling wins, so both case-only siblings stay reachable.
 		if let exactMatch = children.first(where: { $0.name == name }) {
 			return exactMatch
@@ -274,13 +315,17 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	 Names are compared case-sensitively: `Cryptor.encryptFileName(_:dirId:encoding:)` derives a different ciphertext name per case, so case-only siblings are two distinct cloud items. It precomposes to NFC first, so canonically equivalent (NFC/NFD) spellings share one ciphertext name and must resolve to a single item — including two spellings carried by the same listing, which is why freshly inserted rows join the pool.
 
-	 A row that no reported item matches exactly may instead be claimed by a case-insensitive match, but only while it is still flagged as maybe outdated. That flag separates a case-only rename, where the old spelling is gone and the row should keep its id, tag data and favorite rank, from two case variants coexisting, where each is its own item. Placeholders never claim by case, because an item the user is creating right now must not adopt the identity of an existing row.
+	 A row that no reported item matches exactly may instead be claimed by a case-insensitive match, but only while it is still flagged as maybe outdated. That flag separates a case-only rename, where the old spelling is gone and the row should keep its id, tag data and favorite rank, from two case variants coexisting, where each is its own item. An incoming placeholder never claims by case, because an item the user is creating right now must not adopt the identity of an existing row.
+
+	 A placeholder row is never claimed, neither by name nor by case, because only its own upload or folder creation can tell that it reached the cloud. While that creation runs, a listed item whose name matches the placeholder's, exactly or by case alone, is left uncached. The creation becomes visible in the cloud before it clears the placeholder flag, so the item can be the placeholder's own, and a row of its own would leave two rows for one cloud item. A placeholder whose creation failed lets the listed item have a row of its own.
 
 	 Every exact match resolves before any case-insensitive claim, so which row a given spelling ends up on never depends on where the cloud provider listed it. In a single pass the first-listed spelling of a newly added case variant would claim the row belonging to the other spelling, and the two would swap identities along with tags, favorite rank and cached content. Where both spellings are new to the cache, the listing order still decides which of them inherits the outdated row; both survive either way.
 	 */
-	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, database: Database) throws {
+	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, database: Database) throws -> Set<Int64> {
 		assert(itemMetadataList.allSatisfy { $0.parentID == parentID })
 		var cachedChildren = try childrenOfFolder(parentID: parentID, database: database)
+		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, database: database)
+		var deferringPlaceholderIDs = Set<Int64>()
 
 		func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) throws {
 			assert(cachedChildren.contains { $0 === cached })
@@ -299,7 +344,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 		var unmatchedMetadata = [ItemMetadata]()
 		for metadata in itemMetadataList {
-			if let sameName = cachedChildren.first(where: { $0.name == metadata.name }) {
+			if let sameName = firstClaimableByName(metadata.name, in: cachedChildren) {
 				try overwrite(sameName, with: metadata)
 			} else {
 				unmatchedMetadata.append(metadata)
@@ -307,9 +352,18 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 
 		for metadata in unmatchedMetadata {
+			let lowercasedName = metadata.name.lowercased()
+			let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == lowercasedName }
 			// Rows inserted earlier in this pass are in the pool, so a canonically equivalent spelling later in the same listing merges instead of duplicating.
-			if let sameName = cachedChildren.first(where: { $0.name == metadata.name }) {
+			if let sameName = firstClaimableByName(metadata.name, in: cachedChildren) {
 				try overwrite(sameName, with: metadata)
+			} else if !deferringPlaceholders.isEmpty {
+				deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
+				// The listed item can also be this row renamed by case, so the row is kept for the listing that follows the creation.
+				if let caseSibling = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
+					caseSibling.isMaybeOutdated = false
+					try caseSibling.update(database)
+				}
 			} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
 				try overwrite(claimed, with: metadata)
 			} else {
@@ -317,10 +371,28 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 				cachedChildren.append(metadata)
 			}
 		}
+		return deferringPlaceholderIDs
+	}
+
+	/// A recorded upload error ends the creation as well as the status does, because a file's status can lag behind its upload task record.
+	private func placeholdersBeingCreated(among cachedChildren: [ItemMetadata], database: Database) throws -> [ItemMetadata] {
+		let placeholders = cachedChildren.filter { $0.isPlaceholderItem && $0.statusCode != .uploadError }
+		guard !placeholders.isEmpty else {
+			return []
+		}
+		let failedUploadItemIDs = try Set(UploadTaskRecord
+			.filter(placeholders.compactMap { $0.id }.contains(UploadTaskRecord.Columns.correspondingItem) && UploadTaskRecord.Columns.uploadErrorCode != nil)
+			.fetchAll(database)
+			.map { $0.correspondingItem })
+		return placeholders.filter { !failedUploadItemIDs.contains($0.id!) }
+	}
+
+	private func firstClaimableByName(_ name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+		return cachedChildren.first { !$0.isPlaceholderItem && $0.name == name }
 	}
 
 	private func firstClaimableByCase(named name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
 		let lowercasedName = name.lowercased()
-		return cachedChildren.first { $0.isMaybeOutdated && $0.name.lowercased() == lowercasedName }
+		return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.name.lowercased() == lowercasedName }
 	}
 }

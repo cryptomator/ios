@@ -37,7 +37,7 @@ public protocol PermissionProvider: Sendable {
 	 - deleting
 	 - renaming
 	 - reparenting
-	 - Note: In case of a running upload for a file it's only allowed to read the item. To prevent additional modifications.
+	 - Note: While a file's upload runs, it can only be read and deleted, so that nothing else modifies it. A deletion waits for the upload to finish.
 
 	 */
 	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities
@@ -89,7 +89,7 @@ struct PermissionProviderImpl: PermissionProvider {
 			return Self.folderCapabilities
 		}
 		if item.statusCode == .isUploading {
-			return FileProviderItem.readOnlyCapabilities
+			return [.allowsReading, .allowsDeleting]
 		}
 		return [.allowsWriting, .allowsReading, .allowsDeleting, .allowsRenaming, .allowsReparenting]
 	}

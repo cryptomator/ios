@@ -29,6 +29,7 @@ struct WorkflowFactory {
 	let moveLeftoverLock: MoveLeftoverLockGeneration?
 	let signInStatusManager: CloudAccountSignInStatusManager
 	let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
+	let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -42,7 +43,8 @@ struct WorkflowFactory {
 	                 domainIdentifier: NSFileProviderDomainIdentifier,
 	                 moveLeftoverLock: MoveLeftoverLockGeneration?,
 	                 signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
-	                 onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
+	                 onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
+	                 onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager
@@ -56,10 +58,11 @@ struct WorkflowFactory {
 		self.moveLeftoverLock = moveLeftoverLock
 		self.signInStatusManager = signInStatusManager
 		self.onItemsRemoved = onItemsRemoved
+		self.onListingDeferred = onListingDeferred
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
-		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, moveLeftoverLock: moveLeftoverLock)
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock)
 		let errorMapper = ErrorMapper<Void>()
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
@@ -108,7 +111,7 @@ struct WorkflowFactory {
 
 	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask) -> Workflow<FileProviderItemList> {
 		let deleteItemHelper = DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
-		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, deleteItemHelper: deleteItemHelper, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, deleteItemHelper: deleteItemHelper, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred)
 		// A per-object policy can refuse a single file while the account works, thus a file's metadata check reports that file as unreadable instead of marking.
 		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil)
 
