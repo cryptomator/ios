@@ -93,6 +93,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	public func unlockVault(with domainIdentifier: NSFileProviderDomainIdentifier, kek: [UInt8], dbPath: URL?, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
+		permissionProvider.invalidateCachedPermissions(at: domainIdentifier)
 		guard let dbPath = dbPath else {
 			return
 		}
@@ -109,6 +110,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	public func unlockVault(with domainIdentifier: NSFileProviderDomainIdentifier, rawKey: [UInt8], dbPath: URL?, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
+		permissionProvider.invalidateCachedPermissions(at: domainIdentifier)
 		guard let dbPath = dbPath else {
 			return
 		}

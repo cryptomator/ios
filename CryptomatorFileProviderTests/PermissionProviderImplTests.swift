@@ -234,6 +234,76 @@ final class PermissionProviderImplTests: XCTestCase {
 		}
 	}
 
+	// MARK: Hub Subscription Cache
+
+	func testHubSubscriptionLookupIsCachedPerVault() {
+		withDependencies {
+			$0.hubRepository = hubRepositoryMock
+			$0.fullVersionChecker = fullVersionCheckerMock
+		} operation: {
+			self.fullVersionCheckerMock.isFullVersion = false
+			self.hubRepositoryMock.getHubVaultVaultIDReturnValue = .init(vaultUID: "12345", subscriptionState: .active)
+			let permissionProvider = PermissionProviderImpl()
+
+			_ = permissionProvider.getPermissionsForRootItem(at: .test)
+			XCTAssertEqual(Self.defaultFolderCapabilities, permissionProvider.getPermissionsForRootItem(at: .test))
+			_ = permissionProvider.getPermissionsForRootItem(at: NSFileProviderDomainIdentifier("Other"))
+
+			XCTAssertEqual(["Test", "Other"], self.hubRepositoryMock.getHubVaultVaultIDReceivedInvocations)
+		}
+	}
+
+	func testFailedHubSubscriptionLookupIsNotCached() {
+		withDependencies {
+			$0.hubRepository = hubRepositoryMock
+			$0.fullVersionChecker = fullVersionCheckerMock
+		} operation: {
+			self.fullVersionCheckerMock.isFullVersion = false
+			self.hubRepositoryMock.getHubVaultVaultIDReturnValue = .init(vaultUID: "12345", subscriptionState: .active)
+			self.hubRepositoryMock.getHubVaultVaultIDThrowableError = NSError(domain: "TestError", code: -100, userInfo: nil)
+			let permissionProvider = PermissionProviderImpl()
+			XCTAssertEqual(NSFileProviderItemCapabilities.allowsReading, permissionProvider.getPermissionsForRootItem(at: .test))
+
+			self.hubRepositoryMock.getHubVaultVaultIDThrowableError = nil
+			XCTAssertEqual(Self.defaultFolderCapabilities, permissionProvider.getPermissionsForRootItem(at: .test))
+		}
+	}
+
+	func testInvalidatedHubSubscriptionLookupIsReadAgain() {
+		withDependencies {
+			$0.hubRepository = hubRepositoryMock
+			$0.fullVersionChecker = fullVersionCheckerMock
+		} operation: {
+			self.fullVersionCheckerMock.isFullVersion = false
+			self.hubRepositoryMock.getHubVaultVaultIDReturnValue = .init(vaultUID: "12345", subscriptionState: .active)
+			let permissionProvider = PermissionProviderImpl()
+			_ = permissionProvider.getPermissionsForRootItem(at: .test)
+
+			self.hubRepositoryMock.getHubVaultVaultIDReturnValue = .init(vaultUID: "12345", subscriptionState: .inactive)
+			permissionProvider.invalidateCachedPermissions(at: .test)
+			XCTAssertEqual(NSFileProviderItemCapabilities.allowsReading, permissionProvider.getPermissionsForRootItem(at: .test))
+		}
+	}
+
+	func testHubSubscriptionLookupRacingAnInvalidationIsNotCached() {
+		withDependencies {
+			$0.hubRepository = hubRepositoryMock
+			$0.fullVersionChecker = fullVersionCheckerMock
+		} operation: {
+			self.fullVersionCheckerMock.isFullVersion = false
+			let permissionProvider = PermissionProviderImpl()
+			self.hubRepositoryMock.getHubVaultVaultIDClosure = { _ in
+				self.hubRepositoryMock.getHubVaultVaultIDClosure = nil
+				permissionProvider.invalidateCachedPermissions(at: .test)
+				return .init(vaultUID: "12345", subscriptionState: .inactive)
+			}
+			XCTAssertEqual(NSFileProviderItemCapabilities.allowsReading, permissionProvider.getPermissionsForRootItem(at: .test))
+
+			self.hubRepositoryMock.getHubVaultVaultIDReturnValue = .init(vaultUID: "12345", subscriptionState: .active)
+			XCTAssertEqual(Self.defaultFolderCapabilities, permissionProvider.getPermissionsForRootItem(at: .test))
+		}
+	}
+
 	// MARK: Root Item
 
 	func testRootCapabilitiesForFullVersion() {

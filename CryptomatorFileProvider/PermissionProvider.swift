@@ -11,6 +11,7 @@ import CryptomatorCommonCore
 import Dependencies
 import FileProvider
 import Foundation
+import os
 
 public protocol PermissionProvider: Sendable {
 	/**
@@ -42,6 +43,9 @@ public protocol PermissionProvider: Sendable {
 	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities
 
 	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities
+
+	/// Call whenever the vault is asked to unlock, because the Hub subscription state that grants write access is written right before a Hub unlock reaches the File Provider.
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier)
 }
 
 private enum PermissionProviderKey: DependencyKey {
@@ -63,6 +67,7 @@ struct PermissionProviderImpl: PermissionProvider {
 
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
 	@Dependency(\.hubRepository) private var hubRepository
+	private let hubWriteAccessCache = OSAllocatedUnfairLock(initialState: HubWriteAccessCache())
 
 	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities {
 		if item.statusCode == .uploadError {
@@ -93,6 +98,13 @@ struct PermissionProviderImpl: PermissionProvider {
 		return hasWriteAccess(at: domain) ? Self.folderCapabilities : FileProviderItem.readOnlyCapabilities
 	}
 
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier) {
+		hubWriteAccessCache.withLock { cache in
+			cache.hasWriteAccess[domain.rawValue] = nil
+			cache.generations[domain.rawValue, default: 0] += 1
+		}
+	}
+
 	private func hasWriteAccess(at domain: NSFileProviderDomainIdentifier?) -> Bool {
 		if fullVersionChecker.isFullVersion {
 			return true
@@ -100,13 +112,31 @@ struct PermissionProviderImpl: PermissionProvider {
 		guard let vaultID = domain?.rawValue else {
 			return false
 		}
+		let (cachedWriteAccess, generation) = hubWriteAccessCache.withLock { cache in
+			(cache.hasWriteAccess[vaultID], cache.generations[vaultID, default: 0])
+		}
+		if let cachedWriteAccess {
+			return cachedWriteAccess
+		}
 		do {
-			return try hubRepository.getHubVault(vaultID: vaultID)?.subscriptionState == .active
+			let hasWriteAccess = try hubRepository.getHubVault(vaultID: vaultID)?.subscriptionState == .active
+			// A read that started before an invalidation may have seen the previous subscription state.
+			hubWriteAccessCache.withLock { cache in
+				if cache.generations[vaultID, default: 0] == generation {
+					cache.hasWriteAccess[vaultID] = hasWriteAccess
+				}
+			}
+			return hasWriteAccess
 		} catch {
 			DDLogError("Retrieving a possible hub vault with id \(vaultID) failed with error: \(error)")
 			return false
 		}
 	}
+}
+
+private struct HubWriteAccessCache {
+	var hasWriteAccess = [String: Bool]()
+	var generations = [String: Int]()
 }
 
 #if DEBUG
@@ -117,6 +147,10 @@ struct UnimplementedPermissionProvider: PermissionProvider {
 
 	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities {
 		unimplemented("\(Self.self).getPermissionsForRootItem", placeholder: .allowsReading)
+	}
+
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier) {
+		unimplemented("\(Self.self).invalidateCachedPermissions", placeholder: ())
 	}
 }
 #endif

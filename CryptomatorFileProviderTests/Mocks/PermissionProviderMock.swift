@@ -49,4 +49,22 @@ final class PermissionProviderMock: PermissionProvider, @unchecked Sendable {
 		getPermissionsForRootItemAtReceivedInvocations.append(domain)
 		return getPermissionsForRootItemAtClosure.map({ $0(domain) }) ?? getPermissionsForRootItemAtReturnValue
 	}
+
+	// MARK: - invalidateCachedPermissions
+
+	var invalidateCachedPermissionsAtCallsCount = 0
+	var invalidateCachedPermissionsAtCalled: Bool {
+		invalidateCachedPermissionsAtCallsCount > 0
+	}
+
+	var invalidateCachedPermissionsAtReceivedDomain: NSFileProviderDomainIdentifier?
+	var invalidateCachedPermissionsAtReceivedInvocations: [NSFileProviderDomainIdentifier] = []
+	var invalidateCachedPermissionsAtClosure: ((NSFileProviderDomainIdentifier) -> Void)?
+
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier) {
+		invalidateCachedPermissionsAtCallsCount += 1
+		invalidateCachedPermissionsAtReceivedDomain = domain
+		invalidateCachedPermissionsAtReceivedInvocations.append(domain)
+		invalidateCachedPermissionsAtClosure?(domain)
+	}
 }

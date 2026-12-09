@@ -32,6 +32,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	var fileProviderNotificatorMock: FileProviderNotificatorTypeMock!
 	var localURLProviderMock: LocalURLProviderMock!
 	var taskRegistratorMock: SessionTaskRegistratorMock!
+	var permissionProviderMock: PermissionProviderMock!
 	private enum ErrorMock: Error {
 		case test
 	}
@@ -49,7 +50,12 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		localURLProviderMock = LocalURLProviderMock()
 		taskRegistratorMock = SessionTaskRegistratorMock()
-		fileProviderAdapterManager = FileProviderAdapterManager(masterkeyCacheManager: masterkeyCacheManagerMock, vaultKeepUnlockedHelper: vaultKeepUnlockedHelperMock, vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, vaultManager: vaultManagerMock, adapterCache: adapterCacheMock, notificatorManager: notificatorManagerMock, unlockMonitor: UnlockMonitor(), providerIdentifier: providerIdentifier)
+		permissionProviderMock = PermissionProviderMock()
+		fileProviderAdapterManager = withDependencies {
+			$0.permissionProvider = permissionProviderMock
+		} operation: {
+			FileProviderAdapterManager(masterkeyCacheManager: masterkeyCacheManagerMock, vaultKeepUnlockedHelper: vaultKeepUnlockedHelperMock, vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, vaultManager: vaultManagerMock, adapterCache: adapterCacheMock, notificatorManager: notificatorManagerMock, unlockMonitor: UnlockMonitor(), providerIdentifier: providerIdentifier)
+		}
 		tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		dbPath = tmpURL.appendingPathComponent("db.sqlite", isDirectory: false)
 		try FileManager.default.createDirectory(at: tmpURL, withIntermediateDirectories: false)
@@ -148,6 +154,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual(1, vaultManagerMock.manualUnlockVaultWithUIDKekCallsCount, "The password must still be checked")
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertEqual(vaultUID, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDReceivedArguments?.vaultUID)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A Hub unlock of an unlocked vault can still change its subscription state")
 	}
 
 	func testAutoUnlockActivatesLockAndItsCleanupResolvesEntry() async throws {
@@ -544,6 +551,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 		try assertLastUsedDateSet()
 		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations)
 	}
 
 	func testUnlockVaultWithKekVaultManagerFailed() {
@@ -553,6 +561,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A failed Hub unlock has already written the subscription state")
 	}
 
 	func testUnlockVaultWithRawKeyVaultManagerFailed() {
@@ -562,6 +571,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A failed Hub unlock has already written the subscription state")
 	}
 
 	// MARK: Vault Lock Status
