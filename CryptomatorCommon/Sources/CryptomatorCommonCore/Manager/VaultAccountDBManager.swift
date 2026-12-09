@@ -99,6 +99,7 @@ public final class VaultAccountDBManager: VaultAccountManager, Sendable {
 			return try VaultAccount.fetchOne(db, key: vaultUID)
 		}
 		guard let account = fetchedAccount else {
+			DDLogError("No vault account for vault \(vaultUID)")
 			throw CloudProviderAccountError.accountNotFoundError
 		}
 		return account

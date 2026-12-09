@@ -6,6 +6,7 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import Foundation
 import os
@@ -149,6 +150,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 
 	private func getS3Credential(for accountUID: String) throws -> S3Credential {
 		guard let credential = S3CredentialManager.shared.getCredential(with: accountUID) else {
+			DDLogError("No readable S3 credential in keychain for account \(accountUID)")
 			throw CloudProviderAccountError.accountNotFoundError
 		}
 		return credential
@@ -156,6 +158,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 
 	private func getWebDAVCredential(for accountUID: String) throws -> WebDAVCredential {
 		guard let credential = WebDAVCredentialManager.shared.getCredentialFromKeychain(with: accountUID) else {
+			DDLogError("No readable WebDAV credential in keychain for account \(accountUID)")
 			throw CloudProviderAccountError.accountNotFoundError
 		}
 		return credential
