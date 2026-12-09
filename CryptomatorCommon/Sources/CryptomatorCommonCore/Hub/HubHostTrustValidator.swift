@@ -59,12 +59,11 @@ public enum HubHostTrustValidator {
 	}
 
 	public static func authority(from url: URL) -> String? {
-		guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else {
+		guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
 			return nil
 		}
-		let port = url.port
-		let isDefaultPort = (scheme == "https" && port == 443) || (scheme == "http" && port == 80)
-		if let port, !isDefaultPort {
+		components.removeDefaultPort()
+		if let port = components.port {
 			return "\(scheme)://\(host):\(port)"
 		}
 		return "\(scheme)://\(host)"
