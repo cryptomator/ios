@@ -600,6 +600,23 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return deletionTasks[id] != nil
 		}
 
+		/// Walks up from each record through `metadataManager`, so it finds a record below a child only when that is set.
+		func getIDsOfChildrenHoldingAPendingDeletion(inFolder parentID: Int64) throws -> Set<Int64> {
+			var childIDs = Set<Int64>()
+			for recordItemID in deletionTasks.keys {
+				var currentID = recordItemID
+				var visitedIDs = Set<Int64>()
+				while visitedIDs.insert(currentID).inserted, let metadata = metadataManager?.cachedMetadata[currentID] ?? associatedItemMetadata[currentID], metadata.parentID != currentID {
+					if metadata.parentID == parentID {
+						childIDs.insert(currentID)
+						break
+					}
+					currentID = metadata.parentID
+				}
+			}
+			return childIDs
+		}
+
 		func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> [Int64]? {
 			if let error = finishDeletionThrowableError {
 				throw error

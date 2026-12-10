@@ -57,7 +57,7 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	/**
 	 A deletion queued behind the item's move, upload or folder creation can find the item gone from the task's path, and another item can hold that path then. A refused move puts the item back at its source, and a name collision renames it.
 
-	 Only the item's own parent and name count, because moving an ancestor changes the item's path in the database before that move reaches the cloud. Returns `nil` when an ancestor's deletion or a listing's cleanup already removed the row.
+	 Only the item's own parent and name count, because moving an ancestor changes the item's path in the database before that move reaches the cloud. Returns `nil` when an ancestor's deletion already removed the row.
 	 */
 	private func getItemStillWhereItWasDeleted(_ deletionTask: DeletionTask) throws -> ItemMetadata? {
 		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: deletionTask.taskRecord.correspondingItem) else {

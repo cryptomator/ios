@@ -339,6 +339,32 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
 	}
 
+	/// Runs on a real database, because only its `parentID` cascade would take the deletion record away.
+	func testCleanUpKeepsOutdatedFolderHoldingAPendingDeletion() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let reparentTaskManager = try ReparentTaskDBManager(database: database)
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let outdatedFile = ItemMetadata(name: "Outdated", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata([folder, outdatedFile])
+		let subfolder = try ItemMetadata(name: "Subfolder", type: .folder, size: nil, parentID: XCTUnwrap(folder.id), lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(subfolder)
+		let deletedFile = try ItemMetadata(name: "Deleted", type: .file, size: nil, parentID: XCTUnwrap(subfolder.id), lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(deletedFile)
+		_ = try deletionTaskManager.createTask(for: deletedFile, cloudPath: CloudPath("/Folder/Subfolder/Deleted"))
+		try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock))
+
+		try taskExecutor.cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID)
+
+		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: XCTUnwrap(outdatedFile.id)))
+		XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: XCTUnwrap(folder.id)))
+		XCTAssertEqual(try [XCTUnwrap(deletedFile.id)], try deletionTaskManager.getAllTaskRecords().map(\.correspondingItem))
+	}
+
 	// MARK: Deletion Admitted During the Fetch
 
 	func testFileFetchOfItemDeletedMeanwhileCachesNothing() async throws {

@@ -236,9 +236,11 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		guard !outdatedItems.isEmpty else {
 			return
 		}
-		// Keeps a row whose deletion is pending, because it restores the item if the cloud delete fails.
+		// Keeps a row whose deletion is pending, or that holds one below it, because removing it would take the deleted item's row along. Without that row, the deletion deletes nothing in the cloud and cannot restore the item if the cloud delete fails.
+		let pendingDeletionItemIDs = try deletionTaskManager.getIDsOfChildrenHoldingAPendingDeletion(inFolder: parentID)
 		// Keeps a row whose move is pending, because the cloud lists it under its new name only once the move ran.
-		let pendingMoveItemIDs = try Set(reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem })
+		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
+		let pendingItemIDs = pendingDeletionItemIDs.union(pendingMoveItemIDs)
 		var removedItemIDs = [Int64]()
 		// Reports the removals already committed when a later one ends the loop with an error.
 		defer {
@@ -246,7 +248,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 				onItemsRemoved?(removedItemIDs)
 			}
 		}
-		for outdatedItem in try filterOutItemsWithDeletionRecord(from: outdatedItems) where !pendingMoveItemIDs.contains(outdatedItem.id!) {
+		for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
 			do {
 				try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
 				try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)

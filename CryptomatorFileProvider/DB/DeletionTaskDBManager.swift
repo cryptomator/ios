@@ -20,6 +20,8 @@ protocol DeletionTaskManager: Sendable {
 	func getConfirmationTask(for taskRecord: DeletionTaskRecord) throws -> DeletionTask?
 	/// Whether a deletion is pending on the item or on one of its ancestors up to `ItemMetadata.maxSubtreeDepth` levels above it. A missing row has none.
 	func hasPendingDeletion(onItemOrAncestorOf id: Int64) throws -> Bool
+	/// Returns the folder's children that have a pending deletion on them or at any depth below them, because removing such a child's row cascades through its whole subtree.
+	func getIDsOfChildrenHoldingAPendingDeletion(inFolder parentID: Int64) throws -> Set<Int64>
 	/**
 	 Removes the item, everything below it, their cached files and their task records, after the cloud no longer holds the item.
 
@@ -96,6 +98,20 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 		)
 		SELECT EXISTS (SELECT 1 FROM deletionTasks WHERE correspondingItem IN (SELECT id FROM ancestors))
 		""", arguments: [id]) ?? false
+	}
+
+	func getIDsOfChildrenHoldingAPendingDeletion(inFolder parentID: Int64) throws -> Set<Int64> {
+		try database.read { db in
+			// Walks up from each record rather than down from each child, so one query covers the whole folder.
+			try Set(Int64.fetchAll(db, sql: """
+			WITH RECURSIVE ancestors(id, parentID) AS (
+				SELECT m.id, m.parentID FROM deletionTasks d JOIN itemMetadata m ON m.id = d.correspondingItem
+				UNION
+				SELECT m.id, m.parentID FROM itemMetadata m JOIN ancestors a ON m.id = a.parentID WHERE a.id != a.parentID
+			)
+			SELECT id FROM ancestors WHERE parentID = ? AND id != parentID
+			""", arguments: [parentID]))
+		}
 	}
 
 	/**
