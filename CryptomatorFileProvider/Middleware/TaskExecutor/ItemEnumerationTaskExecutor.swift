@@ -178,17 +178,21 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 	}
 
-	/// Matches the rows the folder holds rather than the folders the records name, because a refused move puts an item whose deletion waits behind it back at its source.
+	/**
+	 Matches the rows the folder holds rather than the folders the records name, because a refused move puts an item whose deletion waits behind it back at its source.
+
+	 A placeholder whose creation failed hides nothing, because the cloud item of its name belongs to another item.
+	 */
 	func filterOutWaitingDeletionTasks(parentID: Int64, for itemMetadata: [ItemMetadata]) throws -> [ItemMetadata] {
 		let pendingDeletionItemIDs = try Set(deletionTaskManager.getAllTaskRecords().map { $0.correspondingItem })
 		guard !pendingDeletionItemIDs.isEmpty else {
 			return itemMetadata
 		}
-		let pendingDeletionNames = try itemMetadataManager.getCachedMetadata(withParentID: parentID)
-			.filter { pendingDeletionItemIDs.contains($0.id!) }
-			.map { $0.name }
+		let hiddenNames = try Set(itemMetadataManager.getCachedMetadata(withParentID: parentID)
+			.filter { pendingDeletionItemIDs.contains($0.id!) && !($0.isPlaceholderItem && $0.statusCode == .uploadError) }
+			.map { $0.name })
 		return itemMetadata.filter { element in
-			!pendingDeletionNames.contains(element.name)
+			!hiddenNames.contains(element.name)
 		}
 	}
 

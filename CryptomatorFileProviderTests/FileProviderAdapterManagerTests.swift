@@ -858,9 +858,15 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let fetchStarted = XCTestExpectation(description: "Fetch started")
 		let releaseFetch = OneShotSignal<Void>()
 		provider.fetchItemMetadataResponse = { _ in
-			fetchCount.withLock { $0 += 1 }
-			fetchStarted.fulfill()
-			try await releaseFetch.value
+			// Only the first fetch waits, so that a second confirmation fails the count instead of hanging the test.
+			let isFirstFetch = fetchCount.withLock { count in
+				defer { count += 1 }
+				return count == 0
+			}
+			if isFirstFetch {
+				fetchStarted.fulfill()
+				try await releaseFetch.value
+			}
 			throw CloudProviderError.itemNotFound
 		}
 		_ = try seedInterruptedDeletionOfFile(uploadErrorCode: nil)

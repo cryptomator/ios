@@ -732,6 +732,43 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual([file.id], metadataManagerMock.cachedMetadata.values.filter { $0.name == "File 1" }.map(\.id), "The listing replaced the row whose deletion is pending")
 	}
 
+	func testFolderListingKeepsCloudItemBesideFailedPlaceholderBeingDeleted() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+		let firstEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let firstItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: firstEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+		let cloudFile = try XCTUnwrap(firstItemList.items.first { $0.filename == "File 1" }?.metadata)
+		let failedPlaceholder = ItemMetadata(id: 100, name: "File 1", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		metadataManagerMock.cachedMetadata[100] = failedPlaceholder
+		_ = try deletionTaskManagerMock.createTask(for: failedPlaceholder, cloudPath: CloudPath("/File 1"))
+
+		let secondEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let secondItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: secondEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+
+		XCTAssertEqual([cloudFile.id], secondItemList.items.filter { $0.filename == "File 1" }.map(\.metadata.id), "The cloud item was left out with the placeholder")
+		try XCTAssertNotNil(metadataManagerMock.cachedMetadata[XCTUnwrap(cloudFile.id)], "The cleanup removed the cloud item's row")
+	}
+
+	func testFolderListingKeepsItemBeingDeletedHiddenAfterRenameOntoItsName() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+		let firstEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let firstItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: firstEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+		let deletedFile = try XCTUnwrap(firstItemList.items.first { $0.filename == "File 1" }?.metadata)
+		_ = try deletionTaskManagerMock.createTask(for: deletedFile, cloudPath: CloudPath("/File 1"))
+		let renamedFile = ItemMetadata(id: 100, name: "File 1", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[100] = renamedFile
+		reparentTaskManagerMock.reparentTasks[100] = ReparentTaskRecord(correspondingItem: 100, sourceCloudPath: CloudPath("/Renamed"), targetCloudPath: CloudPath("/File 1"), oldParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, newParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+
+		let secondEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		_ = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: secondEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+
+		let storedRenamedFile = try XCTUnwrap(metadataManagerMock.cachedMetadata[100], "The cleanup removed the renamed row")
+		XCTAssertNil(storedRenamedFile.size, "The listing gave the renamed row the metadata of the item being deleted")
+	}
+
 	// MARK: Offline Fallback
 
 	func testFolderEnumerationOfflineFallbackWithCachedItems() async throws {
