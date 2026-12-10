@@ -112,15 +112,22 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 					return nil
 				}
 				// Unbounded and deduplicated by `UNION`, like the `parentID` cascade it has to match.
-				let subtreeIDs = try Int64.fetchAll(db, sql: """
+				let withSubtree = """
 				WITH RECURSIVE subtree(id) AS (
 					SELECT ?
 					UNION
 					SELECT m.id FROM itemMetadata m JOIN subtree s ON m.parentID = s.id WHERE m.id != m.parentID
 				)
+				"""
+				let subtreeIDs = try Int64.fetchAll(db, sql: """
+				\(withSubtree)
 				SELECT id FROM subtree
 				""", arguments: [taskRecord.correspondingItem])
-				let cachedFiles = try LocalCachedFileInfo.filter(subtreeIDs.contains(LocalCachedFileInfo.Columns.correspondingItem)).fetchAll(db)
+				// A subquery rather than the fetched ids, because a subtree can exceed SQLite's limit on bound parameters.
+				let cachedFiles = try LocalCachedFileInfo.fetchAll(db, sql: """
+				\(withSubtree)
+				SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
+				""", arguments: [taskRecord.correspondingItem])
 				for cachedFile in cachedFiles {
 					let folder = try stagingFolder ?? AppTemporaryDirectory.makeScratchFolder()
 					stagingFolder = folder
