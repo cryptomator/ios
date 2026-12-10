@@ -79,19 +79,17 @@ class WorkingSetObserver: WorkingSetObserving, @unchecked Sendable {
 		currentWorkingSetItems = newWorkingSet
 	}
 
-	/// An observation fetched before a deletion was admitted can be delivered after it, so the items are checked again as the update is handled.
+	/// The database can change between an observation's fetch and its delivery, such as by a deletion that was admitted or finished, so the items are checked against the working set again as the update is handled.
 	private func removingHiddenItems(from items: [FileProviderItem]) -> [FileProviderItem] {
 		do {
-			return try database.read { db in
-				try items.filter { item in
-					guard let id = item.metadata.id else {
-						return true
-					}
-					return try !DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf: id, in: db)
-				}
+			let stillInWorkingSet = try database.read { db in
+				try ItemMetadata.filterWorkingSet().filter(keys: items.compactMap(\.metadata.id)).selectPrimaryKey(as: Int64.self).fetchSet(db)
+			}
+			return items.filter { item in
+				item.metadata.id.map(stillInWorkingSet.contains) ?? true
 			}
 		} catch {
-			DDLogError("Working set: looking up pending deletions failed with error: \(error)")
+			DDLogError("Working set: filtering out hidden items failed with error: \(error)")
 			return items
 		}
 	}
