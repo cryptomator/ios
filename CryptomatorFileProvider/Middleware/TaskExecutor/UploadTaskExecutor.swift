@@ -70,12 +70,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			throw NSFileProviderError(.noSuchItem)
 		}
 
-		try clearEarlierUploadError(of: itemMetadata)
 		let progress = Progress(totalUnitCount: 1)
 		if let itemID = itemMetadata.id {
 			progressManager.saveProgress(progress, for: NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: itemID))
 		}
 		let (cloudItemMetadata, localFileSize) = try await limiter.withPermit {
+			try self.clearEarlierUploadError(of: itemMetadata)
 			let localFileSize: Int?
 			do {
 				let attributes = try FileManager.default.attributesOfItem(atPath: localURL.path)
@@ -93,7 +93,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		return try uploadPostProcessing(taskItemMetadata: itemMetadata, cloudItemMetadata: cloudItemMetadata, localURL: localURL, localFileSizeBeforeUpload: localFileSize)
 	}
 
-	/// The upload sends the bytes the file holds now, which include those of any save that failed before it started. An earlier attempt that failed while this upload waited can also have written its error onto this record.
+	/// Runs once the upload holds its permit, right before it reads the file. It sends the bytes the file holds then, which include those of any save that failed earlier, so an error recorded until then no longer applies.
 	private func clearEarlierUploadError(of itemMetadata: ItemMetadata) throws {
 		if try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError != nil {
 			_ = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
