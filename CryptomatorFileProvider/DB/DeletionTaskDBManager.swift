@@ -23,9 +23,9 @@ protocol DeletionTaskManager: Sendable {
 	/**
 	 Removes the item, everything below it, their cached files and their task records, after the cloud no longer holds the item.
 
-	 Returns `false` and changes nothing when the record is gone or was replaced.
+	 Returns the ids of the removed rows, or `nil` and changes nothing when the record is gone or was replaced.
 	 */
-	func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> Bool
+	func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> [Int64]?
 }
 
 final class DeletionTaskDBManager: DeletionTaskManager {
@@ -103,23 +103,24 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 
 	 The files are moved aside inside the write and removed only after it committed, so a failure on either side leaves rows and files matching each other. They are staged mutable, so that the startup purge can remove what a crash leaves behind.
 	 */
-	func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> Bool {
+	func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> [Int64]? {
 		var stagingFolder: URL?
 		var stagedFiles = [StagedFile]()
 		do {
-			let isFinished = try database.write { db -> Bool in
+			let removedIDs = try database.write { db -> [Int64]? in
 				guard try DeletionTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) == taskRecord else {
-					return false
+					return nil
 				}
 				// Unbounded and deduplicated by `UNION`, like the `parentID` cascade it has to match.
-				let cachedFiles = try LocalCachedFileInfo.fetchAll(db, sql: """
+				let subtreeIDs = try Int64.fetchAll(db, sql: """
 				WITH RECURSIVE subtree(id) AS (
 					SELECT ?
 					UNION
 					SELECT m.id FROM itemMetadata m JOIN subtree s ON m.parentID = s.id WHERE m.id != m.parentID
 				)
-				SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
+				SELECT id FROM subtree
 				""", arguments: [taskRecord.correspondingItem])
+				let cachedFiles = try LocalCachedFileInfo.filter(subtreeIDs.contains(LocalCachedFileInfo.Columns.correspondingItem)).fetchAll(db)
 				for cachedFile in cachedFiles {
 					let folder = try stagingFolder ?? AppTemporaryDirectory.makeScratchFolder()
 					stagingFolder = folder
@@ -133,10 +134,10 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 					try cachedFile.delete(db)
 				}
 				try ItemMetadata.deleteOne(db, key: taskRecord.correspondingItem)
-				return true
+				return subtreeIDs
 			}
 			removeStagingFolder(stagingFolder)
-			return isFinished
+			return removedIDs
 		} catch {
 			restoreStagedFiles(stagedFiles, in: stagingFolder)
 			throw error

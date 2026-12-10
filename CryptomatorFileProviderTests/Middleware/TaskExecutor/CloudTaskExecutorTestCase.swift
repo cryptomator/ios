@@ -589,22 +589,24 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return deletionTasks[id] != nil
 		}
 
-		func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> Bool {
+		func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> [Int64]? {
 			if let error = finishDeletionThrowableError {
 				throw error
 			}
 			finishDeletionReceivedInvocations.append(taskRecord)
 			guard deletionTasks[taskRecord.correspondingItem] == taskRecord else {
-				return false
+				return nil
 			}
 			deletionTasks[taskRecord.correspondingItem] = nil
-			if let metadataManager = metadataManager, let itemMetadata = metadataManager.cachedMetadata[taskRecord.correspondingItem] {
-				let descendants = itemMetadata.type == .folder ? try metadataManager.getAllCachedMetadata(inside: itemMetadata) : []
-				for removedMetadata in [itemMetadata] + descendants {
-					metadataManager.cachedMetadata[removedMetadata.id!] = nil
-				}
+			guard let metadataManager = metadataManager, let itemMetadata = metadataManager.cachedMetadata[taskRecord.correspondingItem] else {
+				return [taskRecord.correspondingItem]
 			}
-			return true
+			let descendants = itemMetadata.type == .folder ? try metadataManager.getAllCachedMetadata(inside: itemMetadata) : []
+			let removedIDs = ([itemMetadata] + descendants).map { $0.id! }
+			for removedID in removedIDs {
+				metadataManager.cachedMetadata[removedID] = nil
+			}
+			return removedIDs
 		}
 
 		var removedTaskRecords = [DeletionTaskRecord]()

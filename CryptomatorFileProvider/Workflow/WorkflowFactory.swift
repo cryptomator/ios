@@ -62,7 +62,7 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
-		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock)
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, onItemsRemoved: onItemsRemoved)
 		let errorMapper = ErrorMapper<Void>()
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())

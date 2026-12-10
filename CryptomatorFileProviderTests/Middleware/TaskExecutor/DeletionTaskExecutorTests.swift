@@ -39,6 +39,20 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 	}
 
+	func testFinishedDeletionReportsTheRemovedRows() async throws {
+		let removedItemIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
+		let taskExecutor = DeletionTaskExecutor(provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, onItemsRemoved: { itemIDs in
+			removedItemIDs.withLock { $0.append(itemIDs) }
+		})
+		let folder = ItemMetadata(id: 2, name: "TestFolder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let deletionTask = try createDeletionTask(for: folder, cloudPath: CloudPath("/TestFolder"))
+
+		try await taskExecutor.execute(task: deletionTask)
+
+		XCTAssertEqual([[2, 3]], removedItemIDs.withLock { $0 })
+	}
+
 	func testDeleteFileFailWithSameErrorAsProvider() async throws {
 		let errorCloudProviderMock = CloudProviderErrorMock()
 		errorCloudProviderMock.deleteFileResponse = { _ in

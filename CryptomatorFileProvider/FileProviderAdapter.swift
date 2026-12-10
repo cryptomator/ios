@@ -1041,17 +1041,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		let taskRecord = result.deletionTask.taskRecord
 		let workflow = workflowFactory.createWorkflow(for: result.deletionTask)
-		// Every row a signal could touch while the deletion waits existed at admission, so these are all the items to forget.
-		let hiddenItemIDs = [taskRecord.correspondingItem] + result.descendantIDs
+		// Files drops the item and everything below it. The finished deletion forgets the rows it removes, which can include a child that a refused move put back meanwhile.
 		// Only now, because Files keeps a refused item and may still need its pending updates.
-		forgetItems(hiddenItemIDs)
+		forgetItems([taskRecord.correspondingItem] + result.descendantIDs)
 		completionHandler(nil)
 		start(for: itemIdentifier) {
 			do {
 				try await self.scheduler.schedule(workflow)
 				DDLogVerbose("DeleteItem success")
-				// A signal that slipped past the pending deletion can have put an item back into the change log.
-				self.forgetItems(hiddenItemIDs)
 			} catch {
 				let error = error as NSError
 				DDLogError("DeleteItem failed with \(error.domain) \(error.code)")
@@ -1162,7 +1159,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		start(for: itemIdentifier) {
 			do {
 				try await self.scheduler.schedule(workflow)
-				self.forgetItems([taskRecord.correspondingItem])
 			} catch {
 				let error = error as NSError
 				DDLogInfo("Deletion of item \(taskRecord.correspondingItem) was not confirmed: \(error.domain) \(error.code)")

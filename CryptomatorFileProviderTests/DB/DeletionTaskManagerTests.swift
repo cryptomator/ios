@@ -158,7 +158,7 @@ class DeletionTaskManagerTests: XCTestCase {
 		try uploadTaskManager.updateTaskRecord(for: fileMetadata, with: NSFileProviderError(.serverUnreachable) as NSError)
 		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: folder)), cloudPath: CloudPath("/Folder")).taskRecord
 
-		XCTAssert(try manager.finishDeletion(taskRecord))
+		XCTAssertNotNil(try manager.finishDeletion(taskRecord))
 
 		XCTAssertFalse(FileManager.default.fileExists(atPath: localURL.path))
 		try database.read { db in
@@ -169,13 +169,28 @@ class DeletionTaskManagerTests: XCTestCase {
 		}
 	}
 
+	func testFinishDeletionReportsTheRowsInTheFolderWhenItFinishes() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folder = try insertFolder(named: "Folder", parentID: rootID)
+		let movedOut = try insertFile(named: "MovedOut", parentID: folder)
+		let movedIn = try insertFile(named: "MovedIn", parentID: rootID)
+		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: folder)), cloudPath: CloudPath("/Folder")).taskRecord
+		try database.write { db in
+			try db.execute(sql: "UPDATE itemMetadata SET parentID = ? WHERE id = ?", arguments: [rootID, movedOut])
+			try db.execute(sql: "UPDATE itemMetadata SET parentID = ? WHERE id = ?", arguments: [folder, movedIn])
+		}
+
+		XCTAssertEqual(Set([folder, movedIn]), try Set(XCTUnwrap(manager.finishDeletion(taskRecord))))
+		XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: movedOut))
+	}
+
 	func testFinishDeletionRemovesImmutableCachedFile() throws {
 		let file = try insertFile(named: "File", parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		let localURL = try cacheFile(for: file)
 		try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: localURL.path)
 		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file)), cloudPath: CloudPath("/File")).taskRecord
 
-		XCTAssert(try manager.finishDeletion(taskRecord))
+		XCTAssertNotNil(try manager.finishDeletion(taskRecord))
 
 		XCTAssertFalse(FileManager.default.fileExists(atPath: localURL.path))
 		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: file))
@@ -222,7 +237,7 @@ class DeletionTaskManagerTests: XCTestCase {
 		try FileManager.default.removeItem(at: localURL)
 		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file)), cloudPath: CloudPath("/File")).taskRecord
 
-		XCTAssert(try manager.finishDeletion(taskRecord))
+		XCTAssertNotNil(try manager.finishDeletion(taskRecord))
 
 		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: file))
 		XCTAssertNil(try cachedFileManager.getLocalCachedFileInfo(for: file))
@@ -238,7 +253,7 @@ class DeletionTaskManagerTests: XCTestCase {
 		let fileManagerHelper = RecordingMoveFileManagerHelper()
 		let manager = createManager(fileManagerHelper: fileManagerHelper)
 
-		XCTAssert(try manager.finishDeletion(taskRecord))
+		XCTAssertNotNil(try manager.finishDeletion(taskRecord))
 
 		let stagedURL = try XCTUnwrap(fileManagerHelper.targetURLs.first)
 		let stagingFolder = stagedURL.deletingLastPathComponent()
@@ -249,17 +264,17 @@ class DeletionTaskManagerTests: XCTestCase {
 		XCTAssertFalse(FileManager.default.fileExists(atPath: stagingFolder.path), "Left the staging folder behind")
 	}
 
-	func testFinishDeletionReturnsFalseForReplacedOrMissingRecord() throws {
+	func testFinishDeletionReturnsNilForReplacedOrMissingRecord() throws {
 		let file = try insertFile(named: "File", parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		let fileMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file))
 		let replacedRecord = try manager.createTask(for: fileMetadata, cloudPath: CloudPath("/File")).taskRecord
 		_ = try manager.createTask(for: fileMetadata, cloudPath: CloudPath("/Renamed"))
 
-		XCTAssertFalse(try manager.finishDeletion(replacedRecord))
+		XCTAssertNil(try manager.finishDeletion(replacedRecord))
 		XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: file))
 
 		let missingRecord = DeletionTaskRecord(correspondingItem: file + 1, cloudPath: CloudPath("/Missing"), parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, itemType: .file)
-		XCTAssertFalse(try manager.finishDeletion(missingRecord))
+		XCTAssertNil(try manager.finishDeletion(missingRecord))
 	}
 
 	// MARK: - Helpers

@@ -18,13 +18,15 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	private let deletionTaskManager: DeletionTaskManager
 	private let uploadTaskManager: UploadTaskManager
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
+	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 
-	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?) {
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?, onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
 		self.deletionTaskManager = deletionTaskManager
 		self.uploadTaskManager = uploadTaskManager
 		self.moveLeftoverLock = moveLeftoverLock
+		self.onItemsRemoved = onItemsRemoved
 	}
 
 	/// Decides from the row as it stands once the deletion holds its path, because an upload, folder creation or move that ran before it can have changed it.
@@ -93,9 +95,11 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	private func removeLocalCopies(of deletionTask: DeletionTask) {
 		let itemID = deletionTask.taskRecord.correspondingItem
 		do {
-			if try !deletionTaskManager.finishDeletion(deletionTask.taskRecord) {
+			guard let removedItemIDs = try deletionTaskManager.finishDeletion(deletionTask.taskRecord) else {
 				DDLogInfo("Deleted item \(itemID) had its record replaced or removed meanwhile")
+				return
 			}
+			onItemsRemoved?(removedItemIDs)
 		} catch let error as NSError {
 			// Domain and code only, because a `FileManager` error names the path it failed on.
 			DDLogError("Removing the local copies of deleted item \(itemID) failed with \(error.domain) \(error.code)")
