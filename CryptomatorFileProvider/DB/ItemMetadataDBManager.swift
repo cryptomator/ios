@@ -50,7 +50,14 @@ protocol ItemMetadataManager: Sendable {
 	func setLastEnumeratedAt(_ date: Date, forItemWithID id: Int64) throws
 	/// Leaves the other columns as they are in the database, because a caller's copy of the row can predate a write that finished meanwhile.
 	@discardableResult
-	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata
+	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata
+}
+
+extension ItemMetadataManager {
+	@discardableResult
+	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata {
+		return try setStatusCode(to: statusCode, forItemWithID: id, clearingPlaceholderFlag: false)
+	}
 }
 
 final class ItemMetadataDBManager: ItemMetadataManager {
@@ -227,12 +234,15 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	}
 
 	@discardableResult
-	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata {
+	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata {
 		try database.write { db in
 			guard let cachedMetadata = try getCachedMetadata(for: id, database: db) else {
 				throw DBManagerError.missingItemMetadata
 			}
 			cachedMetadata.statusCode = statusCode
+			if clearingPlaceholderFlag {
+				cachedMetadata.isPlaceholderItem = false
+			}
 			try cachedMetadata.update(db)
 			return cachedMetadata
 		}

@@ -164,8 +164,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			convertedError = NSFileProviderError(.serverUnreachable)
 		}
 		try uploadTaskManager.updateTaskRecord(for: taskItemMetadata, with: convertedError as NSError)
-		// Writes only the status, because the task's copy can still carry the placeholder flag that an earlier upload of the item cleared while this one waited.
-		let currentMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: taskItemMetadata.id!)
+		// Writes single columns rather than the task's copy, because the copy can still carry the placeholder flag that an earlier upload of the item cleared while this one waited. A copy without the flag means the cloud holds the file, so the row drops the flag too when post-processing failed to write it.
+		let currentMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: taskItemMetadata.id!, clearingPlaceholderFlag: !taskItemMetadata.isPlaceholderItem)
 		return makeUploadErrorItem(convertedError, itemMetadata: currentMetadata)
 	}
 

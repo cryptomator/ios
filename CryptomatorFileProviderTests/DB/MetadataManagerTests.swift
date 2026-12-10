@@ -645,6 +645,18 @@ class MetadataManagerTests: XCTestCase {
 		XCTAssertFalse(cachedMetadata.isPlaceholderItem)
 	}
 
+	func testSetStatusCodeClearsThePlaceholderFlagWhenAsked() throws {
+		let itemMetadata = ItemMetadata(name: "File.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try manager.cacheMetadata(itemMetadata)
+		let id = try XCTUnwrap(itemMetadata.id)
+
+		try manager.setStatusCode(to: .uploadError, forItemWithID: id, clearingPlaceholderFlag: true)
+
+		let cachedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
+		XCTAssertEqual(.uploadError, cachedMetadata.statusCode)
+		XCTAssertFalse(cachedMetadata.isPlaceholderItem)
+	}
+
 	// MARK: Pending Deletion
 
 	func testPlaceholderWithPendingDeletionNameGetsItsOwnRow() throws {

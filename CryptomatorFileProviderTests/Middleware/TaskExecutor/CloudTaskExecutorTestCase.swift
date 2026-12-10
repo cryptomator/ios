@@ -95,6 +95,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		let name: String
 		let statusCode: ItemStatus
 		let isMaybeOutdated: Bool
+		let isPlaceholderItem: Bool
 	}
 
 	/// @unchecked Sendable: test double, never touched concurrently
@@ -106,6 +107,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var setTagData = [Int64: Data?]()
 		var setFavoriteRank = [Int64: Int64?]()
 		var setStatusCode = [Int64: ItemStatus]()
+		var updateMetadataThrowableError: Error?
 		/// A `CloudTask` resolves its path when it is constructed, so this records task construction rather than scheduling.
 		var getCloudPathForReceivedInvocations = [Int64]()
 		/// Thrown by the next `getCachedMetadata(for:)` only.
@@ -129,7 +131,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard let id = metadata.id else {
 				return
 			}
-			persistedSnapshots[id] = PersistedMetadata(name: metadata.name, statusCode: metadata.statusCode, isMaybeOutdated: metadata.isMaybeOutdated)
+			persistedSnapshots[id] = PersistedMetadata(name: metadata.name, statusCode: metadata.statusCode, isMaybeOutdated: metadata.isMaybeOutdated, isPlaceholderItem: metadata.isPlaceholderItem)
 		}
 
 		func cacheMetadata(_ metadata: ItemMetadata) throws {
@@ -153,6 +155,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func updateMetadata(_ metadata: ItemMetadata) throws {
+			if let error = updateMetadataThrowableError {
+				throw error
+			}
 			updatedMetadata.append(metadata)
 			if let id = metadata.id {
 				cachedMetadata[id] = metadata
@@ -409,11 +414,14 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedMetadata[id] = metadata
 		}
 
-		func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata {
+		func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata {
 			guard let metadata = cachedMetadata[id] else {
 				throw DBManagerError.missingItemMetadata
 			}
 			metadata.statusCode = statusCode
+			if clearingPlaceholderFlag {
+				metadata.isPlaceholderItem = false
+			}
 			setStatusCode[id] = statusCode
 			recordSnapshot(of: metadata)
 			return metadata
