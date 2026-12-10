@@ -128,7 +128,9 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		taskItemMetadata.lastModifiedDate = cloudItemMetadata.lastModifiedDate
 		taskItemMetadata.size = cloudItemMetadata.size
 		if let newerSaveError = try uploadTaskManager.getTaskRecord(for: taskItemMetadata)?.failedWithError {
-			return try reportUploadError(newerSaveError, taskItemMetadata: taskItemMetadata)
+			taskItemMetadata.statusCode = .uploadError
+			try itemMetadataManager.updateMetadata(taskItemMetadata)
+			return makeUploadErrorItem(newerSaveError, itemMetadata: taskItemMetadata)
 		}
 		taskItemMetadata.statusCode = .isUploaded
 		// If either of the next two steps fails, the task record is still in place, so `handleUploadError` records the failure as a retryable upload error.
@@ -161,19 +163,19 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			convertedError = NSFileProviderError(.serverUnreachable)
 		}
 		try uploadTaskManager.updateTaskRecord(for: taskItemMetadata, with: convertedError as NSError)
-		return try reportUploadError(convertedError, taskItemMetadata: taskItemMetadata)
+		// Writes only the status, because the task's copy can still carry the placeholder flag that an earlier upload of the item cleared while this one waited.
+		let currentMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: taskItemMetadata.id!)
+		return makeUploadErrorItem(convertedError, itemMetadata: currentMetadata)
 	}
 
-	private func reportUploadError(_ uploadError: Error, taskItemMetadata: ItemMetadata) throws -> FileProviderItem {
-		taskItemMetadata.statusCode = .uploadError
-		try itemMetadataManager.updateMetadata(taskItemMetadata)
+	private func makeUploadErrorItem(_ uploadError: Error, itemMetadata: ItemMetadata) -> FileProviderItem {
 		let localCachedFileInfo: LocalCachedFileInfo?
 		do {
-			localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: taskItemMetadata)
+			localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
 		} catch {
 			DDLogError("Get local cached file info for failed upload failed with error: \(error)")
 			localCachedFileInfo = nil
 		}
-		return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
+		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
 	}
 }
