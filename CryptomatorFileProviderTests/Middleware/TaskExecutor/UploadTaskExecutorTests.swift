@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import os
 import XCTest
 @testable import CryptomatorFileProvider
 
@@ -290,6 +291,29 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertNil(item.uploadingError)
 		try assertPersisted(itemMetadata, statusCode: .isUploaded)
 		XCTAssertEqual([2], uploadTaskManagerMock.removeTaskRecordForReceivedInvocations)
+	}
+
+	/// A save during the item's first upload creates a task whose copy still says placeholder, and that upload created the cloud file by the time this one runs.
+	func testUploadReplacesTheFileThatAnEarlierUploadOfTheItemCreatedMeanwhile() async throws {
+		let localURL = tmpDirectory.appendingPathComponent("FileToBeUploaded", isDirectory: false)
+		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
+		let cloudPath = CloudPath("/FileToBeUploaded")
+		let taskItemMetadata = ItemMetadata(id: 2, name: "FileToBeUploaded", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
+		metadataManagerMock.cachedMetadata[2] = ItemMetadata(id: 2, name: "FileToBeUploaded", type: .file, size: 11, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
+		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
+		let errorCloudProviderMock = CloudProviderErrorMock()
+		let replaceExistingArguments = OSAllocatedUnfairLock(initialState: [Bool]())
+		errorCloudProviderMock.uploadFileResponse = { _, cloudPath, replaceExisting in
+			replaceExistingArguments.withLock { $0.append(replaceExisting) }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 11)
+		}
+
+		let uploadTaskRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
+		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: taskItemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
+
+		let item = try await createTaskExecutor(provider: errorCloudProviderMock).execute(task: uploadTask)
+		XCTAssertNil(item.uploadingError)
+		XCTAssertEqual([true], replaceExistingArguments.withLock { $0 })
 	}
 
 	func testUploadFileFailReportsUploadError() async throws {

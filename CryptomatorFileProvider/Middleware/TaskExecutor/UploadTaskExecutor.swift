@@ -83,9 +83,10 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			} catch CocoaError.fileReadNoSuchFile {
 				throw NSFileProviderError(.noSuchItem)
 			}
+			let replaceExisting = try self.mayReplaceExisting(itemMetadata)
 			let cloudItemMetadata = try await provider.uploadFile(from: localURL,
 			                                                      to: uploadTask.cloudPath,
-			                                                      replaceExisting: !itemMetadata.isPlaceholderItem,
+			                                                      replaceExisting: replaceExisting,
 			                                                      progress: progress,
 			                                                      onTaskCreation: uploadTask.onURLSessionTaskCreation)
 			return (cloudItemMetadata, localFileSize)
@@ -98,6 +99,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		if try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError != nil {
 			_ = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
 		}
+	}
+
+	/// Reads the row as it stands once the upload holds its permit, because an earlier upload of the item that finished meanwhile cleared the placeholder flag after the task's copy was taken. Falls back to that copy when the row is gone.
+	private func mayReplaceExisting(_ itemMetadata: ItemMetadata) throws -> Bool {
+		let currentMetadata = try itemMetadataManager.getCachedMetadata(for: itemMetadata.id!) ?? itemMetadata
+		return !currentMetadata.isPlaceholderItem
 	}
 
 	/**
