@@ -70,6 +70,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			throw NSFileProviderError(.noSuchItem)
 		}
 
+		try clearEarlierUploadError(of: itemMetadata)
 		let progress = Progress(totalUnitCount: 1)
 		if let itemID = itemMetadata.id {
 			progressManager.saveProgress(progress, for: NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: itemID))
@@ -92,6 +93,13 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		return try uploadPostProcessing(taskItemMetadata: itemMetadata, cloudItemMetadata: cloudItemMetadata, localURL: localURL, localFileSizeBeforeUpload: localFileSize)
 	}
 
+	/// The upload sends the bytes the file holds now, which include those of any save that failed before it started. An earlier attempt that failed while this upload waited can also have written its error onto this record.
+	private func clearEarlierUploadError(of itemMetadata: ItemMetadata) throws {
+		if try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError != nil {
+			_ = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
+		}
+	}
+
 	/**
 	 Post-process the upload.
 
@@ -100,17 +108,22 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	 Otherwise, the user will be delivered an outdated file from the local cache even though there is a newer version in the cloud.
 
 	 - Precondition: The passed `taskItemMetadata` has already been stored in the database, i.e. it has an `id`.
-	 - Postcondition: `itemMetadata.statusCode == .isUploaded && itemMetadata.isPlaceholderItem == false`.
+	 - Postcondition: `itemMetadata.isPlaceholderItem == false`.
+	 - Postcondition: When the task record carries an error, a save registered during the upload failed. The record and the cached file stay, and the item is reported as `.uploadError` with that error, so Retry uploads the newer bytes. The postconditions below do not apply then.
+	 - Postcondition: `itemMetadata.statusCode == .isUploaded`.
 	 - Postcondition: The task record of the upload was removed.
 	 - Postcondition: If the file sizes (local & cloud) do not match, there is no more a local file under the `localURL` and no `LocalCachedFileInfo` entry for the `itemMetadata.id`, unless removing them failed.
 	 - Postcondition: If the file sizes (local & cloud) match, the `lastModifiedDate` from the cloud was stored together with the `localURL` as `LocalCachedFileInfo` in the database for the `itemMetadata.id`, unless storing it failed.
 	 - Postcondition: Once the metadata and the task record removal are saved, nothing throws: a failed cache step is only logged.
 	 */
 	func uploadPostProcessing(taskItemMetadata: ItemMetadata, cloudItemMetadata: CloudItemMetadata, localURL: URL, localFileSizeBeforeUpload: Int?) throws -> FileProviderItem {
-		taskItemMetadata.statusCode = .isUploaded
 		taskItemMetadata.isPlaceholderItem = false
 		taskItemMetadata.lastModifiedDate = cloudItemMetadata.lastModifiedDate
 		taskItemMetadata.size = cloudItemMetadata.size
+		if let newerSaveError = try uploadTaskManager.getTaskRecord(for: taskItemMetadata)?.failedWithError {
+			return try reportUploadError(newerSaveError, taskItemMetadata: taskItemMetadata)
+		}
+		taskItemMetadata.statusCode = .isUploaded
 		// If either of the next two steps fails, the task record is still in place, so `handleUploadError` records the failure as a retryable upload error.
 		try itemMetadataManager.updateMetadata(taskItemMetadata)
 		try uploadTaskManager.removeTaskRecord(for: taskItemMetadata)
@@ -141,6 +154,10 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			convertedError = NSFileProviderError(.serverUnreachable)
 		}
 		try uploadTaskManager.updateTaskRecord(for: taskItemMetadata, with: convertedError as NSError)
+		return try reportUploadError(convertedError, taskItemMetadata: taskItemMetadata)
+	}
+
+	private func reportUploadError(_ uploadError: Error, taskItemMetadata: ItemMetadata) throws -> FileProviderItem {
 		taskItemMetadata.statusCode = .uploadError
 		try itemMetadataManager.updateMetadata(taskItemMetadata)
 		let localCachedFileInfo: LocalCachedFileInfo?
@@ -150,6 +167,6 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			DDLogError("Get local cached file info for failed upload failed with error: \(error)")
 			localCachedFileInfo = nil
 		}
-		return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: convertedError)
+		return FileProviderItem(metadata: taskItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
 	}
 }

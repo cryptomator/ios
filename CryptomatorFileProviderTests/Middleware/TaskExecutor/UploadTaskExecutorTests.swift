@@ -242,6 +242,56 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(expectedError.domain, receivedArguments?.uploadErrorDomain)
 	}
 
+	func testFailedSaveDuringTheUploadKeepsItsUploadError() async throws {
+		let localURL = tmpDirectory.appendingPathComponent("FileToBeUploaded", isDirectory: false)
+		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
+		let cloudPath = CloudPath("/FileToBeUploaded")
+		let itemMetadata = ItemMetadata(id: 2, name: "FileToBeUploaded", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
+		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
+		cloudProviderMock.lastModifiedDate[cloudPath.path] = Date(timeIntervalSinceReferenceDate: 0)
+		let newerSaveError = NSFileProviderError(.noSuchItem) as NSError
+		let recordWithNewerSaveError = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: newerSaveError.code, uploadErrorDomain: newerSaveError.domain, uploadStartedAt: nil)
+		uploadTaskManagerMock.getTaskRecordForClosure = { [cloudProviderMock] _ in
+			cloudProviderMock?.createdFiles[cloudPath.path] == nil ? nil : recordWithNewerSaveError
+		}
+
+		let uploadTaskRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
+		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
+
+		let item = try await createTaskExecutor(provider: cloudProviderMock).execute(task: uploadTask)
+		XCTAssertEqual(newerSaveError, item.uploadingError as NSError?)
+		XCTAssertEqual(localURL, item.localURL)
+		try assertPersisted(itemMetadata, statusCode: .uploadError)
+		XCTAssertEqual(false, metadataManagerMock.updatedMetadata.last?.isPlaceholderItem, "Retry would not replace the cloud file")
+		XCTAssertFalse(uploadTaskManagerMock.removeTaskRecordForCalled)
+		XCTAssertFalse(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+		let cachedFileInfo = try XCTUnwrap(cachedFileManagerMock.cachedLocalFileInfo[2])
+		XCTAssertNil(cachedFileInfo.lastModifiedDate, "The newer bytes were cached as the uploaded version")
+	}
+
+	func testUploadClearsTheErrorOfAnAttemptThatFailedBeforeItStarted() async throws {
+		let localURL = tmpDirectory.appendingPathComponent("FileToBeUploaded", isDirectory: false)
+		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
+		let cloudPath = CloudPath("/FileToBeUploaded")
+		let itemMetadata = ItemMetadata(id: 2, name: "FileToBeUploaded", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
+		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
+		let earlierAttemptError = NSFileProviderError(.serverUnreachable) as NSError
+		let recordWithEarlierError = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: earlierAttemptError.code, uploadErrorDomain: earlierAttemptError.domain, uploadStartedAt: nil)
+		let clearedRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
+		uploadTaskManagerMock.createNewTaskRecordForReturnValue = clearedRecord
+		uploadTaskManagerMock.getTaskRecordForClosure = { [uploadTaskManagerMock] _ in
+			uploadTaskManagerMock?.createNewTaskRecordForCalled == true ? clearedRecord : recordWithEarlierError
+		}
+
+		let uploadTaskRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
+		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
+
+		let item = try await createTaskExecutor(provider: cloudProviderMock).execute(task: uploadTask)
+		XCTAssertNil(item.uploadingError)
+		try assertPersisted(itemMetadata, statusCode: .isUploaded)
+		XCTAssertEqual([2], uploadTaskManagerMock.removeTaskRecordForReceivedInvocations)
+	}
+
 	func testUploadFileFailReportsUploadError() async throws {
 		let localURL = tmpDirectory.appendingPathComponent("itemNotFound.txt", isDirectory: false)
 		try "".write(to: localURL, atomically: true, encoding: .utf8)
