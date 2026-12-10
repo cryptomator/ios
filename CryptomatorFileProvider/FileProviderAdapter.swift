@@ -1182,9 +1182,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			guard !subtree.isEmpty else {
 				return
 			}
-			let taskRecords = try uploadTaskManager.getTaskRecords(for: subtree).compactMap { $0 }
+			let subtreeIDs = Set(subtree.compactMap(\.id))
+			// Matched in memory rather than looked up per item, because a subtree can hold more items than SQLite binds parameters in one statement.
+			let taskRecords = try (uploadTaskManager.getActiveUploadTaskRecords() + uploadTaskManager.getRetryableUploadTaskRecords()).filter { subtreeIDs.contains($0.correspondingItem) }
 			// An item that another pending deletion still hides is left to that deletion's restore.
-			for taskRecord in taskRecords where (taskRecord.uploadErrorCode == nil || taskRecord.failed(with: .serverUnreachable)) && !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
+			for taskRecord in taskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
 				rescheduleUpload(for: taskRecord)
 			}
 		} catch {
