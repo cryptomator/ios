@@ -54,6 +54,27 @@ class FileProviderNotificatorTests: XCTestCase {
 		XCTAssertFalse(enumerationSignalingMock.signalEnumeratorForCompletionHandlerCalled)
 	}
 
+	func testForgettingItemsDropsTheirQueuedWorkingSetUpdates() {
+		notificator.updateWorkingSetItems(updatedItems)
+
+		notificator.forgetItems(withIdentifiers: [updatedItemIdentifiers[0]])
+
+		XCTAssertEqual(Set(updatedItemIdentifiers.dropFirst()), Set(notificator.popUpdateWorkingSetItems().map(\.itemIdentifier)))
+	}
+
+	func testRemovingItemsDropsTheirQueuedWorkingSetUpdatesUntilUpdatedAgain() {
+		notificator.updateWorkingSetItems(updatedItems)
+
+		notificator.removeItemsFromWorkingSet(with: [updatedItemIdentifiers[0]])
+
+		XCTAssertEqual([updatedItemIdentifiers[0]], notificator.getItemIdentifiersToDeleteFromWorkingSet())
+		XCTAssertEqual(Set(updatedItemIdentifiers.dropFirst()), Set(notificator.popUpdateWorkingSetItems().map(\.itemIdentifier)))
+
+		notificator.updateWorkingSetItems([updatedItems[0]])
+		XCTAssert(notificator.getItemIdentifiersToDeleteFromWorkingSet().isEmpty)
+		XCTAssertEqual([updatedItemIdentifiers[0]], notificator.popUpdateWorkingSetItems().map(\.itemIdentifier))
+	}
+
 	func testInvalidatedWorkingSet() {
 		let initialSyncAnchor = notificator.currentAnchor
 		XCTAssertFalse(initialSyncAnchor.invalidated)

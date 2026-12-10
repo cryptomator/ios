@@ -11,12 +11,12 @@ import Foundation
 import GRDB
 
 protocol ReparentTaskManager: Sendable {
-	func createTaskRecord(for itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64) throws -> ReparentTaskRecord
+	/// Writes the record and moves the row to its target in one write, so that a failure leaves neither behind.
+	func admitMove(_ itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64, newName: String) throws -> ReparentTask
 	func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord]
 	func getTaskRecordsForItemsWhichAreSoon(in parentID: Int64) throws -> [ReparentTaskRecord]
-	func getTask(for taskRecord: ReparentTaskRecord) throws -> ReparentTask
 }
 
 final class ReparentTaskDBManager: ReparentTaskManager {
@@ -36,14 +36,21 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 		}
 	}
 
-	func createTaskRecord(for itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64) throws -> ReparentTaskRecord {
+	func admitMove(_ itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64, newName: String) throws -> ReparentTask {
 		guard let id = itemMetadata.id else {
 			throw DBManagerError.nonSavedItemMetadata
 		}
 		return try database.write { db in
-			let task = ReparentTaskRecord(correspondingItem: id, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: newParentID)
-			try task.save(db)
-			return task
+			guard let currentMetadata = try ItemMetadata.fetchOne(db, key: id) else {
+				throw DBManagerError.missingItemMetadata
+			}
+			let taskRecord = ReparentTaskRecord(correspondingItem: id, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: currentMetadata.parentID, newParentID: newParentID)
+			try taskRecord.save(db)
+			currentMetadata.name = newName
+			currentMetadata.parentID = newParentID
+			currentMetadata.statusCode = .isUploading
+			try currentMetadata.update(db)
+			return ReparentTask(taskRecord: taskRecord, itemMetadata: currentMetadata, cloudPath: sourceCloudPath)
 		}
 	}
 
@@ -131,15 +138,6 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			return try ReparentTaskRecord
 				.filter(ReparentTaskRecord.Columns.newParentID == parentID)
 				.fetchAll(db)
-		}
-	}
-
-	func getTask(for taskRecord: ReparentTaskRecord) throws -> ReparentTask {
-		try database.read { db in
-			guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
-				throw DBManagerError.missingItemMetadata
-			}
-			return ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: taskRecord.sourceCloudPath)
 		}
 	}
 }

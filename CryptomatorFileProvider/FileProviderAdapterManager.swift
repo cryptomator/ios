@@ -260,11 +260,11 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		notificator.expireContainerChanges()
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
-		let cachedFileManager = CachedFileDBManager(database: database,
-		                                            fileManagerHelper: .init(fileCoordinatorPurposeIdentifier: providerIdentifier))
+		let fileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)
+		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper)
 		let uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 		let reparentTaskManager = try ReparentTaskDBManager(database: database)
-		let deletionTaskManager = try DeletionTaskDBManager(database: database)
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper)
 		let itemEnumerationTaskManager = try ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 		let downloadTaskManager = try DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 		let maintenanceManager = MaintenanceDBManager(database: database)
@@ -293,7 +293,9 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                            uploadTaskManager: uploadTaskManager,
 		                                            cachedFileManager: cachedFileManager)
 		workingSetObserver.startObservation()
+		// Recovery first, because it skips every item a deletion record still hides. The confirmation then resumes the uploads of the items it restores, so no upload is started by both.
 		adapter.recoverStuckUploads()
+		adapter.confirmInterruptedDeletions()
 		return AdapterCacheItem(adapter: adapter, maintenanceManager: maintenanceManager, workingSetObserver: workingSetObserver, moveLeftoverLockActivation: moveLeftoverLockActivation)
 	}
 

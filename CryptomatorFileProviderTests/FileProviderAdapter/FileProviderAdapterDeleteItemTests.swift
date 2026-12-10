@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import Dependencies
 import os
 import XCTest
@@ -55,6 +56,10 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(folderCloudPath, deletionTask.cloudPath)
 		XCTAssertEqual(folderItemMetadata.id, deletionTask.correspondingItem)
 		XCTAssertEqual(folderItemMetadata.parentID, deletionTask.parentID)
+		// Admission removes nothing, so that a failed deletion brings everything back.
+		XCTAssertEqual(fileItemMetadata, metadataManagerMock.cachedMetadata[fileItemID])
+		XCTAssertNotNil(cachedFileManagerMock.cachedLocalFileInfo[fileItemID])
+		XCTAssert(cachedFileManagerMock.removeCachedFile.isEmpty)
 	}
 
 	func testDeleteItemWithLocallyCachedFile() async throws {
@@ -78,8 +83,63 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(itemMetadata.id, deletionTask.correspondingItem)
 		XCTAssertEqual(itemMetadata.parentID, deletionTask.parentID)
 
-		XCTAssertEqual(1, cachedFileManagerMock.removeCachedFile.count)
-		XCTAssertEqual(itemID, cachedFileManagerMock.removeCachedFile[0])
+		XCTAssert(cachedFileManagerMock.removeCachedFile.isEmpty, "Admission removed the cached file")
+		XCTAssertNotNil(cachedFileManagerMock.cachedLocalFileInfo[itemID])
+	}
+
+	func testDeleteNowOnFailedUploadIsAccepted() async throws {
+		let itemMetadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(itemMetadata)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: 2, localURL: tmpDirectory.appendingPathComponent("test.txt"), lastModifiedDate: nil)
+		// Like the database, which refuses to remove a cached file while its upload task record exists.
+		cachedFileManagerMock.removeCachedFileThrowableError = CachedFileManagerError.fileHasUnsyncedEdits
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+
+		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
+
+		XCTAssertNotNil(deletionTaskManagerMock.deletionTasks[2])
+		XCTAssertNotNil(cachedFileManagerMock.cachedLocalFileInfo[2])
+	}
+
+	func testDeleteNowOnFailedPlaceholderNeverDeletesInTheCloud() async throws {
+		let itemMetadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		try metadataManagerMock.cacheMetadata(itemMetadata)
+		uploadTaskManagerMock.getTaskRecordForReturnValue = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: NSFileProviderError.filenameCollision.rawValue, uploadErrorDomain: NSFileProviderErrorDomain, uploadStartedAt: nil)
+		let (provider, deletedFiles) = makeRecordingDeleteProvider()
+		let adapter = createAdapter(provider: provider)
+
+		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
+		await adapter.awaitWorkflows()
+
+		XCTAssert(deletedFiles.withLock { $0 }.isEmpty, "Deleted the cloud file of the item that holds the name")
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
+	}
+
+	func testDeleteNowOnCollisionFailedNonPlaceholderRowNeverDeletesInTheCloud() async throws {
+		// A listing before the upgrade could clear the flag of an import whose upload failed on a name collision.
+		let itemMetadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(itemMetadata)
+		uploadTaskManagerMock.getTaskRecordForReturnValue = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: NSFileProviderError.filenameCollision.rawValue, uploadErrorDomain: NSFileProviderErrorDomain, uploadStartedAt: nil)
+		let (provider, deletedFiles) = makeRecordingDeleteProvider()
+		let adapter = createAdapter(provider: provider)
+
+		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
+		await adapter.awaitWorkflows()
+
+		XCTAssert(deletedFiles.withLock { $0 }.isEmpty, "Deleted the cloud file of the item that holds the name")
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
+	}
+
+	func testDeleteOfHiddenItemCountsAsDone() async throws {
+		let folderIdentifier = try cacheItem(type: .folder)
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		hideDescendants(of: 2)
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+		try await adapter.deleteItem(withIdentifier: folderIdentifier)
+
+		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3))
+
+		XCTAssertNil(deletionTaskManagerMock.deletionTasks[3])
 	}
 
 	func testDeleteItemWithNonExistentFile() async throws {
@@ -107,7 +167,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		await adapter.awaitWorkflows()
 		XCTAssertEqual(["cleanupMoveSource", "deleteFolder /Item"], provider.calls)
-		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 	}
 
 	func testUnresolvedCleanupRefusesFolderDeleteButNotFileDelete() async throws {
@@ -145,7 +205,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3))
 		await adapter.awaitWorkflows()
 		XCTAssertEqual(["deleteFile /test.txt"], Array(provider.calls.dropFirst(callsBeforeFileDelete)), file: file, line: line)
-		XCTAssertEqual([3], metadataManagerMock.removedMetadataID, file: file, line: line)
+		XCTAssertEqual([3], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem), file: file, line: line)
 	}
 
 	func testUnlockedBoundVaultDeletesFolder() async throws {
@@ -156,7 +216,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		await adapter.awaitWorkflows()
 		XCTAssertEqual(["deleteFolder /Item"], provider.calls)
-		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
 	}
 
@@ -190,19 +250,216 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 
 		let childIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
-		XCTAssertEqual([[childIdentifier], [folderIdentifier], [folderIdentifier]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+		XCTAssertEqual([[folderIdentifier, childIdentifier], [folderIdentifier, childIdentifier]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
+		XCTAssertNil(metadataManagerMock.cachedMetadata[3])
+		assertNoDeletionInFlight(forItemWithID: 2)
 	}
 
-	func testRefusedDeleteForgetsOnlyTheDescendantsItRemoved() async throws {
+	func testFailedAdmissionChangesAndForgetsNothing() async throws {
 		let folderIdentifier = try cacheItem(type: .folder)
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
-		deletionTaskManagerMock.createTaskRecordThrowableError = CloudTaskTestError.correctPassthrough
+		deletionTaskManagerMock.createTaskThrowableError = CloudTaskTestError.correctPassthrough
 		let adapter = createAdapter(provider: CloudProviderErrorMock())
 
 		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: folderIdentifier))
 		await adapter.awaitWorkflows()
 
-		XCTAssertEqual([[NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)]], fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersReceivedInvocations)
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersCalled)
+		XCTAssertNotNil(metadataManagerMock.cachedMetadata[3])
+		XCTAssertEqual(folderIdentifier, try adapter.item(for: folderIdentifier).itemIdentifier)
+		XCTAssertTrue(InFlightDeletions.shared.claim(itemID: 2, in: .test), "The failed admission left its in-flight entry behind")
+		InFlightDeletions.shared.release(itemID: 2, in: .test)
+	}
+
+	func testRefusedFolderDeleteKeepsDescendants() async throws {
+		let folderIdentifier = try cacheItem(type: .folder)
+		let childMetadata = ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false, favoriteRank: 7, tagData: Data("Tag".utf8))
+		try metadataManagerMock.cacheMetadata(childMetadata)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: 3, localURL: tmpDirectory.appendingPathComponent("Child"), lastModifiedDate: nil)
+		let provider = CloudProviderErrorMock()
+		provider.deleteFolderResponse = { _ in
+			throw CloudProviderError.noInternetConnection
+		}
+		let adapter = createAdapter(provider: provider)
+
+		try await adapter.deleteItem(withIdentifier: folderIdentifier)
+		await adapter.awaitWorkflows()
+
+		let restoredChild = try XCTUnwrap(metadataManagerMock.cachedMetadata[3])
+		XCTAssertEqual(.uploadError, restoredChild.statusCode)
+		XCTAssertEqual(7, restoredChild.favoriteRank)
+		XCTAssertEqual(Data("Tag".utf8), restoredChild.tagData)
+		XCTAssertNotNil(cachedFileManagerMock.cachedLocalFileInfo[3])
+		XCTAssert(cachedFileManagerMock.removeCachedFile.isEmpty)
+		XCTAssertEqual([[folderIdentifier]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+		XCTAssertEqual(NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3), try adapter.item(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)).itemIdentifier)
+	}
+
+	func testFolderDeleteWaitsForDescendantUpload() async throws {
+		let folderIdentifier = try cacheItem(type: .folder)
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false))
+		let localURL = tmpDirectory.appendingPathComponent("Child")
+		try Data("Content".utf8).write(to: localURL)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: 3, localURL: localURL, lastModifiedDate: nil)
+		let events = OSAllocatedUnfairLock(initialState: [String]())
+		let uploadStarted = XCTestExpectation(description: "Upload started")
+		let uploadRelease = OneShotSignal<Void>()
+		let provider = CloudProviderErrorMock()
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			uploadStarted.fulfill()
+			try await uploadRelease.value
+			events.withLock { $0.append("upload \(cloudPath.path)") }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		provider.deleteFolderResponse = { cloudPath in
+			events.withLock { $0.append("deleteFolder \(cloudPath.path)") }
+		}
+		let adapter = createAdapter(provider: provider)
+		let childIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
+
+		adapter.uploadFile(taskRecord: UploadTaskRecord(correspondingItem: 3, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()), itemIdentifier: childIdentifier)
+		await fulfillment(of: [uploadStarted], timeout: 5.0)
+		try await adapter.deleteItem(withIdentifier: folderIdentifier)
+		XCTAssert(events.withLock { $0 }.isEmpty, "The deletion ran before the upload below it finished")
+		uploadRelease.fulfill(())
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["upload /Item/Child", "deleteFolder /Item"], events.withLock { $0 })
+		XCTAssertNil(metadataManagerMock.cachedMetadata[2])
+		XCTAssertNil(metadataManagerMock.cachedMetadata[3])
+	}
+
+	func testUploadLookupFailureSchedulesNoPut() async throws {
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 2, name: "Item", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false))
+		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { _ in
+			throw CloudTaskTestError.correctPassthrough
+		}
+		let uploads = OSAllocatedUnfairLock(initialState: [String]())
+		let provider = CloudProviderErrorMock()
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			uploads.withLock { $0.append(cloudPath.path) }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 0)
+		}
+		let adapter = createAdapter(provider: provider)
+
+		adapter.uploadFile(taskRecord: UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()), itemIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
+		await adapter.awaitWorkflows()
+
+		XCTAssert(uploads.withLock { $0 }.isEmpty)
+		XCTAssertTrue(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+		XCTAssertEqual(.uploadError, metadataManagerMock.cachedMetadata[2]?.statusCode)
+	}
+
+	func testItemChangedOnHiddenFileRecordsFailedUpload() async throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		let itemDirectory = tmpDirectory.appendingPathComponent("2")
+		try FileManager.default.createDirectory(at: itemDirectory, withIntermediateDirectories: false)
+		let url = itemDirectory.appendingPathComponent("Item")
+		try Data("Edited".utf8).write(to: url)
+		let deleteStarted = XCTestExpectation(description: "Delete started")
+		let deleteRelease = OneShotSignal<Void>()
+		let uploads = OSAllocatedUnfairLock(initialState: [String]())
+		let provider = CloudProviderErrorMock()
+		provider.deleteFileResponse = { _ in
+			deleteStarted.fulfill()
+			try await deleteRelease.value
+			throw CloudProviderError.noInternetConnection
+		}
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			uploads.withLock { $0.append(cloudPath.path) }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 6)
+		}
+		let adapter = createAdapter(provider: provider)
+		try await adapter.deleteItem(withIdentifier: itemIdentifier)
+		await fulfillment(of: [deleteStarted], timeout: 5.0)
+
+		adapter.itemChanged(at: url)
+		await drainMainQueue()
+		XCTAssertTrue(uploadTaskManagerMock.createNewTaskRecordForCalled, "The edit was not registered")
+		XCTAssertTrue(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled, "The upload was not recorded as failed")
+		deleteRelease.fulfill(())
+		await adapter.awaitWorkflows()
+
+		XCTAssert(uploads.withLock { $0 }.isEmpty)
+		XCTAssertEqual([itemIdentifier], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map(\.itemIdentifier))
+		XCTAssertEqual(.uploadError, try XCTUnwrap(fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.last as? FileProviderItem).metadata.statusCode)
+	}
+
+	// MARK: - Hidden Items
+
+	func testHiddenItemRefusesLookupsAndChanges() async throws {
+		_ = try cacheItem(type: .folder)
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Subfolder", type: .folder, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 4, name: "Grandchild", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		hideDescendants(of: 2)
+		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
+		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
+		let grandchildIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 4)
+
+		XCTAssertThrowsError(try adapter.item(for: grandchildIdentifier)) { assertNoSuchItem($0) }
+		adapter.setTagData(Data("Tag".utf8), forItemIdentifier: grandchildIdentifier) { item, error in
+			XCTAssertNil(item)
+			self.assertNoSuchItem(error)
+		}
+		adapter.setFavoriteRank(1, forItemIdentifier: grandchildIdentifier) { item, error in
+			XCTAssertNil(item)
+			self.assertNoSuchItem(error)
+		}
+		XCTAssertNil(metadataManagerMock.cachedMetadata[4]?.tagData)
+		XCTAssertNil(metadataManagerMock.cachedMetadata[4]?.favoriteRank)
+		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: grandchildIdentifier, toName: "Renamed")) { assertNoSuchItem($0) }
+		XCTAssertEqual("Grandchild", metadataManagerMock.cachedMetadata[4]?.name)
+		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty)
+		let itemDirectory = tmpDirectory.appendingPathComponent("4")
+		try FileManager.default.createDirectory(at: itemDirectory, withIntermediateDirectories: false)
+		await XCTAssertThrowsAsyncError(try await adapter.startProvidingItem(at: itemDirectory.appendingPathComponent("Grandchild"))) { assertNoSuchItem($0) }
+	}
+
+	func testEvictionSignalOfHiddenOrRemovedItemIsDropped() async throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		let adapter = createAdapter(provider: CloudProviderErrorMock())
+
+		adapter.signalUpdate(forItemWithIdentifier: itemIdentifier)
+		await adapter.awaitWorkflows()
+		XCTAssertEqual([itemIdentifier], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map(\.itemIdentifier))
+
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Item"))
+		adapter.signalUpdate(forItemWithIdentifier: itemIdentifier)
+		await adapter.awaitWorkflows()
+		deletionTaskManagerMock.deletionTasks[2] = nil
+		metadataManagerMock.cachedMetadata[2] = nil
+		adapter.signalUpdate(forItemWithIdentifier: itemIdentifier)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(1, fileProviderItemUpdateDelegateMock.signalUpdateForCallsCount)
+	}
+
+	func testDownloadFinishingBehindDeleteDoesNotSignal() async throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		let itemDirectory = tmpDirectory.appendingPathComponent("2")
+		try FileManager.default.createDirectory(at: itemDirectory, withIntermediateDirectories: false)
+		let url = itemDirectory.appendingPathComponent("Item")
+		let downloadStarted = XCTestExpectation(description: "Download started")
+		let downloadRelease = OneShotSignal<Void>()
+		let provider = CloudProviderErrorMock()
+		provider.downloadFileResponse = { cloudPath, localURL in
+			downloadStarted.fulfill()
+			try await downloadRelease.value
+			try Data("Content".utf8).write(to: localURL)
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		provider.deleteFileResponse = { _ in }
+		let adapter = createAdapter(provider: provider)
+
+		adapter.startProvidingItem(at: url) { _ in }
+		await fulfillment(of: [downloadStarted], timeout: 5.0)
+		try await adapter.deleteItem(withIdentifier: itemIdentifier)
+		downloadRelease.fulfill(())
+		await adapter.awaitWorkflows()
+
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 	}
 
 	func testFailedCloudDeleteSignalsItemAgain() async throws {
@@ -245,7 +502,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		await adapter.awaitWorkflows()
-		XCTAssertEqual([2], metadataManagerMock.removedMetadataID)
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
 	}
 
@@ -262,6 +519,145 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		try assertRestored(itemIdentifier, by: adapter)
 	}
 
+	func testDeleteOfItemWhoseDeletionIsInFlightIsRefused() throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		XCTAssert(InFlightDeletions.shared.claim(itemID: 2, in: .test))
+		defer {
+			InFlightDeletions.shared.release(itemID: 2, in: .test)
+		}
+		let adapter = createAdapter(provider: CloudProviderErrorMock())
+
+		XCTAssertThrowsError(try adapter.deleteItemLocally(withIdentifier: itemIdentifier)) { error in
+			guard case FileProviderAdapterError.deletionInProgress = error else {
+				return XCTFail("Unexpected error: \(error)")
+			}
+		}
+		let expectation = XCTestExpectation()
+		adapter.deleteItem(withIdentifier: itemIdentifier) { error in
+			XCTAssertNotNil(error, "Reported a refused deletion as done, so Files drops an item that still exists")
+			expectation.fulfill()
+		}
+		wait(for: [expectation], timeout: 1.0)
+		XCTAssert(deletionTaskManagerMock.deletionTasks.isEmpty, "Admitted a second deletion")
+		XCTAssertFalse(InFlightDeletions.shared.claim(itemID: 2, in: .test), "The refusal released the other deletion's claim")
+	}
+
+	// MARK: - Interrupted Deletions
+
+	func testConfirmationOfAbsentItemReleasesItsClaim() async throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Item"))
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		let adapter = createAdapter(provider: provider)
+
+		adapter.confirmInterruptedDeletions()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
+		XCTAssertThrowsError(try adapter.item(for: itemIdentifier))
+		assertNoDeletionInFlight(forItemWithID: 2)
+	}
+
+	func testConfirmationOfRecordRemovedAfterTheSnapshotDoesNothing() async throws {
+		_ = try cacheItem(type: .file)
+		let taskRecord = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Item")).taskRecord
+		let fetches = OSAllocatedUnfairLock(initialState: 0)
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			fetches.withLock { $0 += 1 }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
+		}
+		// Lets a wrongful restore reach the assertions, because it looks up the item's upload.
+		uploadTaskManagerMock.getCorrespondingTaskRecordsIdsClosure = { ids in ids.map { _ in nil } }
+		let adapter = createAdapter(provider: provider)
+
+		adapter.confirmInterruptedDeletions()
+		// An older adapter's workflow restores the item between the snapshot and the start of its confirmation.
+		try deletionTaskManagerMock.removeTaskRecord(taskRecord)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(0, fetches.withLock { $0 })
+		XCTAssertEqual([taskRecord], deletionTaskManagerMock.removedTaskRecords, "Restored the item a second time")
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
+		assertNoDeletionInFlight(forItemWithID: 2)
+	}
+
+	/// Recovery runs before the confirmations, so a creation outside the restored folder that is still unfinished was started after it and has its own workflow.
+	func testRestoreLeavesTheCreationsOutsideTheItemAlone() async throws {
+		_ = try cacheItem(type: .folder)
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Item"))
+		let insidePlaceholder = ItemMetadata(id: 3, name: "Inside", type: .folder, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		let outsidePlaceholder = ItemMetadata(id: 4, name: "Outside", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try metadataManagerMock.cacheMetadata([insidePlaceholder, outsidePlaceholder])
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+		}
+		uploadTaskManagerMock.getCorrespondingTaskRecordsIdsClosure = { ids in ids.map { _ in nil } }
+		let adapter = createAdapter(provider: provider)
+
+		adapter.confirmInterruptedDeletions()
+		await adapter.awaitWorkflows()
+		// The restore submits the folder's marking, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([2], deletionTaskManagerMock.removedTaskRecords.map(\.correspondingItem))
+		XCTAssertEqual(.uploadError, metadataManagerMock.persistedSnapshots[3]?.statusCode)
+		XCTAssertEqual(.isUploading, metadataManagerMock.persistedSnapshots[4]?.statusCode, "Failed a creation outside the restored item")
+		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+	}
+
+	/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`, so that a record hides every item below it.
+	private func hideDescendants(of folderID: Int64) {
+		let metadataManagerMock = metadataManagerMock!
+		let deletionTaskManagerMock = deletionTaskManagerMock!
+		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { [unowned metadataManagerMock, unowned deletionTaskManagerMock] id in
+			var currentID = id
+			while let metadata = metadataManagerMock.cachedMetadata[currentID] {
+				if deletionTaskManagerMock.deletionTasks[currentID] != nil {
+					return true
+				}
+				guard metadata.parentID != currentID else {
+					return false
+				}
+				currentID = metadata.parentID
+			}
+			return false
+		}
+	}
+
+	private func makeRecordingDeleteProvider() -> (CloudProviderErrorMock, OSAllocatedUnfairLock<[String]>) {
+		let deletedFiles = OSAllocatedUnfairLock(initialState: [String]())
+		let provider = CloudProviderErrorMock()
+		provider.deleteFileResponse = { cloudPath in
+			deletedFiles.withLock { $0.append(cloudPath.path) }
+		}
+		return (provider, deletedFiles)
+	}
+
+	private func assertNoDeletionInFlight(forItemWithID itemID: Int64, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssert(InFlightDeletions.shared.claim(itemID: itemID, in: .test), "Left the deletion's in-flight entry behind", file: file, line: line)
+		InFlightDeletions.shared.release(itemID: itemID, in: .test)
+	}
+
+	private func assertNoSuchItem(_ error: Error?, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertEqual(NSFileProviderErrorDomain, (error as NSError?)?.domain, file: file, line: line)
+		XCTAssertEqual(NSFileProviderError.noSuchItem.rawValue, (error as NSError?)?.code, file: file, line: line)
+	}
+
+	/// Lets the submissions already on the main queue run, without waiting for the tasks they start.
+	private func drainMainQueue() async {
+		await withCheckedContinuation { continuation in
+			DispatchQueue.main.async {
+				continuation.resume()
+			}
+		}
+	}
+
 	private func cacheItem(type: CloudItemType) throws -> NSFileProviderItemIdentifier {
 		let itemMetadata = ItemMetadata(id: 2, name: "Item", type: type, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(itemMetadata)
@@ -271,7 +667,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 	private func assertRestored(_ itemIdentifier: NSFileProviderItemIdentifier, by adapter: FileProviderAdapter, file: StaticString = #filePath, line: UInt = #line) throws {
 		XCTAssertNil(deletionTaskManagerMock.deletionTasks[2], file: file, line: line)
 		XCTAssertEqual([2], deletionTaskManagerMock.removedTaskRecords.map { $0.correspondingItem }, file: file, line: line)
-		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, file: file, line: line)
+		XCTAssert(deletionTaskManagerMock.finishDeletionReceivedInvocations.isEmpty, file: file, line: line)
 		XCTAssertEqual([itemIdentifier], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map { $0.itemIdentifier }, file: file, line: line)
 		XCTAssertEqual(itemIdentifier, try adapter.item(for: itemIdentifier).itemIdentifier, file: file, line: line)
 	}

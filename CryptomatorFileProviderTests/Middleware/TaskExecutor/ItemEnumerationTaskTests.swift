@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import Dependencies
+import GRDB
 import os
 import XCTest
 @testable import CryptomatorCommonCore
@@ -330,12 +331,177 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let outdatedMetadata = ItemMetadata(id: 3, name: "Outdated", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata([pendingDeletionMetadata, outdatedMetadata])
 		try metadataManagerMock.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-		_ = try deletionTaskManagerMock.createTaskRecord(for: pendingDeletionMetadata, cloudPath: CloudPath("/Pending Deletion"))
+		_ = try deletionTaskManagerMock.createTask(for: pendingDeletionMetadata, cloudPath: CloudPath("/Pending Deletion"))
 		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
 
 		try taskExecutor.cleanUpNoLongerInTheCloudExistingItems(insideParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		XCTAssertEqual([3], metadataManagerMock.removedMetadataID)
 		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
+	}
+
+	/// Runs on a real database, because only its `parentID` cascade would take the deletion record away.
+	func testCleanUpKeepsOutdatedFolderHoldingAPendingDeletion() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let reparentTaskManager = try ReparentTaskDBManager(database: database)
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let outdatedFile = ItemMetadata(name: "Outdated", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata([folder, outdatedFile])
+		let subfolder = try ItemMetadata(name: "Subfolder", type: .folder, size: nil, parentID: XCTUnwrap(folder.id), lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(subfolder)
+		let deletedFile = try ItemMetadata(name: "Deleted", type: .file, size: nil, parentID: XCTUnwrap(subfolder.id), lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(deletedFile)
+		_ = try deletionTaskManager.createTask(for: deletedFile, cloudPath: CloudPath("/Folder/Subfolder/Deleted"))
+		try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock))
+
+		try taskExecutor.cleanUpNoLongerInTheCloudExistingItems(insideParentID: rootID)
+
+		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: XCTUnwrap(outdatedFile.id)))
+		XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: XCTUnwrap(folder.id)))
+		XCTAssertEqual(try [XCTUnwrap(deletedFile.id)], try deletionTaskManager.getAllTaskRecords().map(\.correspondingItem))
+	}
+
+	// MARK: Deletion Admitted During the Fetch
+
+	func testFileFetchOfItemDeletedMeanwhileCachesNothing() async throws {
+		let fileMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(fileMetadata)
+		let provider = CloudProviderErrorMock()
+		let fetchStarted = XCTestExpectation(description: "Fetch started")
+		let releaseFetch = OneShotSignal<Void>()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			fetchStarted.fulfill()
+			try await releaseFetch.value
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: Date(), size: 42)
+		}
+
+		try await assertEnumerationRefused(of: fileMetadata, at: CloudPath("/File"), provider: provider, fetchStarted: fetchStarted, releaseFetch: releaseFetch)
+		XCTAssertEqual([2], Array(metadataManagerMock.cachedMetadata.keys))
+		XCTAssertNil(metadataManagerMock.cachedMetadata[2]?.size)
+	}
+
+	func testFolderListingOfFolderDeletedMeanwhileCachesNothing() async throws {
+		let folderMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(folderMetadata)
+		let provider = CloudProviderErrorMock()
+		let fetchStarted = XCTestExpectation(description: "Fetch started")
+		let releaseFetch = OneShotSignal<Void>()
+		provider.fetchItemListResponse = { cloudPath, _ in
+			fetchStarted.fulfill()
+			try await releaseFetch.value
+			return CloudItemList(items: [CloudItemMetadata(name: "Child", cloudPath: cloudPath.appendingPathComponent("Child"), itemType: .file, lastModifiedDate: nil, size: 1)])
+		}
+
+		try await assertEnumerationRefused(of: folderMetadata, at: CloudPath("/Folder"), provider: provider, fetchStarted: fetchStarted, releaseFetch: releaseFetch)
+		XCTAssertEqual([2], Array(metadataManagerMock.cachedMetadata.keys), "Cached a child under a hidden folder")
+	}
+
+	func testOfflineListingOfFolderDeletedMeanwhileReturnsNothing() async throws {
+		let folderMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, lastEnumeratedAt: Date())
+		try metadataManagerMock.cacheMetadata([folderMetadata, ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)])
+		let provider = CloudProviderErrorMock()
+		let fetchStarted = XCTestExpectation(description: "Fetch started")
+		let releaseFetch = OneShotSignal<Void>()
+		provider.fetchItemListResponse = { _, _ in
+			fetchStarted.fulfill()
+			try await releaseFetch.value
+			throw CloudProviderError.noInternetConnection
+		}
+
+		try await assertEnumerationRefused(of: folderMetadata, at: CloudPath("/Folder"), provider: provider, fetchStarted: fetchStarted, releaseFetch: releaseFetch)
+	}
+
+	/// The child filters read the rows a real database returns, because the metadata mock's shared lookup would hide a missing filter.
+	func testListingsLeaveOutChildrenWithPendingDeletion() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let reparentTaskManager = try ReparentTaskDBManager(database: database)
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, lastEnumeratedAt: Date())
+		try itemMetadataManager.cacheMetadata(folder)
+		let folderID = try XCTUnwrap(folder.id)
+		let visible = ItemMetadata(name: "Visible", type: .file, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let deletedCached = ItemMetadata(name: "Deleted", type: .file, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let deletedPlaceholder = ItemMetadata(name: "Deleted Placeholder", type: .file, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		let deletedMovedIn = ItemMetadata(name: "Deleted Moved In", type: .file, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		let deletedElsewhere = ItemMetadata(name: "Deleted Elsewhere", type: .file, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata([visible, deletedCached, deletedPlaceholder, deletedMovedIn, deletedElsewhere])
+		for (deleted, name) in [(deletedCached, "Deleted"), (deletedPlaceholder, "Deleted Placeholder"), (deletedMovedIn, "Deleted Moved In")] {
+			_ = try deletionTaskManager.createTask(for: deleted, cloudPath: CloudPath("/Folder").appendingPathComponent(name))
+		}
+		try database.inDatabase { db in
+			try ReparentTaskRecord(correspondingItem: XCTUnwrap(deletedMovedIn.id), sourceCloudPath: CloudPath("/Deleted Moved In"), targetCloudPath: CloudPath("/Folder/Deleted Moved In"), oldParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, newParentID: folderID).insert(db)
+			// A record that names another parent than the row's, so only a filter keyed on the row's id leaves it out.
+			try DeletionTaskRecord(correspondingItem: XCTUnwrap(deletedElsewhere.id), cloudPath: CloudPath("/Deleted Elsewhere"), parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, itemType: .file).insert(db)
+		}
+		let provider = CloudProviderErrorMock()
+		let isOffline = OSAllocatedUnfairLock(initialState: false)
+		provider.fetchItemListResponse = { cloudPath, _ in
+			if isOffline.withLock({ $0 }) {
+				throw CloudProviderError.noInternetConnection
+			}
+			return CloudItemList(items: [CloudItemMetadata(name: "Visible", cloudPath: cloudPath.appendingPathComponent("Visible"), itemType: .file, lastModifiedDate: nil, size: nil)])
+		}
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock))
+		let task = ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: folderID, pageToken: nil), itemMetadata: folder, cloudPath: CloudPath("/Folder"))
+
+		let onlineItems = try await taskExecutor.execute(task: task).items
+		isOffline.withLock { $0 = true }
+		let offlineItems = try await taskExecutor.execute(task: task).items
+
+		XCTAssertEqual(["Visible"], onlineItems.map(\.filename))
+		XCTAssertEqual(["Visible"], offlineItems.map(\.filename))
+	}
+
+	func testListingServesTheFolderBeingCreatedOnceInsteadOfTheListedItem() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(folder)
+		let folderID = try XCTUnwrap(folder.id)
+		let sibling = ItemMetadata(name: "Sibling", type: .file, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let placeholder = ItemMetadata(name: "Photos", type: .folder, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(sibling)
+		try itemMetadataManager.cacheMetadata(placeholder)
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { cloudPath, _ in
+			CloudItemList(items: ["Photos", "Sibling"].map { CloudItemMetadata(name: $0, cloudPath: cloudPath.appendingPathComponent($0), itemType: $0 == "Photos" ? .folder : .file, lastModifiedDate: nil, size: nil) })
+		}
+		let deferredPlaceholderIDs = OSAllocatedUnfairLock(initialState: [Set<Int64>]())
+		let reparentTaskManager = try ReparentTaskDBManager(database: database)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManager, deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock), onListingDeferred: { ids in deferredPlaceholderIDs.withLock { $0.append(ids) } })
+		let task = ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: folderID, pageToken: nil), itemMetadata: folder, cloudPath: CloudPath("/Folder"))
+
+		let items = try await taskExecutor.execute(task: task).items
+
+		XCTAssertEqual([placeholder.id, sibling.id].map { $0! }.sorted(), items.map { $0.metadata.id! }.sorted())
+		XCTAssertEqual(try [[XCTUnwrap(placeholder.id)]], deferredPlaceholderIDs.withLock { $0 })
+		XCTAssertEqual([placeholder.id, sibling.id].map { $0! }.sorted(), try itemMetadataManager.getCachedMetadata(withParentID: folderID).map { $0.id! }.sorted())
+	}
+
+	/// Admits a deletion of the item while its fetch is held, then lets the fetch finish.
+	private func assertEnumerationRefused(of itemMetadata: ItemMetadata, at cloudPath: CloudPath, provider: CloudProviderErrorMock, fetchStarted: XCTestExpectation, releaseFetch: OneShotSignal<Void>, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+		let task = ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: itemMetadata.id!, pageToken: nil), itemMetadata: itemMetadata, cloudPath: cloudPath)
+		let enumeration = Task { @MainActor in
+			try await taskExecutor.execute(task: task)
+		}
+		await fulfillment(of: [fetchStarted], timeout: 5.0)
+		_ = try deletionTaskManagerMock.createTask(for: itemMetadata, cloudPath: cloudPath)
+		releaseFetch.fulfill(())
+
+		do {
+			_ = try await enumeration.value
+			XCTFail("Enumerated an item whose deletion is pending", file: file, line: line)
+		} catch {
+			XCTAssertEqual(.itemNotFound, error as? CloudProviderError, file: file, line: line)
+		}
 	}
 
 	func testCleanUpKeepsOutdatedItemWithPendingMoveIntoFolder() throws {
@@ -572,6 +738,61 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		// Check that the item is no longer returned in the FileProviderItemList.
 		XCTAssertEqual(4, secondItemList.items.count)
 		XCTAssertFalse(secondItemList.items.contains(where: { $0.filename == "File 1" }))
+	}
+
+	/// A refused move put the item back at its source after its deletion was recorded at the move's target.
+	func testFolderListingKeepsRowWhoseDeletionRecordNamesAnotherFolder() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+		let firstEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let firstItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: firstEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+		let file = try XCTUnwrap(firstItemList.items.first { $0.filename == "File 1" }?.metadata)
+		let moveTarget = try XCTUnwrap(firstItemList.items.first { $0.filename == "Directory 1" }?.metadata)
+		try deletionTaskManagerMock.deletionTasks[XCTUnwrap(file.id)] = DeletionTaskRecord(correspondingItem: XCTUnwrap(file.id), cloudPath: CloudPath("/Directory 1/File 1"), parentID: XCTUnwrap(moveTarget.id), itemType: .file)
+
+		let secondEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let secondItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: secondEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+
+		XCTAssertFalse(secondItemList.items.contains { $0.filename == "File 1" })
+		XCTAssertEqual([file.id], metadataManagerMock.cachedMetadata.values.filter { $0.name == "File 1" }.map(\.id), "The listing replaced the row whose deletion is pending")
+	}
+
+	func testFolderListingKeepsCloudItemBesideFailedPlaceholderBeingDeleted() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+		let firstEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let firstItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: firstEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+		let cloudFile = try XCTUnwrap(firstItemList.items.first { $0.filename == "File 1" }?.metadata)
+		let failedPlaceholder = ItemMetadata(id: 100, name: "File 1", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		metadataManagerMock.cachedMetadata[100] = failedPlaceholder
+		_ = try deletionTaskManagerMock.createTask(for: failedPlaceholder, cloudPath: CloudPath("/File 1"))
+
+		let secondEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let secondItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: secondEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+
+		XCTAssertEqual([cloudFile.id], secondItemList.items.filter { $0.filename == "File 1" }.map(\.metadata.id), "The cloud item was left out with the placeholder")
+		try XCTAssertNotNil(metadataManagerMock.cachedMetadata[XCTUnwrap(cloudFile.id)], "The cleanup removed the cloud item's row")
+	}
+
+	func testFolderListingKeepsItemBeingDeletedHiddenAfterRenameOntoItsName() async throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
+		let firstEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		let firstItemList = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: firstEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+		let deletedFile = try XCTUnwrap(firstItemList.items.first { $0.filename == "File 1" }?.metadata)
+		_ = try deletionTaskManagerMock.createTask(for: deletedFile, cloudPath: CloudPath("/File 1"))
+		let renamedFile = ItemMetadata(id: 100, name: "File 1", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[100] = renamedFile
+		reparentTaskManagerMock.reparentTasks[100] = ReparentTaskRecord(correspondingItem: 100, sourceCloudPath: CloudPath("/Renamed"), targetCloudPath: CloudPath("/File 1"), oldParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, newParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+
+		let secondEnumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootItemMetadata.id), pageToken: nil)
+		_ = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: secondEnumerationTaskRecord, itemMetadata: rootItemMetadata, cloudPath: CloudPath("/")))
+
+		let storedRenamedFile = try XCTUnwrap(metadataManagerMock.cachedMetadata[100], "The cleanup removed the renamed row")
+		XCTAssertNil(storedRenamedFile.size, "The listing gave the renamed row the metadata of the item being deleted")
 	}
 
 	// MARK: Offline Fallback

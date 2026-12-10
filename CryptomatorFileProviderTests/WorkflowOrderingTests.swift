@@ -265,8 +265,10 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		}
 	}
 
+	/// Seeds the folder's row, because a deletion whose row is gone ends without a cloud call.
 	private func makeDeletionTask(id: Int64, at cloudPath: CloudPath) -> DeletionTask {
 		let itemMetadata = ItemMetadata(id: id, name: cloudPath.lastPathComponent, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[id] = itemMetadata
 		return DeletionTask(taskRecord: DeletionTaskRecord(correspondingItem: id, cloudPath: cloudPath, parentID: itemMetadata.parentID, itemType: itemMetadata.type), itemMetadata: itemMetadata, cloudPath: cloudPath)
 	}
 

@@ -11,19 +11,18 @@ import CryptomatorCommonCore
 import FileProvider
 import Foundation
 
-/// @unchecked Sendable: `getItem` is assigned before the service source is handed to fileproviderd, and nothing else is mutated after init
+/// @unchecked Sendable: `signalItemUpdate` is assigned before the service source is handed to fileproviderd, and nothing else is mutated after init
 public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecked Sendable {
 	let domainProvider: NSFileProviderDomainProvider
 	let cachedManagerFactory: CachedFileManagerFactory
-	let notificator: FileProviderNotificatorType?
-	public var getItem: ((NSFileProviderItemIdentifier) -> NSFileProviderItem?)?
+	/// Signals in order with the admission of a deletion, which a lookup followed by a signal would not.
+	public var signalItemUpdate: ((NSFileProviderItemIdentifier) -> Void)?
 
-	public convenience init(notificator: FileProviderNotificatorType?) {
-		self.init(notificator: notificator, cachedManagerFactory: CachedFileDBManagerFactory.shared, domainProvider: NSFileProviderManager.default)
+	public convenience init() {
+		self.init(cachedManagerFactory: CachedFileDBManagerFactory.shared, domainProvider: NSFileProviderManager.default)
 	}
 
-	init(notificator: FileProviderNotificatorType?, cachedManagerFactory: CachedFileManagerFactory, domainProvider: NSFileProviderDomainProvider) {
-		self.notificator = notificator
+	init(cachedManagerFactory: CachedFileManagerFactory, domainProvider: NSFileProviderDomainProvider) {
 		self.cachedManagerFactory = cachedManagerFactory
 		self.domainProvider = domainProvider
 		super.init(serviceName: .cacheManaging, exportedInterface: NSXPCInterface(with: CacheManaging.self))
@@ -39,9 +38,7 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 		do {
 			let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
 			try cacheManager.removeCachedFile(for: identifier)
-			if let item = getItem?(identifier) {
-				notificator?.signalUpdate(for: item)
-			}
+			signalItemUpdate?(identifier)
 			reply(nil)
 		} catch {
 			DDLogError("Evict file from cache failed with error: \(error)")

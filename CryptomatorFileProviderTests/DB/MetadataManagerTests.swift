@@ -13,11 +13,15 @@ import XCTest
 
 class MetadataManagerTests: XCTestCase {
 	var manager: ItemMetadataDBManager!
+	var deletionTaskManager: DeletionTaskDBManager!
+	var uploadTaskManager: UploadTaskDBManager!
 
 	override func setUpWithError() throws {
 		let inMemoryDB = try DatabaseQueue()
 		try DatabaseHelper.migrate(inMemoryDB)
 		manager = ItemMetadataDBManager(database: inMemoryDB)
+		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MetadataManagerTests"))
+		uploadTaskManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: manager)
 	}
 
 	func testCacheMetadataForFile() throws {
@@ -621,6 +625,227 @@ class MetadataManagerTests: XCTestCase {
 		let id = try XCTUnwrap(itemMetadata.id)
 		let cachedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
 		XCTAssertEqual(favoriteRank, cachedMetadata.favoriteRank)
+	}
+
+	// MARK: Set Status Code
+
+	func testSetStatusCodeLeavesOtherColumnsUnchanged() throws {
+		let itemMetadata = ItemMetadata(name: "File.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try manager.cacheMetadata(itemMetadata)
+		let id = try XCTUnwrap(itemMetadata.id)
+		let uploadedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
+		uploadedMetadata.isPlaceholderItem = false
+		uploadedMetadata.statusCode = .isUploaded
+		try manager.updateMetadata(uploadedMetadata)
+
+		try manager.setStatusCode(to: .isUploading, forItemWithID: id)
+
+		let cachedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
+		XCTAssertEqual(.isUploading, cachedMetadata.statusCode)
+		XCTAssertFalse(cachedMetadata.isPlaceholderItem)
+	}
+
+	func testSetStatusCodeClearsThePlaceholderFlagWhenAsked() throws {
+		let itemMetadata = ItemMetadata(name: "File.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try manager.cacheMetadata(itemMetadata)
+		let id = try XCTUnwrap(itemMetadata.id)
+
+		try manager.setStatusCode(to: .uploadError, forItemWithID: id, clearingPlaceholderFlag: true)
+
+		let cachedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
+		XCTAssertEqual(.uploadError, cachedMetadata.statusCode)
+		XCTAssertFalse(cachedMetadata.isPlaceholderItem)
+	}
+
+	// MARK: Pending Deletion
+
+	func testPlaceholderWithPendingDeletionNameGetsItsOwnRow() throws {
+		let deletedMetadata = try cacheItem(named: "Notes", type: .folder)
+		_ = try deletionTaskManager.createTask(for: deletedMetadata, cloudPath: CloudPath("/Notes"))
+		let placeholderMetadata = ItemMetadata(name: "Notes", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+
+		try manager.cacheMetadata(placeholderMetadata)
+
+		XCTAssertNotEqual(deletedMetadata.id, placeholderMetadata.id)
+		XCTAssertEqual(deletedMetadata, try manager.getCachedMetadata(for: XCTUnwrap(deletedMetadata.id)))
+	}
+
+	func testListingDoesNotClaimPendingRowByCase() throws {
+		let deletedMetadata = try cacheItem(named: "notes.txt", type: .file)
+		_ = try deletionTaskManager.createTask(for: deletedMetadata, cloudPath: CloudPath("/notes.txt"))
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let listedMetadata = ItemMetadata(name: "Notes.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		try manager.cacheMetadata(listedMetadata)
+
+		XCTAssertNotEqual(deletedMetadata.id, listedMetadata.id)
+		XCTAssertEqual("notes.txt", try manager.getCachedMetadata(for: XCTUnwrap(deletedMetadata.id))?.name)
+	}
+
+	func testPathLookupSkipsPendingRow() throws {
+		let deletedMetadata = try cacheItem(named: "Notes", type: .folder)
+		_ = try deletionTaskManager.createTask(for: deletedMetadata, cloudPath: CloudPath("/Notes"))
+
+		XCTAssertNil(try manager.getCachedMetadata(for: CloudPath("/Notes")))
+		XCTAssertNil(try manager.getCachedMetadata(for: CloudPath("/notes")))
+	}
+
+	func testSetTagDataRefusesHiddenRow() throws {
+		let grandparent = try cacheItem(named: "Grandparent", type: .folder)
+		let parent = try cacheItem(named: "Parent", type: .folder, parentID: XCTUnwrap(grandparent.id))
+		let grandchild = try cacheItem(named: "Grandchild", type: .file, parentID: XCTUnwrap(parent.id))
+		_ = try deletionTaskManager.createTask(for: grandparent, cloudPath: CloudPath("/Grandparent"))
+
+		XCTAssertThrowsError(try manager.setTagData(to: Data("Tag".utf8), forItemWithID: XCTUnwrap(grandchild.id)))
+		XCTAssertThrowsError(try manager.setFavoriteRank(to: 1, forItemWithID: XCTUnwrap(grandchild.id)))
+
+		let storedGrandchild = try XCTUnwrap(manager.getCachedMetadata(for: XCTUnwrap(grandchild.id)))
+		XCTAssertNil(storedGrandchild.tagData)
+		XCTAssertNil(storedGrandchild.favoriteRank)
+	}
+
+	func testGetVisibleCachedMetadataHidesItemsBelowAPendingDeletion() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let child = try cacheItem(named: "Child", type: .file, parentID: XCTUnwrap(folder.id))
+		let sibling = try cacheItem(named: "Sibling", type: .file)
+		_ = try deletionTaskManager.createTask(for: folder, cloudPath: CloudPath("/Folder"))
+
+		XCTAssertNil(try manager.getVisibleCachedMetadata(for: XCTUnwrap(folder.id)))
+		XCTAssertNil(try manager.getVisibleCachedMetadata(for: XCTUnwrap(child.id)))
+		XCTAssertEqual(sibling, try manager.getVisibleCachedMetadata(for: XCTUnwrap(sibling.id)))
+		XCTAssertNil(try manager.getVisibleCachedMetadata(for: XCTUnwrap(sibling.id) + 1))
+	}
+
+	func testWorkingSetExcludesSubtreeOfPendingDeletion() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let subfolder = try cacheItem(named: "Subfolder", type: .folder, parentID: XCTUnwrap(folder.id))
+		let taggedGrandchild = try cacheItem(named: "Tagged", type: .file, parentID: XCTUnwrap(subfolder.id))
+		try manager.setTagData(to: Data("Tag".utf8), forItemWithID: XCTUnwrap(taggedGrandchild.id))
+		let taskRecord = try deletionTaskManager.createTask(for: folder, cloudPath: CloudPath("/Folder")).taskRecord
+
+		XCTAssert(try manager.getAllCachedMetadataInsideWorkingSet().isEmpty)
+
+		try deletionTaskManager.removeTaskRecord(taskRecord)
+		XCTAssertEqual([taggedGrandchild.id], try manager.getAllCachedMetadataInsideWorkingSet().map(\.id))
+	}
+
+	// MARK: Placeholder Being Created
+
+	func testListingNeverClaimsPlaceholderRow() throws {
+		try assertListingNeverClaimsPlaceholderRow(listedType: .file)
+	}
+
+	func testListingNeverClaimsPlaceholderRowOfOtherType() throws {
+		try assertListingNeverClaimsPlaceholderRow(listedType: .folder)
+	}
+
+	private func assertListingNeverClaimsPlaceholderRow(listedType: CloudItemType, file: StaticString = #filePath, line: UInt = #line) throws {
+		let placeholderMetadata = ItemMetadata(name: "Report.pdf", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		try manager.cacheMetadata(placeholderMetadata)
+		let listedMetadata = ItemMetadata(name: "Report.pdf", type: listedType, size: 42, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		try manager.cacheMetadata(listedMetadata)
+
+		XCTAssertNotEqual(placeholderMetadata.id, listedMetadata.id, "The listed item took the placeholder's row", file: file, line: line)
+		let storedPlaceholder = try XCTUnwrap(manager.getCachedMetadata(for: XCTUnwrap(placeholderMetadata.id)), file: file, line: line)
+		XCTAssert(storedPlaceholder.isPlaceholderItem, file: file, line: line)
+		XCTAssertEqual(.uploadError, storedPlaceholder.statusCode, file: file, line: line)
+		XCTAssertEqual(.file, storedPlaceholder.type, file: file, line: line)
+		XCTAssertEqual(listedMetadata.id, try manager.getCachedMetadata(for: CloudPath("/Report.pdf"))?.id, "A path lookup prefers the item that reached the cloud", file: file, line: line)
+	}
+
+	func testListingWaitsForFolderBeingCreated() throws {
+		try assertListingWaitsForPlaceholderBeingCreated(type: .folder, listedName: "Photos")
+	}
+
+	func testListingWaitsForFileBeingUploaded() throws {
+		try assertListingWaitsForPlaceholderBeingCreated(type: .file, listedName: "Photos")
+	}
+
+	func testListingWaitsForPlaceholderBeingCreatedWhoseNameMatchesByCaseOnly() throws {
+		try assertListingWaitsForPlaceholderBeingCreated(type: .folder, listedName: "PHOTOS")
+	}
+
+	/// The listed item is the placeholder's own creation, visible in the cloud before the creation committed locally.
+	private func assertListingWaitsForPlaceholderBeingCreated(type: CloudItemType, listedName: String, file: StaticString = #filePath, line: UInt = #line) throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let placeholder = ItemMetadata(name: "Photos", type: type, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try manager.cacheMetadata(placeholder)
+		let placeholderID = try XCTUnwrap(placeholder.id, file: file, line: line)
+		if type == .file {
+			_ = try uploadTaskManager.createNewTaskRecord(for: placeholder)
+		}
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		let listed = ItemMetadata(name: listedName, type: type, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		let deferringPlaceholderIDs = try manager.cacheMetadata([listed])
+
+		XCTAssertEqual([placeholderID], deferringPlaceholderIDs, file: file, line: line)
+		XCTAssertNil(listed.id, "Cached the listed item next to the placeholder", file: file, line: line)
+		XCTAssertEqual([placeholderID], try manager.getCachedMetadata(withParentID: rootID).map(\.id), file: file, line: line)
+
+		// The creation succeeds.
+		placeholder.isPlaceholderItem = false
+		placeholder.statusCode = .isUploaded
+		try manager.updateMetadata(placeholder)
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		let relisted = ItemMetadata(name: listedName, type: type, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		XCTAssert(try manager.cacheMetadata([relisted]).isEmpty, file: file, line: line)
+		XCTAssertEqual(placeholderID, relisted.id, file: file, line: line)
+		XCTAssertEqual([placeholderID], try manager.getCachedMetadata(withParentID: rootID).map(\.id), file: file, line: line)
+	}
+
+	func testListingDoesNotWaitForPlaceholderWithRecordedUploadError() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		// The status still says uploading, while the task record already holds the error.
+		let placeholder = ItemMetadata(name: "Report.pdf", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try manager.cacheMetadata(placeholder)
+		_ = try uploadTaskManager.createNewTaskRecord(for: placeholder)
+		let uploadError = NSFileProviderError(.filenameCollision) as NSError
+		try uploadTaskManager.updateTaskRecord(with: XCTUnwrap(placeholder.id), lastFailedUploadDate: Date(), uploadErrorCode: uploadError.code, uploadErrorDomain: uploadError.domain)
+		let listed = ItemMetadata(name: "Report.pdf", type: .file, size: 42, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		XCTAssert(try manager.cacheMetadata([listed]).isEmpty)
+
+		XCTAssertNotNil(listed.id)
+		XCTAssertNotEqual(placeholder.id, listed.id)
+		XCTAssertEqual(2, try manager.getCachedMetadata(withParentID: rootID).count)
+	}
+
+	func testListingWaitingForPlaceholderKeepsCaseOnlySiblingFromCleanup() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let sibling = try cacheItem(named: "PHOTOS", type: .folder)
+		let placeholder = ItemMetadata(name: "Photos", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try manager.cacheMetadata(placeholder)
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		let listed = ItemMetadata(name: "photos", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		XCTAssertEqual([placeholder.id], try manager.cacheMetadata([listed]).map { $0 })
+
+		XCTAssertNil(listed.id)
+		XCTAssert(try manager.getMaybeOutdatedItems(withParentID: rootID).isEmpty)
+		XCTAssertEqual("PHOTOS", try manager.getCachedMetadata(for: XCTUnwrap(sibling.id))?.name)
+	}
+
+	func testGetUnfinishedPlaceholdersWithoutUploadTask() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		let unregisteredFile = ItemMetadata(name: "Unregistered", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		let uploadingFile = ItemMetadata(name: "Uploading", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		let failedFolder = ItemMetadata(name: "Failed", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+		let uploaded = ItemMetadata(name: "Uploaded", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata([folder, unregisteredFile, uploadingFile, failedFolder, uploaded])
+		_ = try uploadTaskManager.createNewTaskRecord(for: uploadingFile)
+
+		// The root row carries the placeholder flag from the initial migration, and is left out too.
+		XCTAssertEqual([folder.id, unregisteredFile.id], try manager.getUnfinishedPlaceholdersWithoutUploadTask().map(\.id).sorted { $0! < $1! })
+	}
+
+	private func cacheItem(named name: String, type: CloudItemType, parentID: Int64 = NSFileProviderItemIdentifier.rootContainerDatabaseValue) throws -> ItemMetadata {
+		let itemMetadata = ItemMetadata(name: name, type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try manager.cacheMetadata(itemMetadata)
+		return itemMetadata
 	}
 }
 
