@@ -48,6 +48,9 @@ protocol ItemMetadataManager: Sendable {
 	func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws
 	func setTagData(to tagData: Data?, forItemWithID id: Int64) throws
 	func setLastEnumeratedAt(_ date: Date, forItemWithID id: Int64) throws
+	/// Leaves the other columns as they are in the database, because a caller's copy of the row can predate a write that finished meanwhile.
+	@discardableResult
+	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata
 }
 
 final class ItemMetadataDBManager: ItemMetadataManager {
@@ -220,6 +223,18 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 			let cachedMetadata = try getCachedMetadata(for: id, database: db)
 			cachedMetadata?.lastEnumeratedAt = date
 			try cachedMetadata?.update(db)
+		}
+	}
+
+	@discardableResult
+	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata {
+		try database.write { db in
+			guard let cachedMetadata = try getCachedMetadata(for: id, database: db) else {
+				throw DBManagerError.missingItemMetadata
+			}
+			cachedMetadata.statusCode = statusCode
+			try cachedMetadata.update(db)
+			return cachedMetadata
 		}
 	}
 

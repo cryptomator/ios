@@ -105,6 +105,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var workingSetMetadata = [ItemMetadata]()
 		var setTagData = [Int64: Data?]()
 		var setFavoriteRank = [Int64: Int64?]()
+		var setStatusCode = [Int64: ItemStatus]()
 		/// A `CloudTask` resolves its path when it is constructed, so this records task construction rather than scheduling.
 		var getCloudPathForReceivedInvocations = [Int64]()
 		/// Thrown by the next `getCachedMetadata(for:)` only.
@@ -406,6 +407,16 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			let metadata = cachedMetadata[id]
 			metadata?.lastEnumeratedAt = date
 			cachedMetadata[id] = metadata
+		}
+
+		func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata {
+			guard let metadata = cachedMetadata[id] else {
+				throw DBManagerError.missingItemMetadata
+			}
+			metadata.statusCode = statusCode
+			setStatusCode[id] = statusCode
+			recordSnapshot(of: metadata)
+			return metadata
 		}
 	}
 

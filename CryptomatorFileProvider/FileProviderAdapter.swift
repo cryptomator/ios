@@ -753,8 +753,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		try uploadTaskManager.updateTaskRecord(for: itemMetadata, with: error)
 		itemMetadata.statusCode = .uploadError
-		try itemMetadataManager.updateMetadata(itemMetadata)
-		let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, error: error)
+		let currentMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: itemMetadata.id!)
+		let item = FileProviderItem(metadata: currentMetadata, domainIdentifier: domainIdentifier, error: error)
 		submit {
 			self.signalUpdateUnlessDeletionIsPending(for: item)
 		}
@@ -825,7 +825,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let uploadTaskRecord: UploadTaskRecord
 		do {
 			let lastModifiedDate = try lastModifiedDateOfItem(at: localURL)
-			try itemMetadataManager.updateMetadata(itemMetadata)
+			try itemMetadataManager.setStatusCode(to: .isUploading, forItemWithID: itemMetadata.id!)
 			try uploadTaskManager.removeTaskRecord(for: itemMetadata)
 			uploadTaskRecord = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
 			try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate)

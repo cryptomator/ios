@@ -806,10 +806,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		adapter.itemChanged(at: fileURL)
 
-		XCTAssertEqual(1, metadataManagerMock.updatedMetadata.count)
-		let updatedMetadata = metadataManagerMock.updatedMetadata[0]
-		XCTAssertEqual(itemMetadata, updatedMetadata)
-		XCTAssertEqual(ItemStatus.isUploading, updatedMetadata.statusCode)
+		XCTAssertEqual([itemID: .isUploading], metadataManagerMock.setStatusCode)
 
 		// Check that the local file info was cached
 		XCTAssertEqual(1, cachedFileManagerMock.cachedLocalFileInfo.count)
@@ -825,6 +822,23 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		await adapter.awaitWorkflows()
 		XCTAssertEqual([itemID], uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationReceivedInvocations.map { $0.uploadTask.correspondingItem })
+	}
+
+	/// An editor's save can read the row before an upload finishes and register after it, so registration must write only the status.
+	func testRegistrationKeepsAnUploadThatFinishedSinceTheRowWasRead() throws {
+		let uploadedMetadata = ItemMetadata(id: itemID, name: "Item.txt", type: .file, size: 11, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
+		metadataManagerMock.cachedMetadata[itemID] = uploadedMetadata
+		let staleMetadata = ItemMetadata(id: itemID, name: "Item.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
+		let adapter = createFullyMockedAdapter()
+		let fileURL = tmpDirectory.appendingPathComponent("Item.txt")
+		try "TestContent".write(to: fileURL, atomically: true, encoding: .utf8)
+
+		_ = try adapter.registerFileInUploadQueue(with: fileURL, itemMetadata: staleMetadata)
+
+		let persistedMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[itemID])
+		XCTAssertFalse(persistedMetadata.isPlaceholderItem)
+		XCTAssertEqual(11, persistedMetadata.size)
+		XCTAssertEqual(.isUploading, persistedMetadata.statusCode)
 	}
 
 	// MARK: Replace Existing
