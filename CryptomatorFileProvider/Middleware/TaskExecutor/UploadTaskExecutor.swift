@@ -94,10 +94,11 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		return try uploadPostProcessing(taskItemMetadata: itemMetadata, cloudItemMetadata: cloudItemMetadata, localURL: localURL, localFileSizeBeforeUpload: localFileSize)
 	}
 
-	/// Runs once the upload holds its permit, right before it reads the file. It sends the bytes the file holds then, which include those of any save that failed earlier, so an error recorded until then no longer applies.
+	/// Runs once the upload holds its permit, right before it reads the file. It sends the bytes the file holds then, which include those of any save that failed earlier, so an error recorded until then no longer applies. The status goes back to uploading as well, because readers take it to mirror the record: a listing treats a placeholder with an upload-error status as a failed creation and would give the cloud item this upload creates a second row.
 	private func clearEarlierUploadError(of itemMetadata: ItemMetadata) throws {
 		if try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError != nil {
 			_ = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
+			try itemMetadataManager.setStatusCode(to: .isUploading, forItemWithID: itemMetadata.id!)
 		}
 	}
 

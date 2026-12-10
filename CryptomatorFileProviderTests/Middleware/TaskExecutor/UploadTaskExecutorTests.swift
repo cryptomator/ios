@@ -280,6 +280,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		try "TestContent".write(to: localURL, atomically: true, encoding: .utf8)
 		let cloudPath = CloudPath("/FileToBeUploaded")
 		let itemMetadata = ItemMetadata(id: 2, name: "FileToBeUploaded", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
+		metadataManagerMock.cachedMetadata[2] = ItemMetadata(id: 2, name: "FileToBeUploaded", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
 		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
 		let earlierAttemptError = NSFileProviderError(.serverUnreachable) as NSError
 		let recordWithEarlierError = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: earlierAttemptError.code, uploadErrorDomain: earlierAttemptError.domain, uploadStartedAt: nil)
@@ -294,6 +295,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let item = try await createTaskExecutor(provider: cloudProviderMock).execute(task: uploadTask)
 		XCTAssertNil(item.uploadingError)
+		XCTAssertEqual([2: .isUploading], metadataManagerMock.setStatusCode, "A listing during the upload would treat the placeholder as a failed creation")
 		try assertPersisted(itemMetadata, statusCode: .isUploaded)
 		XCTAssertEqual([2], uploadTaskManagerMock.removeTaskRecordForReceivedInvocations)
 	}
