@@ -339,7 +339,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, database: Database) throws -> Set<Int64> {
 		assert(itemMetadataList.allSatisfy { $0.parentID == parentID })
 		var cachedChildren = try childrenOfFolder(parentID: parentID, database: database)
-		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, database: database)
+		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, inFolder: parentID, database: database)
 		var deferringPlaceholderIDs = Set<Int64>()
 
 		func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) throws {
@@ -390,15 +390,16 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	}
 
 	/// A recorded upload error ends the creation as well as the status does, because a file's status can lag behind its upload task record.
-	private func placeholdersBeingCreated(among cachedChildren: [ItemMetadata], database: Database) throws -> [ItemMetadata] {
+	private func placeholdersBeingCreated(among cachedChildren: [ItemMetadata], inFolder parentID: Int64, database: Database) throws -> [ItemMetadata] {
 		let placeholders = cachedChildren.filter { $0.isPlaceholderItem && $0.statusCode != .uploadError }
 		guard !placeholders.isEmpty else {
 			return []
 		}
-		let failedUploadItemIDs = try Set(UploadTaskRecord
-			.filter(placeholders.compactMap { $0.id }.contains(UploadTaskRecord.Columns.correspondingItem) && UploadTaskRecord.Columns.uploadErrorCode != nil)
-			.fetchAll(database)
-			.map { $0.correspondingItem })
+		// Scoped to the folder in SQL rather than bound per placeholder, because SQLite limits how many parameters one statement binds.
+		let failedUploadItemIDs = try Int64.fetchSet(database, sql: """
+		SELECT u.correspondingItem FROM uploadTasks u JOIN itemMetadata m ON m.id = u.correspondingItem
+		WHERE m.parentID = ? AND u.uploadErrorCode IS NOT NULL
+		""", arguments: [parentID])
 		return placeholders.filter { !failedUploadItemIDs.contains($0.id!) }
 	}
 
