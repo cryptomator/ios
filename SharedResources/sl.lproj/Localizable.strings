@@ -16,7 +16,6 @@
 "common.button.create" = "Ustvari";
 "common.button.createFolder" = "Ustvari mapo";
 "common.button.done" = "Opravljeno";
-"common.button.download" = "Prenesi";
 "common.button.edit" = "Uredi";
 "common.button.enable" = "Omogoči";
 "common.button.next" = "Naprej";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Trenutno geslo je napačno. Prosimo poskusite ponovno.";
 "changePassword.header.currentPassword.title" = "Vnesite trenutno geslo.";
 "changePassword.header.newPassword.title" = "Vnesite novo geslo.";
 "changePassword.header.newPasswordConfirmation.title" = "Potrdite novo geslo.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Ime mape";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Ime mape ne sme biti prazno.";
 "chooseFolder.createNewFolder.progress" = "Ustvarjanje mape …";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" ni bilo mogoče najti.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" že obstaja.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" je neveljavnega tipa.";
@@ -179,7 +176,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sedaj lahko za omejen čas uporabljate polno različico Cryptomatorja. Vaš preizkus poteče %@. Po tem, bodo vaši trezorji še zmeraj dostopni v načinu samo za branje.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Povrnitev uspešna";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Ni polne različice";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Ni bilo mogoče najti predhodne polne različice za povrnitev. Prosimo, poskusite drugo možnost.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Upravičenost za nadgradnjo";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdi se, da želite nadgraditi iz prejšnje različice Cryptomatorja. V tem primeru, prosimo izberite možnost \"Ponudba za nadgradnjo\".";
 "purchase.retry.button" = "Poizkusi znova";
@@ -187,7 +183,6 @@
 "purchase.title" = "Odkleni polno različico";
 "purchase.unlockedFullVersion.message" = "Sedaj lahko uporabljate polno različico Cryptomatorja. Veselo šifriranje!";
 "purchase.unlockedFullVersion.title" = "Hvala Vam";
-"purchase.error.unknown" = "Iz neznanega razloga ta nakup ni na voljo v AppStore. Prosimo poskusite ponovno kasneje.\n\nČe se ta težava ponavlja, poskusite ponovno pognati vašo napravo ali se odjavite in nazaj prijavite v nastavitvah iOS z vašim Apple ID.";
 
 "settings.title" = "Nastavitve";
 "settings.aboutCryptomator" = "O aplikaciji Cryptomator";
@@ -229,7 +224,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfiguracija trezorja ni podprta. Prosimo, poskrbite, da uporabljate zadnjo različico Cryptomatorja.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Trezor različica %ld ni podprt. Ta trezor je bil ustvarjen s starejšo ali novejšo različico Cryptomatorja.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Uporabi HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Uporaba HTTP protokola ni varna. Svetujemo uporabo HTTPS protokola. Če poznate tveganja, lahko nadaljujete s HTTP protokolom.";
 "webDAVAuthentication.httpConnection.change" = "Spremeni v HTTPS";

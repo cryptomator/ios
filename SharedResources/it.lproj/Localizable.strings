@@ -16,7 +16,6 @@
 "common.button.create" = "Crea";
 "common.button.createFolder" = "Crea Cartella";
 "common.button.done" = "Fatto";
-"common.button.download" = "Download";
 "common.button.edit" = "Modifica";
 "common.button.enable" = "Abilita";
 "common.button.next" = "Avanti";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Password attuale è errata. Riprova.";
 "changePassword.header.currentPassword.title" = "Inserisci la password corrente.";
 "changePassword.header.newPassword.title" = "Inserisci una nuova password.";
 "changePassword.header.newPasswordConfirmation.title" = "Conferma la nuova password.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome della Cartella";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Il nome della cartella non può essere vuoto.";
 "chooseFolder.createNewFolder.progress" = "Creando la Cartella…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" non è stato trovato.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" esiste già.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ha un tipo di elemento inatteso.";
@@ -106,7 +103,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "La password salvata per %@ è errata. Riprova e inserisci la password per riabilitare %@.";
 "fileProvider.error.defaultLock.title" = "Richiesto Sblocco";
 "fileProvider.error.defaultLock.message" = "La cassaforte deve essere sbloccata per accedere e vedere il contenuto.";
-"fileprovider.error.unauthorized.text" = "L'accesso alla cassaforte \"%@\" è stato negato. Apri l'app principale per controllare la tua connessione e autenticati nuovamente, se necessario.";
 "fileProvider.error.unlockButton" = "Sblocca";
 "fileProvider.clearFileFromCache.title" = "Cancella file dalla cache";
 "fileProvider.clearFileFromCache.message" = "Questo rimuove solo il file locale dal dispositivo e non elimina il file nel cloud.";
@@ -204,7 +200,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Puoi ora usare la versione completa di Cryptomator per un tempo limitato. La tua prova scade il %@. Dopodiché, le tue cassaforti saranno ancora accessibili in modalità sola lettura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Ripristino Riuscito";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nessuna Versione Completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Non siamo riusciti a trovare una versione completa acquistata precedentemente ripristinabile. Sei pregato di provare un'altra opzione.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Idoneo per l'aggiornamento";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Sembra che si stia cercando di aggiornare da una versione precedente di Cryptomator. In questo caso, si prega di selezionare l'opzione \"Offerta di aggiornamento\".";
 "purchase.retry.button" = "Riprova";
@@ -213,7 +208,6 @@
 "purchase.unlockedFullVersion.message" = "Puoi ora usare la versione completa di Cryptomator. Buona crittografazione!";
 "purchase.unlockedFullVersion.title" = "Grazie";
 "purchase.error.paymentNotAllowed" = "Gli acquisti in-app non sono consentiti da questo dispositivo. Controlla le impostazioni dell'ora dello schermo sotto Contenuti e Limitazioni della Privacy per abilitare gli acquisti.";
-"purchase.error.unknown" = "Questo acquisto non è disponibile nell'App Store per un motivo sconosciuto. Riprova più tardi.\n\nSe questo errore persiste, provare a riavviare il dispositivo o scollegare e ricollegare il tuo ID Apple nelle impostazioni di iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Hai una sottoscrizione attiva";
 "purchase.lifetime.hasSubscription.alert.message" = "Dopo aver acquistato la licenza a vita, dovrai annullare la licenza annuale per evitare di pagare per entrambe.";
 "purchase.lifetime.hasSubscription.hint" = "Annulla la tua licenza dopo l'acquisto per evitare doppi costi.";
@@ -307,7 +301,6 @@
 
 "upgrade.title" = "Aggiorna offerta";
 "upgrade.notEligible.alert.title" = "Aggiornamento non riuscito";
-"upgrade.notEligible.alert.message" = "Cryptomator non è riuscito a rilevare una versione precedente installata sul tuo dispositivo. Se l'hai acquistata, riscaricala dall'App Store e riprova.";
 "upgrade.info" = "Grazie per la fiducia verso Cryptomator sin dalla versione uno. Come utente fedele, sei idoneo per un aggiornamento gratuito.";
 
 "urlSession.error.httpError.401" = "Nome utente e/o password errati.";
@@ -352,7 +345,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configurazione della cassaforte non è supportata. Assicurati di stare eseguendo l'ultima versione di Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La versione %ld della cassaforte non è supportata. Questa cassaforte è stata creata con una versione più vecchia o più recente di Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Usare HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "L'utilizzo di HTTP non è sicuro. Si consiglia invece di utilizzare HTTPS. Se conosci i rischi, puoi continuare con HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Cambia in HTTPS";

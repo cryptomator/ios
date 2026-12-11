@@ -16,7 +16,6 @@
 "common.button.create" = "إنشاء";
 "common.button.createFolder" = "إنشاء مجلد";
 "common.button.done" = "تم";
-"common.button.download" = "تحميل";
 "common.button.edit" = "تعديل";
 "common.button.enable" = "تفعيل";
 "common.button.next" = "التالي";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "بصمة الوجه";
 "biometryType.touchID" = "بصمة الإصبع";
 
-"changePassword.error.invalidOldPassword" = "كلمة المرور الحالية خاطئة. الرجاء المحاولة مرة أخرى.";
 "changePassword.header.currentPassword.title" = "أدخل كلمة المرور الحالية.";
 "changePassword.header.newPassword.title" = "أدخل كلمة مرور جديدة.";
 "changePassword.header.newPasswordConfirmation.title" = "تأكيد كلمة المرور الجديدة.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "اسم المجلد";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "اسم المجلد لا يمكن أن يكون فارغاً.";
 "chooseFolder.createNewFolder.progress" = "جاري إنشاء مجلد…";
-
 "cloudProvider.error.itemNotFound" = "تعذر العثور على \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "%@\" موجود مسبقاً.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" يحتوي على نوع عنصر غير متوقع.";
@@ -106,7 +103,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "كلمة المرور التي تم حفظها لـ %@ خاطئة. الرجاء المحاولة مرة أخرى وإدخال كلمة المرور الخاصة بك لإعادة تمكين %@.";
 "fileProvider.error.defaultLock.title" = "يلزم فك القفل";
 "fileProvider.error.defaultLock.message" = "للوصول إلى محتويات خزانتك وعرضها، يجب فتح قفلها.";
-"fileprovider.error.unauthorized.text" = "تم رفض الوصول إلى مخزن \"%@\" الخاص بك. افتح التطبيق الرئيسي للتحقق من اتصالك وإعادة المصادقة إذا لزم الأمر.";
 "fileProvider.error.unlockButton" = "افتح";
 "fileProvider.clearFileFromCache.title" = "مسح الملف من ذاكرة التخزين المؤقت";
 "fileProvider.clearFileFromCache.message" = "هذا يزيل الملف المحلي من جهازك فقط ولا يحذف الملف من السحابة.";
@@ -204,7 +200,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "يمكنك الآن استخدام النسخة الكاملة من Cryptomator لفترة محدودة. تنتهي فترة التجربة الخاصة بك في %@. بعد ذلك، ستظل خزائنك متاحة في وضع القراءة فقط.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "تمت الاستعادة بنجاح";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "لا توجد نسخة كاملة";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "لم نتمكن من العثور على نسخة كاملة تم شراؤها مسبقًا يمكن استعادتها. يرجى تجربة خيار آخر.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "مؤهل للترقية";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "يبدو أنك تحاول الترقية من إصدار أقدم من Cryptomator. في هذه الحالة، يرجى اختيار خيار \"عرض الترقية\" بدلاً من ذلك.";
 "purchase.retry.button" = "اعد المحاولة";
@@ -213,7 +208,6 @@
 "purchase.unlockedFullVersion.message" = "يمكنك الآن استخدام النسخة الكاملة من Cryptomter. تشفير سعيد!";
 "purchase.unlockedFullVersion.title" = "شكراً لك";
 "purchase.error.paymentNotAllowed" = "عمليات الشراء داخل التطبيق غير مسموح بها على هذا الجهاز. يرجى التحقق من إعدادات وقت الشاشة ضمن قيود المحتوى والخصوصية لتمكين عمليات الشراء.";
-"purchase.error.unknown" = "هذه الشراء غير متاح في متجر التطبيقات لسبب غير معروف. يرجى المحاولة مرة أخرى لاحقًا.\n\nإذا استمرت هذه المشكلة، حاول إعادة تشغيل جهازك أو تسجيل الخروج وتسجيل الدخول مرة أخرى إلى حساب Apple ID الخاص بك في إعدادات iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "لديك اشتراك نشط";
 "purchase.lifetime.hasSubscription.alert.message" = "بعد شراء ترخيص مدى الحياة، ستحتاج إلى إلغاء اشتراكك السنوي لتجنب تحصيل رسوم كليهما.";
 "purchase.lifetime.hasSubscription.hint" = "ألغِ اشتراكك بعد الشراء لتجنب الرسوم المزدوجة.";
@@ -307,7 +301,6 @@
 
 "upgrade.title" = "عرض الترقية";
 "upgrade.notEligible.alert.title" = "فشل الترقية";
-"upgrade.notEligible.alert.message" = "لم يتمكن Cryptomator من اكتشاف إصدار أقدم مثبت على جهازك. إذا كنت قد اشتريته، يرجى إعادة تنزيله من متجر التطبيقات والمحاولة مرة أخرى.";
 "upgrade.info" = "شكرًا لثقتك في Cryptomator منذ الإصدار الأول. كـ مستخدم مخلص، أنت مؤهل للحصول على ترقية مجانية.";
 
 "urlSession.error.httpError.401" = "خطأ في اسم المستخدم و/أو كلمة المرور.";
@@ -352,7 +345,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "إعدادات المخزن غير مدعومة. يرجى التأكد من أنك تستخدم أحدث إصدار من Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "إصدار الخزانة %ld غير مدعوم. تم إنشاء هذه الخزانة بإصدار أقدم أو أحدث من Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "إستخدام HTTPS؟";
 "webDAVAuthentication.httpConnection.alert.message" = "استخدام HTTP غير آمن. نوصي باستخدام HTTPS بدلاً من ذلك. إذا كنت تعرف المخاطر، يمكنك الاستمرار مع HTTP.";
 "webDAVAuthentication.httpConnection.change" = "تغيير إلى HTTPS";

@@ -16,7 +16,6 @@
 "common.button.create" = "Izveidot";
 "common.button.createFolder" = "Izveidot mapi";
 "common.button.done" = "Darīts";
-"common.button.download" = "Lejupielādēt";
 "common.button.edit" = "Labot";
 "common.button.enable" = "Iespējot";
 "common.button.next" = "Tālāk";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Pirksta nospieduma ID";
 
-"changePassword.error.invalidOldPassword" = "Pašreizējā parole ir nepareiza. Lūgums mēģināt vēlreiz.";
 "changePassword.header.currentPassword.title" = "Jāievada pašreizējā parole.";
 "changePassword.header.newPassword.title" = "Jāievada jaunā parole.";
 "changePassword.header.newPasswordConfirmation.title" = "Apstiprināt jauno paroli.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Mapes nosaukums";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Mapes nosaukums nevar būt tukšs.";
 "chooseFolder.createNewFolder.progress" = "Izveido mapi…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nevarēja atrast.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" jau pastāv.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ir neparedzēts vienuma veids.";
@@ -105,7 +102,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Parole, kas tika saglabāta %@, ir nepareiza. Lūgums mēģināt vēlreiz un ievadīt savu paroli, lai atkārtoti iespējotu %@.";
 "fileProvider.error.defaultLock.title" = "Nepieciešama atslēgšana";
 "fileProvider.error.defaultLock.message" = "Lai piekļūtu un redzētu savas glabātavas saturu, tā ir jāatslēdz.";
-"fileprovider.error.unauthorized.text" = "Piekļuve glabātavai \"%@\" tika atteikta. Jāatver galvenā lietotne, lai pārbaudītu savu savienojumu un, ja nepieciešams, atkārtoti pilnvarotu.";
 "fileProvider.error.unlockButton" = "Atslēgt";
 "fileProvider.clearFileFromCache.title" = "Iztīrīt datni no kešatmiņas";
 "fileProvider.clearFileFromCache.message" = "Šī darbība tikai noņem ierīcē esošo datni un neizdzēš to mākonī.";
@@ -195,7 +191,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Tagad ierobežotu laiku var izmantot pilno Cryptomator versiju. Izmēģinājums beigsies %@. Pēc tam glabātavām joprojām varēs piekļūt tikai lasāmā režīmā.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Sekmīga atjaunošana";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nav pilnā versija";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Mēs nevarējām atrast iepriekš iegādātu pilno versiku, kuru varētu atjaunot. Lūgums mēģināt citu iespēju.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Tiesīgs uz uzlabojumu";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Izskatās, ka tiek mēģināts uzlabot no vecākas Cryptomator versijas. Tādā gadījumā lūgums atlasīt \"Uzlabošanas piedāvājums\" iespēju.";
 "purchase.retry.button" = "Mēģināt vēlreiz";
@@ -204,7 +199,6 @@
 "purchase.unlockedFullVersion.message" = "Tagad var izmantot pilno Cryptomator versiju. Laimīgu šifrēšanu!";
 "purchase.unlockedFullVersion.title" = "Paldies!";
 "purchase.error.paymentNotAllowed" = "Šajā ierīcē pirkumi lietotnē nav atļauti. Lūgums pārbaudīt ekrāna laika iestatījumus sadaļā “Saturs un privātuma ierobežojumi”, lai iespējotu pirkumus.";
-"purchase.error.unknown" = "Šis pirkums nav pieejams lietotņu veikalā nezināma iemesla dēļ. Lūgums vēlāk mēģināt vēlreiz.\n\nJa šī kļūda nepazūd, jāmēģina pārsāknēt sava ierīce vai atteikties un pieteikties savā Apple ID iOS iestatījumos.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Pārvaldīt abonementu";
 
 "settings.title" = "Iestatījumi";
@@ -287,7 +281,6 @@
 
 "upgrade.title" = "Uzlabojuma piedāvājums";
 "upgrade.notEligible.alert.title" = "Uzlabošana neizdevās";
-"upgrade.notEligible.alert.message" = "Cryptomator nevarēja noteikt ierīcē uzstādītu vecāku versiju. Ja tā tika nopirkta, lūgumas atkārtoti to lejupielādēt lietotņu veikalā un mēģināt vēlreiz.";
 "upgrade.info" = "Paldies par uzticēšanos Cryptomator kopš pirmās versijas! Kā uzticamam lietotājam Tev ir pieejams bezmaksas uzlabojums.";
 
 "urlSession.error.httpError.401" = "Nepareizs lietotājvārds un/vai parole.";
@@ -332,7 +325,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Glabātavas konfigurācija nav atbalstīta. Lūgums pārliecināties, ka tiek izmantota jaunākā Cryptomator versija.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Glabātavas versija %ld nav atbalstīta. Šī krātuve tika izveidota vecākā vai jaunākā Cryptomator versijā.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Izmantot HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP izmantošana ir nedroša. Mēs iesakām tā vietā izmantot HTTPS. Ja ir skaidri iespējamie riski, var turpināt ar HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Mainīt uz HTTPS";

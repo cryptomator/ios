@@ -16,7 +16,6 @@
 "common.button.create" = "Utwórz";
 "common.button.createFolder" = "Utwórz Folder";
 "common.button.done" = "Gotowe";
-"common.button.download" = "Pobierz";
 "common.button.edit" = "Edytuj";
 "common.button.enable" = "Włącz";
 "common.button.next" = "Dalej";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "To hasło jest nieprawidłowe. Spróbuj ponownie.";
 "changePassword.header.currentPassword.title" = "Wprowadź obecne hasło.";
 "changePassword.header.newPassword.title" = "Wprowadź nowe hasło.";
 "changePassword.header.newPasswordConfirmation.title" = "Potwierdź nowe hasło.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nazwa katalogu";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Nazwa folderu nie może być pusta.";
 "chooseFolder.createNewFolder.progress" = "Tworzenie katalogu…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nie został odnaleziony.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" już istnieje.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ma nieoczekiwany typ przedmiotu.";
@@ -102,7 +99,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Hasło zapisane dla %@ jest błędne. Spróbuj ponownie i wpisz hasło, aby ponownie włączyć %@.";
 "fileProvider.error.defaultLock.title" = "Wymagane odblokowanie";
 "fileProvider.error.defaultLock.message" = "Sejf musi być odblokowany aby zobaczyć i mieć dostęp do jego zawartości.";
-"fileprovider.error.unauthorized.text" = "Dostęp do Twojego sejfu \"%@\" został odrzucony. Otwórz aplikację, aby sprawdzić połączenie i w razie konieczności ponownie się uwierzytelnić.";
 "fileProvider.error.unlockButton" = "Odblokuj";
 "fileProvider.clearFileFromCache.title" = "Usuń plik z pamięci podręcznej";
 "fileProvider.clearFileFromCache.message" = "Powoduje to jedynie usunięcie pliku lokalnego z urządzenia, a nie usunięcie pliku w chmurze.";
@@ -187,7 +183,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Teraz możesz używać pełnej wersji Cryptomator przez ograniczony czas. Twój okres próbny kończy się w dniu %@. Po tym sejfy będą nadal dostępne w trybie tylko do odczytu.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Przywrócono pomyślnie";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Brak pełnej wersji";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nie mogliśmy znaleźć wcześniej zakupionej pełnej wersji, która mogłaby zostać przywrócona. Proszę spróbować innej opcji.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Możliwość ulepszenia wersji";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Wygląda na to, że próbujesz uaktualnić ze starszej wersji Cryptomator. W takim przypadku wybierz opcję \"Uaktualnij Ofertę\".";
 "purchase.retry.button" = "Ponów";
@@ -195,7 +190,6 @@
 "purchase.title" = "Odblokuj pełną wersję";
 "purchase.unlockedFullVersion.message" = "Możesz teraz używać pełnej wersji Cryptomator. Szczęśliwego szyfrowania!";
 "purchase.unlockedFullVersion.title" = "Dziękujemy";
-"purchase.error.unknown" = "Opcja zakupu jest niedostępna w App Store z nieznanego powodu. Spróbuj ponownie później.\n\nJeśli ten błąd będzie się powtarzał, spróbuj zrestartować urządzenie lub wylogować i zalogować się swoim Apple ID w ustawieniach iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Zarządzaj subskrypcją";
 
 "settings.title" = "Ustawienia";
@@ -269,7 +263,6 @@
 
 "upgrade.title" = "Zrób upgrade";
 "upgrade.notEligible.alert.title" = "Błąd aktualizacji";
-"upgrade.notEligible.alert.message" = "Cryptomator nie wykrył starszej wersji na Twoim urządzeniu. Jeśli ją kupiłeś, pobierz ją ponownie z App Store i spróbuj ponownie.";
 "upgrade.info" = "Dziękujemy za bycie z nami od pierwszej wersji. Jako lojalny użytkownik możesz korzystać z darmowej aktualizacji.";
 
 "urlSession.error.httpError.401" = "Błędna nazwa użytkownika i/lub hasło.";
@@ -313,7 +306,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfiguracja sejfu jest nieobsługiwana. Upewnij się, że używasz najnowszej wersji Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Wersja sejfu %ld jest nieobsługiwana. Ten sejf został utworzony ze starszą lub nowszą wersją Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Używać HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Używanie HTTP jest niezabezpieczone. Zamiast tego zalecamy używanie HTTPS. Jeśli znasz ryzyko, możesz kontynuować używając HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Zmień na HTTPS";

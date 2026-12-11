@@ -16,7 +16,6 @@
 "common.button.create" = "Создать";
 "common.button.createFolder" = "Создать папку";
 "common.button.done" = "Готово";
-"common.button.download" = "Скачать";
 "common.button.edit" = "Изменить";
 "common.button.enable" = "Включить";
 "common.button.next" = "Далее";
@@ -36,8 +35,10 @@
 
 "accountList.header.title" = "Аутентификации";
 "accountList.emptyList.message" = "Нажмите, чтобы добавить аккаунт";
+"accountList.missingCredential" = "Нет учётных данных";
 "accountList.signOut.alert.title" = "Удалить связанные хранилища?";
 "accountList.signOut.alert.message" = "При выходе из системы все связанные хранилища будут удалены из списка. Сами зашифрованные данные не удаляются. Позже вы можете опять войти и снова добавить хранилища.";
+"accountList.signOut.error.cleanupFailed" = "При выходе не удалось удалить учётную запись и её хранилища полностью. Для завершения выйдите снова.";
 
 "addVault.title" = "Добавить хранилище";
 "addVault.createNewVault.title" = "Создать хранилище";
@@ -69,11 +70,15 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Текущий пароль неверен. Попробуйте ещё раз.";
 "changePassword.header.currentPassword.title" = "Введите текущий пароль.";
 "changePassword.header.newPassword.title" = "Введите новый пароль.";
 "changePassword.header.newPasswordConfirmation.title" = "Подтвердите новый пароль.";
 "changePassword.progress" = "Изменение пароля…";
+
+"chooseCloud.section.moreCloudServices" = "Облачные сервисы";
+"chooseCloud.section.s3Services" = "Сервисы S3";
+"chooseCloud.section.webDAVServices" = "Сервисы WebDAV";
+"chooseCloud.section.yourServices" = "Ваши сервисы";
 
 "chooseFolder.emptyFolder.footer" = "Папка пуста";
 "chooseFolder.createNewFolder.header.title" = "Выберите имя для папки.";
@@ -81,9 +86,12 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Имя папки не может быть пустым.";
 "chooseFolder.createNewFolder.progress" = "Создание папки…";
 
+"cloudProvider.error.deletionIncomplete" = "\"%@\" не удалось удалить полностью.";
+"cloudProvider.error.invalidPath" = "\"%@\" не является допустимым путём.";
 "cloudProvider.error.itemNotFound" = "Не удалось найти \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" уже существует.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" содержит неподдерживаемый тип.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "Перемещение \"%@\" выполнено, но на прежнем месте есть остатки.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Родительская папка \"%@\" не существует.";
 "cloudProvider.error.pageTokenInvalid" = "Не удалось продолжить загрузку содержимого папки.";
 "cloudProvider.error.quotaInsufficient" = "Недостаточно места на устройстве хранения данных.";
@@ -93,6 +101,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Вход";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Вы вошли с помощью другой учётной записи. Попробуйте ещё раз, войдя с оригинальной учётной записью %@.";
 "cloudProvider.error.noInternetConnection" = "Для этой операции требуется подключение к Интернету.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "В \"%@\" произошли изменения при отправке. Повторите попытку.";
+
+"cloudProviderAccount.error.accountNotFound" = "Не найдены данные для этой учётной записи. Выйдите и войдите снова.";
 
 "cloudProviderType.localFileSystem" = "Другой файловый провайдер";
 "cloudProviderType.sharePoint.secondary" = "вкл. Microsoft Teams";
@@ -106,7 +117,13 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Сохранённый пароль для %@ неверный. Попробуйте ещё раз и введите пароль для активации %@.";
 "fileProvider.error.defaultLock.title" = "Требуется разблокировка";
 "fileProvider.error.defaultLock.message" = "Хранилище должно быть разблокировано, чтобы получить доступ к его содержимому.";
-"fileprovider.error.unauthorized.text" = "Отказано в доступе к хранилищу \"%@\". Откройте главное приложение, чтобы проверить соединение и при необходимости заново авторизоваться.";
+"fileProvider.error.unauthorized.signIn.text" = "Отказано в доступе к хранилищу \"%@\". Откройте Cryptomator, выберите хранилище и нажмите \"Войти снова\" или \"Редактировать аккаунт\".";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator потерял доступ к папке хранилища \"%@\", например, это возможно после настройки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
+"fileProvider.error.vaultFolderNotFound.text" = "Папка хранилища \"%@\" не найдена. Возможно, она была перемещена или переименована. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
+"fileProvider.error.hubVaultFolderNotFound.text" = "Папка хаб-хранилища \"%@\" не найдена. Возможно, она была перемещена или переименована. Откройте Cryptomator, удалите хранилище из списка и добавьте его снова из нового местоположения.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Папка не может быть перемещена сама в себя или в одну из её подпапок.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" удалить невозможно, поскольку при более раннем перемещении в этом хранилище файлы могли остаться в облаке. Удаление папок может привести к удалению файлов из перемещённой папки. Отройте хранилище в Cryptomator, чтобы посмотреть дальнейшие действия.";
+"fileProvider.error.moveLeftoverLock.move" = "\"%@\" удалить невозможно, поскольку при более раннем перемещении в этом хранилище файлы могли остаться в облаке. Удаление папок может привести к удалению файлов из перемещённой папки. Отройте хранилище в Cryptomator, чтобы посмотреть дальнейшие действия.";
 "fileProvider.error.unlockButton" = "Разблокировать";
 "fileProvider.clearFileFromCache.title" = "Удалить файл из кэша";
 "fileProvider.clearFileFromCache.message" = "Эта операция удаляет только локальный файл с вашего устройства, но не из облака.";
@@ -116,6 +133,9 @@
 "fileProvider.uploadProgress.missing" = "Невозможно определить прогресс. Он может продолжаться в фоновом режиме.";
 "fileProvider.uploadProgress.title" = "Загрузка…";
 "fileProvider.uploadProgress.missingDomainError" = "Домен не найден.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator не смог подключиться к расширению приложения \"Файлы\". Откройте приложение Cryptomator и повторите попытку.";
+"fileProviderXPCConnector.error.domainNotFound" = "Хранилище не найдено в приложении \"Файлы\". Откройте приложение Cryptomator и повторите попытку.";
 
 "getFolderIntent.error.missingPath" = "Не указан путь. Укажите правильный путь, по которому должна быть возвращена папка.";
 "getFolderIntent.error.noVaultSelected" = "Не выбрано хранилище.";
@@ -168,6 +188,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Выбранная папка - не хранилище. Попробуйте снова в другой папке.";
 "localFileSystemAuthentication.info.footer" = "Провайдеры файлов, выделенные серым цветом, не поддерживают \"выбор папок\". Это ограничение не связано с Cryptomator.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator потерял доступ к папке хранилища, например, это возможно после настройки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
+
 "maintenanceModeError.runningCloudTask" = "Операция не может быть выполнена, так как для этого хранилища необходимо завершить другие фоновые операции. Повторите попытку позже.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Не удалось получить разрешения на доступ к ресурсам. Попробуйте использовать другую учётную запись.";
@@ -181,7 +203,9 @@
 "onboarding.button.continue" = "Далее";
 
 "purchase.beginFreeTrial.alert.title" = "Пробная версия разблокирована";
+"purchase.beginFreeTrial.alert.message" = "Вам доступна полная версия Cryptomator до %@. Это не подписка: пробный период заканчивается сам по себе, никакая плата не взимается. После этого ваши хранилища остаются доступными в режиме только для чтения.";
 "purchase.expiredTrial" = "Пробный период истёк.";
+"purchase.footer.platformInfo" = "Разблокирует Cryptomator на iPhone и iPad.";
 "purchase.footer.privacyPolicy" = "Политика конфиденциальности";
 "purchase.footer.termsOfUse" = "Условия использования";
 "purchase.header.feature.familySharing" = "Семейный доступ";
@@ -195,6 +219,7 @@
 "purchase.product.trial" = "30-дневная пробная версия";
 "purchase.product.trial.expirationDate" = "Истекает: %@";
 "purchase.product.trial.duration" = "на 30 дней";
+"purchase.product.trial.hint" = "Попробуйте все функции без риска.";
 "purchase.product.yearlySubscription" = "Годовая подписка";
 "purchase.product.yearlySubscription.duration" = "ежегодно";
 "purchase.readOnlyMode.alert.title" = "Режим \"Только чтение\"";
@@ -204,7 +229,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Теперь вы можете использовать полную версию Cryptomator в течение ограниченного времени. Пробная версия истекает %@. После этого ваши хранилища по-прежнему будут доступны в режиме только для чтения.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успешно восстановлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Полной версии нет";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Не удалось найти ранее приобретённую полную версию, которая может быть восстановлена. Попробуйте другой вариант.";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Не удалось обнаружить покупку полной версии для вашей учётной записи Apple. Типичные причины:\n\n• Вы купили отдельное приложение \"Cryptomator: Full Version\". Это самостоятельная покупка, продолжайте использовать данное приложение.\n• Вы купили его из другой учётной записи Apple. Проверьте это, перейдя в \"Настройки > [ваше имя] > Контент и покупки\".\n• Покупка через Семейный доступ может занять некоторое время. Повторите попытку позже.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Доступно для обновления";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Похоже, вы пытаетесь выполнить обновление со старой версии Cryptomator. В этом случае выберите опцию предложения по обновлению.";
 "purchase.retry.button" = "Повторить";
@@ -220,6 +245,11 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Бессрочная лицензия активирована";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Чтобы больше ничего не оплачивать, отмените годовую подписку.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Управление подпиской";
+
+"relinkVault.detectedVault.relink" = "Связать эту папку";
+"relinkVault.detectedVault.text" = "Cryptomator обнаружил хранилище \"%@\".\nСвязать хранилище с этой папкой?";
+"relinkVault.error.differentVault" = "Выбранная папка содержит другое хранилище. Если вы хотите использовать хранилище в этой папке, удалите его из списка и добавьте снова.";
+"relinkVault.progress" = "Привязка…";
 
 "settings.title" = "Настройки";
 "settings.aboutCryptomator" = "О программе Cryptomator";
@@ -282,8 +312,25 @@
 "s3Authentication.existingBucket" = "Имеющийся бакет";
 "s3Authentication.endpoint" = "Конечная точка";
 "s3Authentication.region" = "Регион";
+"s3Authentication.server" = "Адрес сервера";
+"s3Authentication.accountID" = "ID аккаунта";
+"s3Authentication.endpointName" = "Имя конечной точки";
+"s3Authentication.otherChoice" = "Другие…";
+"s3Authentication.example" = "например %@";
+"s3Authentication.forcePathStyle" = "Принудительный доступ к путям";
+"s3Authentication.forcePathStyle.footer" = "Включите, если сервер принимает только бакет в URL-пути, как это делают некоторые настройки MinIO, Garage или Ceph. В противном случае Cryptomator автоматически выбирает стиль адресации.";
 "s3Authentication.error.invalidCredentials" = "Неверные учётные данные.";
 "s3Authentication.error.invalidEndpoint" = "Предоставленная конечная точка не соответствует формату URL.";
+"s3Authentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
+"s3Authentication.error.invalidAccountID" = "Некорректный ID аккаунта.";
+"s3Authentication.error.invalidRegion" = "Некорректный регион.";
+"s3Authentication.error.invalidEndpointName" = "Некорректное имя конечной точки.";
+"s3Authentication.hint.akamai" = "Имя конечной точки см. в сведениях о вашем сегменте, перед .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Создайте ключ приложения и используйте его keyID как ключ доступа, а ApplicationKey - как секретный ключ. Мастер-ключ приложения не работает.";
+"s3Authentication.hint.cloudflareR2" = "Создайте токен API R2, чтобы получить ключ доступа и секретный ключ. Для групп с юрисдикцией требуется подключение S3.";
+"s3Authentication.hint.googleCloudStorage" = "Создайте ключ HMAC в \"Облачное хранилище > Настройки > Совместимость\" и используйте его ID доступа как ключ доступа.";
+"s3Authentication.hint.storj" = "Создайте учётные данные S3 в консоли Storj для получения ключа доступа и секретного ключа.";
+"s3Authentication.hint.vultr" = "Имя конечной точки см. в имени хоста хранилища объектов, перед .vultrobjects.com.";
 
 "trialStatus.active" = "Активно";
 "trialStatus.expired" = "Истекло";
@@ -295,6 +342,7 @@
 "unlockVault.button.unlock" = "Разблокировать";
 "unlockVault.button.unlockVia" = "Разблокировать через %@";
 "unlockVault.password.footer" = "Введите пароль для \"%@\".";
+"unlockVault.error.incorrectPassword" = "Неверный пароль. Попробуйте ещё раз.";
 "unlockVault.enableBiometricalUnlock.switch" = "Использовать %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Вместо разблокирования хранилища с помощью пароля, его можно разблокировать через %@.";
 "unlockVault.evaluatePolicy.reason" = "Разблокировка хранилища";
@@ -307,7 +355,8 @@
 
 "upgrade.title" = "Предложения по обновлению";
 "upgrade.notEligible.alert.title" = "Ошибка обновления";
-"upgrade.notEligible.alert.message" = "Не удалось обнаружить старую версию Cryptomator, установленную на вашем устройстве. Если вы купили её, пожалуйста, загрузите её снова в App Store и повторите попытку.";
+"upgrade.notEligible.alert.supportMessage" = "Купили Cryptomator 1.x? Отправьте нам квитанцию в App Store, и мы поможем вам получить бесплатное обновление.";
+"upgrade.notEligible.alert.contactSupport" = "Поддержка";
 "upgrade.info" = "Спасибо за доверие к Cryptomator с первой его версии. Как преданный пользователь, вы имеете право на бесплатное обновление.";
 
 "urlSession.error.httpError.401" = "Неверное имя пользователя и/или пароль.";
@@ -322,11 +371,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Вы уже добавили себе это хранилище.";
 
 "vaultDetail.button.changeVaultPassword" = "Изменить пароль";
+"vaultDetail.button.editAccount" = "Редактировать аккаунт";
 "vaultDetail.button.lock" = "Заблокировать";
 "vaultDetail.button.moveVault" = "Переместить";
+"vaultDetail.button.relinkVault" = "Найти папку хранилища";
 "vaultDetail.button.removeVault" = "Удалить из списка хранилищ";
 "vaultDetail.button.renameVault" = "Переименовать";
 "vaultDetail.button.shareVault" = "Поделиться хранилищем";
+"vaultDetail.button.signInAgain" = "Войти снова";
 "vaultDetail.shareVault.footer" = "Безопасное сотрудничество с командой с помощью хаба Cryptomator.";
 "vaultDetail.changePassword.footer" = "Выберите надёжный пароль для хранилища, который знаете только вы. Храните его в безопасном месте.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Если вы включите %@, пароль для хранилища будет сохранён в Связке ключей iOS.";
@@ -338,10 +390,21 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Разблокировка потребуется, если хранилище остаётся неактивным в течение %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Разблокировка потребуется только при блокировке вручную.";
 "vaultDetail.locked.footer" = "Хранилище сейчас заблокировано.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Проверить снова";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Удаление, переименование и перемещение папок в этом хранилище приостановлено, так как при более раннем перемещении могли остаться файлы в облаке. Проверка не завершена. Попробуйте снова, когда подключитесь к сети.";
+"vaultDetail.moveLeftovers.footer.locked" = "Удаление, переименование и перемещение папок в этом хранилище приостановлено, так как при более раннем перемещении могли остаться файлы в облаке. Cryptomator выполнит проверку снова, когда будет разблокировано хранилище.";
+"vaultDetail.moveLeftovers.footer.paused" = "Удаление, переименование и перемещение папок в этом хранилище приостановлено, так как при более раннем перемещении могли остаться файлы в облаке. удаляет их, как только может подтвердить перемещение.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Удаление, переименование и перемещение папок в этом хранилище приостановлено, так как при более раннем перемещении могли остаться файлы в облаке, которые Cryptomator не смог сам удалить. Свяжитесь с поддержкой Cryptomator.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Хранилище перемещено, но некоторые его файлы не могут быть удалены из \"%@\". Эту папку можно удалить в облачном хранилище.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator обнаружил существующее хранилище в этом месте.\nЧтобы переместить хранилище, вернитесь и выберите другую папку.";
 "vaultDetail.moveVault.progress" = "Перемещение…";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator потерял доступ к папке хранилища, например, это возможно после настройки нового iPhone. Найдите папку хранилища, чтобы снова получить к нему доступ.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "Папка хранилища не найдена. Возможно, она была перемещена или переименована. Найдите папку хранилища для повторного доступа к хранилищу.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Папка хранилища не найдена. Возможно, она была перемещена или переименована. Чтобы снова получить доступ к хранилищу хаба, удалите его из списка и добавьте снова из нового местоположения.";
 "vaultDetail.removeVault.footer" = "Будет удалено только хранилище из списка, но не зашифрованные файлы.";
 "vaultDetail.renameVault.progress" = "Переименование…";
+"vaultDetail.signIn.editAccount.footer" = "%@ отказал в доступе к этому хранилищу. Проверьте данные учётной записи для доступа к этому хранилищу в приложении \"Файлы\".";
+"vaultDetail.signIn.reauthenticate.footer" = "Истек срок действия сеанса %@. Для доступа к хранилищу в приложении \"Файлы\" войдите снова, используя эту учётную запись.";
 "vaultDetail.unlocked.footer" = "Сейчас хранилище разблокировано в приложении \"Файлы\".";
 "vaultDetail.unlockVault.footer" = "Введите пароль для \"%1$@\", чтобы сохранить его в Связке ключей iOS и включить %2$@.";
 
@@ -349,14 +412,39 @@
 "vaultList.emptyList.message" = "Нажмите здесь, чтобы добавить хранилище";
 "vaultList.remove.alert.title" = "Удалить хранилище?";
 "vaultList.remove.alert.message" = "Хранилище будет удалено только из списка. Зашифрованные данные удалены не будут. Позже вы можете снова добавить это хранилище.";
+"vaultList.cell.accountAccessDenied" = "Доступ к учётной записи запрещён";
+"vaultList.cell.signInRequired" = "Требуется вход";
+"vaultList.cell.vaultFolderNotFound" = "Папка хранилища не найдена";
+
+"vaultManager.error.vaultFolderNotFound" = "Папка хранилища \"\" не найдена. Возможно, она была перемещена или переименована. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
+"vaultManager.error.hubVaultFolderNotFound" = "Папка хаб-хранилища \"\" не найдена. Возможно, она была перемещена или переименована. Откройте Cryptomator, удалите хранилище из списка и добавьте его снова из нового местоположения.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Конфигурация хранилища не поддерживается. Убедитесь, что у вас установлена новейшая версия Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Версия хранилища %ld не поддерживается. Это хранилище было создано в устаревшей или более новой версии Cryptomator.";
 
+"webDAVAuthentication.contract" = "Договор";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "Эти URL и логин уже используются другой учётной записью.";
+"webDAVAuthentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
+"webDAVAuthentication.error.invalidSpaceID" = "Некорректный ID раздела.";
+"webDAVAuthentication.error.notWebDAVFolder" = "Этот адрес не является папкой WebDAV. Проверьте адрес или выберите провайдера из сервисов WebDAV в списке облачных сервисов.";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Если двухфакторная аутентификация включена, создайте пароль приложения и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.disroot" = "Используйте логин Disroot, или адрес электронной почты, если вы используете свой собственный домен. Если включена двухфакторная аутентификация, создайте пароль приложения и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Если включена двухфакторная аутентификация, добавьте текущий одноразовый код к паролю. Код действителен в течение 30 минут.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Если включена двухфакторная аутентификация, добавьте текущий одноразовый код к паролю. Код действителен в течение 60 минут.";
+"webDAVAuthentication.hint.icedrive" = "Для WebDAV требуется платный план. Используйте в качестве пароля ключ доступа к WebDAV из вашего аккаунта Icedrive.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV недоступен на бесплатном плане.";
+"webDAVAuthentication.hint.koofr" = "Создайте пароль приложения в своей учётной записи Koofr и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.magentaCloud" = "Создайте пароль для протокола WebDAV в настройках MagentaCLOUD и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.openCloud" = "Создайте токен приложения в настройках и используйте его в качестве пароля. ID пространства находится в информационной панели.";
 "webDAVAuthentication.httpConnection.alert.title" = "Использовать HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Протокол HTTP небезопасен. Рекомендуем использовать HTTPS. Продолжайте с HTTP, только если вы понимаете риски.";
 "webDAVAuthentication.httpConnection.change" = "Изменить на HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Оставить HTTP";
+"webDAVAuthentication.server" = "Адрес сервера";
+"webDAVAuthentication.spaceID" = "ID области";
+"webDAVAuthentication.wrongPath.alert.title" = "Не папка WebDAV";
+"webDAVAuthentication.wrongPath.alert.message" = "Этот адрес принадлежит серверу %@, но не является папкой сервера WebDAV. Подключиться к его папке WebDAV?";
+"webDAVAuthentication.wrongPath.alert.retry" = "Использовать %@";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Похоже, сервер не совместим с WebDAV. Проверьте, правильно ли указан URL.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Сертификат этого сервера ненадёжен. Возможно, вам придётся добавить это подключение WebDAV ещё раз.";

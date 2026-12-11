@@ -16,7 +16,6 @@
 "common.button.create" = "Maak";
 "common.button.createFolder" = "Map aanmaken";
 "common.button.done" = "Klaar";
-"common.button.download" = "Download";
 "common.button.edit" = "Bewerken";
 "common.button.enable" = "Inschakelen";
 "common.button.next" = "Volgende";
@@ -36,8 +35,10 @@
 
 "accountList.header.title" = "Authenticaties";
 "accountList.emptyList.message" = "Tik hier om een account toe te voegen";
+"accountList.missingCredential" = "Inloggegevens ontbreken";
 "accountList.signOut.alert.title" = "Bijbehorende kluizen verwijderen?";
 "accountList.signOut.alert.message" = "Door uit te loggen worden alle bijbehorende kluizen uit de kluislijst verwijderd. Er worden geen versleutelde gegevens verwijderd. U kunt opnieuw inloggen en later de kluis opnieuw toevoegen.";
+"accountList.signOut.error.cleanupFailed" = "Uitloggen kon het account en de kluizen niet volledig verwijderen. Meld je opnieuw af om het af te ronden.";
 
 "addVault.title" = "Kluis toevoegen";
 "addVault.createNewVault.title" = "Nieuwe Kluis Aanmaken";
@@ -69,11 +70,11 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Het wachtwoord is onjuist. Probeer het opnieuw.";
 "changePassword.header.currentPassword.title" = "Voer het huidige wachtwoord in.";
 "changePassword.header.newPassword.title" = "Voer een nieuw wachtwoord in.";
 "changePassword.header.newPasswordConfirmation.title" = "Bevestig het nieuwe wachtwoord.";
 "changePassword.progress" = "Wachtwoord wijzigen…";
+"chooseCloud.section.s3Services" = "S3 Diensten";
 
 "chooseFolder.emptyFolder.footer" = "Map is leeg";
 "chooseFolder.createNewFolder.header.title" = "Kies een naam voor de map.";
@@ -81,9 +82,12 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Naam van de map mag niet leeg zijn.";
 "chooseFolder.createNewFolder.progress" = "Map aanmaken…";
 
+"cloudProvider.error.deletionIncomplete" = "\"%@\" kon niet volledig worden verwijderd.";
+"cloudProvider.error.invalidPath" = "\"%@\" is geen geldig pad.";
 "cloudProvider.error.itemNotFound" = "\"%@\" niet gevonden.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" bestaat al.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" heeft een onverwachts item type.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "\"%@\" werd verplaatst, maar restanten blijven nog op de vorige locatie.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Bovenliggende map \"%@\" bestaat niet.";
 "cloudProvider.error.pageTokenInvalid" = "Ophalen van de inhoud van directory kon niet worden voortgezet.";
 "cloudProvider.error.quotaInsufficient" = "Uw opslag heeft onvoldoende ruimte beschikbaar.";
@@ -93,6 +97,9 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Inloggen";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "U bent aangemeld met een andere account. Probeer het opnieuw en log in met het originele %@ account.";
 "cloudProvider.error.noInternetConnection" = "Internet verbinding nodig voor deze actie.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" wijzigde terwijl het werd geüpload. Probeer het opnieuw.";
+
+"cloudProviderAccount.error.accountNotFound" = "De inloggegevens van dit account konden niet worden gevonden. Log uit en log opnieuw in.";
 
 "cloudProviderType.localFileSystem" = "Andere File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -106,7 +113,11 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Het wachtwoord dat is opgeslagen voor %@ is verkeerd. Probeer het opnieuw en voer uw wachtwoord in om %@ opnieuw in te schakelen.";
 "fileProvider.error.defaultLock.title" = "Ontgrendeling vereist";
 "fileProvider.error.defaultLock.message" = "Om toegang te krijgen tot de inhoud van je kluis, moet deze worden ontgrendeld.";
-"fileprovider.error.unauthorized.text" = "De toegang tot uw kluis \"%@\" is geweigerd. Open de hoofdapplicatie om uw verbinding te controleren en indien nodig opnieuw te verifiëren.";
+"fileProvider.error.unauthorized.signIn.text" = "Toegang tot je kluis \"%@\" werd geweigerd. Open Cryptomator, selecteer de kluis en tik op \"Opnieuw inloggen\" of \"Account bewerken\".";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator verloor de toegang tot de map van kluis \"%@\", bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
+"fileProvider.error.vaultFolderNotFound.text" = "De map van je kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
+"fileProvider.error.hubVaultFolderNotFound.text" = "De map van je Hub kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de kluis lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Een map kan niet naar zichzelf of naar een van zijn submappen worden verplaatst.";
 "fileProvider.error.unlockButton" = "Ontgrendel";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
@@ -116,6 +127,9 @@
 "fileProvider.uploadProgress.missing" = "De vooruitgang kon niet worden bepaald. Misschien wordt deze nog steeds op de achtergrond uitgevoerd.";
 "fileProvider.uploadProgress.title" = "Uploaden…";
 "fileProvider.uploadProgress.missingDomainError" = "Kan domein niet vinden.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator kon geen verbinding maken met zijn Bestanden app extensie. Open de Cryptomator app en probeer het opnieuw.";
+"fileProviderXPCConnector.error.domainNotFound" = "De kluis kon niet worden gevonden in de Bestanden app. Open de Cryptomator app en probeer het opnieuw.";
 
 "getFolderIntent.error.missingPath" = "Er is geen pad opgegeven. Geef een geldig pad om de folder weer te geven.";
 "getFolderIntent.error.noVaultSelected" = "Er is geen kluis geselecteerd.";
@@ -168,6 +182,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "De geselecteerde map is geen kluis. Probeer het opnieuw met een andere map.";
 "localFileSystemAuthentication.info.footer" = "Bestandsproviders die grijs zijn ondersteunen geen \"mappen kiezen\". Dit is geen beperking van Cryptomator.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator verloor de toegang tot de map van kluis, bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
+
 "maintenanceModeError.runningCloudTask" = "De bewerking kan niet worden uitgevoerd omdat andere achtergrondbewerkingen voor deze kluis eerst moeten worden afgerond. Probeer het later opnieuw.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "De benodigde machtigingen voor toegang tot de bronnen konden niet worden verkregen. Probeer een ander account.";
@@ -204,7 +220,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "U kunt nu de volledige versie van Cryptomator voor een beperkte tijd gebruiken. Uw proefperiode verloopt op %@. Daarna is je kluis nog steeds toegankelijk in alleen-lezen modus.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Herstellen geslaagd";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Geen volledige versie";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "We konden geen eerder aangeschafte volledige versie vinden die hersteld kon worden. Probeer een andere optie.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Komt in aanmerking voor upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Het lijkt erop dat u probeert te upgraden via een oudere versie van Cryptomator. In dat geval, selecteer de \"Upgrade-aanbieding\" optie.";
 "purchase.retry.button" = "Opnieuw proberen";
@@ -213,10 +228,15 @@
 "purchase.unlockedFullVersion.message" = "U kunt nu de volledige versie van Cryptomator gebruiken. Veel plezier met encrypteren!";
 "purchase.unlockedFullVersion.title" = "Dank u";
 "purchase.error.paymentNotAllowed" = "In-app aankopen zijn niet toegestaan op dit apparaat. Controleer je scherminstellingen onder Content & Privacy beperkingen om aankopen in te schakelen.";
-"purchase.error.unknown" = "Deze aankoop is niet beschikbaar in de App Store om een onbekende reden. Probeer het later opnieuw.\n\nAls deze fout aanhoudt, probeer je apparaat opnieuw op te starten of meld je af en weer aan met je Apple ID in de iOS-instellingen.";
 "purchase.lifetime.hasSubscription.alert.title" = "Je hebt een actief abonnement";
+"purchase.lifetime.hasSubscription.alert.message" = "Na de aankoop van de levenslange licentie, moet je jouw  jaarlijkse abonnement annuleren om te voorkomen dat voor beide instellingen kosten in rekening worden gebracht.";
 "purchase.lifetime.hasSubscription.hint" = "Annuleer je abonnement na aankoop om dubbele kosten te voorkomen.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement beheren";
+
+"relinkVault.detectedVault.relink" = "Koppel deze map";
+"relinkVault.detectedVault.text" = "Cryptomator detecteerde de kluis \"%@\".\nWil je jouw kluis koppelen aan deze map?";
+"relinkVault.error.differentVault" = "De geselecteerde map bevat een andere kluis. Als je de kluis in deze map wil gebruiken, verwijder deze kluis dan uit de lijst en voeg deze opnieuw toe.";
+"relinkVault.progress" = "Koppelen…";
 
 "settings.title" = "Instellingen";
 "settings.aboutCryptomator" = "Over Cryptomator";
@@ -279,8 +299,25 @@
 "s3Authentication.existingBucket" = "Bestaande Bucket";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Regio";
+"s3Authentication.server" = "Server Adres";
+"s3Authentication.accountID" = "Account-ID";
+"s3Authentication.endpointName" = "Eindpunt naam";
+"s3Authentication.otherChoice" = "Anders…";
+"s3Authentication.example" = "bijv. %@";
+"s3Authentication.forcePathStyle" = "Path-Style toegang forceren";
+"s3Authentication.forcePathStyle.footer" = "Zet dit aan als je server alleen de bucket in het URL-pad accepteert, zoals sommige MinIO, Garage of Ceph setups doen. Anders kiest Cryptomator de adresdeer-stijl automatisch.";
 "s3Authentication.error.invalidCredentials" = "Ongeldige authenticatiesleutels.";
 "s3Authentication.error.invalidEndpoint" = "De opgegeven endpoint komt niet overeen met het formaat van een URL.";
+"s3Authentication.error.invalidServerAddress" = "Het serveradres is ongeldig.";
+"s3Authentication.error.invalidAccountID" = "Het account-ID is ongeldig.";
+"s3Authentication.error.invalidRegion" = "De regio is ongeldig.";
+"s3Authentication.error.invalidEndpointName" = "De eindpunt naam is ongeldig.";
+"s3Authentication.hint.akamai" = "Je vindt de eindpuntnaam in de details van je bucket, vóór .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Maak een applicatiesleutel aan en gebruik de keyID als toegangssleutel en de applicationKey als geheime sleutel. De masterapplicatiesleutel werkt niet.";
+"s3Authentication.hint.cloudflareR2" = "Maak een R2 API-token aan om de toegangssleutel en geheime sleutel te krijgen. Buckets met een jurisdictie hebben in plaats daarvan een S3-verbinding nodig.";
+"s3Authentication.hint.googleCloudStorage" = "Maak een HMAC-sleutel aan onder Cloud opslag > Instellingen > Interoperabiliteit en gebruik de toegangs-ID als toegangssleutel.";
+"s3Authentication.hint.storj" = "Maak S3-inloggegevens aan in de Storj-console om de toegangssleutel en geheime sleutel te verkrijgen.";
+"s3Authentication.hint.vultr" = "U vindt de eindpuntnaam in de hostnaam van uw objectopslag, vóór .vultrobjects.com.";
 
 "trialStatus.active" = "Actief";
 "trialStatus.expired" = "Verlopen";
@@ -292,6 +329,7 @@
 "unlockVault.button.unlock" = "Ontgrendel";
 "unlockVault.button.unlockVia" = "Ontgrendel via %@";
 "unlockVault.password.footer" = "Voer wachtwoord voor \"%@\" in.";
+"unlockVault.error.incorrectPassword" = "Onjuist wachtwoord. Probeer het opnieuw.";
 "unlockVault.enableBiometricalUnlock.switch" = "%@ inschakelen";
 "unlockVault.enableBiometricalUnlock.footer" = "In plaats van je kluis te ontgrendelen met je wachtwoord, kun je het ontgrendelen via %@.";
 "unlockVault.evaluatePolicy.reason" = "Ontgrendel je kluis";
@@ -304,7 +342,8 @@
 
 "upgrade.title" = "Upgrade voorstel";
 "upgrade.notEligible.alert.title" = "Upgrade mislukt";
-"upgrade.notEligible.alert.message" = "Cryptomator kon geen oudere versie op uw apparaat detecteren. Als u Cryptomator gekocht heeft, download deze dan opnieuw vanuit de App Store en probeer het opnieuw.";
+"upgrade.notEligible.alert.supportMessage" = "Heeft u Cryptomator 1.x gekocht? Stuur ons uw App Store betaalbewijs en we helpen u om uw gratis upgrade te krijgen.";
+"upgrade.notEligible.alert.contactSupport" = "Neem contact op met support";
 "upgrade.info" = "Bedankt voor het vertrouwen in Cryptomator sinds de eerste versie. Als een loyale gebruiker, komt u in aanmerking voor een gratis upgrade.";
 
 "urlSession.error.httpError.401" = "Verkeerde gebruikersnaam en/of wachtwoord.";
@@ -319,11 +358,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Je hebt deze kluis al toegevoegd.";
 
 "vaultDetail.button.changeVaultPassword" = "Wijzig wachtwoord";
+"vaultDetail.button.editAccount" = "Bewerk account";
 "vaultDetail.button.lock" = "Nu vergrendelen";
 "vaultDetail.button.moveVault" = "Verplaatsen";
+"vaultDetail.button.relinkVault" = "Kluis map lokaliseren";
 "vaultDetail.button.removeVault" = "Verwijder uit lijst";
 "vaultDetail.button.renameVault" = "Naam wijzigen";
 "vaultDetail.button.shareVault" = "Kluis delen";
+"vaultDetail.button.signInAgain" = "Opnieuw inloggen";
 "vaultDetail.shareVault.footer" = "Werk veilig samen met uw team met behulp van Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Selecteer een sterk wachtwoord voor uw kluis dat alleen u kent en bewaar het op een veilige plaats.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Als je %@ inschakelt, word je kluiswachtwoord opgeslagen in de iOS-sleutelhanger.";
@@ -335,10 +377,16 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Ontgrendelen zal vereist zijn wanneer je kluis niet actief is geweest voor %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Geen ontgrendeling vereist, tenzij de kluis handmatig wordt vergrendeld.";
 "vaultDetail.locked.footer" = "Je kluis is momenteel vergrendeld.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "De kluis is verplaatst, maar sommige bestanden konden niet worden verwijderd uit \"%@\". Je kunt die map in je cloudopslag verwijderen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator heeft een bestaande kluis gedetecteerd op deze locatie.\nOm uw kluis te verplaatsen, ga terug en kies een andere map.";
 "vaultDetail.moveVault.progress" = "Verplaatsen…";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator verloor de toegang tot de kluismap, bijvoorbeeld na het installeren van een nieuwe iPhone. Zoek de kluismap om weer toegang te krijgen tot je kluis.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Zoek de kluismap om weer toegang te krijgen tot uw kluis.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Om weer toegang te krijgen tot deze Hub kluis, verwijder deze uit de lijst en voeg deze opnieuw toe vanaf de nieuwe locatie.";
 "vaultDetail.removeVault.footer" = "Dit verwijdert alleen de kluis uit de lijst en verwijdert geen versleutelde bestanden.";
 "vaultDetail.renameVault.progress" = "Naam wijzigen…";
+"vaultDetail.signIn.editAccount.footer" = "%@ heeft de toegang tot deze kluis geweigerd. Controleer de inloggegevens om deze kluis in de Bestanden app te bekijken.";
+"vaultDetail.signIn.reauthenticate.footer" = "Je %@ sessie is verlopen. Log opnieuw in met hetzelfde account om toegang te krijgen tot deze kluis in de Bestanden app.";
 "vaultDetail.unlocked.footer" = "Je kluis is momenteel ontgrendeld in de Bestandenapp.";
 "vaultDetail.unlockVault.footer" = "Voer wachtwoord voor \"%1$@\" in om het in de iOS-sleutelhanger op te slaan en %2$@ in te schakelen.";
 
@@ -346,14 +394,31 @@
 "vaultList.emptyList.message" = "Klik hier om een kluis toe te voegen";
 "vaultList.remove.alert.title" = "Verwijder Kluis?";
 "vaultList.remove.alert.message" = "Dit verwijdert alleen de kluis uit de lijst. Er worden geen versleutelde gegevens verwijderd. U kunt de kluis later opnieuw toevoegen.";
+"vaultList.cell.accountAccessDenied" = "Toegang tot account geweigerd";
+"vaultList.cell.signInRequired" = "Aanmelden vereist";
+"vaultList.cell.vaultFolderNotFound" = "Kluismap niet gevonden";
+
+"vaultManager.error.vaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluismap\".";
+"vaultManager.error.hubVaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "De kluisconfiguratie wordt niet ondersteund. Zorg ervoor dat u de nieuwste versie van Cryptomator gebruikt.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Kluisversie %ld wordt niet ondersteund. Deze kluis is gemaakt met een oudere of nieuwere versie van Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contract";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Als tweestapsverificatie is ingeschakeld, maak dan een app-wachtwoord aan en gebruik het in plaats van je accountwachtwoord.";
+"webDAVAuthentication.hint.disroot" = "Gebruik je Disroot gebruikersnaam of je e-mailadres als je je eigen domein gebruikt. Als tweestapsverificatie is ingeschakeld, maak dan een app-wachtwoord aan en gebruik het in plaats van je accountwachtwoord.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Als tweestapsverificatie is ingeschakeld, voeg dan de huidige eenmalige code toe aan je wachtwoord. De code is 30 minuten geldig.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Als tweestapsverificatie is ingeschakeld, voeg dan de huidige eenmalige code toe aan je wachtwoord. De code is 60 minuten geldig.";
+"webDAVAuthentication.hint.icedrive" = "WebDAV vereist een betaald abonnement. Gebruik de WebDAV toegangssleutel van uw Icedrive account als wachtwoord.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV is niet beschikbaar bij het gratis abonnement.";
+"webDAVAuthentication.hint.koofr" = "Maak een app-wachtwoord in uw Koofr account en gebruik het in plaats van uw accountwachtwoord.";
+"webDAVAuthentication.hint.magentaCloud" = "Maak een WebDAV protocol wachtwoord in uw MagentaCLOUD instellingen en gebruik het in plaats van uw account wachtwoord.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS gebruiken?";
 "webDAVAuthentication.httpConnection.alert.message" = "Het gebruik van HTTP is onveilig. We raden aan om in plaats daarvan HTTPS te gebruiken. Als u de risico's weet, kunt u doorgaan met HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Verander naar HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "HTTP behouden";
+"webDAVAuthentication.server" = "Server Adres";
+"webDAVAuthentication.spaceID" = "Space ID";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Server lijkt niet compatibel te zijn met WebDAV. Controleer of je de juiste URL hebt gebruikt.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Certificaat van deze server is niet vertrouwd. Je moet mogelijk deze WebDAV verbinding opnieuw toevoegen.";

@@ -16,7 +16,6 @@
 "common.button.create" = "Creează";
 "common.button.createFolder" = "Creează dosar";
 "common.button.done" = "Finalizat";
-"common.button.download" = "Descarcă";
 "common.button.edit" = "Editează";
 "common.button.enable" = "Activează";
 "common.button.next" = "Următor";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Parola curentă este incorectă. Vă rugăm să încercați din nou.";
 "changePassword.header.currentPassword.title" = "Introduceți parola curentă.";
 "changePassword.header.newPassword.title" = "Introduceți o parolă nouă.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirmați noua parolă.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nume dosar";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Numele dosarului nu poate fi gol.";
 "chooseFolder.createNewFolder.progress" = "Se creează folderul…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nu a putut fi găsit.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" există deja.";
 "cloudProvider.error.itemTypeMismatch" = "„%@” are un tip de element neașteptat.";
@@ -180,7 +177,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Acum poți folosi versiunea completă a Criptomatorului pentru o perioadă limitată de timp. Perioada ta de probă expiră la %@. După aceasta data, seifurile dumneavoastră vor fi accesibile doar în modul de citire.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restabilirea licenței a fost efectuată cu succes";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Versiunea completă nu a fost găsită";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nu am putut găsi o versiune completă achiziționată anterior. Vă rugăm să alegeți o altă opțiune.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Eligibil pentru tranziție";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Se pare că încercați să faceți tranziția de la o versiune mai veche a Criptomatorului. În acest caz, va rugăm să alegeți opțiunea \"Ofertă de tranziție\".";
 "purchase.retry.button" = "Încercați din nou";
@@ -188,7 +184,6 @@
 "purchase.title" = "Deblochează versiunea completă";
 "purchase.unlockedFullVersion.message" = "Acum poți folosi versiunea completă a Criptomatorului. Criptare fericită!";
 "purchase.unlockedFullVersion.title" = "Vă mulțumim!";
-"purchase.error.unknown" = "Această achiziție nu este disponibilă în App Store dintr-un motiv necunoscut. Vă rugăm să încercați din nou mai târziu.\n\nDacă această eroare persistă, încercați să reporniți dispozitivul sau să vă re-conectați la contul dvs. Apple în setările iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Administrați-vă abonamentul";
 
 "settings.title" = "Setări";
@@ -253,7 +248,6 @@
 
 "upgrade.title" = "Ofertă de tranziție";
 "upgrade.notEligible.alert.title" = "Tranziția a eșuat";
-"upgrade.notEligible.alert.message" = "Cryptomator nu a putut detecta o versiune mai veche instalată pe dispozitivul dvs. Dacă ați cumpărat-o, descărcați-o din App Store și încercați din nou.";
 "upgrade.info" = "Mulțumim ca aveți încredere în Cryptomator de la prima versiune. Ca utilizator loial, sunteți eligibil pentru tranziția gratuita.";
 
 "urlSession.error.httpError.401" = "Nume utilizator și/sau parolă greșită.";
@@ -296,7 +290,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Configurarea seifului nu este suportată. Vă rugăm să vă asigurați că rulați cea mai noua versiune de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Seiful cu versiunea %ld nu este acceptată. Acest seif a fost creat cu o versiune mai veche sau mai nouă de Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Folosiți HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Utilizarea HTTP este nesigură. Vă recomandăm să utilizați HTTPS în schimb. Dacă cunoașteți riscurile, puteți continua cu HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Schimbare la HTTPS";

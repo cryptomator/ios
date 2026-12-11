@@ -16,7 +16,6 @@
 "common.button.create" = "बनाएं";
 "common.button.createFolder" = "फोल्डर बनाएं";
 "common.button.done" = "हो गया";
-"common.button.download" = "डाउनलोड करें";
 "common.button.edit" = "संपादित करें";
 "common.button.enable" = "सक्षम करें";
 "common.button.next" = "अगला";
@@ -70,7 +69,6 @@
 "chooseFolder.createNewFolder.header.title" = "फ़ोल्डर का नाम चुने।";
 "chooseFolder.createNewFolder.cells.name" = "फ़ोल्डर का नाम";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "फ़ोल्डर का नाम रिक्त नहीं हो सकता";
-
 "cloudProvider.error.itemNotFound" = "“%@“ नहीं मिला";
 "cloudProvider.error.itemAlreadyExists" = "“%@“ पहले से मौजूद है";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" में अप्रत्याशित प्रकार की चीज है।";
@@ -147,7 +145,6 @@
 "vaultList.header.title" = "कक्षों का नाम";
 "vaultList.emptyList.message" = "कक्ष जोड़ने के लिए यहाँ दबाएँ";
 "vaultList.remove.alert.title" = "कक्ष हटाना चाहेंगे?";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS का उपयोग करें?";
 "webDAVAuthentication.httpConnection.change" = "HTTPS में बदलें";
 "Clear from Cache" = "कैशे से फ़ाइल साफ़ करें";

@@ -16,7 +16,6 @@
 "common.button.create" = "צור";
 "common.button.createFolder" = "צור תיקייה";
 "common.button.done" = "סיום";
-"common.button.download" = "הורד";
 "common.button.edit" = "ערוך";
 "common.button.enable" = "הפעל";
 "common.button.next" = "הבא";
@@ -67,7 +66,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "הסיסמה הנוכחית שגויה. אנא נסה שנית.";
 "changePassword.header.currentPassword.title" = "הזן סיסמה נוכחית.";
 "changePassword.header.newPassword.title" = "בחירת סיסמה חדשה.";
 "changePassword.header.newPasswordConfirmation.title" = "אישור סיסמה חדשה.";
@@ -78,7 +76,6 @@
 "chooseFolder.createNewFolder.cells.name" = "שם תיקייה";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "שם התיקיה לא יכול להיות ריק.";
 "chooseFolder.createNewFolder.progress" = "יוצר תיקייה…";
-
 "cloudProvider.error.itemNotFound" = "״%@״ לא נמצא.";
 "cloudProvider.error.itemAlreadyExists" = "״%@״ כבר קיים.";
 "cloudProvider.error.itemTypeMismatch" = "״%@״ מכיל פריט לא צפוי.";
@@ -170,7 +167,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "אתה יכול להשתמש בגרסה המלאה של Cryptomator לזמן קצוב. תקופת הניסיון תפוג ב- %@. לאחר מכן, הכספות עדיין יהיו נגישות במצב קריאה בלבד.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "שוחזר בהצלחה";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "אין גרסה מלאה";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "לא הצלחנו למצוא רכישה קודמת של הגרסה המלאה שניתן לשחזר. אנא נסה אפשרות אחרת.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "זכאי לשדרוג";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "נראה שאתה מנסה לשדרג מגרסה ישנה של Cryptomator. אם זה המצב, אנא בחר באפשרות ״הצעת שדרוג״ במקום.";
 "purchase.retry.button" = "נסה שוב";
@@ -178,7 +174,6 @@
 "purchase.title" = "שחרור גרסה מלאה";
 "purchase.unlockedFullVersion.message" = "אתה יכול להשתמש בגרסה המלאה של Cryptomator. הצפנה נעימה!";
 "purchase.unlockedFullVersion.title" = "תודה";
-"purchase.error.unknown" = "הרגישה לא זמינה בחנות האפליקציות מסיבה לא ידועה. אנא נסה שוב מאוחר יותר.\n\nאם התקלה ממשיכה, נסה להפעיל מחדש את המכשיר או לצאת ולהכנס מחדש עם המשתמש אפל שלך באפליקצית ההגדרות של iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "ניהול מנוי";
 
 "settings.title" = "הגדרות";
@@ -236,7 +231,6 @@
 
 "upgrade.title" = "הצעת שדרוג";
 "upgrade.notEligible.alert.title" = "השדרוג נכשל";
-"upgrade.notEligible.alert.message" = "Cryptomator לא זיהה גרסה ישנה יותר המותקנת על המכשיר. אם קנית אותו, אנא הורד אותו שוב מחנות האפליקציות ונסה שוב.";
 "upgrade.info" = "תודה על התמיכה ב-Cryptomator מהגירסה הראשונה. לאות הערכה, יש לך זכאות לשדרוג חינם.";
 
 "urlSession.error.httpError.401" = "שם משתמש ו/או סיסמה שגויים.";
@@ -278,7 +272,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "תצורת הכספת אינה נתמכת. אנא ודא שאתה מריץ את הגרסה האחרונה של Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "גרסת כספת %ld אינה נתמכת. כספת זו נוצרה עם גרסה ישנה או חדשה יותר של Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "להשתמש ב-HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP הוא פרוטוקול לא מאובטח. אנו ממליצים להשתמש ב HTTPS במקום. אם אתה מבין את הסיכונים בכך, אתה יכול להמשיך להשתמש ב HTTP.";
 "webDAVAuthentication.httpConnection.change" = "עבור ל-HTTPS";

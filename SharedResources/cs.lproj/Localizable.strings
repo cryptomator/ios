@@ -16,7 +16,6 @@
 "common.button.create" = "Vytvořit";
 "common.button.createFolder" = "Vytvořit složku";
 "common.button.done" = "Hotovo";
-"common.button.download" = "Stáhnout";
 "common.button.edit" = "Upravit";
 "common.button.enable" = "Povolit";
 "common.button.next" = "Další";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Nesprávné heslo. Prosím, zkus to znovu.";
 "changePassword.header.currentPassword.title" = "Zadejte stávající heslo.";
 "changePassword.header.newPassword.title" = "Zadejte nové heslo.";
 "changePassword.header.newPasswordConfirmation.title" = "Potvrď nové heslo.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Název složky";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Název složky nemůže být prázdný.";
 "chooseFolder.createNewFolder.progress" = "Vytváření složky…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" nebylo nalezeno.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" již existuje.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" má neočekávaný typ položky.";
@@ -179,7 +176,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Nyní můžete použít plnou verzi Cryptomatoru na omezenou dobu. Vaše zkušební verze vyprší %@. Poté budou vaše trezory stále dostupné v režimu jen pro čtení.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnovení bylo úspěšné";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Žádná plná verze";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Nebyli jsme schopni najít dříve zakoupenou plnou verzi, která by mohla být obnovena. Zkuste prosím jinou možnost.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Upgrade je dostupný";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdá se, že se pokoušíte upgradovat ze starší verze Cryptomatoru. V takovém případě prosím vyberte možnost \"Nabídka na Upgrade\".";
 "purchase.retry.button" = "Opakovat";
@@ -187,7 +183,6 @@
 "purchase.title" = "Odemknout plnou verzi";
 "purchase.unlockedFullVersion.message" = "Nyní můžete použít plnou verzi Cryptomatoru. Šťastné šifrování!";
 "purchase.unlockedFullVersion.title" = "Děkuji";
-"purchase.error.unknown" = "Tento nákup není z neznámého důvodu v App Store dostupný. Opakujte, prosím, akci později.\n\nPokud tato chyba přetrvává, zkuste restartovat Vaše zařízení nebo se odhlásit a přihlásit znovu k Vašemu Apple ID v nastavení iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Spravovat předplatné";
 
 "settings.title" = "Nastavení";
@@ -252,7 +247,6 @@
 
 "upgrade.title" = "Nabídka na Upgrade";
 "upgrade.notEligible.alert.title" = "Upgrade se nezdařil";
-"upgrade.notEligible.alert.message" = "Cryptomator nemohl najít starší verzi nainstalovanou na vašem zařízení. Pokud jste si ji zakoupili, stáhněte si ji prosím znovu z App Store a zkuste to znovu.";
 "upgrade.info" = "Děkujeme, že důvěřujete Cryptomatoru od první verze. Jako věrný uživatel máte nárok na bezplatný upgrade.";
 
 "urlSession.error.httpError.401" = "Nesprávné uživatelské jméno a/nebo heslo.";
@@ -295,7 +289,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfigurace trezoru není podporována. Ujistěte se, že používáte nejnovější verzi Cryptomatoru.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verze trezoru %ld není podporována. Tento trezor byl vytvořen se starší nebo novější verzí Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Použít HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Použití HTTP je nezabezpečené. Doporučujeme použít HTTPS. Pokud znáte rizika, můžete pokračovat s HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Změnit na HTTPS";

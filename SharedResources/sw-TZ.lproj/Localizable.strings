@@ -16,7 +16,6 @@
 "common.button.create" = "Unda";
 "common.button.createFolder" = "Unda kabrasha";
 "common.button.done" = "Tayari";
-"common.button.download" = "Kupakua";
 "common.button.edit" = "Hariri";
 "common.button.enable" = "Wezesha";
 "common.button.next" = "Nyingine";
@@ -67,7 +66,6 @@
 "biometryType.faceID" = "Kitambulisho cha Uso";
 "biometryType.touchID" = "Kitambulisho cha kugusa";
 
-"changePassword.error.invalidOldPassword" = "Neno la siri la sasa si sahihi. Tafadhali jaribu tena.";
 "changePassword.header.currentPassword.title" = "Ingiza neno la siri la sasa.";
 "changePassword.header.newPassword.title" = "Weka neno la siri jipya.";
 "changePassword.header.newPasswordConfirmation.title" = "Thibitisha neno la siri jipya.";
@@ -78,7 +76,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Jina la Kabrasha";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Jina la Kuba haliwezi kuwa tupu.";
 "chooseFolder.createNewFolder.progress" = "Kuunda kabrasha…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" haikuweza kupatikana.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" tayari ipo.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" ina aina ya kipengee kisichotarajiwa.";
@@ -170,7 +167,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Sasa unaweza kutumia toleo kamili la Cryptomator kwa muda mdogo. Jaribio lako linaisha kwenye %@. Baada ya hapo, vaults zako bado zitapatikana katika hali ya kusoma-tu.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Urejeshi Imefanikiwa";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Hakuna Toleo Kamili";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Hatukuweza kupata toleo kamili lililonunuliwa hapo awali ambalo linaweza kurejeshwa. Tafadhali jaribu chaguo jingine.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Inastahiki kwa Kuboresha";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Inaonekana kama kwamba unajaribu kuboresha kutoka kwa toleo la zamani la Cryptomator. Katika kesi hiyo, tafadhali chagua chaguo la \"Boresha Ofa\" badala yake.";
 "purchase.retry.button" = "Jaribu tena";
@@ -178,7 +174,6 @@
 "purchase.title" = "Fungua Toleo Kamili";
 "purchase.unlockedFullVersion.message" = "Sasa unaweza kutumia toleo kamili la Cryptomator. Furaha kusimba!";
 "purchase.unlockedFullVersion.title" = "Asante";
-"purchase.error.unknown" = "Ununuzi huu haupatikani katika App Store kwa sababu isiyojulikana. Tafadhali jaribu tena baadaye.\n\nIf kosa hili linaendelea, jaribu kuanzisha upya kifaa chako au kuingia na kurudi kwenye Kitambulisho chako cha Apple katika mipangilio ya iOS.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Simamia Usajili";
 
 "settings.title" = "Kipimo";
@@ -236,7 +231,6 @@
 
 "upgrade.title" = "Ofa ya Kuboresha";
 "upgrade.notEligible.alert.title" = "Kupandisha daraja kumeshindikana";
-"upgrade.notEligible.alert.message" = "Cryptomator haikuweza kugundua toleo la zamani lililosakinishwa kwenye kifaa chako. Ikiwa uliinunua, tafadhali pakua tena kutoka kwa App Store na ujaribu tena.";
 "upgrade.info" = "Shukrani kwa kuamini Cryptomator tangu toleo la kwanza. Kama mtumiaji mwaminifu, unastahiki uboreshaji wa bure.";
 
 "urlSession.error.httpError.401" = "Jina la mtumiaji lisilo sahihi na / au nenosiri.";
@@ -278,7 +272,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Usanidi wa Vault hautegemezwi. Tafadhali hakikisha kuwa unaendesha toleo la hivi karibuni la Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Toleo la Kuba %ld halitegemezwi. Kuba hii imeundwa na toleo la zamani au jipya zaidi la Cryptomator.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Tumia HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Matumizi ya HTTP ni salama. Tunapendekeza kutumia HTTPS badala yake. Ikiwa unajua hatari, unaweza kuendelea na HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Badilisha hadi HTTPS";

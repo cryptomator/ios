@@ -16,7 +16,6 @@
 "common.button.create" = "তৈরি করুন";
 "common.button.createFolder" = "ফোল্ডার তৈরি করুন";
 "common.button.done" = "সম্পন্ন হয়েছে";
-"common.button.download" = "ডাউনলোড";
 "common.button.edit" = "সম্পাদন করুন";
 "common.button.enable" = "সক্রিয় করুন";
 "common.button.next" = "পরবর্তী";
@@ -67,7 +66,6 @@
 "biometryType.faceID" = "ফেইস আইডি";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "বর্তমান পাসওয়ার্ডটি ভুল. আবার চেষ্টা করুন.";
 "changePassword.header.currentPassword.title" = "বর্তমান পাসওয়ার্ডটি প্রবেশ করান.";
 "changePassword.header.newPassword.title" = "একটি নতুন পাসওয়ার্ড লিখুন.";
 "changePassword.header.newPasswordConfirmation.title" = "নতুন পাসওয়ার্ডটি নিশ্চিত করুন.";
@@ -78,7 +76,6 @@
 "chooseFolder.createNewFolder.cells.name" = "ফোল্ডার এর নাম";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "ফোল্ডার এর নাম খালি থাকতে পারবে না.";
 "chooseFolder.createNewFolder.progress" = "ফোল্ডার তৈরি হচ্ছে…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" খুজে পাওয়া যায়নি.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" ইতিমধ্যে বিদ্যমান.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" এর একটি অপ্রত্যাশিত আইটেম রয়েছে.";

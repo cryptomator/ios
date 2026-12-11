@@ -16,7 +16,6 @@
 "common.button.create" = "建立";
 "common.button.createFolder" = "新增資料夾";
 "common.button.done" = "完成";
-"common.button.download" = "下載";
 "common.button.edit" = "編輯";
 "common.button.enable" = "啟用";
 "common.button.next" = "繼續";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "你輸入的密碼錯誤，請再試一次。";
 "changePassword.header.currentPassword.title" = "請輸入入前的密碼";
 "changePassword.header.newPassword.title" = "輸入新密碼.";
 "changePassword.header.newPasswordConfirmation.title" = "確認新密碼.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "資料夾名稱";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "資料夾名稱不能留空。";
 "chooseFolder.createNewFolder.progress" = "正在建立資料夾";
-
 "cloudProvider.error.itemNotFound" = "無法找到「%@」。";
 "cloudProvider.error.itemAlreadyExists" = "「%@」已經存在。";
 "cloudProvider.error.itemTypeMismatch" = "“%@”有一個非預期的文件類型";
@@ -106,7 +103,9 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "保存在%@的密碼錯誤，請重試並輸入你的密碼來重新啟用%@";
 "fileProvider.error.defaultLock.title" = "需要解鎖";
 "fileProvider.error.defaultLock.message" = "要存取加密庫和顯示其內容，需要先解鎖。";
-"fileprovider.error.unauthorized.text" = "存取檔案庫%@被拒絕。請開啟主程式並確認您的網路連線以重新取得授權。";
+"fileProvider.error.moveIntoOwnSubfolder" = "無法將資料夾移動到自身或其子資料夾中。";
+"fileProvider.error.moveLeftoverLock" = "無法刪除「%@」，因為此加密檔案庫先前的移動操作可能仍在雲端留有檔案。刪除資料夾可能會連帶清除已移動資料夾中的檔案。請在 Cryptomator 中開啟此加密檔案庫以檢視後續處理方式。";
+"fileProvider.error.moveLeftoverLock.move" = "無法重新命名或移動「%@」，因為此加密檔案庫先前的移動操作可能仍在雲端留有檔案。變更資料夾可能會連帶清除已移動資料夾中的檔案。請在 Cryptomator 中開啟此加密檔案庫以檢視後續處理方式。";
 "fileProvider.error.unlockButton" = "解鎖";
 "fileProvider.clearFileFromCache.title" = "清除快取檔䅁";
 "fileProvider.clearFileFromCache.message" = "這只會從您的本機上刪除文件，而不會刪除雲端的文件。";
@@ -197,7 +196,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "您目前可以在時限內使用完整版的 Cryptomator。您的試用期將於 %@ 到期。之後，您的加密檔案庫仍可在唯讀模式下取存。";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "復原成功";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "沒有完整版";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "我們無法找到已購買並可以恢復的完整版本。請嘗試其他選項。";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "可以升級";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "您似乎正嘗試從舊版本的 Cryptomator 升級。在這情況下，請選擇「升級優惠」。";
 "purchase.retry.button" = "重試";
@@ -206,7 +204,6 @@
 "purchase.unlockedFullVersion.message" = "您現在可以使用完整版的 Cryptomator。加密快樂！";
 "purchase.unlockedFullVersion.title" = "感謝";
 "purchase.error.paymentNotAllowed" = "這個裝置不允許 App 內購買。請至內容與隱私限制檢查您的螢幕時間設定以啟用購買功能。";
-"purchase.error.unknown" = "由於未知原因，無法在 App Store 中購買，請稍後再試。\n\n如果此錯誤仍然存在，請嘗試重新啟動您的設備、或在 iOS 設定中登出並重新登入您的 Apple ID。";
 "purchase.lifetime.hasSubscription.alert.title" = "您有一個有效的訂閱";
 "purchase.lifetime.hasSubscription.alert.message" = "在購買永久授權後，您必須取消原本的年繳方案以避免重複收費。";
 "purchase.lifetime.hasSubscription.hint" = "在購買之後取消您的訂閱方案以免重複收費。";
@@ -295,7 +292,6 @@
 
 "upgrade.title" = "升級優惠";
 "upgrade.notEligible.alert.title" = "升級失敗";
-"upgrade.notEligible.alert.message" = "Cryptomator 無法檢測到您設備上安裝的舊版本。如果曾購買，請先從 App Store 重新下載並重試。";
 "upgrade.info" = "感謝您從第一版開始就信任 Cryptomator。作為忠實用戶，您可以獲得免費升級。";
 
 "urlSession.error.httpError.401" = "用戶名或密碼錯誤";
@@ -326,6 +322,11 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "當您的加密檔案庫空閒了 %@ 時便需要解鎖。";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "除非手動鎖定，否則無需解鎖。";
 "vaultDetail.locked.footer" = "您的加密檔案庫當前已鎖定。";
+"vaultDetail.moveLeftovers.button.checkAgain" = "再次檢查";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "此加密檔案庫已暫停刪除、重新命名及移動資料夾的操作，因為先前的移動操作可能仍在雲端留有檔案。檢查並未完成，請在連線至網路後再試一次。";
+"vaultDetail.moveLeftovers.footer.locked" = "此加密檔案庫已暫停刪除、重新命名及移動資料夾的操作，因為先前的移動操作可能仍在雲端留有檔案。Cryptomator 將會在下次解鎖此加密檔案庫時再次檢查。";
+"vaultDetail.moveLeftovers.footer.paused" = "此加密檔案庫已暫停刪除、重新命名及移動資料夾的操作，因為先前的移動操作可能仍在雲端留有檔案。Cryptomator 將在能夠確認移動操作後立即移除這些檔案。";
+"vaultDetail.moveLeftovers.footer.unresolved" = "此加密檔案庫已暫停刪除、重新命名及移動資料夾的操作，因為先前的移動操作可能仍在雲端留有檔案，且 Cryptomator 無法自行移除這些檔案。請聯繫 Cryptomator 支援團隊以取得協助。";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator 在此檢測到現有的加密檔案庫。\n\n如要移動您的加密檔案庫，請返回並選擇其他資料夾。";
 "vaultDetail.moveVault.progress" = "正在移動……";
 "vaultDetail.removeVault.footer" = "這只會從列表中移除加密檔案庫，而不會刪除任何加密文件。";
@@ -340,7 +341,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "不支援目前加密檔案庫的設定。請確保您運行的是最新版本的 Cryptomator。";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "不支援 %ld 版本的加密檔案庫。這加密檔案庫是使用 Cryptomator 較舊或較新版本建立的。";
-
 "webDAVAuthentication.httpConnection.alert.title" = "是否使用 HTTPS？";
 "webDAVAuthentication.httpConnection.alert.message" = "使用 HTTP 是不安全的。我們推薦使用 HTTPS 來取代。如果您瞭解風險，您可以使用 HTTP 繼續。";
 "webDAVAuthentication.httpConnection.change" = "更換為 HTTPS";

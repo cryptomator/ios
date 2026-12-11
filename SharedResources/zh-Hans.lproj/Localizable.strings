@@ -16,7 +16,6 @@
 "common.button.create" = "新建";
 "common.button.createFolder" = "新建文件夹";
 "common.button.done" = "完成";
-"common.button.download" = "下载";
 "common.button.edit" = "编辑";
 "common.button.enable" = "启用";
 "common.button.next" = "下一步";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "面部 ID";
 "biometryType.touchID" = "触控 ID";
 
-"changePassword.error.invalidOldPassword" = "当前密码错误，请重试。";
 "changePassword.header.currentPassword.title" = "请输入当前密码。";
 "changePassword.header.newPassword.title" = "输入新密码";
 "changePassword.header.newPasswordConfirmation.title" = "确认新密码。";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "文件夹名称";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "文件夹名称不能为空。";
 "chooseFolder.createNewFolder.progress" = "正在创建文件夹...";
-
 "cloudProvider.error.itemNotFound" = "找不到 %@\"。";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" 已存在。";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" 有一个非预期的文件类型。";
@@ -106,7 +103,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "已保存至 %@ 的密码不正确，请重新输入您的密码以重新启用 %@。";
 "fileProvider.error.defaultLock.title" = "需要解锁";
 "fileProvider.error.defaultLock.message" = "需解锁才能访问和显示您的保险库中的内容。";
-"fileprovider.error.unauthorized.text" = "无法访问您的密码库 \"%@\" 。打开主应用程序以检查您的连接，并在需要时重新验证。";
 "fileProvider.error.unlockButton" = "解锁";
 "fileProvider.clearFileFromCache.title" = "清除缓存文件";
 "fileProvider.clearFileFromCache.message" = "该操作仅会删除设备中的本地文件，不会删除云存储中的文件";
@@ -197,7 +193,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "您现在可以在有限的时间内试用完整版的 Cryptomator。您的试用期将在 %@ 过期。 在这之后，您仍然可以在只读模式下访问您的保险库。";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "恢复成功";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "未购买完整版";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "我们无法找到可供恢复的完整版本。请尝试其他选项。";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "可以升级";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "似乎您正在从 Cryptomator 的旧版本进行升级。在这种情况下，请选择“升级优惠”选项。";
 "purchase.retry.button" = "重试";
@@ -205,7 +200,6 @@
 "purchase.title" = "解锁完整版";
 "purchase.unlockedFullVersion.message" = "您现在可以使用完整版的 Cryptomator。加密快乐！";
 "purchase.unlockedFullVersion.title" = "谢谢";
-"purchase.error.unknown" = "此次在 App Store 中的购买因原因而不可用。请稍后再试。\n\n如果错误继续存在，尝试重启设备或者在 iOS 设置中退出并重新登录您的 Apple ID。";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "已激活终身许可证";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "管理订阅";
 
@@ -285,7 +279,6 @@
 
 "upgrade.title" = "升级优惠";
 "upgrade.notEligible.alert.title" = "升级失败";
-"upgrade.notEligible.alert.message" = "Cryptomator 未能检测到您设备安装有旧版本。如果您购买过它，请从 App Store 重新下载后再试。";
 "upgrade.info" = "感谢您从第一版开始就信任 Cryptomator。作为忠实用户，您有资格获得免费升级。";
 
 "urlSession.error.httpError.401" = "用户名或密码错误。";
@@ -330,7 +323,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "不支持保险库配置，请确保您正在运行最新版本的 Cryptomator。";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "不支持的保险库版本 %ld。这可能是使用太新或太旧的 Cryptomator 版本创建的保险库。";
-
 "webDAVAuthentication.httpConnection.alert.title" = "使用 HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP 不安全，我们建议使用 HTTPS。如果您知道其中风险，您可以继续使用 HTTP。";
 "webDAVAuthentication.httpConnection.change" = "换成 HTTPS";
