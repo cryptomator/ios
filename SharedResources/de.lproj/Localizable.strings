@@ -212,6 +212,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Du kannst jetzt die Vollversion von Cryptomator für eine begrenzte Zeit nutzen. Deine Testversion läuft am %@ ab. Danach werden deine Tresore nur noch im Lesemodus zugänglich sein.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Wiederherstellung erfolgreich";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Keine Vollversion";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Wir konnten keinen Kauf der Vollversion für Ihr Apple Konto finden. Gewöhnliche Gründe:\n\n• Du hast die separate App \"Cryptomator: Vollversion\" gekauft. Der Kauf dieser App wird nicht übernommen, also benutze diese App.\n• Sie haben es mit einem anderen Apple Account gekauft. Überprüfen Sie die Einstellungen > [Ihren Namen] > Medien & Einkäufe.\n• Ein über Family Sharing geteilter Kauf kann eine Weile dauern. Versuchen Sie es später erneut.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Berechtigt für Upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Du versuchst offenbar, eine ältere Version von Cryptomator zu aktualisieren. Wähle bitte in diesem Fall stattdessen die Option „Upgrade-Angebot“ aus.";
 "purchase.retry.button" = "Wiederholen";
