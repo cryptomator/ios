@@ -345,6 +345,7 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Entsperren wird benötigt, wenn dein Tresor für %@ inaktiv war.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Kein Entsperren wird benötigt, außer nach einem manuellen Sperren.";
 "vaultDetail.locked.footer" = "Dein Tresor ist zurzeit gesperrt.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Löschen, Umbenennen und Verschieben von Ordnern in diesem Tresor ist angehalten, weil ein früheres Verschieben möglicherweise Dateien in der Cloud hinterlassen hat, die Cryptomator nicht selbstständig entfernen kann. Bitte kontaktieren Sie den Cryptomator Support diesbezüglich.";
 "vaultDetail.moveVault.alert.sourceRemaining" = "Der Tresor wurde verschoben, einige Dateien konnten jedoch nicht aus „%@“ entfernt werden. Du kannst diesen Ordner in deinem Cloud-Speicher löschen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator hat an diesem Ort einen bestehenden Tresor erkannt.\nUm deinen Tresor zu verschieben, gehe bitte zurück und wähle einen anderen Ordner.";
 "vaultDetail.moveVault.progress" = "Tresor wird verschoben …";
