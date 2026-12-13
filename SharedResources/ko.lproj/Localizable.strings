@@ -75,6 +75,11 @@
 "changePassword.header.newPasswordConfirmation.title" = "새 비밀번호를 확인하세요.";
 "changePassword.progress" = "비밀번호 변경 중...";
 
+"chooseCloud.section.moreCloudServices" = "추가 클라우드 서비스";
+"chooseCloud.section.s3Services" = "S3 서비스";
+"chooseCloud.section.webDAVServices" = "WebDAV 서비스";
+"chooseCloud.section.yourServices" = "내 서비스";
+
 "chooseFolder.emptyFolder.footer" = "폴더가 비었습니다";
 "chooseFolder.createNewFolder.header.title" = "폴더의 이름을 선택해주십시오.";
 "chooseFolder.createNewFolder.cells.name" = "폴더 이름";
@@ -233,6 +238,7 @@
 "purchase.unlockedFullVersion.message" = "이제 Cryptomator의 정식 버전을 사용할 수 있습니다. 즐겁게 사용하시기 바랍니다!";
 "purchase.unlockedFullVersion.title" = "감사합니다";
 "purchase.error.paymentNotAllowed" = "이 기기에서는 앱 내 구입이 허용되지 않습니다. 구매를 허용하려면 스크린 타임 설정의 콘텐츠 및 개인정보 보호 제한을 확인하세요.";
+"purchase.error.unknown" = "알 수 없는 이유로 App Store에서 이 항목을 구매할 수 없습니다. 나중에 다시 시도하세요.\n\n이 오류가 계속 발생하면 기기를 재시동하거나 iOS 설정의 Apple 계정에서 로그아웃한 후 다시 로그인해 보세요.";
 "purchase.lifetime.hasSubscription.alert.title" = "이미 활성 상태의 구독이 존재합니다.";
 "purchase.lifetime.hasSubscription.alert.message" = "평생 라이선스를 구매하신 후에는 연간 구독을 취소하셔야 두 서비스에 대한 요금이 모두 청구되는 것을 방지할 수 있습니다.";
 "purchase.lifetime.hasSubscription.hint" = "구매 후 구독을 취소하여 이중 청구를 방지하세요.";
@@ -310,11 +316,19 @@
 "s3Authentication.accountID" = "계정 ID";
 "s3Authentication.endpointName" = "엔드포인트 이름";
 "s3Authentication.otherChoice" = "기타…";
+"s3Authentication.example" = "예: %@";
+"s3Authentication.forcePathStyle" = "경로 스타일 접근 강제";
+"s3Authentication.forcePathStyle.footer" = "일부 MinIO, Garage 또는 Ceph 구성처럼 서버가 URL 경로에 버킷을 포함하는 방식만 허용하는 경우 이 옵션을 켜세요. 그렇지 않으면 Cryptomator가 주소 지정 방식을 자동으로 선택합니다.";
 "s3Authentication.error.invalidCredentials" = "로그인 정보가 틀립니다.";
 "s3Authentication.error.invalidEndpoint" = "주어진 엔드포인트가 URL의 형식과 일치하지 않습니다.";
+"s3Authentication.error.invalidServerAddress" = "서버 주소가 올바르지 않습니다.";
+"s3Authentication.error.invalidAccountID" = "계정 ID가 올바르지 않습니다.";
+"s3Authentication.error.invalidRegion" = "리전이 올바르지 않습니다.";
+"s3Authentication.error.invalidEndpointName" = "엔드포인트 이름이 올바르지 않습니다.";
 "s3Authentication.hint.akamai" = "엔드포인트 이름은 버킷 세부 정보의 .linodeobjects.com 앞부분에서 확인할 수 있습니다.";
 "s3Authentication.hint.backblazeB2" = "애플리케이션 키를 생성한 후 keyID를 액세스 키로, applicationKey를 시크릿 키로 사용하세요. 마스터 애플리케이션 키는 작동하지 않습니다.";
 "s3Authentication.hint.cloudflareR2" = "R2 API 토큰을 생성하여 액세스 키와 시크릿 키를 발급받으세요. 관할권이 설정된 버킷은 대신 S3 연결을 사용해야 합니다.";
+"s3Authentication.hint.googleCloudStorage" = "Cloud Storage > 설정 > 상호 운용성에서 HMAC 키를 생성하고 해당 액세스 ID를 액세스 키로 사용하세요.";
 "s3Authentication.hint.storj" = "Storj 콘솔에서 S3 자격 증명을 생성하여 액세스 키와 시크릿 키를 발급받으세요.";
 "s3Authentication.hint.vultr" = "엔드포인트 이름은 Object Storage 호스트 이름의 .vultrobjects.com 앞부분에서 확인할 수 있습니다.";
 
@@ -341,6 +355,8 @@
 
 "upgrade.title" = "업그레이드 제안";
 "upgrade.notEligible.alert.title" = "업그레이드 실패";
+"upgrade.notEligible.alert.supportMessage" = "Cryptomator 1.x를 구매하셨나요? App Store 영수증을 보내주시면 무료 업그레이드를 도와드리겠습니다.";
+"upgrade.notEligible.alert.contactSupport" = "지원팀에 문의";
 "upgrade.info" = "Cryptomator를 첫 버전부터 믿고 사용해 주셔서 감사합니다. 감사한 마음으로, 귀하에게 무료 업그레이드 혜택을 드립니다.";
 
 "urlSession.error.httpError.401" = "사용자 이름 또는 비밀번호가 잘못되었습니다.";
@@ -407,6 +423,10 @@
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault 버전 %ld는 지원되지 않습니다. 이 Vault는 다른 버전의 Cryptomator에서 만들어졌습니다.";
 
 "webDAVAuthentication.contract" = "계약";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "다른 계정에서 이미 이 URL과 사용자 이름을 사용하고 있습니다.";
+"webDAVAuthentication.error.invalidServerAddress" = "서버 주소가 올바르지 않습니다.";
+"webDAVAuthentication.error.invalidSpaceID" = "스페이스 ID가 올바르지 않습니다.";
+"webDAVAuthentication.error.notWebDAVFolder" = "이 주소는 WebDAV 폴더가 아닙니다. 주소를 확인하거나 클라우드 서비스 목록의 WebDAV 서비스에서 제공업체를 선택하세요.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "2단계 인증이 활성화된 경우 앱 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
 "webDAVAuthentication.hint.disroot" = "Disroot 사용자 이름을 사용하거나, 자체 도메인을 사용하는 경우 이메일 주소를 입력하세요. 2단계 인증이 활성화된 경우 앱 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "2단계 인증이 활성화된 경우 비밀번호 뒤에 현재 일회용 코드를 덧붙여 입력하세요. 코드는 30분 동안 유효합니다.";
@@ -415,12 +435,16 @@
 "webDAVAuthentication.hint.kDrive" = "무료 요금제에서는 WebDAV를 사용할 수 없습니다.";
 "webDAVAuthentication.hint.koofr" = "Koofr 계정에서 앱 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
 "webDAVAuthentication.hint.magentaCloud" = "MagentaCLOUD 설정에서 WebDAV 프로토콜 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
+"webDAVAuthentication.hint.openCloud" = "설정 > 앱 토큰에서 앱 토큰을 생성하고 비밀번호로 사용하세요. 스페이스 ID는 스페이스의 정보 패널에서 확인할 수 있습니다.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS를 사용하겠습니까?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP 사용은 안전하지 않습니다. HTTPS 사용을 권장합니다. HTTP 사용으로 인해 생기는 문제를 인지하고 있다면, HTTP를 사용할 수 있습니다.";
 "webDAVAuthentication.httpConnection.change" = "HTTPS로 변경";
 "webDAVAuthentication.httpConnection.continue" = "HTTP 유지";
 "webDAVAuthentication.server" = "서버 주소";
 "webDAVAuthentication.spaceID" = "스페이스 ID";
+"webDAVAuthentication.wrongPath.alert.title" = "WebDAV 폴더가 아님";
+"webDAVAuthentication.wrongPath.alert.message" = "이 주소는 %@ 서버의 주소이지만 해당 서버의 WebDAV 폴더가 아닙니다. 대신 이 서버의 WebDAV 폴더에 연결하시겠습니까?";
+"webDAVAuthentication.wrongPath.alert.retry" = "%@ 사용";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "서버가 WebDAV를 지원하지 않습니다. 올바른 URL을 사용했는지 확인하십시오.";
 "webDAVAuthenticator.error.untrustedCertificate" = "이 서버의 인증서를 신뢰할 수 없습니다. 이 WebDAV 연결을 다시 설정해야 할 수 있습니다.";
