@@ -64,19 +64,20 @@ class S3CredentialCoordinator: Coordinator, S3Authenticating {
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: Coordinator?
-	private let credential: S3Credential
-	private let displayName: String
-	private let type: S3Type
+	private let viewModel: S3AuthenticationViewModel
 
 	init(credential: S3Credential, displayName: String, type: S3Type, navigationController: UINavigationController) {
-		self.credential = credential
-		self.displayName = displayName
-		self.type = type
+		self.viewModel = S3AuthenticationViewModel(type: type, displayName: displayName, credential: credential)
+		self.navigationController = navigationController
+	}
+
+	init(repairingAccountWithUID accountUID: String, displayName: String, type: S3Type, navigationController: UINavigationController) {
+		self.viewModel = S3AuthenticationViewModel(repairingAccountWithUID: accountUID, type: type, displayName: displayName)
 		self.navigationController = navigationController
 	}
 
 	func start() {
-		let viewController = S3AuthenticationViewController(viewModel: .init(type: type, displayName: displayName, credential: credential))
+		let viewController = S3AuthenticationViewController(viewModel: viewModel)
 		viewController.coordinator = self
 		navigationController.pushViewController(viewController, animated: false)
 	}

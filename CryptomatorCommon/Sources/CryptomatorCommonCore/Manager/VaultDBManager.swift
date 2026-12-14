@@ -71,6 +71,11 @@ public protocol VaultManager: Sendable {
 	func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws
 	func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws
 	func providerShouldUpdate(forVaultUID vaultUID: String)
+	func credentialMissing(forVaultUID vaultUID: String) -> Bool
+	/**
+	 Throws `CloudProviderAccountError.loginHoldsOtherVaults` if `provider` finds vault files at the path of one of the account's vaults that don't prove to be that vault. A path holding neither vault file passes, which leaves that vault to a relink.
+	 */
+	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws
 }
 
 public struct MoveLeftoverLockBinding: Equatable, Sendable {
@@ -572,22 +577,31 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		try checkNoOtherVaultUsesRelinkTarget(account: account, vaultPath: vaultPath, localRootURL: localRootURL)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
+		return try await compare(cachedVault,
+		                         withConfigTokenData: { try await self.downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider) },
+		                         masterkeyFileData: { try await self.downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider) })
+	}
+
+	/**
+	 Each closure is called at most once, and only when the comparison needs that file.
+	 */
+	private func compare(_ cachedVault: CachedVault, withConfigTokenData configTokenData: () async throws -> Data?, masterkeyFileData: () async throws -> Data?) async throws -> VaultRelinkTarget {
 		if let cachedConfigToken = cachedVault.vaultConfigToken {
-			let configToken = try await downloadVaultConfigToken(vaultPath: vaultPath, provider: provider)?.token
+			let configToken = try await VaultDBManager.parseVaultConfigToken(configTokenData())?.token
 			let match: VaultRelinkMatch = configToken == cachedConfigToken ? .match : .mismatch
 			return VaultRelinkTarget(match: match, configToken: configToken, masterkeyFileData: nil)
 		}
 		switch VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData) {
 		case let .masterkeyFile(version, versionMac):
-			let masterkeyFileData = try await downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+			let masterkeyFileData = try await masterkeyFileData()
 			guard let masterkeyFileData, VaultDBManager.parseCachedKey(masterkeyFileData) == .masterkeyFile(version: version, versionMac: versionMac) else {
 				return VaultRelinkTarget(match: .mismatch, configToken: nil, masterkeyFileData: nil)
 			}
 			guard version > 7 else {
-				let configData = try await downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+				let configData = try await configTokenData()
 				return VaultRelinkTarget(match: configData == nil ? .match : .mismatch, configToken: nil, masterkeyFileData: masterkeyFileData)
 			}
-			let vaultConfig = try await downloadVaultConfigToken(vaultPath: vaultPath, provider: provider)
+			let vaultConfig = try await VaultDBManager.parseVaultConfigToken(configTokenData())
 			let isSupportedMasterkeyFileVault = vaultConfig.map { VaultConfigHelper.getType(for: $0.config) == .masterkeyFile && VaultProviderFactory.isSupported(unverifiedVaultConfig: $0.config) } ?? false
 			return VaultRelinkTarget(match: isSupportedMasterkeyFileVault ? .match : .mismatch, configToken: vaultConfig?.token, masterkeyFileData: masterkeyFileData)
 		case .hubJWE, .unknown:
@@ -703,8 +717,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		return try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
 	}
 
-	private func downloadVaultConfigToken(vaultPath: CloudPath, provider: CloudProvider) async throws -> (token: Data, config: UnverifiedVaultConfig)? {
-		let token = try await downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+	private static func parseVaultConfigToken(_ token: Data?) -> (token: Data, config: UnverifiedVaultConfig)? {
 		guard let token, let config = try? UnverifiedVaultConfig(token: token) else {
 			return nil
 		}
@@ -798,6 +811,50 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			return nil
 		}
 		return versionMac
+	}
+
+	// MARK: - Credential Repair
+
+	public func credentialMissing(forVaultUID vaultUID: String) -> Bool {
+		do {
+			let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+			return providerManager.credentialMissing(forAccountUID: vaultAccount.delegateAccountUID)
+		} catch {
+			DDLogError("Checking whether the credential of vault \(vaultUID) is missing failed with error: \(error)")
+			return false
+		}
+	}
+
+	public func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
+		let provider = LocalizedCloudProviderDecorator(delegate: provider)
+		for vaultAccount in try vaultAccountManager.getAllAccounts() where vaultAccount.delegateAccountUID == accountUID {
+			let configTokenData = try await downloadData(at: vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+			let masterkeyFileData = try await downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+			guard configTokenData != nil || masterkeyFileData != nil else {
+				DDLogInfo("The login finds no vault at the path of vault \(vaultAccount.vaultUID)")
+				continue
+			}
+			let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultAccount.vaultUID)
+			let target = try await compare(cachedVault, withConfigTokenData: { configTokenData }, masterkeyFileData: { masterkeyFileData })
+			guard target.match == .match, VaultDBManager.cachedKeyMatches(cachedVault, remoteConfigTokenData: configTokenData, remoteMasterkeyFileData: masterkeyFileData) else {
+				DDLogError("The login finds another vault at the path of vault \(vaultAccount.vaultUID)")
+				throw CloudProviderAccountError.loginHoldsOtherVaults
+			}
+		}
+	}
+
+	/// The cache refreshes the config before the masterkey file, so a matching config alone doesn't prove that the cached key belongs to the same vault.
+	private static func cachedKeyMatches(_ cachedVault: CachedVault, remoteConfigTokenData: Data?, remoteMasterkeyFileData: Data?) -> Bool {
+		let cachedKey = parseCachedKey(cachedVault.masterkeyFileData)
+		let remoteConfigType = parseVaultConfigToken(remoteConfigTokenData).map { VaultConfigHelper.getType(for: $0.config) }
+		switch cachedKey {
+		case .masterkeyFile:
+			return remoteMasterkeyFileData.map(parseCachedKey) == cachedKey && (remoteConfigType ?? .masterkeyFile) == .masterkeyFile
+		case .hubJWE:
+			return remoteConfigType == .hub
+		case .unknown:
+			return false
+		}
 	}
 
 	// MARK: - Move Vault

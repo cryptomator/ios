@@ -200,6 +200,25 @@ class VaultListViewModelTests: XCTestCase {
 		XCTAssert(vaultListViewModel.getVaults().allSatisfy { !$0.signInRequired.value })
 	}
 
+	func testRefreshVaultLockStatesReadsCredentialMissingPerVault() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		try vaultListViewModel.refreshItems()
+		vaultManagerMock.credentialMissingVaultUIDs = ["vault1", "vault2"]
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+
+		await withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			await vaultListViewModel.refreshVaultLockStates()
+		}
+		XCTAssert(vaultListViewModel.getVaults().allSatisfy { $0.credentialMissing.value })
+
+		vaultManagerMock.credentialMissingVaultUIDs = []
+		NotificationCenter.default.post(name: .accountAccessDidRecover, object: "1")
+		XCTAssert(vaultListViewModel.getVaults().allSatisfy { !$0.credentialMissing.value })
+	}
+
 	func testSettledRecoveryLockShowsOnlyThatVaultLocked() throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
@@ -283,6 +302,7 @@ private final class VaultDBManagerMock: VaultDBManager, @unchecked Sendable {
 	var removedFileProviderDomains = [String]()
 	var removalTasks = [Task<Void, Never>]()
 	var relinkNeeds = [String: VaultRelinkNeed]()
+	var credentialMissingVaultUIDs = Set<String>()
 
 	override func removeVault(withUID vaultUID: String) throws -> Task<Void, Never> {
 		let removalTask = try super.removeVault(withUID: vaultUID)
@@ -296,6 +316,10 @@ private final class VaultDBManagerMock: VaultDBManager, @unchecked Sendable {
 
 	override func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed? {
 		return relinkNeeds[vaultUID]
+	}
+
+	override func credentialMissing(forVaultUID vaultUID: String) -> Bool {
+		return credentialMissingVaultUIDs.contains(vaultUID)
 	}
 }
 

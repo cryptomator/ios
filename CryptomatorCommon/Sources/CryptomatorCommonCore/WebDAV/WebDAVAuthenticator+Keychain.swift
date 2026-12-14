@@ -6,6 +6,7 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import Combine
 import CryptomatorCloudAccessCore
 import Foundation
@@ -17,11 +18,18 @@ public enum WebDAVAuthenticatorKeychainError: Error {
 public protocol WebDAVCredentialManaging {
 	var didUpdate: AnyPublisher<Void, Never> { get }
 
-	func getCredentialFromKeychain(with accountUID: String) -> WebDAVCredential?
 	/**
-	 - Throws: `WebDAVAuthenticatorKeychainError.credentialDuplicate` with the stored credential's identifier if another credential has the same `username` and a `baseURL` of the same server location. Two base URLs are the same location when they differ only in the case of scheme or host, an explicit default port, or trailing slashes.
+	 - Returns: `nil` if there is no credential for `accountUID` or it can't be decoded.
+	 - Throws: An error if the keychain can't be read, e.g. before the first unlock after a restart.
+	 */
+	func getCredentialFromKeychain(with accountUID: String) throws -> WebDAVCredential?
+	/**
+	 - Throws: `WebDAVAuthenticatorKeychainError.credentialDuplicate` with the stored credential's identifier if another credential has the same `username` and a `baseURL` of the same server location, as `URL.normalizedServerAddress` compares them.
 	 */
 	func saveCredentialToKeychain(_ credential: WebDAVCredential) throws
+
+	/// Applies the same comparison as `saveCredentialToKeychain(_:)` without saving.
+	func identifierOfOtherAccount(withSameLoginAs credential: WebDAVCredential) throws -> String?
 
 	func removeCredentialFromKeychain(with accountUID: String) throws
 }
@@ -37,20 +45,24 @@ public struct WebDAVCredentialManager: WebDAVCredentialManaging, @unchecked Send
 	let keychain: CryptomatorKeychainType
 	private let didUpdatePublisher = PassthroughSubject<Void, Never>()
 
-	public func getCredentialFromKeychain(with accountUID: String) -> WebDAVCredential? {
-		return keychain.get(accountUID)
+	public func getCredentialFromKeychain(with accountUID: String) throws -> WebDAVCredential? {
+		return try keychain.get(accountUID)
 	}
 
 	public func saveCredentialToKeychain(_ credential: WebDAVCredential) throws {
-		let existingCredentials = try keychain.getAllWebDAVCredentials()
-		if let existingCredential = existingCredentials.first(where: { $0.isSameAccount(as: credential) && $0.identifier != credential.identifier }) {
-			throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: existingCredential.identifier)
+		if let existingIdentifier = try identifierOfOtherAccount(withSameLoginAs: credential) {
+			throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: existingIdentifier)
 		}
 
 		let jsonEnccoder = JSONEncoder()
 		let encodedCredential = try jsonEnccoder.encode(credential)
 		try keychain.set(credential.identifier, value: encodedCredential)
 		didUpdatePublisher.send(())
+	}
+
+	public func identifierOfOtherAccount(withSameLoginAs credential: WebDAVCredential) throws -> String? {
+		let existingCredentials = try keychain.getAllWebDAVCredentials()
+		return existingCredentials.first(where: { $0.isSameAccount(as: credential) && $0.identifier != credential.identifier })?.identifier
 	}
 
 	public func removeCredentialFromKeychain(with accountUID: String) throws {
@@ -93,14 +105,15 @@ private extension WebDAVCredential {
 }
 
 extension CryptomatorKeychainType {
-	func get(_ key: String) -> WebDAVCredential? {
-		guard let data = getAsData(key) else {
+	func get(_ key: String) throws -> WebDAVCredential? {
+		guard let data = try getAsDataThrowing(key) else {
 			return nil
 		}
 		do {
 			let jsonDecoder = JSONDecoder()
 			return try jsonDecoder.decode(WebDAVCredential.self, from: data)
 		} catch {
+			DDLogError("Decoding the WebDAV credential \(key) failed")
 			return nil
 		}
 	}
@@ -120,6 +133,13 @@ extension CryptomatorKeychainType {
 		}
 		let results = dataResult as? [Data] ?? []
 		let jsonDecoder = JSONDecoder()
-		return try results.map { try jsonDecoder.decode(WebDAVCredential.self, from: $0) }
+		return results.compactMap { data in
+			do {
+				return try jsonDecoder.decode(WebDAVCredential.self, from: data)
+			} catch {
+				DDLogError("Skipped an undecodable WebDAV credential")
+				return nil
+			}
+		}
 	}
 }

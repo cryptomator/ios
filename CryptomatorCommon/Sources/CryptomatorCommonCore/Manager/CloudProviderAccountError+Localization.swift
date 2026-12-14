@@ -13,6 +13,10 @@ extension CloudProviderAccountError: LocalizedError {
 		switch self {
 		case .accountNotFoundError:
 			return LocalizedString.getValue("cloudProviderAccount.error.accountNotFound")
+		case .credentialMissing:
+			return LocalizedString.getValue("cloudProviderAccount.error.credentialMissing")
+		case .loginHoldsOtherVaults:
+			return LocalizedString.getValue("cloudProviderAccount.error.loginHoldsOtherVaults")
 		}
 	}
 }

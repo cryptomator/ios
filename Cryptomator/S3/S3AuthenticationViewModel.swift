@@ -90,13 +90,13 @@ class S3AuthenticationViewModel: ObservableObject {
 	let verifier: S3CredentialVerifierType
 	let credentialManager: S3CredentialManagerType
 	let credentialIdentifier: String
-	private let isEditing: Bool
+	private let mode: CredentialEditorMode
 	private let accountManager: CloudProviderAccountManager
 	private let cloudProviderUpdating: CloudProviderUpdating
 
 	/// Editing an account always edits its full endpoint and region, even for a preset.
 	private var composesEndpoint: Bool {
-		type != .custom && !isEditing
+		type != .custom && !mode.isEditing
 	}
 
 	private var currentInput: S3FormInput {
@@ -110,14 +110,24 @@ class S3AuthenticationViewModel: ObservableObject {
 		return forcePathStyle ? true : nil
 	}
 
-	init(type: S3Type = .custom, displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
+	convenience init(type: S3Type = .custom, displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
+		self.init(type: type, displayName: displayName, credential: credential, credentialIdentifier: credential?.identifier ?? UUID().uuidString, mode: credential != nil ? .editing : .adding, verifier: verifier, credentialManager: credentialManager, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
+	}
+
+	/// Stores the entered credential under the UID of an account whose credential is missing, so its vaults stay.
+	convenience init(repairingAccountWithUID accountUID: String, type: S3Type = .custom, displayName: String = "", verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared, vaultManager: VaultManager = VaultDBManager.shared) {
+		self.init(type: type, displayName: displayName, credential: nil, credentialIdentifier: accountUID, mode: .repairing(vaultManager: vaultManager), verifier: verifier, credentialManager: credentialManager, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
+	}
+
+	private init(type: S3Type, displayName: String, credential: S3Credential?, credentialIdentifier: String, mode: CredentialEditorMode, verifier: S3CredentialVerifierType, credentialManager: S3CredentialManagerType, accountManager: CloudProviderAccountManager, cloudProviderUpdating: CloudProviderUpdating) {
 		self.type = type
 		self.verifier = verifier
 		self.credentialManager = credentialManager
 		self.accountManager = accountManager
 		self.cloudProviderUpdating = cloudProviderUpdating
 		self.displayName = displayName
-		self.isEditing = credential != nil
+		self.credentialIdentifier = credentialIdentifier
+		self.mode = mode
 		self.forcePathStyle = credential?.forcePathStyle == true
 		if let credential = credential {
 			self.secretKey = credential.secretKey
@@ -125,9 +135,6 @@ class S3AuthenticationViewModel: ObservableObject {
 			self.existingBucket = credential.bucket
 			self.endpoint = credential.url.absoluteString
 			self.region = credential.region
-			self.credentialIdentifier = credential.identifier
-		} else {
-			self.credentialIdentifier = UUID().uuidString
 		}
 	}
 
@@ -173,7 +180,13 @@ class S3AuthenticationViewModel: ObservableObject {
 		Task {
 			do {
 				let verifiedCredential = try await verifier.verifyCredential(credential)
-				let savedCredential = composesEndpoint ? reusingMatchingAccount(verifiedCredential) : verifiedCredential
+				let savedCredential: S3Credential
+				if case let .repairing(vaultManager) = mode {
+					try await vaultManager.checkLoginHoldsAccountVaults(accountUID: verifiedCredential.identifier, provider: S3CloudProvider(credential: verifiedCredential))
+					savedCredential = verifiedCredential
+				} else {
+					savedCredential = composesEndpoint ? reusingMatchingAccount(verifiedCredential) : verifiedCredential
+				}
 				try credentialManager.save(credential: savedCredential, displayName: displayName)
 				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
 				loginState = .loggedIn(savedCredential)
@@ -216,7 +229,7 @@ class S3AuthenticationViewModel: ObservableObject {
 		let normalizedEndpoint = credential.url.normalizedServerAddress
 		var matchingIdentifiers = [String]()
 		for identifier in candidateIdentifiers {
-			guard let candidate = credentialManager.getCredential(with: identifier) else {
+			guard let candidate = try? credentialManager.getCredential(with: identifier) else {
 				DDLogInfo("Skipped matching the login to an existing S3 account, because the credential of account \(identifier) can't be read")
 				return nil
 			}

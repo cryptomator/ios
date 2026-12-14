@@ -17,6 +17,7 @@ enum CryptomatorKeychainError: Error {
 protocol CryptomatorKeychainType: Sendable {
 	func set(_ key: String, value: Data) throws
 	func getAsData(_ key: String) -> Data?
+	func getAsDataThrowing(_ key: String) throws -> Data?
 	func delete(_ key: String) throws
 	func queryWithDict(_ query: [String: AnyObject]) -> [String: Any]
 }

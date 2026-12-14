@@ -291,6 +291,7 @@ class VaultDetailViewModelMoveLeftoverTests: XCTestCase {
 		vaultInfo.vaultIsUnlocked.value = vaultIsUnlocked
 		self.vaultInfo = vaultInfo
 		let vaultManager = VaultManagerMock()
+		vaultManager.credentialMissingForVaultUIDReturnValue = false
 		if case .s3 = cloudProviderType {
 			vaultManager.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: accountUID, vaultPath: persistedVaultPath ?? vaultPath)
 		}

@@ -18,4 +18,10 @@ class WebDAVErrorLocalizationTests: XCTestCase {
 	func testUnexpectedResponseHasItsOwnText() {
 		XCTAssertEqual("There was an unexpected network response.", WebDAVError.unexpectedResponse.localizedDescription)
 	}
+
+	func testCloudProviderAccountErrorTexts() {
+		XCTAssertEqual("This account could not be found.", CloudProviderAccountError.accountNotFoundError.localizedDescription)
+		XCTAssertEqual("The credentials for this account are missing on this device. Edit the account to enter them again.", CloudProviderAccountError.credentialMissing.localizedDescription)
+		XCTAssertEqual("This login doesn't hold this account's vaults. Check the server and login details.", CloudProviderAccountError.loginHoldsOtherVaults.localizedDescription)
+	}
 }

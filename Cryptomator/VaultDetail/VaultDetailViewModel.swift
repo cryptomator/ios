@@ -106,6 +106,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private var sections = [VaultDetailSection]()
 	private var displayedRelinkNeed: VaultRelinkNeed?
+	private var displayedCredentialMissing: Bool
 	private var displayedMoveLeftoverRowCount = 0
 
 	private lazy var lockButton: ButtonCellViewModel<VaultDetailButtonAction> = .init(action: .lockVault, title: LocalizedString.getValue("vaultDetail.button.lock"), isEnabled: vaultInfo.vaultIsUnlocked.value)
@@ -178,7 +179,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	private lazy var sectionFooter: [VaultDetailSection: HeaderFooterViewModel] = [.moveLeftoverSection: moveLeftoverFooterViewModel,
-	                                                                               .vaultInfoSection: VaultDetailInfoFooterViewModel(vault: vaultInfo),
+	                                                                               .vaultInfoSection: VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: displayedCredentialMissing),
 	                                                                               .changeVaultPasswordSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.changePassword.footer")),
 	                                                                               .lockingSection: unlockSectionFooterViewModel,
 	                                                                               .shareVaultSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.shareVault.footer")),
@@ -212,6 +213,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		self.title = Bindable(vaultInfo.vaultName)
 		self.vaultKeepUnlockedSettings = vaultKeepUnlockedSettings
 		self.moveLeftoverSectionShowsUnlocked = vaultInfo.vaultIsUnlocked.value
+		self.displayedCredentialMissing = vaultInfo.credentialMissing.value
 		self.observation = dbManager.observeVaultAccount(withVaultUID: vaultInfo.vaultUID, onError: { error in
 			DDLogError("Observe Vault Account error: \(error)")
 		}, onChange: { [weak self] vaultAccount in
@@ -235,6 +237,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 				return
 			}
 			self.refreshSignInRequired()
+			self.refreshCredentialMissing()
 		}.store(in: &subscribers)
 		// The sign-in sheet and the account editors dismiss without the screen appearing again, thus the lock state comes from the recovery.
 		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
@@ -296,6 +299,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	func refreshVaultStatus() async throws {
 		refreshSignInRequired()
+		refreshCredentialMissing()
 		refreshRelinkNeed()
 		refreshMoveLeftoverState()
 		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
@@ -402,6 +406,11 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		updateSections()
 	}
 
+	private func refreshCredentialMissing() {
+		vaultInfo.credentialMissing.value = vaultManager.credentialMissing(forVaultUID: vaultUID)
+		updateSections()
+	}
+
 	private func refreshRelinkNeed() {
 		vaultInfo.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vaultUID)
 		updateSections()
@@ -410,19 +419,24 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	private func updateSections() {
 		let updatedSections = makeSections()
 		let relinkNeed = vaultInfo.relinkNeed.value
+		let credentialMissing = vaultInfo.credentialMissing.value
 		let moveLeftoverRowCount = moveLeftoverSectionCells.count
-		guard updatedSections != sections || relinkNeed != displayedRelinkNeed || moveLeftoverRowCount != displayedMoveLeftoverRowCount else {
+		guard updatedSections != sections || relinkNeed != displayedRelinkNeed || credentialMissing != displayedCredentialMissing || moveLeftoverRowCount != displayedMoveLeftoverRowCount else {
 			return
 		}
 		sections = updatedSections
 		displayedRelinkNeed = relinkNeed
+		if credentialMissing != displayedCredentialMissing {
+			displayedCredentialMissing = credentialMissing
+			sectionFooter[.vaultInfoSection] = VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: credentialMissing)
+		}
 		displayedMoveLeftoverRowCount = moveLeftoverRowCount
 		sectionsDidChangeSubject.send()
 	}
 
 	private func makeSections() -> [VaultDetailSection] {
 		var sections = [VaultDetailSection]()
-		if vaultInfo.signInRequired.value {
+		if vaultInfo.signInRequired.value || vaultInfo.credentialMissing.value {
 			sections.append(.signInSection)
 		}
 		if vaultInfo.relinkNeed.value != nil {
@@ -449,6 +463,9 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private func getSignInFooterText() -> String {
 		let providerName = vaultInfo.cloudProviderType.localizedString()
+		if displayedCredentialMissing {
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.credentialMissing.footer"), providerName)
+		}
 		switch vaultInfo.cloudProviderType.accountRecoveryMode {
 		case .editExisting:
 			return String(format: LocalizedString.getValue("vaultDetail.signIn.editAccount.footer"), providerName)

@@ -13,9 +13,11 @@ import UIKit
 
 class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewModel {
 	private let vault: VaultInfo
+	private let credentialMissing: Bool
 
-	init(vault: VaultInfo) {
+	init(vault: VaultInfo, credentialMissing: Bool) {
 		self.vault = vault
+		self.credentialMissing = credentialMissing
 		super.init(attributedText: NSAttributedString(string: ""))
 		let loggedInText = createLoggedInText()
 		let attributedText = createAttributedText(loggedInText: loggedInText)
@@ -32,7 +34,7 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 	}
 
 	func createLoggedInText() -> String {
-		guard let username = getUsername() else {
+		guard !credentialMissing, let username = getUsername() else {
 			return ""
 		}
 		return createLoggedInText(forUsername: username)
@@ -63,7 +65,7 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 			}
 			return displayName
 		case .webDAV:
-			let credential = WebDAVCredentialManager.shared.getCredentialFromKeychain(with: vault.delegateAccountUID)
+			let credential = try? WebDAVCredentialManager.shared.getCredentialFromKeychain(with: vault.delegateAccountUID)
 			return credential?.username
 		}
 	}

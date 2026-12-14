@@ -209,6 +209,14 @@ private final class PasswordVaultManagerMock: VaultManager, @unchecked Sendable 
 	}
 
 	func providerShouldUpdate(forVaultUID vaultUID: String) {}
+
+	func credentialMissing(forVaultUID vaultUID: String) -> Bool {
+		return false
+	}
+
+	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
+		throw MockError.notMocked
+	}
 }
 
 private struct CreatedVault {

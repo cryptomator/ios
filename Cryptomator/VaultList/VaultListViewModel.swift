@@ -48,7 +48,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 			self?.startRefreshingVaultLockStates()
 		}.store(in: &subscribers)
 		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] _ in
-			self?.refreshSignInRequired()
+			self?.refreshAccountAccessStates()
 		}.store(in: &subscribers)
 		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
 			self?.vaultLockDidSettle(notification)
@@ -114,7 +114,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 			let vault = vaultCellViewModel.vault
 			vault.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vault.vaultUID)
 		}
-		refreshSignInRequired()
+		refreshAccountAccessStates()
 		await withTaskGroup(of: Void.self) { group in
 			for vaultCellViewModel in vaultCellViewModels {
 				group.addTask {
@@ -124,10 +124,11 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		}
 	}
 
-	private func refreshSignInRequired() {
+	private func refreshAccountAccessStates() {
 		for vaultCellViewModel in vaultCellViewModels {
 			let vault = vaultCellViewModel.vault
 			vault.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vault.delegateAccountUID)
+			vault.credentialMissing.value = vaultManager.credentialMissing(forVaultUID: vault.vaultUID)
 		}
 	}
 

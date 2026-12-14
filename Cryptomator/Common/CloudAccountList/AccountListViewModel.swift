@@ -28,6 +28,8 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let signOutErrorSubject = PassthroughSubject<Error, Never>()
 	private let cachedUsername: (CloudProviderType, String) throws -> String?
 	private let fetchUsername: (CloudProviderType, String) async throws -> String
+	private let s3CredentialManager: S3CredentialManagerType
+	private let webDAVCredentialManager: WebDAVCredentialManaging
 	private var removedRow = false
 	private var signingOutAccountUIDs = Set<String>()
 	private var subscribers = Set<AnyCancellable>()
@@ -37,13 +39,17 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	     cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared),
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
 	     cachedUsername: @escaping (CloudProviderType, String) throws -> String? = OAuthLogins.cachedUsername(for:accountUID:),
-	     fetchUsername: @escaping (CloudProviderType, String) async throws -> String = OAuthLogins.fetchUsername(for:accountUID:)) {
+	     fetchUsername: @escaping (CloudProviderType, String) async throws -> String = OAuthLogins.fetchUsername(for:accountUID:),
+	     s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared,
+	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared) {
 		self.cloudProviderType = cloudProviderType
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
 		self.signInStatusManager = signInStatusManager
 		self.cachedUsername = cachedUsername
 		self.fetchUsername = fetchUsername
+		self.s3CredentialManager = s3CredentialManager
+		self.webDAVCredentialManager = webDAVCredentialManager
 		setupBinding()
 	}
 
@@ -62,8 +68,8 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		accounts = try refreshedAccountInfos.map { accountInfo in
 			do {
 				return try withSignInWarning(createAccountCellContent(from: accountInfo), for: accountInfo)
-			} catch CloudProviderAccountError.accountNotFoundError {
-				DDLogError("Account \(accountInfo.accountUID) not found in keychain, so it can only be signed out")
+			} catch CloudProviderAccountError.credentialMissing {
+				DDLogError("The credential of account \(accountInfo.accountUID) is missing in the keychain")
 				return AccountCellContent(mainLabelText: LocalizedString.getValue("accountList.missingCredential"), detailLabelText: nil, isMissingCredential: true)
 			} catch {
 				DDLogError("Error creating account cell content for \(accountInfo.accountUID): \(error)")
@@ -126,14 +132,28 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountInfo.accountUID)
 			return try createAccountCellContentPlaceholder(for: account)
 		case .s3:
-			guard let credential = S3CredentialManager.shared.getCredential(with: accountInfo.accountUID) else {
-				throw CloudProviderAccountError.accountNotFoundError
+			let credential: S3Credential?
+			do {
+				credential = try s3CredentialManager.getCredential(with: accountInfo.accountUID)
+			} catch {
+				DDLogError("Reading the credential of account \(accountInfo.accountUID) failed with error: \(error)")
+				return createAccountCellContentPlaceholder()
 			}
-			let displayName = try S3CredentialManager.shared.getDisplayName(for: credential)
+			guard let credential else {
+				throw CloudProviderAccountError.credentialMissing
+			}
+			let displayName = try s3CredentialManager.getDisplayName(for: credential)
 			return createAccountCellContent(for: credential, displayName: displayName)
 		case .webDAV:
-			guard let credential = WebDAVCredentialManager.shared.getCredentialFromKeychain(with: accountInfo.accountUID) else {
-				throw CloudProviderAccountError.accountNotFoundError
+			let credential: WebDAVCredential?
+			do {
+				credential = try webDAVCredentialManager.getCredentialFromKeychain(with: accountInfo.accountUID)
+			} catch {
+				DDLogError("Reading the credential of account \(accountInfo.accountUID) failed with error: \(error)")
+				return createAccountCellContentPlaceholder()
+			}
+			guard let credential else {
+				throw CloudProviderAccountError.credentialMissing
 			}
 			return createAccountCellContent(for: credential)
 		}
@@ -312,10 +332,17 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	}
 
 	private func setupBinding() {
-		if case CloudProviderType.webDAV = cloudProviderType {
-			WebDAVCredentialManager.shared.didUpdate.sink { [weak self] in
+		switch cloudProviderType {
+		case .webDAV:
+			webDAVCredentialManager.didUpdate.sink { [weak self] in
 				self?.handleKeychainUpdate()
 			}.store(in: &subscribers)
+		case .s3:
+			NotificationCenter.default.publisher(for: .s3CredentialDidSave).sink { [weak self] _ in
+				self?.handleKeychainUpdate()
+			}.store(in: &subscribers)
+		default:
+			break
 		}
 		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] notification in
 			guard let self, let accountUID = notification.object as? String else {
