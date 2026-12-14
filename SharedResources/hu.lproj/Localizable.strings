@@ -279,10 +279,14 @@
 "s3Authentication.server" = "Szerver címe";
 "s3Authentication.accountID" = "Fiók ID";
 "s3Authentication.endpointName" = "Végpont neve";
+"s3Authentication.otherChoice" = "Egyéb…";
 "s3Authentication.error.invalidCredentials" = "Érvénytelen hitelesítő adatok.";
 "s3Authentication.error.invalidEndpoint" = "A megadott végpont nem egyezik az URL formátumával.";
 "s3Authentication.hint.akamai" = "A végpont nevét a tároló részletes adatai között találja meg, a .linodeobjects.com előtt.";
 "s3Authentication.hint.backblazeB2" = "Hozzon létre egy alkalmazáskulcsot, és használja annak keyID-jét hozzáférési kulcsként, az applicationKey-jét pedig titkos kulcsként. A fő alkalmazáskulcs nem működik.";
+"s3Authentication.hint.cloudflareR2" = "Hozzon létre egy R2 API-tokent a hozzáférési kulcs és a titkos kulcs megszerzéséhez. A joghatóság alá tartozó tárolók esetében viszont S3-kapcsolatra van szükség.";
+"s3Authentication.hint.storj" = "Hozzon létre S3-hitelesítő adatokat a Storj konzolban, hogy megkapja a hozzáférési kulcsot és a titkos kulcsot.";
+"s3Authentication.hint.vultr" = "A végpont nevét az Object Storage gazdagépnevében találja meg, a .vultrobjects.com előtt.";
 
 "trialStatus.active" = "Aktív";
 "trialStatus.expired" = "Lejárt";
