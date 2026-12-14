@@ -41,9 +41,8 @@ final class DeleteItemHelper: Sendable {
 		for item in innerItems where item.type == .file {
 			try removeFileFromCache(item)
 		}
-		let identifiers = innerItems.map({ $0.id! })
-		try itemMetadataManager.removeItemMetadata(identifiers)
-		return identifiers
+		try itemMetadataManager.removeAllItemMetadata(inside: folder)
+		return innerItems.map({ $0.id! })
 	}
 
 	private func removeFileFromCache(_ file: ItemMetadata) throws {

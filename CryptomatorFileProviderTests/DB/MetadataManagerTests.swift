@@ -226,6 +226,31 @@ class MetadataManagerTests: XCTestCase {
 		}
 	}
 
+	func testRemoveAllItemMetadataInsideFolderRemovesTheWholeSubtree() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let sibling = try cacheItem(named: "Sibling.txt", type: .file)
+		let folderID = try XCTUnwrap(folder.id)
+		let subFolder = try cacheItem(named: "SubFolder", type: .folder, parentID: folderID)
+		let fileInSubFolder = try cacheItem(named: "File.txt", type: .file, parentID: XCTUnwrap(subFolder.id))
+
+		try manager.removeAllItemMetadata(inside: folder)
+
+		XCTAssertNil(try manager.getCachedMetadata(for: XCTUnwrap(subFolder.id)))
+		XCTAssertNil(try manager.getCachedMetadata(for: XCTUnwrap(fileInSubFolder.id)))
+		XCTAssertNotNil(try manager.getCachedMetadata(for: folderID))
+		XCTAssertNotNil(try manager.getCachedMetadata(for: XCTUnwrap(sibling.id)))
+	}
+
+	func testRemoveAllItemMetadataInsideRootKeepsTheRoot() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let root = try XCTUnwrap(manager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
+
+		try manager.removeAllItemMetadata(inside: root)
+
+		XCTAssertNil(try manager.getCachedMetadata(for: XCTUnwrap(folder.id)))
+		XCTAssertNotNil(try manager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
+	}
+
 	func testGetMetadataWithCaseMismatchPath() throws {
 		let cloudPath = CloudPath("/File.txt")
 		let itemMetadataForFile = ItemMetadata(name: "File.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)

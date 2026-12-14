@@ -37,7 +37,8 @@ protocol ItemMetadataManager: Sendable {
 	func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws
 	func getMaybeOutdatedItems(withParentID parentID: Int64) throws -> [ItemMetadata]
 	func removeItemMetadata(with id: Int64) throws
-	func removeItemMetadata(_ ids: [Int64]) throws
+	/// Remove the subtree's cached files first, because `cachedFiles` has no cascade and refuses the removal of a row it references.
+	func removeAllItemMetadata(inside parent: ItemMetadata) throws
 	func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata]
 	/**
 	 Returns every descendant of the given folder, walking the `parentID` chain downward (deep, not just direct children).
@@ -165,9 +166,16 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func removeItemMetadata(_ identifiers: [Int64]) throws {
+	func removeAllItemMetadata(inside parent: ItemMetadata) throws {
+		precondition(parent.type == .folder)
+		guard let parentID = parent.id else {
+			throw DBManagerError.nonSavedItemMetadata
+		}
 		_ = try database.write { db in
-			try ItemMetadata.deleteAll(db, keys: identifiers)
+			// Matches only the direct children, because the `parentID` cascade takes the deeper levels.
+			try ItemMetadata
+				.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+				.deleteAll(db)
 		}
 	}
 

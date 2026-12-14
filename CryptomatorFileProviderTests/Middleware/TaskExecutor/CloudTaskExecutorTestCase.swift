@@ -357,9 +357,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedMetadata[identifier] = nil
 		}
 
-		func removeItemMetadata(_ identifiers: [Int64]) throws {
-			for id in identifiers {
-				try removeItemMetadata(with: id)
+		func removeAllItemMetadata(inside parent: ItemMetadata) throws {
+			for metadata in try getAllCachedMetadata(inside: parent) {
+				try removeItemMetadata(with: metadata.id!)
 			}
 		}
 
