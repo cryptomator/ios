@@ -378,6 +378,19 @@ class VaultManagerTests: XCTestCase {
 		}
 	}
 
+	// MARK: - Save Vault Account
+
+	func testSaveNewVaultAccountWithoutDelegateAccountThrowsAccountNotFound() throws {
+		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: UUID().uuidString, vaultPath: vaultPath, vaultName: "Vault")
+
+		XCTAssertThrowsError(try accountManager.saveNewAccount(vaultAccount)) { error in
+			guard case CloudProviderAccountError.accountNotFoundError = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+	}
+
 	// MARK: - Move Vault
 
 	func testMoveVault() async throws {
