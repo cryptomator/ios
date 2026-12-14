@@ -1,17 +1,19 @@
 //
 //  VaultUnlockingMock.swift
-//  CryptomatorTests
+//  CryptomatorCommonCore
 //
 //  Created by Tobias Hagemann on 21.04.26.
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
-import CryptomatorCommonCore
+#if DEBUG
 import FileProvider
 import Foundation
 
-class VaultUnlockingMock: NSObject, VaultUnlocking {
+final class VaultUnlockingMock: NSObject, VaultUnlocking {
 	var unlockVaultKekCallsCount = 0
+	var unlockVaultRawKeyCallsCount = 0
+	var unlockVaultRawKeyClosure: (() -> Void)?
 
 	let serviceName = NSFileProviderServiceName.vaultUnlocking
 
@@ -21,6 +23,8 @@ class VaultUnlockingMock: NSObject, VaultUnlocking {
 	}
 
 	func unlockVault(rawKey: [UInt8], reply: @escaping (NSError?) -> Void) {
+		unlockVaultRawKeyCallsCount += 1
+		unlockVaultRawKeyClosure?()
 		reply(nil)
 	}
 
@@ -29,6 +33,7 @@ class VaultUnlockingMock: NSObject, VaultUnlocking {
 	func endBiometricalUnlock() {}
 
 	func makeListenerEndpoint() throws -> NSXPCListenerEndpoint {
-		throw MockError.notMocked
+		throw NSError(domain: "MockError", code: -100)
 	}
 }
+#endif

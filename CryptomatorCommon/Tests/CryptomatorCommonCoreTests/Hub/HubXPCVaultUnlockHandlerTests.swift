@@ -18,7 +18,7 @@ final class HubXPCVaultUnlockHandlerTests: XCTestCase {
 
 	func testSavesSubscriptionStateBeforeUnlockingVault() async throws {
 		let hubRepositoryMock = HubRepositoryMock()
-		let vaultUnlocking = VaultUnlockingStub()
+		let vaultUnlocking = VaultUnlockingMock()
 		vaultUnlocking.unlockVaultRawKeyClosure = {
 			XCTAssertEqual([HubVault(vaultUID: "vault-123456789", subscriptionState: .active)], hubRepositoryMock.saveReceivedInvocations)
 		}
@@ -37,29 +37,5 @@ final class HubXPCVaultUnlockHandlerTests: XCTestCase {
 		XCTAssertEqual(1, vaultUnlocking.unlockVaultRawKeyCallsCount)
 		XCTAssertEqual(1, delegateMock.successfullyProcessedUnlockedVaultCallsCount)
 		XCTAssertFalse(delegateMock.failedToProcessUnlockedVaultErrorCalled)
-	}
-}
-
-private final class VaultUnlockingStub: NSObject, VaultUnlocking {
-	let serviceName = NSFileProviderServiceName.vaultUnlocking
-	var unlockVaultRawKeyCallsCount = 0
-	var unlockVaultRawKeyClosure: (() -> Void)?
-
-	func unlockVault(kek: [UInt8], reply: @escaping (NSError?) -> Void) {
-		reply(nil)
-	}
-
-	func startBiometricalUnlock() {}
-
-	func endBiometricalUnlock() {}
-
-	func unlockVault(rawKey: [UInt8], reply: @escaping (NSError?) -> Void) {
-		unlockVaultRawKeyCallsCount += 1
-		unlockVaultRawKeyClosure?()
-		reply(nil)
-	}
-
-	func makeListenerEndpoint() throws -> NSXPCListenerEndpoint {
-		throw NSError(domain: "VaultUnlockingStub", code: -1)
 	}
 }
