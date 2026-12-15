@@ -1,1 +1,10 @@
-Small adjustments to provide you with timely and relevant updates. We hope you enjoy the app!
+- Added presets for 22 WebDAV providers such as Nextcloud, ownCloud, and MagentaCLOUD, and for 15 S3 providers such as Amazon S3, Backblaze B2, and Hetzner (#37, #495, #496).
+- Added an option to force path-style access for S3 (#312, #496).
+- Added signing in again or re-entering missing credentials right from the vault when its cloud account stops working (#387, #494, #500).
+- Added locating a vault's folder again after it was moved or the app lost access to it (#356, #484, #491).
+- Added Restore Purchase to Settings (#489).
+- Fixed the Files app showing a locked vault's folders before asking for the password (#423, #428).
+- Fixed the Shortcuts "Save File" action failing for photos and videos (#447, #476).
+- Fixed storage filling up and uploads staying pending with large files (#482, #493).
+- Fixed items getting stuck as waiting in the Files app after moves, uploads, and previews (#497).
+- Fixed adding SharePoint sites on .sharepoint.de domains (#499).

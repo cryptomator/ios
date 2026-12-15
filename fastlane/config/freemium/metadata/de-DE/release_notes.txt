@@ -1,1 +1,10 @@
-Kleine Anpassungen, um zeitnahe und relevante Updates zu bieten. Wir wünschen viel Spaß mit der App!
+- Voreinstellungen für 22 WebDAV-Anbieter wie Nextcloud, ownCloud und MagentaCLOUD sowie für 15 S3-Anbieter wie Amazon S3, Backblaze B2 und Hetzner hinzugefügt (#37, #495, #496).
+- Option für den Zugriff im Pfadformat bei S3 hinzugefügt (#312, #496).
+- Erneute Anmeldung und erneute Eingabe fehlender Zugangsdaten direkt im Tresor hinzugefügt, wenn das Cloud-Konto nicht mehr funktioniert (#387, #494, #500).
+- Erneutes Auswählen des Tresorordners hinzugefügt, wenn er verschoben wurde oder die App keinen Zugriff mehr darauf hat (#356, #484, #491).
+- „Käufe wiederherstellen“ in den Einstellungen hinzugefügt (#489).
+- Anzeige der Ordner eines gesperrten Tresors in der Dateien-App vor der Passwortabfrage behoben (#423, #428).
+- Fehlschlagen der Kurzbefehl-Aktion „Datei speichern“ bei Fotos und Videos behoben (#447, #476).
+- Volllaufenden Speicher und hängende Uploads bei großen Dateien behoben (#482, #493).
+- Hängende Einträge in der Dateien-App nach Verschieben, Uploads und Vorschauen behoben (#497).
+- Hinzufügen von SharePoint-Websites auf .sharepoint.de-Domains behoben (#499).
