@@ -42,6 +42,6 @@ Preview.html
 fastlane/.env
 fastlane/report.xml
 fastlane/Preview.html
-fastlane/screenshots/screenshots.html
 fastlane/screenshots/*/*.png
+fastlane/snapshots
 fastlane/test_output
