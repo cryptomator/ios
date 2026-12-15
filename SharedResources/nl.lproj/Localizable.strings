@@ -99,8 +99,6 @@
 "cloudProvider.error.noInternetConnection" = "Internet verbinding nodig voor deze actie.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" wijzigde terwijl het werd geüpload. Probeer het opnieuw.";
 
-"cloudProviderAccount.error.accountNotFound" = "De inloggegevens van dit account konden niet worden gevonden. Log uit en log opnieuw in.";
-
 "cloudProviderType.localFileSystem" = "Andere File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
 
