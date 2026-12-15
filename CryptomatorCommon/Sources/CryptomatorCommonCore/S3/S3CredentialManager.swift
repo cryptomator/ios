@@ -15,7 +15,11 @@ public protocol S3CredentialManagerType {
 	func save(credential: S3Credential, displayName: String) throws
 	func removeCredential(with identifier: String) throws
 	func getDisplayName(for identifier: String) throws -> String?
-	func getCredential(with identifier: String) -> S3Credential?
+	/**
+	 - Returns: `nil` if there is no credential for `identifier` or it can't be decoded.
+	 - Throws: An error if the keychain can't be read, e.g. before the first unlock after a restart.
+	 */
+	func getCredential(with identifier: String) throws -> S3Credential?
 }
 
 public extension S3CredentialManagerType {
@@ -26,6 +30,11 @@ public extension S3CredentialManagerType {
 	func removeCredential(_ credential: S3Credential) throws {
 		return try removeCredential(with: credential.identifier)
 	}
+}
+
+public extension Notification.Name {
+	/// The notification's object is the identifier of the saved credential.
+	static let s3CredentialDidSave = Notification.Name("S3CredentialDidSave")
 }
 
 public struct S3DisplayName: Codable, Equatable, Sendable {
@@ -55,6 +64,7 @@ public struct S3CredentialManager: S3CredentialManagerType, Sendable {
 				try keychain.saveS3Credential(credential)
 			}
 		}
+		NotificationCenter.default.post(name: .s3CredentialDidSave, object: credential.identifier)
 	}
 
 	public func removeCredential(with identifier: String) throws {
@@ -71,8 +81,8 @@ public struct S3CredentialManager: S3CredentialManagerType, Sendable {
 		}
 	}
 
-	public func getCredential(with identifier: String) -> S3Credential? {
-		keychain.getS3Credential(identifier)
+	public func getCredential(with identifier: String) throws -> S3Credential? {
+		try keychain.getS3Credential(identifier)
 	}
 }
 

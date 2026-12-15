@@ -151,6 +151,7 @@
             { "path": "CloudAuthenticator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "CloudProviderType+AccountRecovery.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "CloudProviderType+Localization.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "CredentialEditorMode.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "DatabaseManager.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "DefaultAccountReauthenticationBehavior.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "DefaultShowEditAccountBehavior.swift", "target-membership": [ "Cryptomator/compile-sources" ] },

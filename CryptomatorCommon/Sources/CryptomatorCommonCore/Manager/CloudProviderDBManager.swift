@@ -29,16 +29,20 @@ struct CachedProvider {
 	}
 }
 
-/// @unchecked Sendable: all stored properties are immutable and Sendable; the class is only subclassed by test doubles
+/// @unchecked Sendable: all stored properties are immutable, and Sendable apart from the credential manager doubles that tests inject. Only test doubles subclass the class.
 public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating, @unchecked Sendable {
 	static let cachedProvider = OSAllocatedUnfairLock(initialState: [CachedProvider]())
 	public static let shared = CloudProviderDBManager(accountManager: CloudProviderAccountDBManager.shared)
 	let accountManager: CloudProviderAccountDBManager
+	private let s3CredentialManager: S3CredentialManagerType
+	private let webDAVCredentialManager: WebDAVCredentialManaging
 
 	private let maxPageSizeForFileProvider = 500
 
-	init(accountManager: CloudProviderAccountDBManager) {
+	init(accountManager: CloudProviderAccountDBManager, s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared, webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared) {
 		self.accountManager = accountManager
+		self.s3CredentialManager = s3CredentialManager
+		self.webDAVCredentialManager = webDAVCredentialManager
 	}
 
 	public func getProvider(with accountUID: String) throws -> CloudProvider {
@@ -149,19 +153,36 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 	}
 
 	private func getS3Credential(for accountUID: String) throws -> S3Credential {
-		guard let credential = S3CredentialManager.shared.getCredential(with: accountUID) else {
+		guard let credential = try s3CredentialManager.getCredential(with: accountUID) else {
 			DDLogError("No readable S3 credential in keychain for account \(accountUID)")
-			throw CloudProviderAccountError.accountNotFoundError
+			throw CloudProviderAccountError.credentialMissing
 		}
 		return credential
 	}
 
 	private func getWebDAVCredential(for accountUID: String) throws -> WebDAVCredential {
-		guard let credential = WebDAVCredentialManager.shared.getCredentialFromKeychain(with: accountUID) else {
+		guard let credential = try webDAVCredentialManager.getCredentialFromKeychain(with: accountUID) else {
 			DDLogError("No readable WebDAV credential in keychain for account \(accountUID)")
-			throw CloudProviderAccountError.accountNotFoundError
+			throw CloudProviderAccountError.credentialMissing
 		}
 		return credential
+	}
+
+	/// An unreadable keychain or a missing account row counts as present, so that neither sends the user to re-enter a credential that may still be there.
+	func credentialMissing(forAccountUID accountUID: String) -> Bool {
+		do {
+			switch try accountManager.getAccount(for: accountUID).cloudProviderType {
+			case .s3:
+				return try s3CredentialManager.getCredential(with: accountUID) == nil
+			case .webDAV:
+				return try webDAVCredentialManager.getCredentialFromKeychain(with: accountUID) == nil
+			default:
+				return false
+			}
+		} catch {
+			DDLogError("Checking whether the credential of account \(accountUID) is missing failed with error: \(error)")
+			return false
+		}
 	}
 
 	public func providerShouldUpdate(with accountUID: String) {

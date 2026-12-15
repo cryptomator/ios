@@ -321,6 +321,70 @@ class AccountListViewModelTests: XCTestCase {
 		}
 	}
 
+	func testWebDAVRowsReflectEachCredentialState() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		dbManagerMock.appendAccount("account3")
+		let credentialManagerMock = WebDAVCredentialManagerMock()
+		credentialManagerMock.getCredentialFromKeychainWithClosure = { accountUID in
+			switch accountUID {
+			case "account1":
+				return WebDAVCredential(baseURL: URL(string: "https://example.com")!, username: "user", password: "pass", allowedCertificate: nil, identifier: accountUID)
+			case "account2":
+				return nil
+			default:
+				throw CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+			}
+		}
+		let accountListViewModel = AccountListViewModel(with: .webDAV(type: .custom), dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), webDAVCredentialManager: credentialManagerMock)
+
+		try accountListViewModel.refreshItems()
+
+		assertRowsReflectEachCredentialState(accountListViewModel.accounts, readableMainLabelText: "example.com")
+	}
+
+	func testS3RowsReflectEachCredentialState() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		dbManagerMock.appendAccount("account3")
+		let credentialManagerMock = S3CredentialManagerTypeMock()
+		credentialManagerMock.getCredentialWithClosure = { accountUID in
+			switch accountUID {
+			case "account1":
+				return S3Credential(accessKey: "access", secretKey: "secret", url: URL(string: "https://example.com")!, bucket: "bucket", region: "region", identifier: accountUID)
+			case "account2":
+				return nil
+			default:
+				throw CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+			}
+		}
+		credentialManagerMock.getDisplayNameForReturnValue = "Display Name"
+		let accountListViewModel = AccountListViewModel(with: .s3(type: .custom), dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), s3CredentialManager: credentialManagerMock)
+
+		try accountListViewModel.refreshItems()
+
+		assertRowsReflectEachCredentialState(accountListViewModel.accounts, readableMainLabelText: "Display Name")
+	}
+
+	func testSavedS3CredentialRereadsRows() throws {
+		let credentialManagerMock = S3CredentialManagerTypeMock()
+		credentialManagerMock.getDisplayNameForReturnValue = "Display Name"
+		let accountListViewModel = AccountListViewModel(with: .s3(type: .custom), dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), s3CredentialManager: credentialManagerMock)
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual([true, true], accountListViewModel.accounts.map(\.isMissingCredential))
+
+		credentialManagerMock.getCredentialWithClosure = { accountUID in
+			S3Credential(accessKey: "access", secretKey: "secret", url: URL(string: "https://example.com")!, bucket: "bucket", region: "region", identifier: accountUID)
+		}
+		NotificationCenter.default.post(name: .s3CredentialDidSave, object: "account1")
+
+		XCTAssertEqual([false, false], accountListViewModel.accounts.map(\.isMissingCredential))
+		XCTAssertEqual(["Display Name", "Display Name"], accountListViewModel.accounts.map(\.mainLabelText))
+	}
+
+	private func assertRowsReflectEachCredentialState(_ accounts: [AccountCellContent], readableMainLabelText: String, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertEqual([readableMainLabelText, LocalizedString.getValue("accountList.missingCredential"), "(…)"], accounts.map(\.mainLabelText), file: file, line: line)
+		XCTAssertEqual([false, true, false], accounts.map(\.isMissingCredential), file: file, line: line)
+	}
+
 	private func assertAccountWithMissingCredentialStaysListed(cloudProviderType: CloudProviderType) throws {
 		// No S3 or WebDAV credential is stored under these account UIDs.
 		let accountListViewModel = AccountListViewModel(with: cloudProviderType, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()))
@@ -333,13 +397,18 @@ class AccountListViewModelTests: XCTestCase {
 
 private class DatabaseManagerMock: DatabaseManager {
 	var updatedPositions = [AccountListPosition]()
-	let accounts = [AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: "account1", cloudProviderType: .dropbox),
-	                            accountListPosition: AccountListPosition(id: 0, position: 0, accountUID: "account1")),
-	                AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: "account2", cloudProviderType: .dropbox),
-	                            accountListPosition: AccountListPosition(id: 1, position: 1, accountUID: "account2"))]
+	private(set) var accounts = [AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: "account1", cloudProviderType: .dropbox),
+	                                         accountListPosition: AccountListPosition(id: 0, position: 0, accountUID: "account1")),
+	                             AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: "account2", cloudProviderType: .dropbox),
+	                                         accountListPosition: AccountListPosition(id: 1, position: 1, accountUID: "account2"))]
 
 	override func getAllAccounts(for: CloudProviderType) throws -> [AccountInfo] {
 		return accounts
+	}
+
+	func appendAccount(_ accountUID: String) {
+		accounts.append(AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: accountUID, cloudProviderType: .dropbox),
+		                            accountListPosition: AccountListPosition(id: Int64(accounts.count), position: accounts.count, accountUID: accountUID)))
 	}
 
 	override func updateAccountListPositions(_ positions: [AccountListPosition]) throws {

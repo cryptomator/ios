@@ -22,6 +22,7 @@ final class WebDAVCredentialManagerMock: WebDAVCredentialManaging {
 
 	// MARK: - getCredentialFromKeychain
 
+	var getCredentialFromKeychainWithThrowableError: Error?
 	var getCredentialFromKeychainWithCallsCount = 0
 	var getCredentialFromKeychainWithCalled: Bool {
 		getCredentialFromKeychainWithCallsCount > 0
@@ -30,13 +31,16 @@ final class WebDAVCredentialManagerMock: WebDAVCredentialManaging {
 	var getCredentialFromKeychainWithReceivedAccountUID: String?
 	var getCredentialFromKeychainWithReceivedInvocations: [String] = []
 	var getCredentialFromKeychainWithReturnValue: WebDAVCredential?
-	var getCredentialFromKeychainWithClosure: ((String) -> WebDAVCredential?)?
+	var getCredentialFromKeychainWithClosure: ((String) throws -> WebDAVCredential?)?
 
-	func getCredentialFromKeychain(with accountUID: String) -> WebDAVCredential? {
+	func getCredentialFromKeychain(with accountUID: String) throws -> WebDAVCredential? {
+		if let error = getCredentialFromKeychainWithThrowableError {
+			throw error
+		}
 		getCredentialFromKeychainWithCallsCount += 1
 		getCredentialFromKeychainWithReceivedAccountUID = accountUID
 		getCredentialFromKeychainWithReceivedInvocations.append(accountUID)
-		return getCredentialFromKeychainWithClosure.map({ $0(accountUID) }) ?? getCredentialFromKeychainWithReturnValue
+		return try getCredentialFromKeychainWithClosure.map({ try $0(accountUID) }) ?? getCredentialFromKeychainWithReturnValue
 	}
 
 	// MARK: - saveCredentialToKeychain
@@ -59,6 +63,29 @@ final class WebDAVCredentialManagerMock: WebDAVCredentialManaging {
 		saveCredentialToKeychainReceivedCredential = credential
 		saveCredentialToKeychainReceivedInvocations.append(credential)
 		try saveCredentialToKeychainClosure?(credential)
+	}
+
+	// MARK: - identifierOfOtherAccount
+
+	var identifierOfOtherAccountWithSameLoginAsThrowableError: Error?
+	var identifierOfOtherAccountWithSameLoginAsCallsCount = 0
+	var identifierOfOtherAccountWithSameLoginAsCalled: Bool {
+		identifierOfOtherAccountWithSameLoginAsCallsCount > 0
+	}
+
+	var identifierOfOtherAccountWithSameLoginAsReceivedCredential: WebDAVCredential?
+	var identifierOfOtherAccountWithSameLoginAsReceivedInvocations: [WebDAVCredential] = []
+	var identifierOfOtherAccountWithSameLoginAsReturnValue: String?
+	var identifierOfOtherAccountWithSameLoginAsClosure: ((WebDAVCredential) throws -> String?)?
+
+	func identifierOfOtherAccount(withSameLoginAs credential: WebDAVCredential) throws -> String? {
+		if let error = identifierOfOtherAccountWithSameLoginAsThrowableError {
+			throw error
+		}
+		identifierOfOtherAccountWithSameLoginAsCallsCount += 1
+		identifierOfOtherAccountWithSameLoginAsReceivedCredential = credential
+		identifierOfOtherAccountWithSameLoginAsReceivedInvocations.append(credential)
+		return try identifierOfOtherAccountWithSameLoginAsClosure.map({ try $0(credential) }) ?? identifierOfOtherAccountWithSameLoginAsReturnValue
 	}
 
 	// MARK: - removeCredentialFromKeychain

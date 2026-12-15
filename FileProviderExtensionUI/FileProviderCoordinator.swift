@@ -55,7 +55,12 @@ class FileProviderCoordinator: Coordinator {
 		}
 		let domain = NSFileProviderDomain(identifier: domainIdentifier, displayName: vaultName, pathRelativeToDocumentStorage: pathRelativeToDocumentStorage)
 
-		// Only lost folder access skips the unlock here. A cached `folderNotFound` or `hubVaultFolderNotFound` may be stale, and both unlock paths refresh the cache first, so a folder that came back unlocks normally.
+		if VaultDBManager.shared.credentialMissing(forVaultUID: domainIdentifier.rawValue) {
+			authenticatingDomain = domain
+			showVaultAccessErrorScreen(vaultName: vaultName, reason: .credentialMissing)
+			return
+		}
+		// Besides a missing credential, only lost folder access skips the unlock here. A cached `folderNotFound` or `hubVaultFolderNotFound` may be stale, and both unlock paths refresh the cache first, so a folder that came back unlocks normally.
 		if VaultDBManager.shared.relinkNeed(forVaultUID: domainIdentifier.rawValue) == .folderAccessLost {
 			authenticatingDomain = domain
 			showVaultAccessErrorScreen(vaultName: vaultName, reason: .relinkNeeded(.folderAccessLost))
@@ -74,6 +79,10 @@ class FileProviderCoordinator: Coordinator {
 			} else {
 				startAuthentication(for: domain, unlockError: .defaultLock)
 			}
+		case let error where error.isCredentialMissingError:
+			// Files keeps handing over this error until it relaunches. The check above no longer reports the credential as missing, so the vault needs an unlock instead.
+			DDLogInfo("Stale credential-missing error; credential is present again, starting unlock")
+			startAuthentication(for: domain, unlockError: .defaultLock)
 		default:
 			showOnboarding()
 		}

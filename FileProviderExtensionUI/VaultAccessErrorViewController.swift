@@ -13,6 +13,7 @@ class VaultAccessErrorViewController: UITableViewController {
 	enum Reason {
 		case unauthorized
 		case relinkNeeded(VaultRelinkNeed)
+		case credentialMissing
 	}
 
 	weak var coordinator: FileProviderCoordinator?
@@ -96,6 +97,8 @@ private class VaultAccessErrorHeaderView: LargeHeaderFooterView {
 			return "fileProvider.error.vaultFolderNotFound.text"
 		case .relinkNeeded(.hubVaultFolderNotFound):
 			return "fileProvider.error.hubVaultFolderNotFound.text"
+		case .credentialMissing:
+			return "fileProvider.error.credentialMissing.text"
 		}
 	}
 }

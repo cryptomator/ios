@@ -21,8 +21,10 @@ class S3CredentialManagerTests: XCTestCase {
 	}
 
 	func testSaveCredential() throws {
+		let didSave = expectation(forNotification: .s3CredentialDidSave, object: nil) { $0.object as? String == S3Credential.stub.identifier }
 		try manager.save(credential: .stub, displayName: displayName)
 		try assertCredentialSavedToKeychain(.stub)
+		wait(for: [didSave], timeout: 1.0)
 
 		let savedDisplayName = try manager.getDisplayName(for: .stub)
 		XCTAssertEqual(displayName, savedDisplayName)
@@ -38,9 +40,12 @@ class S3CredentialManagerTests: XCTestCase {
 
 	func testSaveCredentialRollbacksIfKeychainFails() throws {
 		cryptomatorKeychainMock.setValueThrowableError = CryptomatorKeychainError.unhandledError(status: errSecDuplicateItem)
+		let didSave = expectation(forNotification: .s3CredentialDidSave, object: nil)
+		didSave.isInverted = true
 		XCTAssertThrowsError(try manager.save(credential: .stub, displayName: displayName))
 
 		XCTAssertNil(try manager.getDisplayName(for: .stub))
+		wait(for: [didSave], timeout: 0.1)
 	}
 
 	func testSaveDuplicateDisplayName() throws {

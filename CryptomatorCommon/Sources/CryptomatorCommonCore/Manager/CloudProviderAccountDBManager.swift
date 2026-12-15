@@ -32,6 +32,8 @@ extension CloudProviderAccount: PersistableRecord {
 
 public enum CloudProviderAccountError: Error {
 	case accountNotFoundError
+	case credentialMissing
+	case loginHoldsOtherVaults
 }
 
 public protocol CloudProviderAccountManager {

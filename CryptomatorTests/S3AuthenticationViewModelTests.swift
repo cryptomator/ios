@@ -9,6 +9,7 @@
 import CryptomatorCloudAccessCore
 import Dependencies
 import GRDB
+import UIKit
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
@@ -494,6 +495,80 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 		XCTAssertEqual(viewModel.credentialIdentifier, savedIdentifier())
 		XCTAssertFalse(credentialManagerMock.getCredentialWithCalled)
+	}
+
+	// MARK: - Repair
+
+	func testRepairPresetComposesEndpointAndKeepsAccountUID() throws {
+		let plainCredential = storedHetznerCredential(identifier: "plain-1")
+		try storeAccount("plain-1", type: .custom, credential: plainCredential)
+		let vaultManagerMock = VaultManagerMock()
+		let viewModel = makeRepairViewModel(type: .hetzner, vaultManager: vaultManagerMock)
+		XCTAssertEqual(existingDisplayName, viewModel.displayName)
+		XCTAssert(viewModel.showsChoiceField)
+		XCTAssertFalse(viewModel.showsEndpointFields)
+		viewModel.accessKey = defaultAccessKey
+		viewModel.secretKey = "new-secret"
+		viewModel.existingBucket = defaultExistingBucket
+		viewModel.choice = .listed("fsn1")
+
+		let finalState = save(viewModel)
+
+		let verifiedCredential = try XCTUnwrap(credentialVerifierMock.verifyCredentialReceivedCredential)
+		XCTAssertEqual("https://fsn1.your-objectstorage.com", verifiedCredential.url.absoluteString)
+		XCTAssertEqual("repaired-account", verifiedCredential.identifier)
+		XCTAssertEqual(.loggedIn(verifiedCredential), finalState)
+		XCTAssertEqual("repaired-account", savedIdentifier())
+		XCTAssertEqual(existingDisplayName, credentialManagerMock.saveCredentialDisplayNameReceivedArguments?.displayName)
+		XCTAssertFalse(credentialManagerMock.getCredentialWithCalled)
+		XCTAssertEqual(plainCredential, storedCredentials["plain-1"])
+		XCTAssertEqual(["repaired-account"], vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.map(\.accountUID))
+		XCTAssertEqual(["repaired-account"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+	}
+
+	func testRepairCustomAccountShowsFullForm() {
+		let viewModel = makeRepairViewModel(type: .custom, vaultManager: VaultManagerMock())
+
+		XCTAssertTrue(viewModel.showsEndpointFields)
+		XCTAssertTrue(viewModel.showsPathStyleSwitch)
+		XCTAssertEqual("https://", viewModel.endpoint)
+		XCTAssert(viewModel.accessKey.isEmpty)
+	}
+
+	func testRepairRefusedByVaultCheckSavesNothing() {
+		let vaultManagerMock = VaultManagerMock()
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError = CloudProviderAccountError.loginHoldsOtherVaults
+		let viewModel = makeRepairViewModel(type: .custom, vaultManager: vaultManagerMock)
+		fillCredentialFields(of: viewModel)
+		viewModel.endpoint = defaultEndpoint
+		viewModel.region = defaultRegion
+
+		let finalState = save(viewModel)
+
+		XCTAssertEqual(.error(CloudProviderAccountError.loginHoldsOtherVaults), finalState)
+		XCTAssertFalse(credentialManagerMock.saveCredentialDisplayNameCalled)
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+	}
+
+	func testCredentialCoordinatorStartsRepairOrEdit() throws {
+		let repairNavigationController = UINavigationController()
+		S3CredentialCoordinator(repairingAccountWithUID: "repaired-account", displayName: existingDisplayName, type: .hetzner, navigationController: repairNavigationController).start()
+		let repairViewModel = try XCTUnwrap(repairNavigationController.topViewController as? S3AuthenticationViewController).viewModel
+		XCTAssertEqual("repaired-account", repairViewModel.credentialIdentifier)
+		XCTAssertEqual(existingDisplayName, repairViewModel.displayName)
+		XCTAssert(repairViewModel.accessKey.isEmpty)
+		XCTAssert(repairViewModel.showsChoiceField)
+
+		let editNavigationController = UINavigationController()
+		S3CredentialCoordinator(credential: .stub, displayName: existingDisplayName, type: .hetzner, navigationController: editNavigationController).start()
+		let editViewModel = try XCTUnwrap(editNavigationController.topViewController as? S3AuthenticationViewController).viewModel
+		XCTAssertEqual(S3Credential.stub.identifier, editViewModel.credentialIdentifier)
+		XCTAssertEqual(S3Credential.stub.accessKey, editViewModel.accessKey)
+		XCTAssert(editViewModel.showsEndpointFields)
+	}
+
+	private func makeRepairViewModel(type: S3Type, vaultManager: VaultManager) -> S3AuthenticationViewModel {
+		S3AuthenticationViewModel(repairingAccountWithUID: "repaired-account", type: type, displayName: existingDisplayName, verifier: credentialVerifierMock, credentialManager: credentialManagerMock, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManager)
 	}
 
 	private func makeViewModel(type: S3Type, credential: S3Credential? = nil) -> S3AuthenticationViewModel {

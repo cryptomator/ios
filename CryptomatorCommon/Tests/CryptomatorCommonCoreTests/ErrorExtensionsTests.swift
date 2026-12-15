@@ -86,6 +86,14 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertNil(CloudProviderError.itemNotFound.relinkNeed)
 	}
 
+	// MARK: - isCredentialMissingError
+
+	func testIsCredentialMissingError() throws {
+		XCTAssertTrue(CloudProviderAccountError.credentialMissing.isCredentialMissingError)
+		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(CloudProviderAccountError.credentialMissing)).isCredentialMissingError)
+		XCTAssertFalse(CloudProviderAccountError.accountNotFoundError.isCredentialMissingError)
+	}
+
 	// MARK: - isTransientConnectivityError
 
 	func testIsTransientConnectivityErrorIncludesNoInternetConnectionErrors() {

@@ -103,7 +103,9 @@
 "cloudProvider.error.noInternetConnection" = "Internet connection needed for this operation.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" changed while it was uploaded. Please try again.";
 
-"cloudProviderAccount.error.accountNotFound" = "The credentials for this account could not be found. Sign out and sign in again.";
+"cloudProviderAccount.error.accountNotFound" = "This account could not be found.";
+"cloudProviderAccount.error.credentialMissing" = "The credentials for this account are missing on this device. Edit the account to enter them again.";
+"cloudProviderAccount.error.loginHoldsOtherVaults" = "This login doesn't hold this account's vaults. Check the server and login details.";
 
 "cloudProviderType.localFileSystem" = "Other File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -117,6 +119,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "The password that has been saved for %@ is wrong. Please try again and enter your password to re-enable %@.";
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
+"fileProvider.error.credentialMissing.text" = "The credentials for the account of your vault \"%@\" are missing on this device, for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Edit Account\".";
 "fileProvider.error.unauthorized.signIn.text" = "Access to your vault \"%@\" was denied. Open Cryptomator, select the vault, and tap \"Sign In Again\" or \"Edit Account\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator lost access to the folder of your vault \"%@\", for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
 "fileProvider.error.vaultFolderNotFound.text" = "The folder of your vault \"%@\" could not be found. It may have been moved or renamed. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
@@ -403,6 +406,7 @@
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "The vault folder could not be found. It may have been moved or renamed. To access this Hub vault again, remove it from the vault list and add it again from its new location.";
 "vaultDetail.removeVault.footer" = "This will only remove the vault from the vault list and not delete any encrypted files.";
 "vaultDetail.renameVault.progress" = "Renaming…";
+"vaultDetail.signIn.credentialMissing.footer" = "The credentials for this %@ account are missing on this device, for example after setting up a new iPhone. Edit the account to access this vault again.";
 "vaultDetail.signIn.editAccount.footer" = "%@ denied access to this vault. Check the account's credentials to access this vault in the Files app.";
 "vaultDetail.signIn.reauthenticate.footer" = "Your %@ session has expired. Sign in again with the same account to access this vault in the Files app.";
 "vaultDetail.unlocked.footer" = "Your vault is currently unlocked in the Files app.";
@@ -413,6 +417,7 @@
 "vaultList.remove.alert.title" = "Remove Vault?";
 "vaultList.remove.alert.message" = "This will only remove the vault from the vault list. No encrypted data will be deleted. You can re-add the vault later.";
 "vaultList.cell.accountAccessDenied" = "Account access denied";
+"vaultList.cell.credentialMissing" = "Credentials missing";
 "vaultList.cell.signInRequired" = "Sign-in required";
 "vaultList.cell.vaultFolderNotFound" = "Vault folder not found";
 

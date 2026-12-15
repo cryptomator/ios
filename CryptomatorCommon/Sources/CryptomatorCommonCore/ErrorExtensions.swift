@@ -48,6 +48,10 @@ public extension Error {
 		return VaultRelinkNeed.allCases.first { hasSameDomainAndCode(as: $0.error) }
 	}
 
+	var isCredentialMissingError: Bool {
+		return hasSameDomainAndCode(as: CloudProviderAccountError.credentialMissing)
+	}
+
 	/**
 	 An error bridged over XPC arrives as a plain `NSError`, which a typed cast would miss.
 	 */

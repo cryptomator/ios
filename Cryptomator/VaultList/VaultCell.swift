@@ -54,14 +54,17 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		imageView?.image = UIImage(vaultIconFor: vault.cloudProviderType, state: .normal)
 		imageView?.highlightedImage = UIImage(vaultIconFor: vault.cloudProviderType, state: .highlighted)
 		textLabel?.text = vault.vaultName
-		warningSubscriber = viewModel.relinkNeed.combineLatest(viewModel.signInRequired).sink { [weak self] relinkNeed, signInRequired in
-			let warning = VaultCell.warning(for: vault.cloudProviderType, relinkNeed: relinkNeed, signInRequired: signInRequired)
+		warningSubscriber = viewModel.relinkNeed.combineLatest(viewModel.signInRequired, viewModel.credentialMissing).sink { [weak self] relinkNeed, signInRequired, credentialMissing in
+			let warning = VaultCell.warning(for: vault.cloudProviderType, relinkNeed: relinkNeed, signInRequired: signInRequired, credentialMissing: credentialMissing)
 			self?.configureDetailTextLabel(vaultPath: vault.vaultPath, warning: warning)
 			self?.setNeedsLayout()
 		}
 	}
 
-	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool) -> String? {
+	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool, credentialMissing: Bool) -> String? {
+		if credentialMissing {
+			return LocalizedString.getValue("vaultList.cell.credentialMissing")
+		}
 		if signInRequired, let signInRequiredWarningText = cloudProviderType.signInRequiredWarningText {
 			return signInRequiredWarningText
 		}

@@ -151,15 +151,15 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	private var allowedCertificate: Data?
 	private var allowHTTPConnection: Bool
 
-	private let isEditing: Bool
+	private let mode: CredentialEditorMode
 	private let credentialManager: WebDAVCredentialManaging
 	private let validationHelper: TLSCertificateValidationHelping
-	private let identifier: String
+	let identifier: String
 	private let cloudProviderUpdating: CloudProviderUpdating
 
 	/// Editing an account always edits its full URL, even for a preset.
 	private var composesURL: Bool {
-		type != .custom && !isEditing
+		type != .custom && !mode.isEditing
 	}
 
 	convenience init(type: WebDAVType = .custom,
@@ -167,13 +167,33 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
 	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
 		self.init(type: type,
-		          isEditing: false,
+		          mode: .adding,
 		          url: "https://",
 		          username: "",
 		          password: "",
 		          allowedCertificate: nil,
 		          allowHTTPConnection: false,
 		          identifier: UUID().uuidString,
+		          credentialManager: credentialManager,
+		          validationHelper: validationHelper,
+		          cloudProviderUpdating: cloudProviderUpdating)
+	}
+
+	/// Stores the entered credential under the UID of an account whose credential is missing, so its vaults stay.
+	convenience init(repairingAccountWithUID accountUID: String,
+	                 type: WebDAVType = .custom,
+	                 credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
+	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
+	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared,
+	                 vaultManager: VaultManager = VaultDBManager.shared) {
+		self.init(type: type,
+		          mode: .repairing(vaultManager: vaultManager),
+		          url: "https://",
+		          username: "",
+		          password: "",
+		          allowedCertificate: nil,
+		          allowHTTPConnection: false,
+		          identifier: accountUID,
 		          credentialManager: credentialManager,
 		          validationHelper: validationHelper,
 		          cloudProviderUpdating: cloudProviderUpdating)
@@ -187,7 +207,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		let components = URLComponents(url: credential.baseURL, resolvingAgainstBaseURL: false)
 		let allowHttpConnection = components?.scheme?.lowercased() == "http"
 		self.init(type: type,
-		          isEditing: true,
+		          mode: .editing,
 		          url: credential.baseURL.absoluteString,
 		          username: credential.username,
 		          password: credential.password,
@@ -200,7 +220,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	}
 
 	private init(type: WebDAVType,
-	             isEditing: Bool,
+	             mode: CredentialEditorMode,
 	             url: String,
 	             username: String,
 	             password: String,
@@ -211,7 +231,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	             validationHelper: TLSCertificateValidationHelping,
 	             cloudProviderUpdating: CloudProviderUpdating) {
 		self.type = type
-		self.isEditing = isEditing
+		self.mode = mode
 		self.url = url
 		self.username = username
 		self.password = password
@@ -224,7 +244,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	}
 
 	func saveAccount() {
-		saveAccount(detectsWrongPath: type == .custom && !isEditing)
+		saveAccount(detectsWrongPath: type == .custom && !mode.isEditing)
 	}
 
 	private func saveAccount(detectsWrongPath: Bool) {
@@ -302,6 +322,10 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 			}
 			var components = URLComponents(url: enteredURL, resolvingAgainstBaseURL: false)
 			components?.lowercaseScheme()
+			// A new login drops a fragment, because a base URL ending in `#/` resolves vault paths under its parent folder. An edit keeps the stored URL as is, because cloud-access-swift resolves the account's existing vault paths against it.
+			if !mode.isEditing {
+				components?.fragment = nil
+			}
 			baseURL = components?.url ?? enteredURL
 		}
 		if !allowHTTPConnection, baseURL.scheme?.lowercased() == "http" {
@@ -321,10 +345,13 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 				try await checkTLSCertificate(for: credential.baseURL, allowedCertificate: credential.allowedCertificate)
 			}
 			try await verifyCredential(credential)
+			if case let .repairing(vaultManager) = mode {
+				try await checkRepairTarget(credential: credential, vaultManager: vaultManager)
+			}
 			try credentialManager.saveCredentialToKeychain(credential)
 			return credential
 		} catch let WebDAVAuthenticatorKeychainError.credentialDuplicate(identifier) {
-			guard !isEditing else {
+			guard case .adding = mode else {
 				throw WebDAVAuthenticationError.credentialBelongsToAnotherAccount
 			}
 			let updatedCredential = WebDAVCredential(baseURL: credential.baseURL,
@@ -335,6 +362,14 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 			try credentialManager.saveCredentialToKeychain(updatedCredential)
 			return updatedCredential
 		}
+	}
+
+	private func checkRepairTarget(credential: WebDAVCredential, vaultManager: VaultManager) async throws {
+		guard try credentialManager.identifierOfOtherAccount(withSameLoginAs: credential) == nil else {
+			throw WebDAVAuthenticationError.credentialBelongsToAnotherAccount
+		}
+		let provider = try WebDAVCloudProvider(credential: credential)
+		try await vaultManager.checkLoginHoldsAccountVaults(accountUID: credential.identifier, provider: provider)
 	}
 
 	private func wrongPathState(for failedCredential: WebDAVCredential) async -> State {

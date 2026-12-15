@@ -7,6 +7,7 @@
 //
 
 import CocoaLumberjackSwift
+import CryptomatorCloudAccessCore
 import os
 import XCTest
 @testable import CryptomatorCommonCore
@@ -49,6 +50,27 @@ class CryptomatorKeychainTests: XCTestCase {
 
 	func testGetAsDataThrowingReturnsNilForMissingKey() throws {
 		XCTAssertNil(try keychain.getAsDataThrowing(UUID().uuidString))
+	}
+
+	func testCredentialDecodersReturnNilForMissingOrUndecodableItem() throws {
+		let undecodableKey = UUID().uuidString
+		try keychain.set(undecodableKey, value: Data("undecodable".utf8))
+		defer {
+			try? keychain.delete(undecodableKey)
+		}
+
+		XCTAssertNil(try keychain.getS3Credential(UUID().uuidString))
+		XCTAssertNil(try keychain.get(UUID().uuidString) as WebDAVCredential?)
+		XCTAssertNil(try keychain.getS3Credential(undecodableKey))
+		XCTAssertNil(try keychain.get(undecodableKey) as WebDAVCredential?)
+	}
+
+	func testCredentialDecodersThrowWhenKeychainCantBeRead() {
+		let keychainMock = CryptomatorKeychainMock()
+		keychainMock.getAsDataThrowingThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+
+		XCTAssertThrowsError(try keychainMock.getS3Credential("account"))
+		XCTAssertThrowsError(try keychainMock.get("account") as WebDAVCredential?)
 	}
 }
 

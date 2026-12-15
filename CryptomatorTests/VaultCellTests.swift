@@ -29,6 +29,18 @@ class VaultCellTests: XCTestCase {
 		XCTAssertEqual(.secondaryLabel, cell.detailTextLabel?.textColor)
 	}
 
+	func testCredentialMissingWarningTakesPrecedence() throws {
+		let vault = createVault(cloudProviderType: .webDAV(type: .custom))
+		vault.credentialMissing.value = true
+		vault.signInRequired.value = true
+		vault.relinkNeed.value = .folderNotFound
+		let cell = configuredCell(for: vault)
+		try assertWarning(LocalizedString.getValue("vaultList.cell.credentialMissing"), in: cell)
+
+		vault.credentialMissing.value = false
+		try assertWarning(LocalizedString.getValue("vaultList.cell.accountAccessDenied"), in: cell)
+	}
+
 	func testCredentialProviderShowsAccessDeniedWarning() throws {
 		let vault = createVault(cloudProviderType: .webDAV(type: .custom))
 		vault.signInRequired.value = true

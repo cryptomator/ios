@@ -31,6 +31,7 @@ class VaultDetailViewModelTests: XCTestCase {
 		try CryptomatorDatabase.migrator.migrate(inMemoryDB)
 		database = inMemoryDB
 		vaultManagerMock = VaultManagerMock()
+		vaultManagerMock.credentialMissingForVaultUIDReturnValue = false
 		signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
 		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
 		masterkey = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64))
@@ -198,6 +199,75 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	// MARK: - Missing Credential
+
+	func testMissingCredentialOffersEditAccountWithItsFooter() throws {
+		vaultInfo = try createVaultInfo(cloudProviderType: .webDAV(type: .custom))
+		vaultInfo.credentialMissing.value = true
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			XCTAssertEqual(["editAccount"], actions(viewModel, in: 0))
+			XCTAssertEqual(String(format: LocalizedString.getValue("vaultDetail.signIn.credentialMissing.footer"), CloudProviderType.webDAV(type: .custom).localizedString()), try footerTitle(viewModel, in: 0))
+		}
+	}
+
+	func testRefreshVaultStatusAndRecoveryUpdateMissingCredential() async throws {
+		vaultInfo = try createVaultInfo(cloudProviderType: .webDAV(type: .custom))
+		let fileProviderConnectorMock = FileProviderConnectorMock()
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+		try await withDependencies {
+			$0.database = database
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			let viewModel = createViewModel()
+			XCTAssertFalse(allActions(viewModel).contains("editAccount"))
+
+			vaultManagerMock.credentialMissingForVaultUIDReturnValue = true
+			try await viewModel.refreshVaultStatus()
+			XCTAssertEqual(["editAccount"], actions(viewModel, in: 0))
+
+			vaultManagerMock.credentialMissingForVaultUIDReturnValue = false
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: vaultInfo.delegateAccountUID)
+			XCTAssertFalse(allActions(viewModel).contains("editAccount"))
+		}
+	}
+
+	func testMissingCredentialChangeReloadsWhileSignInStaysRequired() throws {
+		vaultInfo = try createVaultInfo(cloudProviderType: .webDAV(type: .custom))
+		vaultInfo.signInRequired.value = true
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = true
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			var sectionsDidChangeCount = 0
+			let subscriber = viewModel.sectionsDidChange.sink { sectionsDidChangeCount += 1 }
+
+			vaultManagerMock.credentialMissingForVaultUIDReturnValue = true
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: vaultInfo.delegateAccountUID)
+
+			XCTAssertEqual(1, sectionsDidChangeCount)
+			XCTAssertEqual(["editAccount"], actions(viewModel, in: 0))
+			XCTAssertEqual(String(format: LocalizedString.getValue("vaultDetail.signIn.credentialMissing.footer"), CloudProviderType.webDAV(type: .custom).localizedString()), try footerTitle(viewModel, in: 0))
+			subscriber.cancel()
+		}
+	}
+
+	func testInfoFooterOmitsLoginWhileCredentialIsMissing() throws {
+		vaultInfo = try createVaultInfo(cloudProviderType: .s3(type: .custom))
+		let accountUID = vaultInfo.delegateAccountUID
+		try database.write { db in
+			try S3DisplayName(id: accountUID, displayName: "Stored Display Name").insert(db)
+		}
+		vaultInfo.credentialMissing.value = true
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			XCTAssertFalse(try infoFooterText(viewModel).contains("Stored Display Name"))
+
+			vaultManagerMock.credentialMissingForVaultUIDReturnValue = false
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: accountUID)
+			XCTAssert(try infoFooterText(viewModel).contains("Stored Display Name"))
+		}
+	}
+
 	func testSettledRecoveryLockShowsThisVaultLockedOnlyOnSuccess() throws {
 		vaultInfo.vaultIsUnlocked.value = true
 		try withTestDatabase {
@@ -281,6 +351,11 @@ class VaultDetailViewModelTests: XCTestCase {
 
 	private func allActions(_ viewModel: VaultDetailViewModel) -> [String] {
 		return (0 ..< viewModel.numberOfSections).flatMap { actions(viewModel, in: $0) }
+	}
+
+	private func infoFooterText(_ viewModel: VaultDetailViewModel) throws -> String {
+		let footer = try XCTUnwrap((0 ..< viewModel.numberOfSections).lazy.compactMap { viewModel.footerViewModel(for: $0) as? VaultDetailInfoFooterViewModel }.first)
+		return footer.attributedText.value.string
 	}
 
 	private func footerTitle(_ viewModel: VaultDetailViewModel, in section: Int) throws -> String? {

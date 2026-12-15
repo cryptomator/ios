@@ -414,6 +414,50 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 		providerShouldUpdateForVaultUIDReceivedInvocations.append(vaultUID)
 		providerShouldUpdateForVaultUIDClosure?(vaultUID)
 	}
+
+	// MARK: - credentialMissing
+
+	var credentialMissingForVaultUIDCallsCount = 0
+	var credentialMissingForVaultUIDCalled: Bool {
+		credentialMissingForVaultUIDCallsCount > 0
+	}
+
+	var credentialMissingForVaultUIDReceivedVaultUID: String?
+	var credentialMissingForVaultUIDReceivedInvocations: [String] = []
+	var credentialMissingForVaultUIDReturnValue: Bool!
+	var credentialMissingForVaultUIDClosure: ((String) -> Bool)?
+
+	func credentialMissing(forVaultUID vaultUID: String) -> Bool {
+		credentialMissingForVaultUIDCallsCount += 1
+		credentialMissingForVaultUIDReceivedVaultUID = vaultUID
+		credentialMissingForVaultUIDReceivedInvocations.append(vaultUID)
+		if let credentialMissingForVaultUIDClosure = credentialMissingForVaultUIDClosure {
+			return credentialMissingForVaultUIDClosure(vaultUID)
+		}
+		return credentialMissingForVaultUIDReturnValue
+	}
+
+	// MARK: - checkLoginHoldsAccountVaults
+
+	var checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError: Error?
+	var checkLoginHoldsAccountVaultsAccountUIDProviderCallsCount = 0
+	var checkLoginHoldsAccountVaultsAccountUIDProviderCalled: Bool {
+		checkLoginHoldsAccountVaultsAccountUIDProviderCallsCount > 0
+	}
+
+	var checkLoginHoldsAccountVaultsAccountUIDProviderReceivedArguments: (accountUID: String, provider: CloudProvider)?
+	var checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations: [(accountUID: String, provider: CloudProvider)] = []
+	var checkLoginHoldsAccountVaultsAccountUIDProviderClosure: ((String, CloudProvider) async throws -> Void)?
+
+	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
+		if let error = checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError {
+			throw error
+		}
+		checkLoginHoldsAccountVaultsAccountUIDProviderCallsCount += 1
+		checkLoginHoldsAccountVaultsAccountUIDProviderReceivedArguments = (accountUID: accountUID, provider: provider)
+		checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.append((accountUID: accountUID, provider: provider))
+		try await checkLoginHoldsAccountVaultsAccountUIDProviderClosure?(accountUID, provider)
+	}
 }
 
 // swiftlint: enable all
