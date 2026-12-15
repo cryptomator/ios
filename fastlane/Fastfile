@@ -3,12 +3,21 @@ fastlane_version("2.232.2")
 default_platform(:ios)
 
 PROJECT_PATH = "../Cryptomator.xcodeproj/project.xcproj"
+LANES_WITHOUT_APP_STORE_CONNECT = [:apply_config, :create_screenshots, :test]
 
 def marketing_version
   File.read(PROJECT_PATH)[/"MARKETING_VERSION": "([^"]+)"/, 1]
 end
 
 platform :ios do
+  before_all do |lane|
+    next if LANES_WITHOUT_APP_STORE_CONNECT.include?(lane)
+    ensure_env_vars(
+      env_vars: ['APP_STORE_CONNECT_API_KEY_ISSUER_ID', 'APP_STORE_CONNECT_API_KEY_KEY_FILEPATH', 'APP_STORE_CONNECT_API_KEY_KEY_ID']
+    )
+    app_store_connect_api_key
+  end
+
   desc "Sync certificates and provisioning profiles for all targets"
   desc "Requires --env to be set to 'freemium' or 'premium'"
   lane :sync_certificates do
