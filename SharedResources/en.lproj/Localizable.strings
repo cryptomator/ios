@@ -434,10 +434,10 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "This address is not a WebDAV folder. Check the address, or choose your provider from the WebDAV services in the list of cloud services.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "If two-factor authentication is enabled, create an app password and use it instead of your account password.";
 "webDAVAuthentication.hint.disroot" = "Use your Disroot username, or your email address if you use your own domain. If two-factor authentication is enabled, create an app password and use it instead of your account password.";
-"webDAVAuthentication.hint.hiDriveIONOS" = "If two-factor authentication is enabled, append the current one-time code to your password. The code is valid for 30 minutes.";
-"webDAVAuthentication.hint.hiDriveStrato" = "If two-factor authentication is enabled, append the current one-time code to your password. The code is valid for 60 minutes.";
-"webDAVAuthentication.hint.icedrive" = "WebDAV requires a paid plan. Use the WebDAV access key from your Icedrive account as password.";
-"webDAVAuthentication.hint.kDrive" = "WebDAV isn't available on the free plan.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "If two-factor authentication is enabled, append a colon and the current one-time code to your password, e.g. password:123456. The code is valid for 30 minutes.";
+"webDAVAuthentication.hint.hiDriveStrato" = "If two-factor authentication is enabled, append a colon and the current one-time code to your password, e.g. password:123456. The code expires after 60 minutes of inactivity.";
+"webDAVAuthentication.hint.icedrive" = "Icedrive no longer offers WebDAV to new users. If your account still has WebDAV access, use the WebDAV access key from your Icedrive account as password.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV isn't available with kSuite Free, kSuite Standard, my kSuite, or my kSuite+.";
 "webDAVAuthentication.hint.koofr" = "Create an app password in your Koofr account and use it instead of your account password.";
 "webDAVAuthentication.hint.magentaCloud" = "Create a WebDAV protocol password in your MagentaCLOUD settings and use it instead of your account password.";
 "webDAVAuthentication.hint.openCloud" = "Create an app token under Settings > App Tokens and use it as password. You find the space ID in the info panel of the space.";
