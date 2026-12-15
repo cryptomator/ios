@@ -354,10 +354,6 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Cette adresse n'est pas un dossier WebDAV. Vérifiez l'adresse ou choisissez votre fournisseur parmi les services WebDAV, dans la liste des services cloud.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
 "webDAVAuthentication.hint.disroot" = "Utilisez votre nom d'utilisateur Disroot, ou votre adresse e-mail si vous utilisez votre propre domaine. Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
-"webDAVAuthentication.hint.hiDriveIONOS" = "Si l'authentification à deux facteurs est activée, ajoutez le code à usage unique actuel à votre mot de passe. Le code est valide pendant 30 minutes.";
-"webDAVAuthentication.hint.hiDriveStrato" = "Si l'authentification à deux facteurs est activée, ajoutez le code à usage unique actuel à votre mot de passe. Le code est valide pendant 60 minutes.";
-"webDAVAuthentication.hint.icedrive" = "WebDAV nécessite une offre payante. Utilisez la clé d'accès WebDAV de votre compte Icedrive comme mot de passe.";
-"webDAVAuthentication.hint.kDrive" = "WebDAV n'est pas disponible sur l'offre gratuite.";
 "webDAVAuthentication.hint.koofr" = "Créez un mot de passe d'application dans votre compte Koofr et utilisez-le à la place du mot de passe de votre compte.";
 "webDAVAuthentication.hint.magentaCloud" = "Créez un mot de passe de protocole WebDAV dans vos paramètres MagentaCLOUD et utilisez-le à la place du mot de passe de votre compte.";
 "webDAVAuthentication.hint.openCloud" = "Créez un jeton d'application dans Paramètres > Jetons d'application et utilisez-le comme mot de passe. Vous trouverez l'ID de l'espace dans le panneau d'information de l'espace.";
