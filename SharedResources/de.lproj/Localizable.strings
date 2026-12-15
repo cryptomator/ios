@@ -98,8 +98,6 @@
 "cloudProvider.error.noInternetConnection" = "Für diesen Vorgang wird eine Internetverbindung benötigt.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "„%@“ wurde während des Hochladens geändert. Bitte versuche es erneut.";
 
-"cloudProviderAccount.error.accountNotFound" = "Die Zugangsdaten für diesen Account konnten nicht gefunden werden. Logge dich aus und melde dich erneut an.";
-
 "cloudProviderType.localFileSystem" = "Anderer Speicher-Anbieter";
 "cloudProviderType.sharePoint.secondary" = "inkl. Microsoft Teams";
 
@@ -112,6 +110,9 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Das für %@ gespeicherte Passwort ist falsch. Bitte versuche es erneut und gib dein Passwort ein, um %@ wieder zu aktivieren.";
 "fileProvider.error.defaultLock.title" = "Entsperren erforderlich";
 "fileProvider.error.defaultLock.message" = "Um auf den Inhalt deines Tresors zuzugreifen und ihn anzuzeigen, muss dieser entsperrt werden.";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator hat keinen Zugriff mehr auf den Ordner deines Tresors „%@“. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+"fileProvider.error.vaultFolderNotFound.text" = "Der Ordner deines Tresors „%@“ wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+"fileProvider.error.hubVaultFolderNotFound.text" = "Der Ordner deines Hub-Tresors „%@“ wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Öffne Cryptomator, entferne den Tresor aus der Tresorliste und füge ihn von seinem neuen Speicherort aus erneut hinzu.";
 "fileProvider.error.unlockButton" = "Entsperren";
 "fileProvider.clearFileFromCache.title" = "Datei aus Cache löschen";
 "fileProvider.clearFileFromCache.message" = "Dies entfernt nur die lokale Datei von deinem Gerät und löscht nicht die Datei in der Cloud.";
@@ -176,6 +177,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Der ausgewählte Ordner ist kein Tresor. Bitte versuche es erneut mit einem anderen Ordner.";
 "localFileSystemAuthentication.info.footer" = "Speicher-Anbieter, die ausgegraut sind, unterstützen keine „Ordnerauswahl“. Dies ist keine Einschränkung von Cryptomator.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator hat keinen Zugriff mehr auf den Tresorordner. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+
 "maintenanceModeError.runningCloudTask" = "Der Vorgang kann nicht durchgeführt werden, da zuerst andere Hintergrundprozesse für diesen Tresor beendet werden müssen. Bitte versuche es später erneut.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Die notwendigen Berechtigungen für den Zugriff auf die Ressourcen konnten nicht abgerufen werden. Bitte versuche es mit einem anderen Konto erneut.";
@@ -189,7 +192,9 @@
 "onboarding.button.continue" = "Weiter";
 
 "purchase.beginFreeTrial.alert.title" = "Testversion freigeschaltet";
+"purchase.beginFreeTrial.alert.message" = "Du kannst jetzt die Vollversion von Cryptomator bis zum %@ nutzen. Das ist kein Abonnement: Die Testversion endet automatisch, und es entstehen keine Kosten. Danach bleiben deine Tresore im Lesemodus verfügbar.";
 "purchase.expiredTrial" = "Deine Testversion ist abgelaufen.";
+"purchase.footer.platformInfo" = "Schaltet Cryptomator auf deinem iPhone und iPad frei.";
 "purchase.footer.privacyPolicy" = "Datenschutzerklärung";
 "purchase.footer.termsOfUse" = "Nutzungsbedingungen";
 "purchase.header.feature.familySharing" = "Familienfreigabe";
@@ -203,6 +208,7 @@
 "purchase.product.trial" = "30-Tage-Testversion";
 "purchase.product.trial.expirationDate" = "Ablaufdatum: %@";
 "purchase.product.trial.duration" = "für 30 Tage";
+"purchase.product.trial.hint" = "Teste alle Funktionen unverbindlich.";
 "purchase.product.yearlySubscription" = "Jahresabonnement";
 "purchase.product.yearlySubscription.duration" = "jährlich";
 "purchase.readOnlyMode.alert.title" = "Schreibgeschützter Modus";
@@ -227,6 +233,11 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Lebenslange Lizenz aktiviert";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Um zukünftige Abonnementgebühren zu vermeiden, kündige bitte dein Jahresabonnement.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement verwalten";
+
+"relinkVault.detectedVault.relink" = "Diesen Ordner verknüpfen";
+"relinkVault.detectedVault.text" = "Cryptomator hat den Tresor „%@“ erkannt.\nMöchtest du deinen Tresor mit diesem Ordner verknüpfen?";
+"relinkVault.error.differentVault" = "Der ausgewählte Ordner enthält einen anderen Tresor. Um ihn zu verwenden, entferne diesen Tresor aus der Tresorliste und füge den anderen Tresor hinzu.";
+"relinkVault.progress" = "Wird verknüpft …";
 
 "settings.title" = "Einstellungen";
 "settings.aboutCryptomator" = "Über Cryptomator";
@@ -331,6 +342,7 @@
 "vaultDetail.button.changeVaultPassword" = "Passwort ändern";
 "vaultDetail.button.lock" = "Jetzt sperren";
 "vaultDetail.button.moveVault" = "Verschieben";
+"vaultDetail.button.relinkVault" = "Tresorordner auswählen";
 "vaultDetail.button.removeVault" = "Aus Tresorliste entfernen";
 "vaultDetail.button.renameVault" = "Umbenennen";
 "vaultDetail.button.shareVault" = "Tresor teilen";
@@ -349,6 +361,9 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "Der Tresor wurde verschoben, einige Dateien konnten jedoch nicht aus „%@“ entfernt werden. Du kannst diesen Ordner in deinem Cloud-Speicher löschen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator hat an diesem Ort einen bestehenden Tresor erkannt.\nUm deinen Tresor zu verschieben, gehe bitte zurück und wähle einen anderen Ordner.";
 "vaultDetail.moveVault.progress" = "Tresor wird verschoben …";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator hat keinen Zugriff mehr auf den Tresorordner. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Wähle den Tresorordner erneut aus, um wieder auf deinen Tresor zuzugreifen.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "Der Tresorordner wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Wähle den Tresorordner an seinem aktuellen Speicherort aus, um wieder auf deinen Tresor zuzugreifen.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Der Tresorordner wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Um wieder auf diesen Hub-Tresor zuzugreifen, entferne ihn aus der Tresorliste und füge ihn von seinem neuen Speicherort aus erneut hinzu.";
 "vaultDetail.removeVault.footer" = "Dadurch wird nur der Tresor aus der Tresorliste entfernt und keine verschlüsselten Daten gelöscht.";
 "vaultDetail.renameVault.progress" = "Tresor wird umbenannt …";
 "vaultDetail.unlocked.footer" = "Dein Tresor ist in der App „Dateien“ zurzeit entsperrt.";
@@ -358,6 +373,7 @@
 "vaultList.emptyList.message" = "Tipp hier, um einen Tresor hinzuzufügen";
 "vaultList.remove.alert.title" = "Tresor entfernen?";
 "vaultList.remove.alert.message" = "Dadurch wird nur der Tresor aus der Tresorliste entfernt. Es werden keine verschlüsselten Daten gelöscht. Du kannst den Tresor später wieder hinzufügen.";
+"vaultList.cell.vaultFolderNotFound" = "Tresorordner nicht gefunden";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Tresorkonfiguration wird nicht unterstützt. Bitte stelle sicher, dass du die neueste Version von Cryptomator verwendest.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Tresorversion %ld wird nicht unterstützt. Dieser Tresor wurde mit einer älteren oder neueren Version von Cryptomator erstellt.";
