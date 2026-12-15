@@ -103,8 +103,6 @@
 "cloudProvider.error.noInternetConnection" = "Для этой операции требуется подключение к Интернету.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "В \"%@\" произошли изменения при отправке. Повторите попытку.";
 
-"cloudProviderAccount.error.accountNotFound" = "Не найдены данные для этой учётной записи. Выйдите и войдите снова.";
-
 "cloudProviderType.localFileSystem" = "Другой файловый провайдер";
 "cloudProviderType.sharePoint.secondary" = "вкл. Microsoft Teams";
 
