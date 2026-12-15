@@ -103,7 +103,9 @@
 "cloudProvider.error.noInternetConnection" = "Internetové pripojenie je potrebné k tejto operácii.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "Súbor „%@“ sa zmenil počas nahrávania. Skúste to znova.";
 
-"cloudProviderAccount.error.accountNotFound" = "Prihlasovacie údaje pre tento účet sa nepodarilo nájsť. Odhláste sa a znova sa prihláste.";
+"cloudProviderAccount.error.accountNotFound" = "Tento účet sa nepodarilo nájsť.";
+"cloudProviderAccount.error.credentialMissing" = "V tomto zariadení chýbajú prihlasovacie údaje pre tento účet. Upravte účet a zadajte ich znova.";
+"cloudProviderAccount.error.loginHoldsOtherVaults" = "Tieto prihlasovacie údaje neobsahujú trezory tohto účtu. Skontrolujte server a prihlasovacie údaje.";
 
 "cloudProviderType.localFileSystem" = "Iný súborový prehliadač";
 "cloudProviderType.sharePoint.secondary" = "vrátane Microsoft Teams";
@@ -117,6 +119,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Heslo ktoré bolo uložené pre %@ je nesprávne. Prosím skúste znovu a vložte Vaše heslo pre znovu povolenie %@.";
 "fileProvider.error.defaultLock.title" = "Odomknutie požadované";
 "fileProvider.error.defaultLock.message" = "K prístupu a videniu obsahu Vášho trezora, musí byť odomknutý.";
+"fileProvider.error.credentialMissing.text" = "Na tomto zariadení chýbajú prihlasovacie údaje pre účet vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Upraviť účet“.";
 "fileProvider.error.unauthorized.signIn.text" = "Prístup k vášmu trezoru „%@“ bol zamietnutý. Otvorte Cryptomator, vyberte trezor a klepnite na „Prihlásiť sa znova“ alebo „Upraviť účet“.";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator stratil prístup k priečinku vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "fileProvider.error.vaultFolderNotFound.text" = "Priečinok vášho trezoru „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
@@ -380,6 +383,7 @@
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Priečinok úložiska sa nenašiel. Možno bol presunutý alebo premenovaný. Ak chcete k tomuto úložisku Hubu znova získať prístup, odstráňte ho zo zoznamu úložiska a znova ho pridajte z nového umiestnenia.";
 "vaultDetail.removeVault.footer" = "Toto iba odstráni trezor zo zoznamu trezorov a nezmaže žiadne zakódované súbory.";
 "vaultDetail.renameVault.progress" = "Premenovanie…";
+"vaultDetail.signIn.credentialMissing.footer" = "Na tomto zariadení chýbajú prihlasovacie údaje pre tento %@ účet, napríklad po nastavení nového iPhonu. Upravte účet, aby ste k tomuto trezoru znova získali prístup.";
 "vaultDetail.signIn.editAccount.footer" = "%@ odmietol prístup k tomuto trezoru. Skontrolujte prihlasovacie údaje účtu pre prístup k tomuto trezoru v aplikácii Súbory.";
 "vaultDetail.signIn.reauthenticate.footer" = "Vaša relácia %@ vypršala. Prihláste sa znova s ​​rovnakým účtom, aby ste získali prístup k tomuto trezoru v aplikácii Súbory.";
 "vaultDetail.unlocked.footer" = "Váš trezor je aktuálne odomknutý v súborovej aplikácii.";
@@ -390,6 +394,7 @@
 "vaultList.remove.alert.title" = "Odstrániť trezor?";
 "vaultList.remove.alert.message" = "Toto len odstráni trezor zo zoznamu trezorov. Žiadne zašifrované dáta sa nezmažú. Môžte znovu pridať trezor v budúcnosti.";
 "vaultList.cell.accountAccessDenied" = "Prístup k účtu zamietnutý";
+"vaultList.cell.credentialMissing" = "Chýbajúce poverenia";
 "vaultList.cell.signInRequired" = "Vyžaduje sa prihlásenie";
 "vaultList.cell.vaultFolderNotFound" = "Priečinok trezora sa nenašiel";
 
