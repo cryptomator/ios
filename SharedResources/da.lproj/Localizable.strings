@@ -98,8 +98,6 @@
 "cloudProvider.error.noInternetConnection" = "Internetforbindelse er påkrævet for denne operation.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" ændret, mens den blev uploadet. Prøv venligst igen.";
 
-"cloudProviderAccount.error.accountNotFound" = "Oplysninger om denne konto kunne ikke findes. Log ud og log ind igen.";
-
 "cloudProviderType.localFileSystem" = "Andre fil-kilder";
 "cloudProviderType.sharePoint.secondary" = "inkl. Microsoft Teams";
 
