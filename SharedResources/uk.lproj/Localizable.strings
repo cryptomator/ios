@@ -103,8 +103,6 @@
 "cloudProvider.error.noInternetConnection" = "Для цієї операції потрібне з’єднання з інтернетом.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "Вміст «%@» змінився під час вивантаження. Спробуйте ще раз.";
 
-"cloudProviderAccount.error.accountNotFound" = "Не вдалося знайти облікові дані для цього облікового запису. Вийдіть і увійдіть знову.";
-
 "cloudProviderType.localFileSystem" = "Інший файловий провайдер";
 "cloudProviderType.sharePoint.secondary" = "включно з Microsoft Teams";
 
