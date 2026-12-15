@@ -99,6 +99,10 @@
 "cloudProvider.error.noInternetConnection" = "Internet verbinding nodig voor deze actie.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "\"%@\" wijzigde terwijl het werd geüpload. Probeer het opnieuw.";
 
+"cloudProviderAccount.error.accountNotFound" = "Dit account kon niet worden gevonden.";
+"cloudProviderAccount.error.credentialMissing" = "De inloggegevens voor dit account ontbreken op dit apparaat. Bewerk het account om ze opnieuw in te voeren.";
+"cloudProviderAccount.error.loginHoldsOtherVaults" = "Deze login bevat niet de kluizen van dit account. Controleer de server en inloggegevens.";
+
 "cloudProviderType.localFileSystem" = "Andere File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
 
@@ -111,6 +115,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Het wachtwoord dat is opgeslagen voor %@ is verkeerd. Probeer het opnieuw en voer uw wachtwoord in om %@ opnieuw in te schakelen.";
 "fileProvider.error.defaultLock.title" = "Ontgrendeling vereist";
 "fileProvider.error.defaultLock.message" = "Om toegang te krijgen tot de inhoud van je kluis, moet deze worden ontgrendeld.";
+"fileProvider.error.credentialMissing.text" = "De inloggegevens voor het account van je kluis \"%@\" ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Account bewerken\".";
 "fileProvider.error.unauthorized.signIn.text" = "Toegang tot je kluis \"%@\" werd geweigerd. Open Cryptomator, selecteer de kluis en tik op \"Opnieuw inloggen\" of \"Account bewerken\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator verloor de toegang tot de map van kluis \"%@\", bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 "fileProvider.error.vaultFolderNotFound.text" = "De map van je kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
@@ -383,6 +388,7 @@
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Om weer toegang te krijgen tot deze Hub kluis, verwijder deze uit de lijst en voeg deze opnieuw toe vanaf de nieuwe locatie.";
 "vaultDetail.removeVault.footer" = "Dit verwijdert alleen de kluis uit de lijst en verwijdert geen versleutelde bestanden.";
 "vaultDetail.renameVault.progress" = "Naam wijzigen…";
+"vaultDetail.signIn.credentialMissing.footer" = "De inloggegevens voor dit %@ account ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Bewerk het account om weer toegang te krijgen tot deze kluis.";
 "vaultDetail.signIn.editAccount.footer" = "%@ heeft de toegang tot deze kluis geweigerd. Controleer de inloggegevens om deze kluis in de Bestanden app te bekijken.";
 "vaultDetail.signIn.reauthenticate.footer" = "Je %@ sessie is verlopen. Log opnieuw in met hetzelfde account om toegang te krijgen tot deze kluis in de Bestanden app.";
 "vaultDetail.unlocked.footer" = "Je kluis is momenteel ontgrendeld in de Bestandenapp.";
@@ -393,6 +399,7 @@
 "vaultList.remove.alert.title" = "Verwijder Kluis?";
 "vaultList.remove.alert.message" = "Dit verwijdert alleen de kluis uit de lijst. Er worden geen versleutelde gegevens verwijderd. U kunt de kluis later opnieuw toevoegen.";
 "vaultList.cell.accountAccessDenied" = "Toegang tot account geweigerd";
+"vaultList.cell.credentialMissing" = "Inloggegevens ontbreken";
 "vaultList.cell.signInRequired" = "Aanmelden vereist";
 "vaultList.cell.vaultFolderNotFound" = "Kluismap niet gevonden";
 
@@ -405,10 +412,10 @@
 "webDAVAuthentication.contract" = "Contract";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Als tweestapsverificatie is ingeschakeld, maak dan een app-wachtwoord aan en gebruik het in plaats van je accountwachtwoord.";
 "webDAVAuthentication.hint.disroot" = "Gebruik je Disroot gebruikersnaam of je e-mailadres als je je eigen domein gebruikt. Als tweestapsverificatie is ingeschakeld, maak dan een app-wachtwoord aan en gebruik het in plaats van je accountwachtwoord.";
-"webDAVAuthentication.hint.hiDriveIONOS" = "Als tweestapsverificatie is ingeschakeld, voeg dan de huidige eenmalige code toe aan je wachtwoord. De code is 30 minuten geldig.";
-"webDAVAuthentication.hint.hiDriveStrato" = "Als tweestapsverificatie is ingeschakeld, voeg dan de huidige eenmalige code toe aan je wachtwoord. De code is 60 minuten geldig.";
-"webDAVAuthentication.hint.icedrive" = "WebDAV vereist een betaald abonnement. Gebruik de WebDAV toegangssleutel van uw Icedrive account als wachtwoord.";
-"webDAVAuthentication.hint.kDrive" = "WebDAV is niet beschikbaar bij het gratis abonnement.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Als tweestapsverificatie is ingeschakeld, voeg dan een dubbele punt en de huidige eenmalige code toe aan je wachtwoord, bijv. wachtwoord:123456. De code is 30 minuten geldig.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Als tweestapsverificatie is ingeschakeld, voeg dan een dubbele punt en de huidige eenmalige code toe aan je wachtwoord, bijv. wachtwoord:123456. De code verloopt na 60 minuten inactiviteit.";
+"webDAVAuthentication.hint.icedrive" = "Icedrive biedt niet langer WebDAV aan voor nieuwe gebruikers. Als uw account nog steeds WebDAV toegang heeft, gebruik dan de WebDAV toegangssleutel uit uw Icedrive account als wachtwoord.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV is niet beschikbaar met kSuite Free, kSuite Standard, mijn kSuite, of mijn kSuite+.";
 "webDAVAuthentication.hint.koofr" = "Maak een app-wachtwoord in uw Koofr account en gebruik het in plaats van uw accountwachtwoord.";
 "webDAVAuthentication.hint.magentaCloud" = "Maak een WebDAV protocol wachtwoord in uw MagentaCLOUD instellingen en gebruik het in plaats van uw account wachtwoord.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS gebruiken?";
