@@ -358,10 +358,6 @@
 "webDAVAuthentication.contract" = "Szerződés";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Ha a kétfaktoros hitelesítés engedélyezve van, hozzon létre egy alkalmazásjelszót, és használja azt a fiókja jelszava helyett.";
 "webDAVAuthentication.hint.disroot" = "Használja a Disroot felhasználónevét vagy az e-mail címét, ha saját domaint használ. Ha a kétfaktoros hitelesítés engedélyezve van, hozzon létre egy alkalmazásjelszót, és használja azt a fiókja jelszava helyett.";
-"webDAVAuthentication.hint.hiDriveIONOS" = "Ha a kétfaktoros hitelesítés engedélyezve van, fűzze hozzá az aktuális egyszeri kódot a jelszavához. A kód 30 percig érvényes.";
-"webDAVAuthentication.hint.hiDriveStrato" = "Ha a kétfaktoros hitelesítés engedélyezve van, fűzze hozzá az aktuális egyszeri kódot a jelszavához. A kód 60 percig érvényes.";
-"webDAVAuthentication.hint.icedrive" = "A WebDAV fizetős csomagot igényel. Használja az Icedrive-fiók WebDAV hozzáférési kulcsát jelszóként.";
-"webDAVAuthentication.hint.kDrive" = "WebDAV nem érhető az ingyenes fiókhoz.";
 "webDAVAuthentication.hint.koofr" = "Hozzon létre egy alkalmazásjelszót a Koofr-fiókjában, és használja azt a fiók jelszava helyett.";
 "webDAVAuthentication.hint.magentaCloud" = "Hozzon létre egy WebDAV protokoll jelszót a MagentaCLOUD beállításaiban, és használja azt a fiók jelszava helyett.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS használata";
