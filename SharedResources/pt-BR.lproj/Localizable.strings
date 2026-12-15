@@ -16,7 +16,6 @@
 "common.button.create" = "Criar";
 "common.button.createFolder" = "Criar pasta";
 "common.button.done" = "Concluído";
-"common.button.download" = "Baixar";
 "common.button.edit" = "Editar";
 "common.button.enable" = "Ativar";
 "common.button.next" = "Próximo";
@@ -36,8 +35,10 @@
 
 "accountList.header.title" = "Autenticações";
 "accountList.emptyList.message" = "Toque aqui para adicionar uma conta";
+"accountList.missingCredential" = "Faltam credenciais";
 "accountList.signOut.alert.title" = "Remover cofres associados?";
 "accountList.signOut.alert.message" = "Ao sair, todos os cofres associados serão removidos da lista de cofre. Nenhum dado criptografado será apagado. Você pode fazer login novamente e adicionar os cofres em outro momento.";
+"accountList.signOut.error.cleanupFailed" = "Ao encerrar a sessão, a conta e seus cofres não são removidos completamente. Saia novamente para finalizar.";
 
 "addVault.title" = "Adicionar cofre";
 "addVault.createNewVault.title" = "Criar novo cofre";
@@ -69,11 +70,15 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Senha atual incorreta. Tente novamente.";
 "changePassword.header.currentPassword.title" = "Digite a senha atual.";
 "changePassword.header.newPassword.title" = "Digite uma nova senha.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirme a nova senha.";
 "changePassword.progress" = "Alterando a senha…";
+
+"chooseCloud.section.moreCloudServices" = "Mais serviços em nuvem";
+"chooseCloud.section.s3Services" = "Serviços S3";
+"chooseCloud.section.webDAVServices" = "Serviços WebDAV";
+"chooseCloud.section.yourServices" = "Seu serviços";
 
 "chooseFolder.emptyFolder.footer" = "A pasta está vazia";
 "chooseFolder.createNewFolder.header.title" = "Escolha um nome para a pasta.";
@@ -81,6 +86,8 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "O nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criando a pasta…";
 
+"cloudProvider.error.deletionIncomplete" = "Não foi possível apagar completamente \"%@\".";
+"cloudProvider.error.invalidPath" = "\"%@\" não é um caminho válido.";
 "cloudProvider.error.itemNotFound" = "\"%@\" não encontrado.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
@@ -106,7 +113,9 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A senha salva em %@ está incorreta. Tente novamente e digite sua senha para reativar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para acessar e mostrar o conteúdo do seu cofre, é preciso desbloqueá-lo.";
-"fileprovider.error.unauthorized.text" = "O acesso ao seu cofre \"%@\" foi negado. Abra o aplicativo principal para verificar sua conexão e autenticar novamente, se necessário.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Uma pasta não pode ser movida para dentro dela mesma ou para uma de suas subpastas.";
+"fileProvider.error.moveLeftoverLock" = "\"%@\" não pode ser apagado porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Apagar pastas pode acabar apagando os arquivos da pasta que foi movida. Abra o cofre no Cryptomator para saber o que fazer.";
+"fileProvider.error.moveLeftoverLock.move" = "\"%@\" não pode ser renomeado ou movido porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Alterar pastas pode apagar os arquivos da pasta movida. Abra o cofre no Cryptomator para saber o que fazer.";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Limpar arquivos em cache";
 "fileProvider.clearFileFromCache.message" = "Isso remove apenas o arquivo local do dispositivo e não apaga o arquivo na nuvem.";
@@ -182,6 +191,7 @@
 
 "purchase.beginFreeTrial.alert.title" = "Período de teste desbloqueado";
 "purchase.expiredTrial" = "Seu período experimental expirou.";
+"purchase.footer.platformInfo" = "Desbloqueia o Cryptomator no seu iPhone e iPad.";
 "purchase.footer.privacyPolicy" = "Política de Privacidade";
 "purchase.footer.termsOfUse" = "Termos de Uso";
 "purchase.header.feature.familySharing" = "Compartilhamento familiar";
@@ -195,6 +205,7 @@
 "purchase.product.trial" = "Experimente por 30 dias";
 "purchase.product.trial.expirationDate" = "Expira em: %@";
 "purchase.product.trial.duration" = "por 30 dias";
+"purchase.product.trial.hint" = "Experimente todos os recursos sem riscos.";
 "purchase.product.yearlySubscription" = "Assinatura anual";
 "purchase.product.yearlySubscription.duration" = "anualmente";
 "purchase.readOnlyMode.alert.title" = "Modo somente de leitura";
@@ -204,7 +215,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Agora você pode usar a versão completa do Cryptomator por um tempo limitado. Seu período de teste expira em %@. Após isso, seus cofres ainda estarão acessíveis, mas somente para leitura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restaurada com sucesso";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Adquira a versão completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Não foi possível encontrar uma versão completa adquirida anteriormente para ser restaurada. Tente outra opção.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Elegível para atualização";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Parece que você está tentando atualizar a partir de uma versão anterior do Cryptomator. Nesse caso, selecione a opção \"promoção de atualização\".";
 "purchase.retry.button" = "Tentar novamente";
@@ -213,13 +223,15 @@
 "purchase.unlockedFullVersion.message" = "Agora você pode usar a versão completa do Cryptomator. Boa criptografia!";
 "purchase.unlockedFullVersion.title" = "Obrigado";
 "purchase.error.paymentNotAllowed" = "As compras no aplicativo não são permitidas neste dispositivo. Para ativá-las, verifique as configurações de tempo de uso em \"Restrições de Conteúdo e Privacidade\".";
-"purchase.error.unknown" = "Esta compra não está disponível na loja de aplicativos por um motivo desconhecido. Tente novamente mais tarde.\n\nSe este erro persistir, tente reiniciar seu dispositivo ou fazer sair da conta e retornar ao seu Apple ID nas configurações do iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Você tem uma assinatura ativa";
 "purchase.lifetime.hasSubscription.alert.message" = "Após comprar uma licença vitalícia, você precisará cancelar a sua assinatura anual para evitar cobrança dupla.";
 "purchase.lifetime.hasSubscription.hint" = "Cancele a sua assinatura após a compra para evitar cobranças duplas.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Licença vitalícia ativada";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Para interromper futuras cobranças de assinatura, cancele a sua assinatura anual.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gerenciar assinatura";
+
+"relinkVault.detectedVault.relink" = "Vincular esta pasta";
+"relinkVault.progress" = "Vinculando…";
 
 "settings.title" = "Configurações";
 "settings.aboutCryptomator" = "Sobre o Cryptomator";
@@ -282,6 +294,11 @@
 "s3Authentication.existingBucket" = "Bucket existente";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Região";
+"s3Authentication.server" = "Endereço do Servidor";
+"s3Authentication.accountID" = "ID da conta";
+"s3Authentication.endpointName" = "Nome do Endpoint";
+"s3Authentication.otherChoice" = "Outros…";
+"s3Authentication.example" = "p. ex.: %@";
 "s3Authentication.error.invalidCredentials" = "Credenciais inválidas.";
 "s3Authentication.error.invalidEndpoint" = "O endpoint fornecido é diferente do formato de uma URL.";
 
@@ -295,6 +312,7 @@
 "unlockVault.button.unlock" = "Desbloquear";
 "unlockVault.button.unlockVia" = "Desbloquear por %@";
 "unlockVault.password.footer" = "Digite a senha para \"%@\".";
+"unlockVault.error.incorrectPassword" = "Senha incorreta. Tente novamente.";
 "unlockVault.enableBiometricalUnlock.switch" = "Ativar %@";
 "unlockVault.enableBiometricalUnlock.footer" = "Você pode desbloquear o seu cofre via %@ ao invés de usar a sua senha.";
 "unlockVault.evaluatePolicy.reason" = "Desbloqueie seu cofre";
@@ -307,7 +325,7 @@
 
 "upgrade.title" = "Promoção de Atualização";
 "upgrade.notEligible.alert.title" = "Falha ao atualizar";
-"upgrade.notEligible.alert.message" = "O Cryptomator não detectou uma versão anterior instalada em seu dispositivo. Caso a tenha adquirido, baixe-a novamente na loja de aplicativos e tente novamente.";
+"upgrade.notEligible.alert.contactSupport" = "Contatar o suporte";
 "upgrade.info" = "Obrigado por confiar no Cryptomator desde a primeira versão. Como um usuário leal, você esta elegível a receber uma melhoria gratuita.";
 
 "urlSession.error.httpError.401" = "Nome de usuário e/ou senha inválidos.";
@@ -322,11 +340,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Você já adicionou este cofre.";
 
 "vaultDetail.button.changeVaultPassword" = "Mudar a senha";
+"vaultDetail.button.editAccount" = "Editar conta";
 "vaultDetail.button.lock" = "Bloquear agora";
 "vaultDetail.button.moveVault" = "Mover";
+"vaultDetail.button.relinkVault" = "Localizar pasta do cofre";
 "vaultDetail.button.removeVault" = "Remover da lista de cofres";
 "vaultDetail.button.renameVault" = "Renomear";
 "vaultDetail.button.shareVault" = "Compartilhar cofre";
+"vaultDetail.button.signInAgain" = "Inicie sessão novamente";
 "vaultDetail.shareVault.footer" = "Colabore com segurança com sua equipe usando o Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Escolha uma senha forte para o seu cofre que apenas você saiba dela e guarde-a em um local seguro.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ao ativar o %@, a senha do seu cofre será armazenada nas Chaves do iCloud.";
@@ -338,6 +359,11 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "O desbloqueio será obrigatório quando seu cofre estiver inativo por %@.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Não será necessário desbloquear, a menos que o cofre seja bloqueado manualmente.";
 "vaultDetail.locked.footer" = "Seu cofre ainda está bloqueado.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Verificar novamente";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. A verificação não foi concluída. Tente novamente quando estiver online.";
+"vaultDetail.moveLeftovers.footer.locked" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator verificará na próxima vez que você desbloquear o cofre.";
+"vaultDetail.moveLeftovers.footer.paused" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator remove assim que conseguir verificar a mudança.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Apagar, renomear e movimentar pastas neste cofre está pausado porque um movimento anterior pode ter deixado arquivos presos na nuvem. O Cryptomator não pode remover por conta própria. Contate o Suporte do Cryptomator para receber ajuda.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "O Cryptomator detectou um cofre existente neste local.\nPara mover seu cofre, volte e escolha uma pasta diferente.";
 "vaultDetail.moveVault.progress" = "Movendo…";
 "vaultDetail.removeVault.footer" = "Isso apenas removerá o cofre da lista de cofres e não apagará nenhum arquivo criptografado.";
@@ -349,14 +375,28 @@
 "vaultList.emptyList.message" = "Clique aqui para adicionar um cofre";
 "vaultList.remove.alert.title" = "Remover cofre?";
 "vaultList.remove.alert.message" = "Isso apenas removerá o cofre da lista. Nenhum dado criptografado será excluído e depois você poderá adicioná-lo novamente.";
+"vaultList.cell.vaultFolderNotFound" = "Pasta do cofre não encontrada";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "A configuração do cofre é incompatível. Certifique-se de que você está executando a versão mais recente do Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "A versão %ld do cofre é incompatível. Este cofre foi criado com uma versão anterior ou mais recente do Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contrato";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Se a autenticação em duas etapas estiver ativada, crie uma senha para o aplicativo e use-a ao invés da senha da sua conta.";
+"webDAVAuthentication.hint.disroot" = "Use seu nome de usuário do Desroot ou seu endereço de e-mail se você usar seu próprio domínio. Se a autenticação em duas etapas estiver ativada, crie uma senha para o aplicativo e use-a ao invés da senha da sua conta.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Se a autenticação de dois fatores estiver ativada, anexe o código único atual à sua senha. O código é válido por 30 minutos.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Se a autenticação de dois fatores estiver ativada, anexe o código único atual à sua senha. O código é válido por 60 minutos.";
+"webDAVAuthentication.hint.icedrive" = "O WebDAV requer um plano pago. Use a chave de acesso WebDAV da sua conta Icedrive como senha.";
+"webDAVAuthentication.hint.kDrive" = "O WebDAV está indisponível no plano gratuito.";
+"webDAVAuthentication.hint.koofr" = "Crie uma senha do aplicativo na sua conta Koofr e use-a ao invés da senha da sua conta.";
+"webDAVAuthentication.hint.magentaCloud" = "Crie uma senha do protocolo WebDAV nas configurações do MagentaCLOUD e use-a ao invés da senha da sua conta.";
 "webDAVAuthentication.httpConnection.alert.title" = "Usar HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "O uso de HTTP não é seguro. Recomendamos que use o HTTPS no lugar. Se você está ciente dos riscos, pode continuar com o HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Mudar para HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Manter HTTP";
+"webDAVAuthentication.server" = "Endereço do Servidor";
+"webDAVAuthentication.spaceID" = "Space ID";
+"webDAVAuthentication.wrongPath.alert.message" = "Esse endereço pertence a um servidor %@, mas não é a pasta WebDAV do servidor. Deseja conectar-se à pasta WebDAV do servidor?";
+"webDAVAuthentication.wrongPath.alert.retry" = "Usar %@";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "O servidor parece ser incompatível com WebDAV. Verifique se você usou a URL correta.";
 "webDAVAuthenticator.error.untrustedCertificate" = "O certificado deste servidor não é confiável. Pode ser necessário adicionar novamente esta conexão WebDAV.";

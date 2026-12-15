@@ -16,7 +16,6 @@
 "common.button.create" = "Tạo";
 "common.button.createFolder" = "Tạo Thư mục";
 "common.button.done" = "Hoàn thành";
-"common.button.download" = "Tải xuống";
 "common.button.edit" = "Chỉnh sửa";
 "common.button.enable" = "Bật";
 "common.button.next" = "Tiếp";
@@ -60,7 +59,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Mật khẩu hiện tại sai. Vui lòng thử lại.";
 "changePassword.header.currentPassword.title" = "Nhập mật khẩu hiện tại.";
 "changePassword.header.newPassword.title" = "Nhập mật khẩu mới.";
 "changePassword.header.newPasswordConfirmation.title" = "Xác nhận mật khẩu mới.";
@@ -71,7 +69,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Tên thư mục";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Tên thư mục không được để trống.";
 "chooseFolder.createNewFolder.progress" = "Đang tạo thư mục…";
-
 "cloudProvider.error.itemNotFound" = "Không thể tìm thấy \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" đã tồn tại.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Thư mục mẹ \"%@\" không tồn tại.";
@@ -198,7 +195,6 @@
 "vaultList.header.title" = "Danh sách Vault";
 "vaultList.emptyList.message" = "Bấm vào đây để thêm vault";
 "vaultList.remove.alert.title" = "Xóa Vault?";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Dùng HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "Việc sử dụng HTTP không an toàn. Chúng tôi khuyên bạn nên sử dụng HTTPS để thay thế. Nếu bạn biết rủi ro, bạn có thể tiếp tục với HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Chuyển sang HTTPS";

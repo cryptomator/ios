@@ -16,7 +16,6 @@
 "common.button.create" = "สร้าง";
 "common.button.createFolder" = "สร้างโฟลเดอร์";
 "common.button.done" = "เสร็จสิ้น";
-"common.button.download" = "ดาวน์โหลด";
 "common.button.edit" = "แก้ไข";
 "common.button.enable" = "เปิดใช้งาน";
 "common.button.next" = "ถัดไป";
@@ -59,7 +58,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "รหัสผ่านปัจจุบันผิด กรุญาลองใหม่อีกครั้ง";
 "changePassword.header.currentPassword.title" = "ใส่รหัสผ่านปัจจุบัน";
 "changePassword.header.newPassword.title" = "ป้อนรหัสผ่านใหม่ของคุณ";
 "changePassword.header.newPasswordConfirmation.title" = "ป้อนรหัสผ่านใหม่ของคุณอีกครั้ง";
@@ -70,7 +68,6 @@
 "chooseFolder.createNewFolder.cells.name" = "ชื่อโฟลเดอร์";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "ชื่อโฟลเดอร์ไม่สามารถเว้นว่างได้";
 "chooseFolder.createNewFolder.progress" = "กำลังสร้างโฟลเดอร์…";
-
 "cloudProvider.error.itemNotFound" = "ไม่พบ \"%@\"";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" มีอยู่แล้ว";
 "cloudProvider.error.quotaInsufficient" = "คุณมีพื้นที่ว่างไม่เพียงพอ";
@@ -201,7 +198,6 @@
 "vaultList.header.title" = "Vaults";
 "vaultList.emptyList.message" = "แตะที่นี่เพื่อเพิ่ม vault";
 "vaultList.remove.alert.title" = "ลบ Vault?";
-
 "webDAVAuthentication.httpConnection.alert.title" = "ใช้ HTTPS?";
 "webDAVAuthentication.httpConnection.change" = "เปลี่ยนเป็น HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "ใช้ HTTPS";
