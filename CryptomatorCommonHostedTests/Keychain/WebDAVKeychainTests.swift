@@ -105,18 +105,18 @@ class WebDAVKeychainTests: XCTestCase {
 		let credential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com/remote.php/webdav/")), username: "user", password: "pass", allowedCertificate: nil)
 		try manager.saveCredentialToKeychain(credential)
 
-		for equivalentURL in ["https://example.com/remote.php/webdav", "HTTPS://Example.COM/remote.php/webdav/", "https://example.com:443/remote.php/webdav/"] {
+		for equivalentURL in ["https://example.com/remote.php/webdav", "HTTPS://Example.COM/remote.php/webdav/", "https://example.com:443/remote.php/webdav/", "https://example.com/remote.php/webdav#note"] {
 			let duplicateCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: equivalentURL)), username: "user", password: "pass", allowedCertificate: nil)
 			checkSaveThrowsDuplicateErrorAndKeychainDidNotChange(for: duplicateCredential, originalCredential: credential)
 		}
 		let httpCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "http://example.com/remote.php/webdav/")), username: "user", password: "pass", allowedCertificate: nil)
 		XCTAssertNoThrow(try manager.saveCredentialToKeychain(httpCredential))
-		let fragmentCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com/remote.php/webdav#/")), username: "user", password: "pass", allowedCertificate: nil)
-		XCTAssertNoThrow(try manager.saveCredentialToKeychain(fragmentCredential))
+		let parentFolderCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com/remote.php/webdav#/")), username: "user", password: "pass", allowedCertificate: nil)
+		XCTAssertNoThrow(try manager.saveCredentialToKeychain(parentFolderCredential))
 
 		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: credential.identifier))
 		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: httpCredential.identifier))
-		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: fragmentCredential.identifier))
+		XCTAssertNoThrow(try manager.removeCredentialFromKeychain(with: parentFolderCredential.identifier))
 	}
 
 	func testRemoveCredentialFromKeychain() throws {

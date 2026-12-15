@@ -24,7 +24,7 @@ public protocol WebDAVCredentialManaging {
 	 */
 	func getCredentialFromKeychain(with accountUID: String) throws -> WebDAVCredential?
 	/**
-	 - Throws: `WebDAVAuthenticatorKeychainError.credentialDuplicate` with the stored credential's identifier if another credential has the same `username` and a `baseURL` of the same server location, as `URL.normalizedServerAddress` compares them.
+	 - Throws: `WebDAVAuthenticatorKeychainError.credentialDuplicate` with the stored credential's identifier if another credential has the same `username` and the same root folder. The root folder is the one cloud-access-swift resolves the `baseURL` to, compared by `URL.normalizedServerAddress`.
 	 */
 	func saveCredentialToKeychain(_ credential: WebDAVCredential) throws
 
@@ -97,10 +97,16 @@ private extension WebDAVCredential {
 		guard username == other.username else {
 			return false
 		}
-		guard let serverAddress = baseURL.normalizedServerAddress, let otherServerAddress = other.baseURL.normalizedServerAddress else {
+		guard let serverAddress = rootURL?.normalizedServerAddress, let otherServerAddress = other.rootURL?.normalizedServerAddress else {
 			return baseURL == other.baseURL
 		}
 		return serverAddress == otherServerAddress
+	}
+
+	/// The folder cloud-access-swift resolves vault paths against. `WebDAVClient` appends a slash only if the base URL's absolute string doesn't already end in one, so a query or fragment ending in a slash after a path without one (e.g. `…/webdav#/`) moves the root to the parent folder.
+	var rootURL: URL? {
+		let base = baseURL.absoluteString.hasSuffix("/") ? baseURL : baseURL.appendingPathComponent("/")
+		return URL(cloudPath: CloudPath("/"), relativeTo: base)?.absoluteURL
 	}
 }
 
