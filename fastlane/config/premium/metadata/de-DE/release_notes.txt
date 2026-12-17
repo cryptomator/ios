@@ -8,3 +8,4 @@
 - Volllaufenden Speicher und hängende Uploads bei großen Dateien behoben (#482, #493).
 - Hängende Einträge in der Dateien-App nach Verschieben, Uploads und Vorschauen behoben (#497).
 - Hinzufügen von SharePoint-Websites auf .sharepoint.de-Domains behoben (#499).
+- Von selbst springende Tresordetails nach dem Herunterscrollen unter iOS 27.3 behoben.

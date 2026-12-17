@@ -8,3 +8,4 @@
 - Fixed storage filling up and uploads staying pending with large files (#482, #493).
 - Fixed items getting stuck as waiting in the Files app after moves, uploads, and previews (#497).
 - Fixed adding SharePoint sites on .sharepoint.de domains (#499).
+- Fixed the vault detail screen jumping on its own after scrolling down on iOS 27.3.
