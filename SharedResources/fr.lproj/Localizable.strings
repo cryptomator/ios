@@ -95,6 +95,10 @@
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Vous vous êtes connecté avec un autre compte. Veuillez réessayer et vous connecter avec le compte %@ original.";
 "cloudProvider.error.noInternetConnection" = "Connexion Internet requise pour cette opération.";
 
+"cloudProviderAccount.error.accountNotFound" = "Ce compte est introuvable.";
+"cloudProviderAccount.error.credentialMissing" = "Les identifiants pour ce compte sont manquants sur cet appareil. Modifiez le compte pour les saisir à nouveau.";
+"cloudProviderAccount.error.loginHoldsOtherVaults" = "Cette connexion ne contient pas les coffres de ce compte. Vérifiez le serveur et les informations de connexion.";
+
 "cloudProviderType.localFileSystem" = "Autre fournisseur de fichiers";
 "cloudProviderType.sharePoint.secondary" = "Microsoft Teams inclus";
 
@@ -107,6 +111,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Le mot de passe qui a été sauvegardé pour %@ est incorrect. Veuillez réessayer et entrer votre mot de passe pour réactiver %@.";
 "fileProvider.error.defaultLock.title" = "Déverrouillage requis";
 "fileProvider.error.defaultLock.message" = "Pour accéder et afficher le contenu de votre coffre, il doit être déverrouillé.";
+"fileProvider.error.credentialMissing.text" = "Les identifiants pour le compte de votre coffre \"%@\" sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Modifier le compte\".";
 "fileProvider.error.unlockButton" = "Déverrouiller";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
@@ -336,6 +341,7 @@
 "vaultDetail.moveVault.progress" = "Déplacement…";
 "vaultDetail.removeVault.footer" = "Cela ne supprimera que le coffre de la liste des coffres et ne supprimera aucun fichier chiffré.";
 "vaultDetail.renameVault.progress" = "Renommage…";
+"vaultDetail.signIn.credentialMissing.footer" = "Les identifiants pour ce compte %@ sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Modifiez le compte pour accéder à nouveau à ce coffre.";
 "vaultDetail.unlocked.footer" = "Votre coffre est actuellement déverrouillé dans l'application Fichiers.";
 "vaultDetail.unlockVault.footer" = "Entrez le mot de passe de \"%1$@\" pour le stocker dans le Trousseau iOS et activer %2$@.";
 
@@ -343,6 +349,7 @@
 "vaultList.emptyList.message" = "Appuyez ici pour ajouter un coffre";
 "vaultList.remove.alert.title" = "Supprimer le coffre?";
 "vaultList.remove.alert.message" = "Cela ne supprimera que le coffre de la liste des coffres. Aucune donnée chiffrée ne sera supprimée. Vous pourrez ré-ajouter le coffre plus tard.";
+"vaultList.cell.credentialMissing" = "Identifiants manquants";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configuration de ce coffre n'est pas prise en charge. Veuillez vous assurer d'utiliser la version la plus récente de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La version du coffre %ld n'est pas prise en charge. Ce coffre a été créé avec une version plus ancienne ou plus récente de Cryptomator.";
@@ -354,6 +361,10 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Cette adresse n'est pas un dossier WebDAV. Vérifiez l'adresse ou choisissez votre fournisseur parmi les services WebDAV, dans la liste des services cloud.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
 "webDAVAuthentication.hint.disroot" = "Utilisez votre nom d'utilisateur Disroot, ou votre adresse e-mail si vous utilisez votre propre domaine. Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Si l'authentification à deux facteurs est activée, ajoutez un deux-points et le code à usage unique actuel à votre mot de passe, par exemple motdepasse:123456. Le code est valide pendant 30 minutes.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Si l'authentification à deux facteurs est activée, ajoutez un deux-points et le code unique actuel à votre mot de passe, par exemple motdepasse:123456. Le code expire après 60 minutes d'inactivité.";
+"webDAVAuthentication.hint.icedrive" = "Icedrive n'offre plus WebDAV aux nouveaux utilisateurs. Si votre compte a encore accès à WebDAV, utilisez la clé d'accès WebDAV de votre compte Icedrive comme mot de passe.";
+"webDAVAuthentication.hint.kDrive" = "WebDAV n'est pas disponible avec kSuite Free, kSuite Standard, mon kSuite, ou my kSuite+.";
 "webDAVAuthentication.hint.koofr" = "Créez un mot de passe d'application dans votre compte Koofr et utilisez-le à la place du mot de passe de votre compte.";
 "webDAVAuthentication.hint.magentaCloud" = "Créez un mot de passe de protocole WebDAV dans vos paramètres MagentaCLOUD et utilisez-le à la place du mot de passe de votre compte.";
 "webDAVAuthentication.hint.openCloud" = "Créez un jeton d'application dans Paramètres > Jetons d'application et utilisez-le comme mot de passe. Vous trouverez l'ID de l'espace dans le panneau d'information de l'espace.";
