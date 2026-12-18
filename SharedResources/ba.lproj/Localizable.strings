@@ -16,7 +16,6 @@
 "common.button.create" = "Яһа";
 "common.button.createFolder" = "Каталог өҫтәү";
 "common.button.done" = "Тамам";
-"common.button.download" = "Күсереп ал";
 "common.button.edit" = "Төҙәт";
 "common.button.enable" = "Ғәмәлгә индер";
 "common.button.next" = "Киләһе";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Хәҙерге серһүҙ дөрөҫ түгел. Яңынан ҡабатлағыҙ.";
 "changePassword.header.currentPassword.title" = "Хәҙерге серһүҙҙе яҙығыҙ.";
 "changePassword.header.newPassword.title" = "Яңы серһүҙ яҙығыҙ.";
 "changePassword.header.newPasswordConfirmation.title" = "Яңы серһүҙҙе раҫлағыҙ.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Каталог исеме";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Каталог исеме буш була алмай.";
 "chooseFolder.createNewFolder.progress" = "Каталог яһау…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" табылманы.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" бар инде.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" көтөлмәгән элемент төрөнә эйә.";
@@ -180,7 +177,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Cryptomator-ҙың тулы версияһын хәҙер сикләүле ваҡытта ҡулланырға мөмкин. Һеҙҙең һынау ваҡыты %@- тамамлана. Шунан һуң да һаҡлағыстарығыҙға бары тик уҡыу режимында ғына инергә мөмкин буласаҡ.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Тергеҙеү уңышлы булды";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Тулы версия табылманы";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Элек һатып алынған, тергеҙелә алырлыҡ тулы версияны таба алманыҡ. Зинһар, икенсе вариантты һынап ҡарағыҙ.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Яңыртыу хоҡуғына эйә";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Cryptomator-ҙың иҫкерәк версияһынан яңыртырға тырышаһығыҙ шикелле. Был осраҡта уның урынына «Яңыртыу тәҡдиме» вариантын һайлағыҙ.";
 "purchase.retry.button" = "Ҡабатла";
@@ -188,7 +184,6 @@
 "purchase.title" = "Тулы версияны асыу";
 "purchase.unlockedFullVersion.message" = "Хәҙер һеҙ Cryptomator-ҙың тулы версияһын ҡуллана алаһығыҙ. Хәйерле шифрлауҙар!";
 "purchase.unlockedFullVersion.title" = "Рәхмәт";
-"purchase.error.unknown" = "Был ҡушымта билдәһеҙ сәбәптәр арҡаһында App Store-ҙа юҡ. Зинһар, һуңыраҡ ҡабатлап ҡарағыҙ.\n\nӘгәр был хата ҡабатланһа, йыһазды яңынан эшләтеп ҡарағыҙ йәки iOS көйләүҙәрендә Apple ID-ғыҙҙан сығығыҙ һәм кире керегеҙ.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Яҙылыуҙар менән идара итеү";
 
 "settings.title" = "Көйләүҙәр";
@@ -246,7 +241,6 @@
 
 "upgrade.title" = "Яңыртыу тәҡдиме";
 "upgrade.notEligible.alert.title" = "Яңыртыу уңышһыҙ булды";
-"upgrade.notEligible.alert.message" = "Cryptomator йыһазығыҙға ҡуйылған элекке версияны таба алманы. Әгәр уны һатып алған булһағыҙ, App Store-ҙан яңынан күсереп алып һәм яңынан ҡабатлағыҙ.";
 "upgrade.info" = "Беренсе версиянан Cryptomator-ға ышаныуығыҙ өсөн рәхмәт. Тоғро ҡулланыусы булараҡ, һеҙ бушлай яңыртыу хоҡуғына эйә.";
 
 "urlSession.error.httpError.401" = "Хаталы ҡулланыусы исеме һәм/йәки серһүҙ.";
@@ -288,7 +282,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Һаҡлағыс конфигурацияһы терәкһеҙ. Cryptomator-ҙың һуңғы версияһын эшләтеүегеҙҙе тикшерегеҙ.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Һаҡлағыстың терәкһеҙ версияһы: %ld. Был һаҡлағыс Cryptomator-ҙың башҡа версияһы менән яһалған.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS ҡулланырғамы?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP ҡулланыу хәүефһеҙ түгел. Уның урынына HTTPS ҡулланырға кәңәш итәбеҙ. Хәүефтәрҙе белһәгеҙ, HTTP менән дауам итә алаһығыҙ.";
 "webDAVAuthentication.httpConnection.change" = "HTTPS ҡулланыу";

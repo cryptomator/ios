@@ -67,20 +67,6 @@ final class PaymentQueuingMock: PaymentQueuing {
 		addPaymentClosure?(payment)
 	}
 
-	// MARK: - restoreCompletedTransactions
-
-	var restoreCompletedTransactionsCallsCount = 0
-	var restoreCompletedTransactionsCalled: Bool {
-		restoreCompletedTransactionsCallsCount > 0
-	}
-
-	var restoreCompletedTransactionsClosure: (() -> Void)?
-
-	func restoreCompletedTransactions() {
-		restoreCompletedTransactionsCallsCount += 1
-		restoreCompletedTransactionsClosure?()
-	}
-
 	// MARK: - finishTransaction
 
 	var finishTransactionCallsCount = 0

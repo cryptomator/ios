@@ -12,25 +12,44 @@ import UIKit
 
 enum PurchaseAlert {
 	static func showForFullVersion(title: String, on presentingViewController: UIViewController) async {
-		await showAlert(title: title, message: LocalizedString.getValue("purchase.unlockedFullVersion.message"), on: presentingViewController)
+		await presentingViewController.presentAlert(title: title, message: LocalizedString.getValue("purchase.unlockedFullVersion.message"))
 	}
 
-	static func showForTrial(title: String, expirationDate: Date, on presentingViewController: UIViewController) async {
+	static func showForTrialStarted(expirationDate: Date, on presentingViewController: UIViewController) async {
+		await showForTrial(title: LocalizedString.getValue("purchase.beginFreeTrial.alert.title"),
+		                   messageKey: "purchase.beginFreeTrial.alert.message",
+		                   expirationDate: expirationDate,
+		                   on: presentingViewController)
+	}
+
+	private static func showForTrial(title: String, messageKey: String, expirationDate: Date, on presentingViewController: UIViewController) async {
 		let formatter = DateFormatter()
 		formatter.dateStyle = .short
-		let message = String(format: LocalizedString.getValue("purchase.restorePurchase.validTrialFound.alert.message"), formatter.string(from: expirationDate))
-		await showAlert(title: title, message: message, on: presentingViewController)
+		let message = String(format: LocalizedString.getValue(messageKey), formatter.string(from: expirationDate))
+		await presentingViewController.presentAlert(title: title, message: message)
+	}
+
+	static func showForRestoreResult(_ result: RestoreTransactionsResult, eligibleForUpgrade: Bool, on presentingViewController: UIViewController) async {
+		switch result {
+		case .restoredFullVersion:
+			await showForFullVersion(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionFound.alert.title"), on: presentingViewController)
+		case let .restoredFreeTrial(expiresOn):
+			await showForTrial(title: LocalizedString.getValue("purchase.restorePurchase.validTrialFound.alert.title"),
+			                   messageKey: "purchase.restorePurchase.validTrialFound.alert.message",
+			                   expirationDate: expiresOn,
+			                   on: presentingViewController)
+		case .noRestorablePurchases:
+			await showForNoRestorablePurchases(on: presentingViewController, eligibleForUpgrade: eligibleForUpgrade)
+		}
 	}
 
 	static func showForNoRestorablePurchases(on presentingViewController: UIViewController, eligibleForUpgrade: Bool) async {
 		if eligibleForUpgrade {
-			await showAlert(title: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.title"),
-			                message: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.message"),
-			                on: presentingViewController)
+			await presentingViewController.presentAlert(title: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.title"),
+			                                            message: LocalizedString.getValue("purchase.restorePurchase.eligibleForUpgrade.alert.message"))
 		} else {
-			await showAlert(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.title"),
-			                message: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.message"),
-			                on: presentingViewController)
+			await presentingViewController.presentAlert(title: LocalizedString.getValue("purchase.restorePurchase.fullVersionNotFound.alert.title"),
+			                                            message: LocalizedString.getValue("purchase.restorePurchase.noPurchaseFound.alert.message"))
 		}
 	}
 
@@ -80,17 +99,6 @@ enum PurchaseAlert {
 		}
 		alertController.addAction(manageAction)
 		alertController.preferredAction = manageAction
-		presentingViewController.present(alertController, animated: true)
-		try? await dismissed.value
-	}
-
-	private static func showAlert(title: String, message: String, on presentingViewController: UIViewController) async {
-		let alertController = UIAlertController(title: title, message: message, preferredStyle: .alert)
-		let dismissed = OneShotSignal<Void>()
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.ok"), style: .default) { _ in
-			dismissed.fulfill(())
-		}
-		alertController.addAction(okAction)
 		presentingViewController.present(alertController, animated: true)
 		try? await dismissed.value
 	}

@@ -13,7 +13,7 @@ struct CryptomatorSimpleButtonView: View {
 				}
 			} header: {
 				VStack(alignment: .center, spacing: 20) {
-					Image("bot-vault")
+					Image("bot-vault", bundle: .module)
 					Text(headerTitle)
 						.textCase(.none)
 						.foregroundColor(.primary)

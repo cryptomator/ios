@@ -29,9 +29,10 @@ struct HubXPCVaultUnlockHandler: HubVaultUnlockHandler {
 			defer {
 				fileProviderConnector.invalidateXPC(xpc)
 			}
-			try await xpc.proxy.unlockVault(rawKey: masterkey.rawKey)
+			// Saved before the unlock, because the File Provider invalidates its cached subscription state when it receives the unlock request.
 			let hubVault = HubVault(vaultUID: domain.identifier.rawValue, subscriptionState: response.subscriptionState)
 			try hubRepository.save(hubVault)
+			try await xpc.proxy.unlockVault(rawKey: masterkey.rawKey)
 			await delegate?.successfullyProcessedUnlockedVault()
 		} catch {
 			await delegate?.failedToProcessUnlockedVault(error: error)

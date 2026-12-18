@@ -12,6 +12,7 @@ included:
   - CryptomatorCommonHostedTests
   - CryptomatorFileProvider
   - CryptomatorFileProviderTests
+  - CryptomatorIntents
   - FileProviderExtension
   - FileProviderExtensionUI
 

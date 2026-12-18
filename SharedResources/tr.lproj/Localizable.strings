@@ -16,7 +16,6 @@
 "common.button.create" = "Oluştur";
 "common.button.createFolder" = "Klasör Oluştur";
 "common.button.done" = "Tamam";
-"common.button.download" = "İndir";
 "common.button.edit" = "Düzenle";
 "common.button.enable" = "Etkinleştir";
 "common.button.next" = "İleri";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Yüz kimliği";
 "biometryType.touchID" = "Dokunmatik kimlik";
 
-"changePassword.error.invalidOldPassword" = "Mevcut parola yanlış. Lütfen tekrar deneyin.";
 "changePassword.header.currentPassword.title" = "Mevcut parolayı girin.";
 "changePassword.header.newPassword.title" = "Yeni bir parola girin.";
 "changePassword.header.newPasswordConfirmation.title" = "Yeni parolayı onaylayın.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Klasör Adı";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Klasör adı boş olamaz.";
 "chooseFolder.createNewFolder.progress" = "Klasör Oluşturuluyor…";
-
 "cloudProvider.error.itemNotFound" = "\"%@\" bulunamadı.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" zaten mevcut.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\", beklenmeyen bir öğe türüne sahip.";
@@ -105,7 +102,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "%@ için kaydedilen parola yanlış. Lütfen tekrar deneyin ve %@'ı yeniden etkinleştirmek için parolanızı girin.";
 "fileProvider.error.defaultLock.title" = "Kilit Açma Gerekli";
 "fileProvider.error.defaultLock.message" = "Kasanızın içeriğine erişmek ve göstermek için kilidinin açılması gerekir.";
-"fileprovider.error.unauthorized.text" = "\"%@\" kasanıza erişim reddedildi. Bağlantınızı kontrol etmek ve gerekirse yeniden kimlik doğrulaması yapmak için uygulamayı açın.";
 "fileProvider.error.unlockButton" = "Kilidi Aç";
 "fileProvider.clearFileFromCache.title" = "Dosyayı Önbellekten Temizle";
 "fileProvider.clearFileFromCache.message" = "Bu yalnızca cihazınızdan yerel dosyayı kaldırır ve bulut içindeki dosyayı silmez.";
@@ -193,7 +189,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Artık Cryptomator'ın tam sürümünü sınırlı bir süre için kullanabilirsiniz. Deneme süreniz %@ tarihinde sona eriyor. Bundan sonra, kasalarınız sadece okuma modunda erişilebilir olmaya devam edecektir.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Geri Yükleme Başarılı";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Tam Sürüm Yok";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Geri yüklenebilecek önceden satın alınmış bir tam sürüm bulamadık. Lütfen başka bir seçenek deneyin.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Yükseltme için uygun";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Görünüşe göre daha eski bir Cryptomator sürümünden yükseltmeye çalışıyorsunuz. Bu durumda, lütfen bunun yerine \"Yükseltme Teklifi\" seçeneğini seçin.";
 "purchase.retry.button" = "Yeniden dene";
@@ -201,7 +196,6 @@
 "purchase.title" = "Tam Sürümün Kilidini Aç";
 "purchase.unlockedFullVersion.message" = "Artık Cryptomator'ın tam sürümünü kullanabilirsiniz. Mutlu şifrelemeler!";
 "purchase.unlockedFullVersion.title" = "Teşekkürler";
-"purchase.error.unknown" = "Bu satın alma bilinmeyen bir nedenle App Store'da mevcut değil. Lütfen daha sonra tekrar deneyin.\n\nBu hata devam ederse, cihazınızı yeniden başlatmayı veya iOS ayarlarında Apple Kimliğinizden çıkış yapıp tekrar oturum açmayı deneyin.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Aboneliği Yönet";
 
 "settings.title" = "Ayarlar";
@@ -276,7 +270,6 @@
 
 "upgrade.title" = "Yükseltme Teklifi";
 "upgrade.notEligible.alert.title" = "Yükseltme başarısız";
-"upgrade.notEligible.alert.message" = "Cryptomator, cihazınızda yüklü olan daha eski bir sürümü algılayamadı. Satın aldıysanız, lütfen App Store'dan yeniden indirin ve tekrar deneyin.";
 "upgrade.info" = "Birinci versiyondan beri Cryptomator'a güvendiğiniz için teşekkürler. Sadık bir kullanıcı olarak ücretsiz yükseltme için uygunsunuz.";
 
 "urlSession.error.httpError.401" = "Yanlış kullanıcı adı ve / veya şifre.";
@@ -321,7 +314,6 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Kasa yapılandırması desteklenmiyor. Cryptomator'ın en son sürümünü kullandığınızdan lütfen emin olun.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "%ld Kasa sürümü desteklenmiyor. Bu kasa, Cryptomator'ın daha eski veya daha yeni bir sürümüyle oluşturuldu.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS kullanılsın mı?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP'nin kullanımı güvensizdir. Bunun yerine HTTPS kullanmanızı öneririz. Riskleri biliyorsanız, HTTP ile devam edebilirsiniz.";
 "webDAVAuthentication.httpConnection.change" = "HTTPS'ye geç";

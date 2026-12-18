@@ -21,17 +21,21 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 	override func setUp() async throws {
 		try await super.setUp()
 		provider = CloudProviderErrorMock()
-		workflowFactory = WorkflowFactory(provider: provider,
-		                                  uploadTaskManager: uploadTaskManagerMock,
-		                                  cachedFileManager: cachedFileManagerMock,
-		                                  itemMetadataManager: metadataManagerMock,
-		                                  reparentTaskManager: reparentTaskManagerMock,
-		                                  deletionTaskManager: deletionTaskManagerMock,
-		                                  itemEnumerationTaskManager: itemEnumerationTaskManagerMock,
-		                                  downloadTaskManager: downloadTaskManagerMock,
-		                                  maxParallelUploads: 1,
-		                                  maxParallelDownloads: 1,
-		                                  domainIdentifier: .test)
+		workflowFactory = makeWorkflowFactory(moveLeftoverLock: nil)
+	}
+
+	private func makeWorkflowFactory(provider: CloudProvider? = nil, moveLeftoverLock: MoveLeftoverLockGeneration?) -> WorkflowFactory {
+		return WorkflowFactory(provider: provider ?? self.provider,
+		                       uploadTaskManager: uploadTaskManagerMock,
+		                       cachedFileManager: cachedFileManagerMock,
+		                       itemMetadataManager: metadataManagerMock,
+		                       reparentTaskManager: reparentTaskManagerMock,
+		                       deletionTaskManager: deletionTaskManagerMock,
+		                       itemEnumerationTaskManager: itemEnumerationTaskManagerMock,
+		                       maxParallelUploads: 1,
+		                       maxParallelDownloads: 1,
+		                       domainIdentifier: .test,
+		                       moveLeftoverLock: moveLeftoverLock)
 	}
 
 	func testBlockedUploadDoesNotOccupyTheOnlyUploadPermit() async throws {
@@ -226,16 +230,46 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 
 	// MARK: - Helpers
 
+	func testFolderDeleteQueuedBehindMoveWithSourceRemainingIsRefused() async throws {
+		let vaultProvider = VaultProviderMock()
+		vaultProvider.responses.moveFolder = { _, _, onCommit in
+			try await onCommit(VaultProviderMock.receipt())
+			throw CloudProviderError.moveCompletedWithSourceRemaining
+		}
+		vaultProvider.responses.cleanupMoveSource = { _ in .unresolved }
+		let workflowFactory = makeWorkflowFactory(provider: vaultProvider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: vaultProvider))
+		let parentMetadata = ItemMetadata(id: 2, name: "x", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let movedMetadata = ItemMetadata(id: 3, name: "b", type: .folder, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata([parentMetadata, movedMetadata])
+		let reparentTaskRecord = ReparentTaskRecord(correspondingItem: 3, sourceCloudPath: CloudPath("/x/b"), targetCloudPath: CloudPath("/y/b"), oldParentID: 2, newParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+
+		let move = schedule(workflowFactory.createWorkflow(for: ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: movedMetadata, cloudPath: CloudPath("/x/b"))))
+		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
+
+		_ = try await move.value
+		await XCTAssertThrowsAsyncError(try await deletion.value) { error in
+			guard case MoveLeftoverLockError.folderDeletionLocked(name: "x") = error else {
+				XCTFail("Threw the wrong error: \(error)")
+				return
+			}
+		}
+		let entry = try XCTUnwrap(moveLeftoverLockManagerMock.entriesWithReceipts(accountUID: "S3Account", vaultPath: CloudPath("/Vault")).first)
+		XCTAssertEqual(VaultProviderMock.receipt(), try JSONDecoder().decode(VaultMoveReceipt.self, from: entry.receipt))
+		XCTAssertEqual(VaultProviderMock.receipt(), vaultProvider.cleanedUpReceipts.first)
+		XCTAssertFalse(vaultProvider.calls.contains { $0.hasPrefix("deleteFolder") })
+	}
+
 	private func schedule<T: Sendable>(_ workflow: Workflow<T>) -> Task<T, Error> {
 		return Task {
 			try await scheduler.schedule(workflow)
 		}
 	}
 
+	/// Seeds the folder's row, because a deletion whose row is gone ends without a cloud call.
 	private func makeDeletionTask(id: Int64, at cloudPath: CloudPath) -> DeletionTask {
 		let itemMetadata = ItemMetadata(id: id, name: cloudPath.lastPathComponent, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let taskRecord = DeletionTaskRecord(correspondingItem: id, cloudPath: cloudPath, parentID: itemMetadata.parentID, itemType: .folder)
-		return DeletionTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath)
+		metadataManagerMock.cachedMetadata[id] = itemMetadata
+		return DeletionTask(taskRecord: DeletionTaskRecord(correspondingItem: id, cloudPath: cloudPath, parentID: itemMetadata.parentID, itemType: itemMetadata.type), itemMetadata: itemMetadata, cloudPath: cloudPath)
 	}
 
 	private func makeUploadTask(id: Int64, at cloudPath: CloudPath) throws -> UploadTask {

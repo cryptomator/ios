@@ -49,9 +49,7 @@ class CreateNewVaultPasswordViewController: StaticUITableViewController<CreateNe
 
 	private func userConfirmedPassword() {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("addVault.createNewVault.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.createNewVault.progress"), presentingViewController: self)
 		Task {
 			do {
 				try await viewModel.createNewVault()

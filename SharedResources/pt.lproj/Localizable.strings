@@ -16,7 +16,6 @@
 "common.button.create" = "Criar";
 "common.button.createFolder" = "Criar Pasta";
 "common.button.done" = "Ok";
-"common.button.download" = "Descarregar";
 "common.button.edit" = "Editar";
 "common.button.enable" = "Ativar";
 "common.button.next" = "Seguinte";
@@ -69,7 +68,6 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "A palavra-passe está incorreta. Por favor, tente de novo.";
 "changePassword.header.currentPassword.title" = "Digite a senha atual.";
 "changePassword.header.newPassword.title" = "Insira uma palavra-passe nova.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirma a nova palavra-passe.";
@@ -80,7 +78,6 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome da Pasta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criar pasta";
-
 "cloudProvider.error.itemNotFound" = "Não foi possível encontrar \"%@\".";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
@@ -106,7 +103,6 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A senha que foi salva para %@ está errada. Por favor, tente novamente e digite sua senha para reativar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para aceder e mostrar o conteúdo do seu cofre, ele tem de estar desbloqueado.";
-"fileprovider.error.unauthorized.text" = "O acesso ao seu cofre \"%@\" foi negado. Abra a aplicação principal para verificar a sua ligação e autentique-se de novo, se necessário.";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Limpar Arquivo de Cache";
 "fileProvider.clearFileFromCache.message" = "Isto apenas remove o ficheiro local do dispositivo e não o apaga na nuvem.";
@@ -204,7 +200,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Agora você pode usar a versão completa do Cryptomator por um período limitado. A sua avaliação expira em %@. Depois disso, os seus cofres ainda estarão acessíveis somente em modo leitura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restauração bem-sucedida";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Sem Versão Completa";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Não conseguimos encontrar uma versão completa comprada anteriormente que pudesse ser restaurada. Por favor, tente outra opção.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "É elegível para um \"upgrade\"";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Parece que está a tentar atualizar a partir de uma versão mais antiga do Cryptomator. Nesse caso, selecione por favor a opção \"Promoção de Atualização\".";
 "purchase.retry.button" = "Tente novamente";
@@ -213,7 +208,6 @@
 "purchase.unlockedFullVersion.message" = "Agora você pode utilizar a versão completa do Cryptomator. Feliz criptografia!";
 "purchase.unlockedFullVersion.title" = "Obrigado";
 "purchase.error.paymentNotAllowed" = "As compras na aplicação não são permitidas neste dispositivo. Verifique as definições de Tempo de Utilização em Restrições de Conteúdo e Privacidade para ativar as compras.";
-"purchase.error.unknown" = "Esta compra não está disponível na App Store por uma razão desconhecida. Por favor, tente novamente mais tarde.\n\n Se o erro persistir, tente reiniciar o seu dispositivo ou sair e entrar novamente na sua Apple ID nas configurações do iOS.";
 "purchase.lifetime.hasSubscription.alert.title" = "Tem uma subscrição ativa";
 "purchase.lifetime.hasSubscription.alert.message" = "Após adquirir a licença vitalícia, terá de cancelar a sua subscrição anual para evitar a cobrança de ambas.";
 "purchase.lifetime.hasSubscription.hint" = "Cancele a sua subscrição após a compra para evitar cobranças duplicadas.";
@@ -308,7 +302,6 @@ https://{…}.sharepoint.com/{sites|teams}/{…}";
 
 "upgrade.title" = "Oferta de atualização";
 "upgrade.notEligible.alert.title" = "A atualização falhou";
-"upgrade.notEligible.alert.message" = "Cryptomator não conseguiu detectar uma versão mais antiga instalada no seu dispositivo. Se você o comprou, por favor descarregue-a novamente na App Store e tente novamente.";
 "upgrade.info" = "Obrigado por confiar no Cryptomator desde a primeira versão. Como um utilizador fiel, você está qualificado para uma atualização gratuita.";
 
 "urlSession.error.httpError.401" = "Nome de utilizador e/ou palavra-passe errada.";
@@ -354,10 +347,12 @@ https://{…}.sharepoint.com/{sites|teams}/{…}";
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Configuração do cofre não é suportada. Por favor certifique-se de que está a correr a versão mais recente de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "A versão do cofre %ld não é compatível.. Este cofre foi criado com uma versão mais antiga ou mais recente do Cryptomator.";
 
+"webDAVAuthentication.contract" = "Contrato";
 "webDAVAuthentication.httpConnection.alert.title" = "Usar HTTPS?";
 "webDAVAuthentication.httpConnection.alert.message" = "O uso do HTTP não é seguro. Recomendamos o uso de HTTPS em vez disso. Se você conhece os riscos, pode continuar com HTTP.";
 "webDAVAuthentication.httpConnection.change" = "Alterar para HTTPS";
 "webDAVAuthentication.httpConnection.continue" = "Manter HTTP";
+"webDAVAuthentication.spaceID" = "ID do espaço";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "O servidor não parece ser compatível com WebDAV. Por favor, verifique se você usou o URL correto.";
 "webDAVAuthenticator.error.untrustedCertificate" = "O certificado deste servidor não é confiável. Talvez seja necessário adicionar novamente esta ligação WebDAV.";

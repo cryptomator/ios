@@ -67,6 +67,8 @@ class UnlockVaultViewModel {
 		return biometricalUnlockEnabled && !wrongBiometricalPassword
 	}
 
+	var showsIncorrectPasswordError = false
+
 	private let domain: NSFileProviderDomain
 	private var vaultName: String {
 		return domain.displayName
@@ -174,18 +176,24 @@ class UnlockVaultViewModel {
 		}
 	}
 
+	var passwordFooterHint: String {
+		return String(format: LocalizedString.getValue("unlockVault.password.footer"), vaultName)
+	}
+
+	func isPasswordSection(_ section: Int) -> Bool {
+		return sections[section] == .passwordSection
+	}
+
 	func getFooterTitle(for section: Int) -> String? {
 		let unlockSection = sections[section]
 		switch unlockSection {
-		case .passwordSection:
-			return String(format: LocalizedString.getValue("unlockVault.password.footer"), vaultName)
+		case .passwordSection, .biometricalUnlockSection:
+			return nil
 		case .enableBiometricalSection:
 			guard let biometryName = context.biometryType.localizedName() else {
 				return nil
 			}
 			return String(format: LocalizedString.getValue("unlockVault.enableBiometricalUnlock.footer"), biometryName)
-		case .biometricalUnlockSection:
-			return nil
 		}
 	}
 
@@ -270,18 +278,18 @@ class UnlockVaultViewModel {
 	private func refreshVaultCache() async throws {
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: vaultAccount.delegateAccountUID))
+		try await vaultCache.refreshVaultCacheIfReachable(for: vaultAccount, with: provider)
+	}
+}
+
+extension VaultCache {
+	func refreshVaultCacheIfReachable(for vault: VaultAccount, with provider: CloudProvider) async throws {
 		do {
-			try await vaultCache.refreshVaultCache(for: vaultAccount, with: provider)
-		} catch {
-			switch error {
-			case CloudProviderError.itemNotFound, LocalizedCloudProviderError.itemNotFound:
-				break
-			default:
-				guard error.isTransientConnectivityError else {
-					throw error
-				}
-				DDLogInfo("UnlockVaultViewModel: refreshVaultCache unreachable, using cached masterkey (\(error))")
-			}
+			try await refreshVaultCache(for: vault, with: provider)
+		} catch where error.isItemNotFoundError {
+			return
+		} catch where error.isTransientConnectivityError {
+			DDLogInfo("Refreshing the cache of vault \(vault.vaultUID) failed, using the cached vault instead (\(error))")
 		}
 	}
 }

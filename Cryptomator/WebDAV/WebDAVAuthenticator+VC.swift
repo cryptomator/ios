@@ -7,14 +7,15 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import UIKit
 
 extension WebDAVAuthenticator {
 	@MainActor private static var coordinator: WebDAVAuthenticationCoordinator?
 
-	static func authenticate(from viewController: UIViewController) async throws -> WebDAVCredential {
+	static func authenticate(type: WebDAVType, from viewController: UIViewController) async throws -> WebDAVCredential {
 		let navigationController = BaseNavigationController()
-		let webDAVCoordinator = WebDAVAuthenticationCoordinator(navigationController: navigationController)
+		let webDAVCoordinator = WebDAVAuthenticationCoordinator(navigationController: navigationController, type: type)
 		coordinator = webDAVCoordinator
 		defer {
 			coordinator = nil

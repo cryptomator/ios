@@ -15,7 +15,7 @@ final class ConcurrencyLimiter {
 	private let label: String
 	private let maxConcurrentOperations: Int
 	private var inFlightOperations = 0
-	private var waitingAcquisitions = [CheckedContinuation<Void, Never>]()
+	private var waitingAcquisitions = [(id: UUID, continuation: CheckedContinuation<Void, Error>)]()
 
 	nonisolated init(label: String, maxConcurrentOperations: Int) {
 		self.label = label
@@ -23,27 +23,46 @@ final class ConcurrencyLimiter {
 	}
 
 	func withPermit<Value>(_ work: @MainActor () async throws -> Value) async throws -> Value {
-		await acquire()
+		try await acquire()
 		defer { release() }
+		try Task.checkCancellation()
 		return try await work()
 	}
 
-	private func acquire() async {
+	private func acquire() async throws {
 		if inFlightOperations < maxConcurrentOperations {
 			inFlightOperations += 1
 		} else {
-			await withCheckedContinuation { continuation in
-				waitingAcquisitions.append(continuation)
+			let id = UUID()
+			try await withTaskCancellationHandler {
+				try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+					if Task.isCancelled {
+						continuation.resume(throwing: CancellationError())
+					} else {
+						waitingAcquisitions.append((id: id, continuation: continuation))
+					}
+				}
+			} onCancel: {
+				Task { @MainActor in
+					self.cancelAcquisition(id)
+				}
 			}
 		}
 		DDLogDebug("\(label): acquired permit, \(inFlightOperations) in flight")
+	}
+
+	private func cancelAcquisition(_ id: UUID) {
+		guard let index = waitingAcquisitions.firstIndex(where: { $0.id == id }) else {
+			return
+		}
+		waitingAcquisitions.remove(at: index).continuation.resume(throwing: CancellationError())
 	}
 
 	private func release() {
 		if waitingAcquisitions.isEmpty {
 			inFlightOperations -= 1
 		} else {
-			waitingAcquisitions.removeFirst().resume()
+			waitingAcquisitions.removeFirst().continuation.resume()
 		}
 		DDLogDebug("\(label): released permit, \(inFlightOperations) in flight")
 	}

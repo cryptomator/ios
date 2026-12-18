@@ -35,6 +35,10 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 		}
 	}
 
+	func failed(with code: NSFileProviderError.Code) -> Bool {
+		return uploadErrorDomain == NSFileProviderErrorDomain && uploadErrorCode == code.rawValue
+	}
+
 	enum Columns: String, ColumnExpression {
 		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt
 	}

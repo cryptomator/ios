@@ -6,7 +6,11 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
+import Dependencies
 import FileProvider
+import GRDB
+import os
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorCryptoLib
@@ -29,6 +33,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	var fileProviderNotificatorMock: FileProviderNotificatorTypeMock!
 	var localURLProviderMock: LocalURLProviderMock!
 	var taskRegistratorMock: SessionTaskRegistratorMock!
+	var permissionProviderMock: PermissionProviderMock!
 	private enum ErrorMock: Error {
 		case test
 	}
@@ -43,9 +48,15 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		notificatorManagerMock = FileProviderNotificatorManagerTypeMock()
 		workingSetObservationMock = WorkingSetObservingMock()
 		fileProviderNotificatorMock = FileProviderNotificatorTypeMock()
+		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		localURLProviderMock = LocalURLProviderMock()
 		taskRegistratorMock = SessionTaskRegistratorMock()
-		fileProviderAdapterManager = FileProviderAdapterManager(masterkeyCacheManager: masterkeyCacheManagerMock, vaultKeepUnlockedHelper: vaultKeepUnlockedHelperMock, vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, vaultManager: vaultManagerMock, adapterCache: adapterCacheMock, notificatorManager: notificatorManagerMock, unlockMonitor: UnlockMonitor(), providerIdentifier: providerIdentifier)
+		permissionProviderMock = PermissionProviderMock()
+		fileProviderAdapterManager = withDependencies {
+			$0.permissionProvider = permissionProviderMock
+		} operation: {
+			FileProviderAdapterManager(masterkeyCacheManager: masterkeyCacheManagerMock, vaultKeepUnlockedHelper: vaultKeepUnlockedHelperMock, vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, vaultManager: vaultManagerMock, adapterCache: adapterCacheMock, notificatorManager: notificatorManagerMock, unlockMonitor: UnlockMonitor(), providerIdentifier: providerIdentifier)
+		}
 		tmpURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		dbPath = tmpURL.appendingPathComponent("db.sqlite", isDirectory: false)
 		try FileManager.default.createDirectory(at: tmpURL, withIntermediateDirectories: false)
@@ -85,6 +96,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual(1, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCallsCount)
 		XCTAssertEqual(vaultUID, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDReceivedArguments?.vaultUID)
 		try assertLastUsedDateSet()
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
 	}
 
 	func testGetAdapterNotCachedAutoUnlockVaultManagerFailed() throws {
@@ -99,6 +111,224 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertFalse(masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDCalled)
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+	}
+
+	func testGetAdapterNotCachedAutoUnlockReadsLockBinding() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = VaultProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		_ = try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		XCTAssertEqual([vaultUID], vaultManagerMock.moveLeftoverLockBindingForVaultUIDReceivedInvocations)
+		XCTAssertEqual(1, adapterCacheMock.cacheItemIdentifierCallsCount)
+	}
+
+	func testGetAdapterOfLockedVaultRefusesFolderDelete() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = createUnresolvingVaultProvider()
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
+		let adapter = try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		}
+		assertFolderDeleteIsRefused(by: adapter, folderID: folderID)
+	}
+
+	func testUnlockVaultOfLockedVaultRefusesFolderDelete() throws {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		}
+		let adapter = try XCTUnwrap(adapterCacheMock.cacheItemIdentifierReceivedArguments).item.adapter
+		assertFolderDeleteIsRefused(by: adapter, folderID: folderID)
+	}
+
+	func testUnlockVaultOfUnlockedVaultKeepsCachedAdapter() throws {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: MaintenanceManagerMock(), workingSetObserver: workingSetObservationMock)
+		try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		XCTAssertEqual(1, vaultManagerMock.manualUnlockVaultWithUIDKekCallsCount, "The password must still be checked")
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+		XCTAssertEqual(vaultUID, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDReceivedArguments?.vaultUID)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A Hub unlock of an unlocked vault can still change its subscription state")
+	}
+
+	func testAutoUnlockActivatesLockAndItsCleanupResolvesEntry() async throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		try await assertUnlockCleansUpSeededEntry(providing: { self.vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = $0 }, unlock: {
+			_ = try self.fileProviderAdapterManager.getAdapter(forDomain: self.domain, dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock)
+		})
+	}
+
+	func testManualUnlockActivatesLockAndItsCleanupResolvesEntry() async throws {
+		try await assertUnlockCleansUpSeededEntry(providing: { self.vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = $0 }, unlock: {
+			try self.fileProviderAdapterManager.unlockVault(with: self.domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock)
+		})
+	}
+
+	private func assertUnlockCleansUpSeededEntry(providing setProvider: (VaultProviderMock) -> Void, unlock: () throws -> Void) async throws {
+		let provider = VaultProviderMock()
+		let cleanupStarted = OneShotSignal<Void>()
+		provider.responses.cleanupMoveSource = { _ in
+			cleanupStarted.fulfill(())
+			return .resolved
+		}
+		setProvider(provider)
+		let (lockDatabase, _) = try seedLockedVaultWithFolder()
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try unlock()
+		}
+		let lock = try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID))
+		XCTAssert(lock.hasActiveProvider)
+		XCTAssertNotNil(adapterCacheMock.cacheItemIdentifierReceivedArguments?.item.moveLeftoverLockActivation)
+		let cleanupDrained = XCTestExpectation(description: "Cleanup drained")
+		Task { @MainActor in
+			try await cleanupStarted.value
+			// Queues behind the running cleanup on the vault's mutex instead of polling the database.
+			try await lock.drainForMaintenance {}
+			cleanupDrained.fulfill()
+		}
+		await fulfillment(of: [cleanupDrained], timeout: 5.0)
+		let binding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		let manager = withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			MoveLeftoverLockDBManager()
+		}
+		XCTAssert(try manager.entries(accountUID: binding.accountUID, vaultPath: binding.vaultPath).isEmpty)
+	}
+
+	func testUnlockInMaintenanceSkipsCleanup() async throws {
+		let provider = VaultProviderMock()
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = provider
+		let (lockDatabase, _) = try seedLockedVaultWithFolder()
+		try MaintenanceDBManager(database: DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)).enableMaintenanceMode()
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		}
+		let lock = try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID))
+		// Queues behind the cleanup that the unlock scheduled.
+		let outcome = await lock.cleanUp()
+		XCTAssertEqual(.failed, outcome)
+		XCTAssert(provider.calls.isEmpty)
+	}
+
+	func testFailedLastUsedDateOnAutoUnlockLeavesCachedAdapterActive() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = createUnresolvingVaultProvider()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDThrowableError = ErrorMock.test
+		XCTAssertThrowsError(try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock))
+		XCTAssertEqual(1, adapterCacheMock.cacheItemIdentifierCallsCount)
+		XCTAssert(try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID)).hasActiveProvider)
+	}
+
+	func testUnlockFailingToOpenDatabaseLeavesLockInactive() throws {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		// A directory can't be opened as a database.
+		XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: tmpURL, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock))
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+		XCTAssertFalse(try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID)).hasActiveProvider)
+	}
+
+	func testUnlockOfBoundVaultWithoutVaultProviderFails() {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+			guard case MoveLeftoverLockError.missingVaultProvider = error else {
+				XCTFail("Threw the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
+	func testRelockAndUnlockKeepsLockWithNewToken() throws {
+		var cache = [NSFileProviderDomainIdentifier: AdapterCacheItem]()
+		adapterCacheMock.getItemIdentifierClosure = { return cache[$0] }
+		adapterCacheMock.cacheItemIdentifierClosure = { cache[$1] = $0 }
+		adapterCacheMock.removeItemIdentifierClosure = { cache[$0] = nil }
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		let unlock = {
+			try self.fileProviderAdapterManager.unlockVault(with: self.domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock)
+		}
+
+		try unlock()
+		let firstGeneration = try XCTUnwrap(cache[domain.identifier]?.moveLeftoverLockActivation?.generation)
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertFalse(firstGeneration.lock.hasActiveProvider)
+		try unlock()
+		let secondGeneration = try XCTUnwrap(cache[domain.identifier]?.moveLeftoverLockActivation?.generation)
+
+		XCTAssert(firstGeneration.lock === secondGeneration.lock)
+		XCTAssertNotEqual(firstGeneration.token, secondGeneration.token)
+		XCTAssert(secondGeneration.lock.hasActiveProvider)
+	}
+
+	private func createUnresolvingVaultProvider() -> VaultProviderMock {
+		let provider = VaultProviderMock()
+		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		return provider
+	}
+
+	/// Seeds a folder into the adapter's database and a lock entry for the vault's binding into the returned main database.
+	private func seedLockedVaultWithFolder() throws -> (DatabaseQueue, Int64) {
+		let binding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = binding
+		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)).cacheMetadata(folderMetadata)
+		let lockDatabase = try DatabaseQueue()
+		try CryptomatorDatabase.migrator.migrate(lockDatabase)
+		try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try CloudProviderAccountDBManager().saveNewAccount(CloudProviderAccount(accountUID: binding.accountUID, cloudProviderType: .s3(type: .custom)))
+			_ = try MoveLeftoverLockDBManager().addEntry(accountUID: binding.accountUID, vaultPath: binding.vaultPath, receipt: VaultProviderMock.encodedReceipt())
+		}
+		return try (lockDatabase, XCTUnwrap(folderMetadata.id))
+	}
+
+	private func assertFolderDeleteIsRefused(by adapter: FileProviderAdapterType, folderID: Int64) {
+		let deleteRefused = XCTestExpectation()
+		adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: folderID)) { error in
+			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError?)?.domain)
+			XCTAssertEqual(CocoaError.Code.fileWriteNoPermission.rawValue, (error as NSError?)?.code)
+			deleteRefused.fulfill()
+		}
+		wait(for: [deleteRefused], timeout: 5.0)
+	}
+
+	func testGetAdapterNotCachedAutoUnlockFailsWithoutLockBinding() throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDThrowableError = ErrorMock.test
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		XCTAssertThrowsError(try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+			XCTAssertEqual(.test, error as? ErrorMock)
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
+	func testUnlockVaultFailsWithoutLockBinding() {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		vaultManagerMock.moveLeftoverLockBindingForVaultUIDThrowableError = ErrorMock.test
+		XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+			XCTAssertEqual(.test, error as? ErrorMock)
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 	}
 
 	func testGetAdapterNotCachedAutoUnlockMissingMasterkey() throws {
@@ -128,7 +358,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
 		let fileProviderAdapterStub = FileProviderAdapterTypeMock()
 		let maintenanceManagerMock = MaintenanceManagerMock()
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: fileProviderAdapterStub, maintenanceManager: maintenanceManagerMock, workingSetObserver: workingSetObservationMock)
 		XCTAssertThrowsError(try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
 			XCTAssertEqual(.defaultLock, error as? UnlockMonitorError)
@@ -144,7 +373,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let fileProviderAdapterStub = FileProviderAdapterTypeMock()
 		let maintenanceManagerMock = MaintenanceManagerMock()
 		maintenanceManagerMock.enableMaintenanceModeThrowableError = ErrorMock.test
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: fileProviderAdapterStub, maintenanceManager: maintenanceManagerMock, workingSetObserver: workingSetObservationMock)
 		XCTAssertThrowsError(try fileProviderAdapterManager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
 			XCTAssertEqual(.defaultLock, error as? UnlockMonitorError)
@@ -154,17 +382,50 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 	}
 
+	// MARK: Cached Adapter
+
+	func testCachedAdapterReturnsCachedAdapterWithoutCountingAsUse() {
+		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
+		let fileProviderAdapterStub = FileProviderAdapterTypeMock()
+		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: fileProviderAdapterStub, maintenanceManager: MaintenanceManagerMock(), workingSetObserver: workingSetObservationMock)
+		let adapter = fileProviderAdapterManager.cachedAdapter(forDomainIdentifier: domain.identifier)
+		XCTAssert(adapter === fileProviderAdapterStub)
+		XCTAssertFalse(vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDCalled)
+		XCTAssertFalse(adapterCacheMock.removeItemIdentifierCalled)
+		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+	}
+
+	func testCachedAdapterDoesNotUnlockVault() {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		XCTAssertNil(fileProviderAdapterManager.cachedAdapter(forDomainIdentifier: domain.identifier))
+		XCTAssertFalse(vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDCalled)
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
 	// MARK: Lock Vault
 
 	func testLockVault() {
-		let notificactorMock = FileProviderNotificatorTypeMock()
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = notificactorMock
 		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertEqual([vaultUID], vaultManagerMock.providerShouldUpdateForVaultUIDReceivedInvocations)
 		XCTAssertEqual([domain.identifier], adapterCacheMock.removeItemIdentifierReceivedInvocations)
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 		XCTAssertEqual(1, notificatorManagerMock.getFileProviderNotificatorForCallsCount)
 		XCTAssertEqual(domain.identifier, notificatorManagerMock.getFileProviderNotificatorForReceivedDomain?.identifier)
-		XCTAssertEqual(1, notificactorMock.refreshWorkingSetCallsCount)
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
+		XCTAssertEqual(1, fileProviderNotificatorMock.refreshWorkingSetCallsCount)
+	}
+
+	func testLockVaultExpiresContainerChangesIfRemovingTheMasterkeyFailed() {
+		masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDThrowableError = ErrorMock.test
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertFalse(fileProviderNotificatorMock.refreshWorkingSetCalled, "The masterkey removal must have thrown")
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
+	}
+
+	func testLockVaultRemovesTheMasterkeyIfTheNotificatorLookupFailed() {
+		notificatorManagerMock.getFileProviderNotificatorForThrowableError = ErrorMock.test
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 	}
 
 	func testGracefulLockVaultDisablesMaintenanceModeIfLockFailed() {
@@ -176,14 +437,26 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		XCTAssertEqual(1, maintenanceManagerMock.enableMaintenanceModeCallsCount)
 		XCTAssertEqual(1, maintenanceManagerMock.disableMaintenanceModeCallsCount)
+		XCTAssertEqual([vaultUID], vaultManagerMock.providerShouldUpdateForVaultUIDReceivedInvocations)
 	}
 
 	func testGracefulLockVaultAdapterNotCached() throws {
 		adapterCacheMock.getItemIdentifierReturnValue = nil
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		try fileProviderAdapterManager.gracefulLockVault(with: domain.identifier)
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
+		XCTAssertEqual([vaultUID], vaultManagerMock.providerShouldUpdateForVaultUIDReceivedInvocations)
 		XCTAssertEqual(1, fileProviderNotificatorMock.refreshWorkingSetCallsCount)
+	}
+
+	func testGracefulLockVaultRefusedByMaintenanceModeKeepsAdapterAndProviders() {
+		let maintenanceManagerMock = MaintenanceManagerMock()
+		maintenanceManagerMock.enableMaintenanceModeThrowableError = ErrorMock.test
+		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: maintenanceManagerMock, workingSetObserver: workingSetObservationMock)
+		XCTAssertThrowsError(try fileProviderAdapterManager.gracefulLockVault(with: domain.identifier)) { error in
+			XCTAssertEqual(.test, error as? ErrorMock)
+		}
+		XCTAssertFalse(adapterCacheMock.removeItemIdentifierCalled)
+		XCTAssertFalse(vaultManagerMock.providerShouldUpdateForVaultUIDCalled)
 	}
 
 	func testGracefulLockVaultWaitsForRunningAutoUnlock() throws {
@@ -213,7 +486,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 	@discardableResult
 	private func assertWaitsForRunningUnlock(_ unlock: @escaping () throws -> Void, operation: @escaping () throws -> Void) -> [NSFileProviderDomainIdentifier: AdapterCacheItem] {
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		var cache = [NSFileProviderDomainIdentifier: AdapterCacheItem]()
 		adapterCacheMock.getItemIdentifierClosure = { return cache[$0] }
 		adapterCacheMock.cacheItemIdentifierClosure = { cache[$1] = $0 }
@@ -268,7 +540,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	func testUnlockVault() throws {
 		let kek = [UInt8](repeating: 0x55, count: 32)
 		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: kek, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
 
 		XCTAssertEqual(1, vaultManagerMock.manualUnlockVaultWithUIDKekCallsCount)
@@ -280,6 +551,8 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertEqual(domain.identifier, cacheItemIdentifierReceivedArguments.identifier)
 
 		try assertLastUsedDateSet()
+		XCTAssertEqual(1, fileProviderNotificatorMock.expireContainerChangesCallsCount)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations)
 	}
 
 	func testUnlockVaultWithKekVaultManagerFailed() {
@@ -289,6 +562,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A failed Hub unlock has already written the subscription state")
 	}
 
 	func testUnlockVaultWithRawKeyVaultManagerFailed() {
@@ -298,6 +572,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDCalled)
+		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A failed Hub unlock has already written the subscription state")
 	}
 
 	// MARK: Vault Lock Status
@@ -314,7 +589,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	func testVaultIsUnlockedAdapterNotCachedShouldAutoLock() {
 		adapterCacheMock.getItemIdentifierReturnValue = nil
 		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		XCTAssertFalse(fileProviderAdapterManager.vaultIsUnlocked(domainIdentifier: domain.identifier))
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 		XCTAssertEqual(1, fileProviderNotificatorMock.refreshWorkingSetCallsCount)
@@ -370,7 +644,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	}
 
 	func testVaultIsUnlockedAutoLocks() {
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		let maintenanceManagerMock = MaintenanceManagerMock()
 		let adapterCacheItem = AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: maintenanceManagerMock, workingSetObserver: workingSetObservationMock)
 		var cache = [NSFileProviderDomainIdentifier: AdapterCacheItem]()
@@ -386,7 +659,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	}
 
 	func testVaultIsUnlockedAutoLocksEnableMaintenanceModeFailed() {
-		notificatorManagerMock.getFileProviderNotificatorForReturnValue = fileProviderNotificatorMock
 		let maintenanceManagerMock = MaintenanceManagerMock()
 		maintenanceManagerMock.enableMaintenanceModeThrowableError = ErrorMock.test
 		let adapterCacheItem = AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: maintenanceManagerMock, workingSetObserver: workingSetObservationMock)
@@ -399,5 +671,341 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertFalse(maintenanceManagerMock.disableMaintenanceModeCalled)
 		XCTAssertEqual([vaultUID], masterkeyCacheManagerMock.removeCachedMasterkeyForVaultUIDReceivedInvocations)
 		XCTAssert(cache.isEmpty)
+	}
+
+	func testPerformWhileUnlockedRunsOnlyForAnUnlockedVault() {
+		var cache = [domain.identifier: AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: MaintenanceManagerMock(), workingSetObserver: workingSetObservationMock)]
+		adapterCacheMock.getItemIdentifierClosure = { return cache[$0] }
+		adapterCacheMock.removeItemIdentifierClosure = { cache[$0] = nil }
+		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = false
+		var bodyRunCount = 0
+		XCTAssert(fileProviderAdapterManager.performWhileUnlocked(domainIdentifier: domain.identifier) { bodyRunCount += 1 })
+		XCTAssertEqual(1, bodyRunCount)
+
+		vaultKeepUnlockedHelperMock.shouldAutoLockVaultWithVaultUIDReturnValue = true
+		XCTAssertFalse(fileProviderAdapterManager.performWhileUnlocked(domainIdentifier: domain.identifier) { bodyRunCount += 1 })
+		XCTAssertEqual(1, bodyRunCount)
+	}
+
+	// MARK: Interrupted Deletions
+
+	func testInterruptedDeletionOfItemGoneFromCloudIsFinished() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		let uploads = OSAllocatedUnfairLock(initialState: 0)
+		provider.uploadFileResponse = { _, _, _ in
+			uploads.withLock { $0 += 1 }
+			throw CloudProviderError.noInternetConnection
+		}
+		let (database, fileID) = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.serverUnreachable.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(0, uploads.withLock { $0 }, "Re-sent the upload of an item the cloud no longer holds")
+		try readSynchronously(database) { db in
+			XCTAssertNil(try ItemMetadata.fetchOne(db, key: fileID))
+			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db))
+			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db))
+		}
+	}
+
+	func testInterruptedDeletionOfItemStillInCloudIsRestored() async throws {
+		try await assertInterruptedDeletionIsRestored { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+	}
+
+	func testInterruptedDeletionThatCannotBeCheckedIsRestored() async throws {
+		try await assertInterruptedDeletionIsRestored { _ in
+			throw CloudProviderError.noInternetConnection
+		}
+	}
+
+	func testRestoredActiveUploadResumes() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		let (database, _) = try seedInterruptedDeletionOfFile(uploadErrorCode: nil)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+		// The restore submits the resumed upload, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db))
+		}
+		XCTAssertNoThrow(try MaintenanceDBManager(database: database).enableMaintenanceMode())
+	}
+
+	func testRestoredConnectivityFailedUploadResumes() async throws {
+		let (provider, uploads) = makeProviderHoldingItems()
+		// Held until the unlock returned, so that the restore runs after stuck upload recovery looked, and the counted upload is the restore's.
+		let releaseCheck = OneShotSignal<Void>()
+		let holdingResponse = try XCTUnwrap(provider.fetchItemMetadataResponse)
+		provider.fetchItemMetadataResponse = { cloudPath in
+			try await releaseCheck.value
+			return try await holdingResponse(cloudPath)
+		}
+		_ = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.serverUnreachable.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		releaseCheck.fulfill(())
+		await adapter.awaitWorkflows()
+		// The restore submits the resumed upload, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(1, uploads.withLock { $0 })
+	}
+
+	func testRestoredUploadThatFailedOtherwiseIsNotResumed() async throws {
+		let (provider, uploads) = makeProviderHoldingItems()
+		let (database, _) = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.insufficientQuota.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(0, uploads.withLock { $0 })
+		try readSynchronously(database) { db in
+			XCTAssertEqual([NSFileProviderError.insufficientQuota.rawValue], try UploadTaskRecord.fetchAll(db).map(\.uploadErrorCode))
+		}
+	}
+
+	/// The folder's restore runs while the file's own record still hides it, so only the file's restore may resume its upload.
+	func testUploadHiddenByAnotherRecordResumesWithTheLastRestore() async throws {
+		let (provider, uploads) = makeProviderHoldingItems()
+		let releaseFileCheck = OneShotSignal<Void>()
+		let holdingResponse = try XCTUnwrap(provider.fetchItemMetadataResponse)
+		provider.fetchItemMetadataResponse = { cloudPath in
+			if cloudPath == CloudPath("/Folder/File") {
+				try await releaseFileCheck.value
+			}
+			return try await holdingResponse(cloudPath)
+		}
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(folderMetadata)
+		let fileMetadata = try seedFileWithActiveUpload(named: "File", in: XCTUnwrap(folderMetadata.id), database: database)
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier))
+		_ = try deletionTaskManager.createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
+		_ = try deletionTaskManager.createTask(for: fileMetadata, cloudPath: CloudPath("/Folder/File"))
+
+		let adapter = try unlockVault(providing: provider)
+		try await waitUntil { try database.read { db in try DeletionTaskRecord.fetchCount(db) == 1 } }
+		// Lets the folder's restore run, along with any upload it wrongly submitted.
+		await drainMainQueue()
+		await drainMainQueue()
+		releaseFileCheck.fulfill(())
+		await adapter.awaitWorkflows()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(1, uploads.withLock { $0 })
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db))
+		}
+	}
+
+	/// Stuck upload recovery skips the creations that a pending deletion hides, so the restore has to end them.
+	func testRestoreMarksTheInterruptedCreationsBelowTheItemAsFailed() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+		}
+		provider.fetchItemListResponse = { cloudPath, _ in
+			CloudItemList(items: [CloudItemMetadata(name: "Notes.rtfd", cloudPath: cloudPath.appendingPathComponent("Notes.rtfd"), itemType: .folder, lastModifiedDate: nil, size: nil)])
+		}
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(folderMetadata)
+		let folderID = try XCTUnwrap(folderMetadata.id)
+		let packageMetadata = ItemMetadata(name: "Notes.rtfd", type: .folder, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(packageMetadata)
+		let packageID = try XCTUnwrap(packageMetadata.id)
+		let packageFileMetadata = ItemMetadata(name: "TXT.rtf", type: .file, size: nil, parentID: packageID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(packageFileMetadata)
+		let packageFileID = try XCTUnwrap(packageFileMetadata.id)
+		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+		// The restore submits the folder's marking, which the first wait can miss.
+		await adapter.awaitWorkflows()
+
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db))
+			XCTAssertEqual(.uploadError, try ItemMetadata.fetchOne(db, key: packageID)?.statusCode)
+			XCTAssertEqual(.uploadError, try ItemMetadata.fetchOne(db, key: packageFileID)?.statusCode)
+			let uploadTaskRecords = try UploadTaskRecord.fetchAll(db)
+			XCTAssertEqual([packageFileID], uploadTaskRecords.map(\.correspondingItem))
+			XCTAssertEqual([NSFileProviderError.noSuchItem.rawValue], uploadTaskRecords.map(\.uploadErrorCode))
+		}
+		let listing = try await adapter.enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: folderID), withPageToken: nil)
+		XCTAssertEqual(2, listing.items.filter { $0.metadata.name == "Notes.rtfd" }.count, "A creation that nothing resumes kept the cloud item of its name out of Files")
+	}
+
+	func testConfirmationIsClaimedAcrossTwoUnlocks() async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		let fetchCount = OSAllocatedUnfairLock(initialState: 0)
+		let fetchStarted = XCTestExpectation(description: "Fetch started")
+		let releaseFetch = OneShotSignal<Void>()
+		provider.fetchItemMetadataResponse = { _ in
+			// Only the first fetch waits, so that a second confirmation fails the count instead of hanging the test.
+			let isFirstFetch = fetchCount.withLock { count in
+				defer { count += 1 }
+				return count == 0
+			}
+			if isFirstFetch {
+				fetchStarted.fulfill()
+				try await releaseFetch.value
+			}
+			throw CloudProviderError.itemNotFound
+		}
+		_ = try seedInterruptedDeletionOfFile(uploadErrorCode: nil)
+
+		let firstAdapter = try unlockVault(providing: provider)
+		await fulfillment(of: [fetchStarted], timeout: 5.0)
+		let secondAdapter = try unlockVault(providing: provider)
+		await secondAdapter.awaitWorkflows()
+		releaseFetch.fulfill(())
+		await firstAdapter.awaitWorkflows()
+
+		XCTAssertEqual(1, fetchCount.withLock { $0 })
+	}
+
+	func testForceLockedDeleteIsNotConfirmedByNextAdapter() async throws {
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let fileMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
+		let fileID = try XCTUnwrap(fileMetadata.id)
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		let deleteStarted = XCTestExpectation(description: "Delete started")
+		let releaseDelete = OneShotSignal<Void>()
+		let deletions = OSAllocatedUnfairLock(initialState: 0)
+		provider.deleteFileResponse = { _ in
+			deleteStarted.fulfill()
+			try await releaseDelete.value
+			deletions.withLock { $0 += 1 }
+		}
+		let confirmations = OSAllocatedUnfairLock(initialState: 0)
+		provider.fetchItemMetadataResponse = { _ in
+			confirmations.withLock { $0 += 1 }
+			throw CloudProviderError.itemNotFound
+		}
+		let firstAdapter = try unlockVault(providing: provider)
+		let deleteAccepted = XCTestExpectation(description: "Delete accepted")
+		firstAdapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: fileID)) { error in
+			XCTAssertNil(error)
+			deleteAccepted.fulfill()
+		}
+		await fulfillment(of: [deleteAccepted, deleteStarted], timeout: 5.0)
+
+		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
+		let secondAdapter = try unlockVault(providing: provider)
+		await secondAdapter.awaitWorkflows()
+		releaseDelete.fulfill(())
+		await firstAdapter.awaitWorkflows()
+
+		XCTAssertEqual(0, confirmations.withLock { $0 })
+		XCTAssertEqual(1, deletions.withLock { $0 })
+		try readSynchronously(database) { db in
+			XCTAssertNil(try ItemMetadata.fetchOne(db, key: fileID))
+		}
+	}
+
+	private func assertInterruptedDeletionIsRestored(fetchResponse: @escaping @Sendable (CloudPath) async throws -> CloudItemMetadata, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = fetchResponse
+		let (database, fileID) = try seedInterruptedDeletionOfFile(uploadErrorCode: NSFileProviderError.insufficientQuota.rawValue)
+
+		let adapter = try unlockVault(providing: provider)
+		await adapter.awaitWorkflows()
+
+		try readSynchronously(database) { db in
+			XCTAssertNotNil(try ItemMetadata.fetchOne(db, key: fileID), file: file, line: line)
+			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db), file: file, line: line)
+		}
+		XCTAssert(fileProviderNotificatorMock.requestRelistOfReceivedInvocations.contains([.rootContainer]), "Never listed the restored item's folder again", file: file, line: line)
+	}
+
+	/// Reports every item as still in the cloud, so that each confirmation restores its item, and counts the uploads.
+	private func makeProviderHoldingItems() -> (CloudTaskExecutorTestCase.CloudProviderErrorMock, OSAllocatedUnfairLock<Int>) {
+		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
+		}
+		let uploads = OSAllocatedUnfairLock(initialState: 0)
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			uploads.withLock { $0 += 1 }
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		return (provider, uploads)
+	}
+
+	private func seedFileWithActiveUpload(named name: String, in parentID: Int64, database: DatabaseWriter) throws -> ItemMetadata {
+		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
+		let fileID = try XCTUnwrap(fileMetadata.id)
+		let localURL = tmpURL.appendingPathComponent(name)
+		try Data("Content".utf8).write(to: localURL)
+		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
+		try database.write { db in
+			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()).insert(db)
+		}
+		return fileMetadata
+	}
+
+	private func waitUntil(_ condition: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let deadline = Date().addingTimeInterval(5)
+		while try !condition() {
+			guard Date() < deadline else {
+				XCTFail("Timed out", file: file, line: line)
+				return
+			}
+			try await Task.sleep(nanoseconds: 10_000_000)
+		}
+	}
+
+	private func drainMainQueue() async {
+		await withCheckedContinuation { continuation in
+			DispatchQueue.main.async {
+				continuation.resume()
+			}
+		}
+	}
+
+	/// Seeds a file with a cached copy, an upload record and the deletion record a restart left behind.
+	private func seedInterruptedDeletionOfFile(uploadErrorCode: Int?) throws -> (DatabaseWriter, Int64) {
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let fileMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: uploadErrorCode == nil ? .isUploading : .uploadError, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
+		let fileID = try XCTUnwrap(fileMetadata.id)
+		let localURL = tmpURL.appendingPathComponent("File")
+		try Data("Content".utf8).write(to: localURL)
+		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
+		try database.write { db in
+			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: uploadErrorCode.map { _ in Date() }, uploadErrorCode: uploadErrorCode, uploadErrorDomain: uploadErrorCode.map { _ in NSFileProviderErrorDomain }, uploadStartedAt: Date()).insert(db)
+		}
+		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).createTask(for: fileMetadata, cloudPath: CloudPath("/File"))
+		return (database, fileID)
+	}
+
+	/// Picks GRDB's synchronous read, which an async test would otherwise resolve to the async overload.
+	private func readSynchronously(_ database: DatabaseWriter, _ block: (Database) throws -> Void) throws {
+		try database.read(block)
+	}
+
+	private func unlockVault(providing provider: CloudProvider) throws -> FileProviderAdapter {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = provider
+		try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
+		return try XCTUnwrap(adapterCacheMock.cacheItemIdentifierReceivedArguments?.item.adapter as? FileProviderAdapter)
 	}
 }

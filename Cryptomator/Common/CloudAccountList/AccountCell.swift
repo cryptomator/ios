@@ -67,9 +67,26 @@ class AccountCell: UITableViewCell, ConfigurableTableViewCell {
 		var content = defaultContentConfiguration().updated(for: state)
 
 		content.text = account.mainLabelText
-		content.secondaryText = account.detailLabelText
-		content.secondaryTextProperties.color = .secondaryLabel
+		if account.isMissingCredential {
+			content.textProperties.color = .secondaryLabel
+		}
+		if let warningText = account.warningText {
+			content.secondaryAttributedText = secondaryAttributedText(detailLabelText: account.detailLabelText, warningText: warningText, font: content.secondaryTextProperties.font)
+		} else {
+			content.secondaryText = account.detailLabelText
+			content.secondaryTextProperties.color = .secondaryLabel
+		}
 		accessoryButton.tintColor = .secondaryLabel
 		contentConfiguration = content
+	}
+
+	private func secondaryAttributedText(detailLabelText: String?, warningText: String, font: UIFont) -> NSAttributedString {
+		let warning = NSAttributedString.warning(warningText, font: font)
+		guard let detailLabelText else {
+			return warning
+		}
+		let attributedText = NSMutableAttributedString(string: "\(detailLabelText)\n", attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel])
+		attributedText.append(warning)
+		return attributedText
 	}
 }

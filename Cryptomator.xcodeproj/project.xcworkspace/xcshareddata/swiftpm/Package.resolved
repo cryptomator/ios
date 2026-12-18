@@ -1,13 +1,13 @@
 {
-  "originHash" : "205c40ec78f3ee0356d654a158b315076322795167613411b93c4ba6f44bbd39",
+  "originHash" : "d309406dc080e27ac2a1f01061d9e5ee72c10c664726288fbbda99006e44691d",
   "pins" : [
     {
       "identity" : "appauth-ios",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/openid/AppAuth-iOS.git",
       "state" : {
-        "revision" : "a972daac82d449d58ab119e91c68153e29ddac33",
-        "version" : "3.0.0"
+        "revision" : "4f9e72bbebe597420d014e4a24ea154bc45adb77",
+        "version" : "3.1.0"
       }
     },
     {
@@ -20,48 +20,12 @@
       }
     },
     {
-      "identity" : "asn1swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tikhop/ASN1Swift",
-      "state" : {
-        "revision" : "403cd95194e6a962e16db7c0d373d89fce83e0f7",
-        "version" : "1.2.7"
-      }
-    },
-    {
-      "identity" : "aws-sdk-ios-spm",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/aws-amplify/aws-sdk-ios-spm.git",
-      "state" : {
-        "revision" : "f2e9fbed08dd14a962f8d62d7e302d73b9ecb429",
-        "version" : "2.41.0"
-      }
-    },
-    {
-      "identity" : "base32",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/norio-nomura/Base32.git",
-      "state" : {
-        "revision" : "c4bc0a49689999ae2c7c778f3830a6a6e694efb8",
-        "version" : "0.9.0"
-      }
-    },
-    {
       "identity" : "bigint",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/leif-ibsen/BigInt",
       "state" : {
-        "revision" : "8c6f93aa37504b7b1ba3954335b5548a19fbbd82",
-        "version" : "1.22.0"
-      }
-    },
-    {
-      "identity" : "box-ios-sdk",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/box/box-ios-sdk.git",
-      "state" : {
-        "revision" : "0808e324bcda35d1dc86eb4b28f06629a0c9610c",
-        "version" : "10.17.0"
+        "revision" : "7c7b1be2f6714ce03833879b0aab4b20293c0207",
+        "version" : "1.24.0"
       }
     },
     {
@@ -69,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cloud-access-swift.git",
       "state" : {
-        "revision" : "77f165a5ba468092ae2d7d2c17241befab2a293c",
-        "version" : "4.0.0"
+        "revision" : "5d83d62eb574c16ce2713711067ebf54baf412b5",
+        "version" : "5.1.1"
       }
     },
     {
@@ -87,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/combine-schedulers",
       "state" : {
-        "revision" : "fd16d76fd8b9a976d88bfb6cacc05ca8d19c91b6",
-        "version" : "1.1.0"
+        "revision" : "114354e8c1667a2edc4993700fb9fa4f90157b56",
+        "version" : "1.2.2"
       }
     },
     {
@@ -96,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cryptolib-swift.git",
       "state" : {
-        "revision" : "b339c9ba84f7737377ef187a78900f9cc384cb12",
-        "version" : "2.0.0"
+        "revision" : "3811cef0d8b67bee81ce541f291a7985dd8e0929",
+        "version" : "3.0.0"
       }
     },
     {
@@ -110,39 +74,12 @@
       }
     },
     {
-      "identity" : "google-api-objectivec-client-for-rest",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/google/google-api-objectivec-client-for-rest.git",
-      "state" : {
-        "revision" : "07cd7c8ca9119dc08afd4bad52280bd3b763196c",
-        "version" : "5.4.0"
-      }
-    },
-    {
       "identity" : "grdb.swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/groue/GRDB.swift.git",
       "state" : {
-        "revision" : "b83108d10f42680d78f23fe4d4d80fc88dab3212",
-        "version" : "7.11.1"
-      }
-    },
-    {
-      "identity" : "gtm-session-fetcher",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/google/gtm-session-fetcher.git",
-      "state" : {
-        "revision" : "724a52eea6329b7e12d3ad8300d76ca9f3895fcc",
-        "version" : "5.3.1"
-      }
-    },
-    {
-      "identity" : "gtmappauth",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/google/GTMAppAuth.git",
-      "state" : {
-        "revision" : "57094cd46bc8700d3a887e2a429f42b6e8ea3f0b",
-        "version" : "6.0.0"
+        "revision" : "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d",
+        "version" : "7.12.1"
       }
     },
     {
@@ -159,17 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AzureAD/microsoft-authentication-library-for-objc.git",
       "state" : {
-        "revision" : "8dfe5bf41fe10e6d2afed62a72c4232adbef20f4",
-        "version" : "2.16.0"
-      }
-    },
-    {
-      "identity" : "pcloud-sdk-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pCloud/pcloud-sdk-swift.git",
-      "state" : {
-        "revision" : "cc81e0250a9f378019470c78ce9a8bb501dcaeda",
-        "version" : "3.2.3"
+        "revision" : "30a534e90ee63b62a7031decda4f78f8b592f579",
+        "version" : "2.19.2"
       }
     },
     {
@@ -177,8 +105,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-clocks",
       "state" : {
-        "revision" : "cc46202b53476d64e824e0b6612da09d84ffde8e",
-        "version" : "1.0.6"
+        "revision" : "82440fa0a8b1c381a6d1e8e0fc7bbba53ec63204",
+        "version" : "1.1.1"
       }
     },
     {
@@ -186,8 +114,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-concurrency-extras",
       "state" : {
-        "revision" : "5a3825302b1a0d744183200915a47b508c828e6f",
-        "version" : "1.3.2"
+        "revision" : "8a4260f7373493435bd21194585c95b72bfdd401",
+        "version" : "1.4.3"
       }
     },
     {
@@ -195,8 +123,17 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-dependencies.git",
       "state" : {
-        "revision" : "706feb7858a7f6c242879d137b8ee30926aa5b26",
-        "version" : "1.12.0"
+        "revision" : "2f83b70a6fbf45795dd40ccaa907bad3c8d93fe1",
+        "version" : "1.17.2"
+      }
+    },
+    {
+      "identity" : "swift-issue-reporting",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pointfreeco/swift-issue-reporting",
+      "state" : {
+        "revision" : "b23bb4493c439d3e05152bc167014235ba3d47fc",
+        "version" : "2.1.2"
       }
     },
     {
@@ -204,8 +141,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-log",
       "state" : {
-        "revision" : "4038b6a4f74a1426f47eb1dd5b4bb5628a15d597",
-        "version" : "1.16.1"
+        "revision" : "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
+        "version" : "1.18.0"
       }
     },
     {
@@ -213,8 +150,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-syntax",
       "state" : {
-        "revision" : "2b59c0c741e9184ab057fd22950b491076d42e91",
-        "version" : "603.0.0"
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
       }
     },
     {
@@ -224,33 +161,6 @@
       "state" : {
         "revision" : "85c529c9c56b649a8d8edcef60aab3925ab0f69f",
         "version" : "5.5.0"
-      }
-    },
-    {
-      "identity" : "swiftydropbox",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/dropbox/SwiftyDropbox.git",
-      "state" : {
-        "revision" : "e315e0b14edb83f022134aef389deb4e8bee6bbf",
-        "version" : "10.2.4"
-      }
-    },
-    {
-      "identity" : "tpinappreceipt",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tikhop/TPInAppReceipt.git",
-      "state" : {
-        "revision" : "5b830d6ce6c34bb4bb976917576ab560e7945037",
-        "version" : "3.3.4"
-      }
-    },
-    {
-      "identity" : "xctest-dynamic-overlay",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/xctest-dynamic-overlay",
-      "state" : {
-        "revision" : "8f6abcf4c8950e2679d5b2fee4ca284fd7c34886",
-        "version" : "1.11.0"
       }
     }
   ],

@@ -8,6 +8,7 @@
 
 import Combine
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import UIKit
 
 class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSection> {
@@ -49,16 +50,26 @@ class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSe
 
 	private func userConfirmedPassword() async {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("changePassword.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("changePassword.progress"), presentingViewController: self)
 
 		do {
 			try await viewModel.changePassword()
 			await hud.transformToSelfDismissingSuccess()
 			coordinator?.changedPassword()
+		} catch MasterkeyFileError.invalidPassphrase {
+			await hud.dismiss(animated: true)
+			viewModel.showsIncorrectPasswordError = true
+			tableView.showIncorrectPasswordFooter()
+			viewModel.focusOldPassword()
 		} catch {
 			await handleError(error, coordinator: coordinator, progressHUD: hud)
 		}
+	}
+
+	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+		guard ChangePasswordSection(rawValue: section) == .oldPassword else {
+			return nil
+		}
+		return tableView.dequeuePasswordFooterView(hint: "", showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 }

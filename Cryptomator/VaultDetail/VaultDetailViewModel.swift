@@ -21,6 +21,7 @@ protocol VaultDetailViewModelProtocol {
 	var vaultName: String { get }
 	var title: Bindable<String> { get }
 	var actionPublisher: AnyPublisher<Result<VaultDetailButtonAction, Error>, Never> { get }
+	var sectionsDidChange: AnyPublisher<Void, Never> { get }
 
 	func numberOfRows(in section: Int) -> Int
 	func cellViewModel(for indexPath: IndexPath) -> BindableTableViewCellViewModel
@@ -30,9 +31,14 @@ protocol VaultDetailViewModelProtocol {
 	func removeVault() throws
 	func lockVault() async throws
 	func refreshVaultStatus() async throws
+	func checkMoveLeftovers() async
 }
 
 enum VaultDetailButtonAction {
+	case signInAgain
+	case editAccount
+	case relinkVault
+	case checkMoveLeftovers
 	case openVaultInFilesApp
 	case lockVault
 	case removeVault
@@ -45,6 +51,9 @@ enum VaultDetailButtonAction {
 }
 
 private enum VaultDetailSection {
+	case signInSection
+	case relinkVaultSection
+	case moveLeftoverSection
 	case vaultInfoSection
 	case lockingSection
 	case shareVaultSection
@@ -73,29 +82,32 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private let _actionPublisher = PassthroughSubject<Result<VaultDetailButtonAction, Error>, Never>()
 
+	var sectionsDidChange: AnyPublisher<Void, Never> {
+		return sectionsDidChangeSubject.eraseToAnyPublisher()
+	}
+
+	private let sectionsDidChangeSubject = PassthroughSubject<Void, Never>()
+
 	private let vaultInfo: VaultInfo
 	private let vaultManager: VaultManager
+	private let signInStatusManager: CloudAccountSignInStatusManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private let context = LAContext()
 	private let vaultKeepUnlockedSettings: VaultKeepUnlockedSettings
 	private let passwordManager: VaultPasswordManager
+	private let moveLeftoverLockManager: MoveLeftoverLockManager
+	private let moveLeftoverCheckTimeout: Duration
+	private var moveLeftoverState = MoveLeftoverState.none
 	private var vaultPath: CloudPath {
 		return vaultInfo.vaultPath
 	}
 
 	private var subscribers = Set<AnyCancellable>()
 
-	private lazy var sections: [VaultDetailSection] = {
-		var sections: [VaultDetailSection] = [.vaultInfoSection, .lockingSection, .shareVaultSection]
-		if vaultIsEligibleToMove() {
-			sections.append(.moveVaultSection)
-		}
-		if vaultInfo.vaultConfigType == .masterkeyFile {
-			sections.append(.changeVaultPasswordSection)
-		}
-		sections.append(.removeVaultSection)
-		return sections
-	}()
+	private var sections = [VaultDetailSection]()
+	private var displayedRelinkNeed: VaultRelinkNeed?
+	private var displayedCredentialMissing: Bool
+	private var displayedMoveLeftoverRowCount = 0
 
 	private lazy var lockButton: ButtonCellViewModel<VaultDetailButtonAction> = .init(action: .lockVault, title: LocalizedString.getValue("vaultDetail.button.lock"), isEnabled: vaultInfo.vaultIsUnlocked.value)
 
@@ -103,6 +115,11 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private var cells: [VaultDetailSection: [BindableTableViewCellViewModel]] {
 		return [
+			.signInSection: [signInButton],
+			.relinkVaultSection: displayedRelinkNeed == .hubVaultFolderNotFound ? [] : [
+				ButtonCellViewModel<VaultDetailButtonAction>(action: .relinkVault, title: LocalizedString.getValue("vaultDetail.button.relinkVault"))
+			],
+			.moveLeftoverSection: moveLeftoverSectionCells,
 			.vaultInfoSection: [
 				vaultInfoCellViewModel,
 				ButtonCellViewModel<VaultDetailButtonAction>(action: .openVaultInFilesApp, title: LocalizedString.getValue("common.cells.openInFilesApp"))
@@ -120,6 +137,15 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		]
 	}
 
+	private var signInButton: ButtonCellViewModel<VaultDetailButtonAction> {
+		switch vaultInfo.cloudProviderType.accountRecoveryMode {
+		case .editExisting:
+			return ButtonCellViewModel(action: .editAccount, title: LocalizedString.getValue("vaultDetail.button.editAccount"))
+		case .reauthenticate, .unsupported:
+			return ButtonCellViewModel(action: .signInAgain, title: LocalizedString.getValue("vaultDetail.button.signInAgain"))
+		}
+	}
+
 	private var lockSectionCells: [BindableTableViewCellViewModel] {
 		var cells: [BindableTableViewCellViewModel] = [lockButton, keepUnlockedCellViewModel]
 		if vaultInfo.vaultConfigType != .hub, let biometryTypeName = context.enrolledBiometricsAuthenticationName() {
@@ -128,6 +154,16 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		}
 		return cells
 	}
+
+	/// The extension runs the check only for an unlocked vault, so it's offered only while the vault is unlocked.
+	private var moveLeftoverSectionCells: [BindableTableViewCellViewModel] {
+		return moveLeftoverSectionShowsUnlocked ? [checkMoveLeftoversButton] : []
+	}
+
+	/// The lock state that the move leftover section shows. It changes only together with `sectionsDidChange`, even when the vault list changes the shared `VaultInfo`.
+	private var moveLeftoverSectionShowsUnlocked: Bool
+
+	private lazy var checkMoveLeftoversButton = ButtonCellViewModel<VaultDetailButtonAction>(action: .checkMoveLeftovers, title: LocalizedString.getValue("vaultDetail.moveLeftovers.button.checkAgain"))
 
 	private var switchCellViewModel: SwitchCellViewModel?
 
@@ -142,11 +178,14 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		}
 	}
 
-	private lazy var sectionFooter: [VaultDetailSection: HeaderFooterViewModel] = [.vaultInfoSection: VaultDetailInfoFooterViewModel(vault: vaultInfo),
+	private lazy var sectionFooter: [VaultDetailSection: HeaderFooterViewModel] = [.moveLeftoverSection: moveLeftoverFooterViewModel,
+	                                                                               .vaultInfoSection: VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: displayedCredentialMissing),
 	                                                                               .changeVaultPasswordSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.changePassword.footer")),
 	                                                                               .lockingSection: unlockSectionFooterViewModel,
 	                                                                               .shareVaultSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.shareVault.footer")),
 	                                                                               .removeVaultSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.removeVault.footer"))]
+
+	private lazy var moveLeftoverFooterViewModel = BaseHeaderFooterViewModel(title: moveLeftoverFooterText())
 
 	private lazy var unlockSectionFooterViewModel = UnlockSectionFooterViewModel(vaultUnlocked: vaultInfo.vaultIsUnlocked.value, biometricalUnlockEnabled: biometricalUnlockEnabled, biometryTypeName: context.enrolledBiometricsAuthenticationName(), keepUnlockedDuration: currentKeepUnlockedDuration.value, vaultInfo: vaultInfo)
 
@@ -164,12 +203,17 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		self.init(vaultInfo: vaultInfo, vaultManager: VaultDBManager.shared, passwordManager: VaultPasswordKeychainManager(), dbManager: DatabaseManager.shared, vaultKeepUnlockedSettings: VaultKeepUnlockedManager.shared)
 	}
 
-	init(vaultInfo: VaultInfo, vaultManager: VaultManager, passwordManager: VaultPasswordManager, dbManager: DatabaseManager, vaultKeepUnlockedSettings: VaultKeepUnlockedSettings) {
+	init(vaultInfo: VaultInfo, vaultManager: VaultManager, passwordManager: VaultPasswordManager, dbManager: DatabaseManager, vaultKeepUnlockedSettings: VaultKeepUnlockedSettings, moveLeftoverLockManager: MoveLeftoverLockManager = MoveLeftoverLockDBManager(), moveLeftoverCheckTimeout: Duration = .seconds(60), signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.vaultInfo = vaultInfo
 		self.vaultManager = vaultManager
+		self.signInStatusManager = signInStatusManager
 		self.passwordManager = passwordManager
+		self.moveLeftoverLockManager = moveLeftoverLockManager
+		self.moveLeftoverCheckTimeout = moveLeftoverCheckTimeout
 		self.title = Bindable(vaultInfo.vaultName)
 		self.vaultKeepUnlockedSettings = vaultKeepUnlockedSettings
+		self.moveLeftoverSectionShowsUnlocked = vaultInfo.vaultIsUnlocked.value
+		self.displayedCredentialMissing = vaultInfo.credentialMissing.value
 		self.observation = dbManager.observeVaultAccount(withVaultUID: vaultInfo.vaultUID, onError: { error in
 			DDLogError("Observe Vault Account error: \(error)")
 		}, onChange: { [weak self] vaultAccount in
@@ -180,6 +224,28 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			self?.title.value = vaultAccount.vaultName
 			self?.updateViewModels()
 		})
+		self.sections = makeSections()
+		self.displayedRelinkNeed = vaultInfo.relinkNeed.value
+		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultUID else {
+				return
+			}
+			self.refreshRelinkNeed()
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultInfo.delegateAccountUID else {
+				return
+			}
+			self.refreshSignInRequired()
+			self.refreshCredentialMissing()
+		}.store(in: &subscribers)
+		// The sign-in sheet and the account editors dismiss without the screen appearing again, thus the lock state comes from the recovery.
+		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultUID, notification.userInfo?[AccountAccessRecovery.vaultLockSucceededKey] as? Bool == true else {
+				return
+			}
+			self.vaultInfo.vaultIsUnlocked.value = false
+		}.store(in: &subscribers)
 		setupBinding()
 	}
 
@@ -202,6 +268,12 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	func footerViewModel(for section: Int) -> HeaderFooterViewModel? {
 		let vaultDetailSection = sections[section]
+		if vaultDetailSection == .signInSection {
+			return BaseHeaderFooterViewModel(title: getSignInFooterText())
+		}
+		if vaultDetailSection == .relinkVaultSection, let displayedRelinkNeed {
+			return BaseHeaderFooterViewModel(title: VaultDetailViewModel.getRelinkFooterText(for: displayedRelinkNeed))
+		}
 		return sectionFooter[vaultDetailSection]
 	}
 
@@ -222,13 +294,86 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking, domainIdentifier: domainIdentifier)
 		xpc.proxy.lockVault(domainIdentifier: domainIdentifier)
 		vaultInfo.vaultIsUnlocked.value = false
+		refreshMoveLeftoverState()
 	}
 
 	func refreshVaultStatus() async throws {
+		refreshSignInRequired()
+		refreshCredentialMissing()
+		refreshRelinkNeed()
+		refreshMoveLeftoverState()
 		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
 		switchCellViewModel?.isOn.value = biometricalUnlockEnabled
 		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking, domainIdentifier: domainIdentifier)
 		vaultInfo.vaultIsUnlocked.value = await xpc.proxy.getIsUnlockedVault(domainIdentifier: domainIdentifier)
+	}
+
+	func checkMoveLeftovers() async {
+		checkMoveLeftoversButton.isEnabled.value = false
+		defer {
+			checkMoveLeftoversButton.isEnabled.value = true
+		}
+		switch await requestMoveLeftoverCleanup() {
+		case .noEntries, .entriesRemain:
+			// The database read below clears the state if no entry is left.
+			moveLeftoverState = .unresolved
+		case .checkFailed:
+			moveLeftoverState = .checkFailed
+		case .vaultLocked:
+			vaultInfo.vaultIsUnlocked.value = false
+		}
+		refreshMoveLeftoverState()
+	}
+
+	private func requestMoveLeftoverCleanup() async -> MoveLeftoverCheckStatus {
+		let domainIdentifier = NSFileProviderDomainIdentifier(vaultUID)
+		return await fileProviderConnector.callWithDeadline(serviceName: .vaultLocking, domainIdentifier: domainIdentifier, timeout: moveLeftoverCheckTimeout, fallback: MoveLeftoverCheckStatus.checkFailed) { (proxy: VaultLocking, reply) in
+			proxy.cleanUpMoveLeftovers(domainIdentifier: domainIdentifier) { @Sendable rawStatus in
+				reply(MoveLeftoverCheckStatus(rawValue: rawStatus) ?? .checkFailed)
+			}
+		}
+	}
+
+	/// Only an S3 vault can have entries, which are read at its persisted lock binding. An empty read always clears the state, whatever a check reported. A failed read counts as an entry.
+	private func refreshMoveLeftoverState() {
+		guard case .s3 = vaultInfo.cloudProviderType else {
+			return
+		}
+		do {
+			guard let binding = try vaultManager.moveLeftoverLockBinding(forVaultUID: vaultUID) else {
+				return
+			}
+			if try moveLeftoverLockManager.entries(accountUID: binding.accountUID, vaultPath: binding.vaultPath).isEmpty {
+				moveLeftoverState = .none
+			} else if moveLeftoverState == .none {
+				moveLeftoverState = .paused
+			}
+		} catch {
+			DDLogError("Reading the move leftover locks failed with error: \(error)")
+			if moveLeftoverState == .none {
+				moveLeftoverState = .paused
+			}
+		}
+		updateMoveLeftoverSection()
+	}
+
+	private func updateMoveLeftoverSection() {
+		moveLeftoverFooterViewModel.title.value = moveLeftoverFooterText()
+		updateSections()
+	}
+
+	private func moveLeftoverFooterText() -> String {
+		guard moveLeftoverSectionShowsUnlocked else {
+			return LocalizedString.getValue("vaultDetail.moveLeftovers.footer.locked")
+		}
+		switch moveLeftoverState {
+		case .none, .paused:
+			return LocalizedString.getValue("vaultDetail.moveLeftovers.footer.paused")
+		case .unresolved:
+			return LocalizedString.getValue("vaultDetail.moveLeftovers.footer.unresolved")
+		case .checkFailed:
+			return LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed")
+		}
 	}
 
 	private func getSwitchCellViewModel(biometryTypeName: String) -> SwitchCellViewModel {
@@ -256,8 +401,93 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		return viewModel
 	}
 
+	private func refreshSignInRequired() {
+		vaultInfo.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vaultInfo.delegateAccountUID)
+		updateSections()
+	}
+
+	private func refreshCredentialMissing() {
+		vaultInfo.credentialMissing.value = vaultManager.credentialMissing(forVaultUID: vaultUID)
+		updateSections()
+	}
+
+	private func refreshRelinkNeed() {
+		vaultInfo.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vaultUID)
+		updateSections()
+	}
+
+	private func updateSections() {
+		let updatedSections = makeSections()
+		let relinkNeed = vaultInfo.relinkNeed.value
+		let credentialMissing = vaultInfo.credentialMissing.value
+		let moveLeftoverRowCount = moveLeftoverSectionCells.count
+		guard updatedSections != sections || relinkNeed != displayedRelinkNeed || credentialMissing != displayedCredentialMissing || moveLeftoverRowCount != displayedMoveLeftoverRowCount else {
+			return
+		}
+		sections = updatedSections
+		displayedRelinkNeed = relinkNeed
+		if credentialMissing != displayedCredentialMissing {
+			displayedCredentialMissing = credentialMissing
+			sectionFooter[.vaultInfoSection] = VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: credentialMissing)
+		}
+		displayedMoveLeftoverRowCount = moveLeftoverRowCount
+		sectionsDidChangeSubject.send()
+	}
+
+	private func makeSections() -> [VaultDetailSection] {
+		var sections = [VaultDetailSection]()
+		if vaultInfo.signInRequired.value || vaultInfo.credentialMissing.value {
+			sections.append(.signInSection)
+		}
+		if vaultInfo.relinkNeed.value != nil {
+			sections.append(.relinkVaultSection)
+		}
+		if moveLeftoverState != .none {
+			sections.append(.moveLeftoverSection)
+		}
+		sections.append(contentsOf: [.vaultInfoSection, .lockingSection])
+		// Sharing a Hub vault needs its config, which a moved Hub vault no longer has.
+		if vaultInfo.relinkNeed.value != .hubVaultFolderNotFound {
+			sections.append(.shareVaultSection)
+		}
+		if vaultIsEligibleToMove() {
+			sections.append(.moveVaultSection)
+		}
+		// Changing the password rewrites the masterkey file, which a vault without folder access can't reach.
+		if vaultInfo.vaultConfigType == .masterkeyFile, vaultInfo.relinkNeed.value != .folderAccessLost {
+			sections.append(.changeVaultPasswordSection)
+		}
+		sections.append(.removeVaultSection)
+		return sections
+	}
+
+	private func getSignInFooterText() -> String {
+		let providerName = vaultInfo.cloudProviderType.localizedString()
+		if displayedCredentialMissing {
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.credentialMissing.footer"), providerName)
+		}
+		switch vaultInfo.cloudProviderType.accountRecoveryMode {
+		case .editExisting:
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.editAccount.footer"), providerName)
+		case .reauthenticate, .unsupported:
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.reauthenticate.footer"), providerName)
+		}
+	}
+
+	private static func getRelinkFooterText(for relinkNeed: VaultRelinkNeed) -> String {
+		switch relinkNeed {
+		case .folderAccessLost:
+			return LocalizedString.getValue("vaultDetail.relinkVault.folderAccessLost.footer")
+		case .folderNotFound:
+			return LocalizedString.getValue("vaultDetail.relinkVault.folderNotFound.footer")
+		case .hubVaultFolderNotFound:
+			return LocalizedString.getValue("vaultDetail.relinkVault.hubVaultFolderNotFound.footer")
+		}
+	}
+
 	private func updateViewModels() {
 		vaultInfoCellViewModel.title.value = vaultName
+		vaultInfoCellViewModel.detailTitle.value = vaultPath.path
 		renameVaultCellViewModel.detailTitle.value = vaultName
 		moveVaultCellViewModel.detailTitle.value = vaultPath.path
 	}
@@ -272,8 +502,17 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	private func setupBinding() {
+		bindMoveLeftoverSection()
 		bindUnlockSectionFooterViewModel()
 		bindLockButton()
+	}
+
+	/// `$value` publishes before the value is stored, so the section reads the published value rather than `vaultIsUnlocked.value`.
+	private func bindMoveLeftoverSection() {
+		vaultInfo.vaultIsUnlocked.$value.dropFirst().sink { [weak self] isUnlocked in
+			self?.moveLeftoverSectionShowsUnlocked = isUnlocked
+			self?.updateMoveLeftoverSection()
+		}.store(in: &subscribers)
 	}
 
 	private func bindUnlockSectionFooterViewModel() {
@@ -285,6 +524,13 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	private func bindLockButton() {
 		vaultInfo.vaultIsUnlocked.$value.assign(to: \.isEnabled.value, on: lockButton).store(in: &subscribers)
 	}
+}
+
+private enum MoveLeftoverState {
+	case none
+	case paused
+	case unresolved
+	case checkFailed
 }
 
 private class KeepUnlockedButtonCellViewModel: ButtonCellViewModel<VaultDetailButtonAction> {

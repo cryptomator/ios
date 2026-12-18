@@ -6,33 +6,135 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import FileProvider
 import Foundation
 
 class DeletionTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<Void>?
 	private let provider: CloudProvider
 	private let itemMetadataManager: ItemMetadataManager
+	private let deletionTaskManager: DeletionTaskManager
+	private let uploadTaskManager: UploadTaskManager
+	private let moveLeftoverLock: MoveLeftoverLockGeneration?
+	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 
-	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager) {
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?, onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
+		self.deletionTaskManager = deletionTaskManager
+		self.uploadTaskManager = uploadTaskManager
+		self.moveLeftoverLock = moveLeftoverLock
+		self.onItemsRemoved = onItemsRemoved
 	}
 
+	/// Decides from the row as it stands once the deletion holds its path, because an upload, folder creation or move that ran before it can have changed it.
 	func execute(task: CloudTask) async throws {
-		let itemMetadata = task.itemMetadata
-		try await deleteItemInCloud(type: itemMetadata.type, at: task.cloudPath)
-		try itemMetadataManager.removeItemMetadata(with: itemMetadata.id!)
+		guard let deletionTask = task as? DeletionTask else {
+			throw WorkflowMiddlewareError.incompatibleCloudTask
+		}
+		guard let itemMetadata = try getItemStillWhereItWasDeleted(deletionTask) else {
+			// Another item can hold the path in the cloud by now, so nothing is deleted there.
+			DDLogInfo("Deleted item \(deletionTask.taskRecord.correspondingItem) was already removed locally")
+			return
+		}
+		if try neverReachedTheCloud(itemMetadata) {
+			DDLogInfo("Deleted item \(itemMetadata.id ?? -1) never reached the cloud, so only its local copy is removed")
+		} else if deletionTask.confirmsAbsenceOnly {
+			try await confirmAbsence(at: deletionTask.cloudPath)
+		} else {
+			do {
+				try await deleteItemInCloud(itemMetadata, at: deletionTask.cloudPath)
+			} catch CloudProviderError.itemNotFound where itemMetadata.type == .file {
+				// Only for a file: a vault provider also throws it for a folder that exists but can't be listed.
+				DDLogInfo("Deleted item \(itemMetadata.id ?? -1) was already gone in the cloud")
+			}
+		}
+		removeLocalCopies(of: deletionTask)
 	}
 
-	private func deleteItemInCloud(type: CloudItemType, at cloudPath: CloudPath) async throws {
-		switch type {
+	/**
+	 A deletion queued behind the item's move, upload or folder creation can find the item gone from the task's path, and another item can hold that path then. A refused move puts the item back at its source, and a name collision renames it.
+
+	 Only the item's own parent and name count, because moving an ancestor changes the item's path in the database before that move reaches the cloud. Returns `nil` when an ancestor's deletion already removed the row.
+	 */
+	private func getItemStillWhereItWasDeleted(_ deletionTask: DeletionTask) throws -> ItemMetadata? {
+		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: deletionTask.taskRecord.correspondingItem) else {
+			return nil
+		}
+		if !deletionTask.taskRecord.matchesPosition(of: currentMetadata) {
+			throw FileProviderAdapterError.itemMovedSinceDeletion
+		}
+		return currentMetadata
+	}
+
+	/**
+	 While the placeholder flag is set, any cloud object at the path belongs to another item, because only the item's own upload or folder creation clears the flag.
+
+	 An upload that failed on a name collision counts too, because no upload of an item that owns its cloud file fails that way. It covers a failed import whose flag an older build's listing cleared.
+	 */
+	private func neverReachedTheCloud(_ itemMetadata: ItemMetadata) throws -> Bool {
+		if itemMetadata.isPlaceholderItem {
+			return true
+		}
+		return try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failed(with: .filenameCollision) ?? false
+	}
+
+	/// For a record that an earlier process or adapter left behind: the cloud delete may or may not have run, so only the item's absence finishes it.
+	private func confirmAbsence(at cloudPath: CloudPath) async throws {
+		do {
+			_ = try await provider.fetchItemMetadata(at: cloudPath)
+		} catch CloudProviderError.itemNotFound {
+			return
+		}
+		throw FileProviderAdapterError.deletionNotConfirmed
+	}
+
+	/// Does not throw, because the cloud no longer holds the item and restoring it would show it again. The record keeps it hidden until the next adapter creation confirms the deletion.
+	private func removeLocalCopies(of deletionTask: DeletionTask) {
+		let itemID = deletionTask.taskRecord.correspondingItem
+		do {
+			guard let removedItemIDs = try deletionTaskManager.finishDeletion(deletionTask.taskRecord) else {
+				DDLogInfo("Deleted item \(itemID) had its record replaced or removed meanwhile")
+				return
+			}
+			onItemsRemoved?(removedItemIDs)
+		} catch let error as NSError {
+			// Domain and code only, because a `FileManager` error names the path it failed on.
+			DDLogError("Removing the local copies of deleted item \(itemID) failed with \(error.domain) \(error.code)")
+		}
+	}
+
+	private func deleteItemInCloud(_ itemMetadata: ItemMetadata, at cloudPath: CloudPath) async throws {
+		switch itemMetadata.type {
 		case .file:
 			try await provider.deleteFile(at: cloudPath)
 		case .folder:
-			try await provider.deleteFolder(at: cloudPath)
+			if let moveLeftoverLock = moveLeftoverLock {
+				try await moveLeftoverLock.lock.withFolderMutation(token: moveLeftoverLock.token, refusal: .folderDeletionLocked(name: itemMetadata.name)) { _ in
+					try await deleteFolderConfirmingAbsence(itemMetadata, at: cloudPath)
+				}
+			} else {
+				try await deleteFolderConfirmingAbsence(itemMetadata, at: cloudPath)
+			}
 		default:
 			throw FileProviderAdapterError.unsupportedItemType
+		}
+	}
+
+	/// `itemNotFound` counts as deleted, because the folder can be gone already: the cloud never created a folder whose creation failed, and the cleanup that runs before a delete in a locked vault can remove its reference. A metadata read has to confirm it, because `deleteFolder` also throws `itemNotFound` for a folder that exists but can't be listed.
+	private func deleteFolderConfirmingAbsence(_ itemMetadata: ItemMetadata, at cloudPath: CloudPath) async throws {
+		do {
+			try await provider.deleteFolder(at: cloudPath)
+		} catch CloudProviderError.itemNotFound {
+			do {
+				_ = try await provider.fetchItemMetadata(at: cloudPath)
+			} catch CloudProviderError.itemNotFound {
+				DDLogInfo("Deleted folder \(itemMetadata.id ?? -1) was already gone in the cloud")
+				return
+			}
+			throw CloudProviderError.itemNotFound
 		}
 	}
 

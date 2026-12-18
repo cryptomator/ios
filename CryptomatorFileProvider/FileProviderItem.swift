@@ -154,6 +154,10 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		if metadata.statusCode != .uploadError {
 			return nil
 		}
+		// A folder keeps its failure only in memory, because only a file has an upload task record to save it in.
+		if metadata.type == .folder {
+			return error ?? CocoaError(.fileWriteUnknown)
+		}
 		return error
 	}
 
@@ -181,7 +185,7 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 	public var userInfo: [AnyHashable: Any]? {
 		let isFolder = typeIdentifier == kUTTypeFolder as String
 		return ["enableRetryWaitingUploadAction": uploadingError == nil && isUploading && !isFolder,
-		        "enableRetryFailedUploadAction": uploadingError != nil,
+		        "enableRetryFailedUploadAction": uploadingError != nil && !isFolder,
 		        "enableEvictFileFromCacheAction": !isUploading && !isDownloading && isDownloaded && !isFolder]
 	}
 }

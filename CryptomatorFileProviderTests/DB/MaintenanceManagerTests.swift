@@ -29,9 +29,17 @@ class MaintenanceManagerTests: XCTestCase {
 		itemMetadataManager = ItemMetadataDBManager(database: inMemoryDB)
 		uploadTaskManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 		reparentTaskManager = try ReparentTaskDBManager(database: inMemoryDB)
-		deletionTaskManager = try DeletionTaskDBManager(database: inMemoryDB)
+		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MaintenanceManagerTests"))
 		itemEnumerationTaskManager = try ItemEnumerationTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 		downloadTaskManager = try DownloadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
+	}
+
+	func testIsMaintenanceModeEnabledReflectsFlag() throws {
+		XCTAssertFalse(try manager.isMaintenanceModeEnabled())
+		try manager.enableMaintenanceMode()
+		XCTAssert(try manager.isMaintenanceModeEnabled())
+		try manager.disableMaintenanceMode()
+		XCTAssertFalse(try manager.isMaintenanceModeEnabled())
 	}
 
 	func testPreventEnablingMaintenanceModeTwice() throws {
@@ -59,7 +67,7 @@ class MaintenanceManagerTests: XCTestCase {
 
 		// Prevent INSERT
 		try manager.enableMaintenanceMode()
-		try checkThrowsMaintenanceError(reparentTaskManager.createTaskRecord(for: itemMetadata, sourceCloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name), targetCloudPath: CloudPath("Foo"), newParentID: 1))
+		try checkThrowsMaintenanceError(reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name), targetCloudPath: CloudPath("/Foo"), newParentID: 1, newName: "Foo"))
 	}
 
 	func testPreventCreatingDeletionTasks() throws {
@@ -68,7 +76,7 @@ class MaintenanceManagerTests: XCTestCase {
 
 		// Prevent INSERT
 		try manager.enableMaintenanceMode()
-		try checkThrowsMaintenanceError(deletionTaskManager.createTaskRecord(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name)))
+		try checkThrowsMaintenanceError(deletionTaskManager.createTask(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name)))
 	}
 
 	func testPreventCreatingItemEnumerationTasks() throws {
@@ -111,14 +119,14 @@ class MaintenanceManagerTests: XCTestCase {
 	func testPreventEnablingMaintenanceModeForRunningReparentTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
-		_ = try reparentTaskManager.createTaskRecord(for: itemMetadata, sourceCloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name), targetCloudPath: CloudPath("Foo"), newParentID: 1)
+		_ = try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name), targetCloudPath: CloudPath("/Foo"), newParentID: 1, newName: "Foo")
 		try assertOnlyFalseAllowedForInsertOrUpdate()
 	}
 
 	func testPreventEnablingMaintenanceModeForRunningDeletionTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
-		_ = try deletionTaskManager.createTaskRecord(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name))
+		_ = try deletionTaskManager.createTask(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name))
 		try assertOnlyFalseAllowedForInsertOrUpdate()
 	}
 
@@ -149,7 +157,7 @@ class MaintenanceManagerTests: XCTestCase {
 	func checkThrowsRunningTaskError<T>(_ expression: @autoclosure () throws -> T) {
 		XCTAssertThrowsError(try expression()) { error in
 			guard case MaintenanceModeError.runningCloudTask = error else {
-				XCTFail("Promise rejected with wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

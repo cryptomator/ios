@@ -18,11 +18,11 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 
 	private let viewModel: VaultListViewModelProtocol
 	private var willEnterForegroundObserver: NSObjectProtocol?
+	private var premiumStatusDidRefreshObserver: NSObjectProtocol?
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
 
 	#if !ALWAYS_PREMIUM
 	private var december2026BannerView: UIView?
-	private var fullVersionPurchasedObserver: NSObjectProtocol?
 	#endif
 
 	init(with viewModel: VaultListViewModelProtocol) {
@@ -50,12 +50,13 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 			}
 		}
 
-		#if !ALWAYS_PREMIUM
-		fullVersionPurchasedObserver = NotificationCenter.default.addObserver(forName: .purchasedFullVersionNotification, object: nil, queue: .main) { [weak self] _ in
+		premiumStatusDidRefreshObserver = NotificationCenter.default.addObserver(forName: .premiumStatusDidRefresh, object: PremiumManager.shared, queue: .main) { [weak self] _ in
 			MainActor.assumeIsolated {
-				self?.dismissDecember2026Banner()
+				self?.premiumStatusDidRefresh()
 			}
 		}
+
+		#if !ALWAYS_PREMIUM
 		if SalePromo.shared.shouldShowDecember2026Banner() {
 			showDecember2026Banner()
 		}
@@ -71,9 +72,30 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 		super.viewDidAppear(animated)
 		if CryptomatorUserDefaults.shared.showOnboardingAtStartup {
 			coordinator?.showOnboarding()
-		} else if fullVersionChecker.hasExpiredTrial, !CryptomatorUserDefaults.shared.showedTrialExpiredAtStartup {
-			coordinator?.showTrialExpired()
+		} else {
+			showTrialExpiredIfNeeded()
 		}
+	}
+
+	private func premiumStatusDidRefresh() {
+		showTrialExpiredIfNeeded()
+		#if !ALWAYS_PREMIUM
+		if december2026BannerView != nil, !SalePromo.shared.shouldShowDecember2026Banner() {
+			dismissDecember2026Banner()
+		}
+		#endif
+	}
+
+	private func showTrialExpiredIfNeeded() {
+		guard PremiumManager.shared.hasRefreshedSinceLaunch,
+		      viewIfLoaded?.window != nil,
+		      navigationController?.presentedViewController == nil,
+		      !CryptomatorUserDefaults.shared.showOnboardingAtStartup,
+		      fullVersionChecker.shouldOfferTrialExpiredPrompt,
+		      !CryptomatorUserDefaults.shared.showedTrialExpiredAtStartup else {
+			return
+		}
+		coordinator?.showTrialExpired()
 	}
 
 	private func refreshVaultLockStates() {
@@ -205,8 +227,4 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 		coordinator?.showPurchase()
 	}
 	#endif
-}
-
-extension Notification.Name {
-	static let purchasedFullVersionNotification = Notification.Name("PurchasedFullVersionNotification")
 }

@@ -92,4 +92,43 @@ class FullVersionCheckerTests: XCTestCase {
 			XCTAssert(UserDefaultsFullVersionChecker().hasExpiredTrial)
 		}
 	}
+
+	// MARK: Should Offer Trial Expired Prompt
+
+	func testShouldOfferTrialExpiredPromptWithExpiredTrial() {
+		settingsMock.trialExpirationDate = .distantPast
+		withDependencies {
+			$0.cryptomatorSettings = settingsMock
+		} operation: {
+			XCTAssert(UserDefaultsFullVersionChecker().shouldOfferTrialExpiredPrompt)
+		}
+	}
+
+	func testShouldNotOfferTrialExpiredPromptWithExpiredTrialAndLifetime() {
+		settingsMock.trialExpirationDate = .distantPast
+		settingsMock.fullVersionUnlocked = true
+		withDependencies {
+			$0.cryptomatorSettings = settingsMock
+		} operation: {
+			XCTAssertFalse(UserDefaultsFullVersionChecker().shouldOfferTrialExpiredPrompt)
+		}
+	}
+
+	func testShouldNotOfferTrialExpiredPromptWithExpiredTrialAndSubscription() {
+		settingsMock.trialExpirationDate = .distantPast
+		settingsMock.hasRunningSubscription = true
+		withDependencies {
+			$0.cryptomatorSettings = settingsMock
+		} operation: {
+			XCTAssertFalse(UserDefaultsFullVersionChecker().shouldOfferTrialExpiredPrompt)
+		}
+	}
+
+	func testShouldNotOfferTrialExpiredPromptWithoutTrial() {
+		withDependencies {
+			$0.cryptomatorSettings = settingsMock
+		} operation: {
+			XCTAssertFalse(UserDefaultsFullVersionChecker().shouldOfferTrialExpiredPrompt)
+		}
+	}
 }

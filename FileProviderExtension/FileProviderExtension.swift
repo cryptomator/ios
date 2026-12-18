@@ -12,7 +12,6 @@ import CryptomatorCommonCore
 import CryptomatorFileProvider
 import Dependencies
 import FileProvider
-import MSAL
 
 class FileProviderExtension: NSFileProviderExtension {
 	var observation: NSKeyValueObservation?
@@ -24,6 +23,7 @@ class FileProviderExtension: NSFileProviderExtension {
 		LoggerSetup.oneTimeSetup()
 		FileProviderExtension.setupIAP()
 		FileProviderExtension.setUpCloudAccess()
+		FileProviderExtension.maintainTemporaryDirectory()
 		self.observation = observe(
 			\.domain,
 			options: [.old, .new]
@@ -118,6 +118,9 @@ class FileProviderExtension: NSFileProviderExtension {
 		 */
 		// TODO: Register DownloadTask
 		DDLogDebug("FPExt: startProvidingItem(at: \(url)) called")
+		// The URL names the item in cleartext, so the always-on failure log identifies it by its identifier instead.
+		let itemIdentifier = localURLProvider?.persistentIdentifierForItem(at: url)
+		let completionHandler = loggingFailure(for: itemIdentifier, completionHandler)
 		let adapter: FileProviderAdapterType
 		do {
 			adapter = try getAdapterWithWrappedError()
@@ -125,9 +128,7 @@ class FileProviderExtension: NSFileProviderExtension {
 			completionHandler(error)
 			return
 		}
-		// nonisolated(unsafe): fileproviderd reply block, invoked once from any thread
-		nonisolated(unsafe) let completionHandler = completionHandler
-		adapter.startProvidingItem(at: url, completionHandler: { completionHandler($0) })
+		adapter.startProvidingItem(at: url, completionHandler: completionHandler)
 	}
 
 	override func itemChanged(at url: URL) {
@@ -148,29 +149,13 @@ class FileProviderExtension: NSFileProviderExtension {
 	}
 
 	override func stopProvidingItem(at url: URL) {
-		// ### Apple template comments: ###
-		// Called after the last claim to the file has been released. At this point, it is safe for the file provider to remove the content file.
-		// Care should be taken that the corresponding placeholder file stays behind after the content file has been deleted.
-
-		// TODO: look up whether the file has local changes
-		//		let fileHasLocalChanges = false
-		//
-		//		if !fileHasLocalChanges {
-		//			// remove the existing file to free up space
-		//			do {
-		//				_ = try FileManager.default.removeItem(at: url)
-		//			} catch {
-		//				// Handle error
-		//			}
-		//
-		//			// write out a placeholder to facilitate future property lookups
-		//			providePlaceholder(at: url, completionHandler: { _ in
-		//				// TODO: handle any error, do any necessary cleanup
-		//            })
-		//		}
-
-		// Not implemented in the moment.
 		DDLogInfo("FPExt: stopProvidingItem(at: \(url)) called")
+		guard let domain = domain else {
+			return
+		}
+		// Only a cached adapter can have a download to cancel.
+		let adapter = FileProviderAdapterManager.shared.cachedAdapter(forDomainIdentifier: domain.identifier)
+		adapter?.stopProvidingItem(at: url)
 	}
 
 	// MARK: - Enumeration
@@ -243,12 +228,12 @@ class FileProviderExtension: NSFileProviderExtension {
 			serviceSources.append(FileImportingServiceSource(domain: domain, notificator: notificator, dbPath: dbPath, delegate: localURLProvider, taskRegistrator: taskRegistrator))
 		}
 		#endif
-		let cacheManagingServiceSource = CacheManagingServiceSource(notificator: notificator)
-		cacheManagingServiceSource.getItem = { [weak self] itemIdentifier in
-			try? self?.item(for: itemIdentifier)
+		let cacheManagingServiceSource = CacheManagingServiceSource()
+		cacheManagingServiceSource.signalItemUpdate = { [weak self] itemIdentifier in
+			(try? self?.getAdapterWithWrappedError())?.signalUpdate(forItemWithIdentifier: itemIdentifier)
 		}
 		serviceSources.append(cacheManagingServiceSource)
-		serviceSources.append(VaultLockingServiceSource())
+		serviceSources.append(VaultLockingServiceSource(domain: domain))
 		serviceSources.append(LogLevelUpdatingServiceSource())
 		if let domain, let manager = NSFileProviderManager(for: domain) {
 			let maintenanceServiceSource = MaintenanceModeHelperServiceSource(
@@ -291,20 +276,15 @@ class FileProviderExtension: NSFileProviderExtension {
 	}
 
 	private static let setUpCloudAccess: @Sendable () -> Void = {
-		DropboxSetup.constants = DropboxSetup(appKey: CloudAccessSecrets.dropboxAppKey, sharedContainerIdentifier: CryptomatorConstants.appGroupName, keychainService: CryptomatorConstants.mainAppBundleId, forceForegroundSession: false)
-		GoogleDriveSetup.constants = GoogleDriveSetup(clientId: CloudAccessSecrets.googleDriveClientId, redirectURL: CloudAccessSecrets.googleDriveRedirectURL!, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
-		do {
-			let microsoftGraphRedirectURI = "msauth.\(Bundle.main.bundleIdentifier!)://auth"
-			let microsoftGraphConfiguration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: microsoftGraphRedirectURI, authority: nil)
-			microsoftGraphConfiguration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
-			let microsoftGraphClientApplication = try MSALPublicClientApplication(configuration: microsoftGraphConfiguration)
-			MicrosoftGraphSetup.constants = MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
-		} catch {
-			DDLogError("Setting up Microsoft Graph failed with error: \(error)")
-		}
-		PCloudSetup.constants = PCloudSetup(appKey: CloudAccessSecrets.pCloudAppKey, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
-		BoxSetup.constants = BoxSetup(clientId: CloudAccessSecrets.boxClientId, clientSecret: CloudAccessSecrets.boxClientSecret, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
+		CloudAccessSetups.setUpMicrosoftGraph()
 		return {}
+	}()
+
+	private static let maintainTemporaryDirectory: @Sendable () -> Void = {
+		Task {
+			await AppTemporaryDirectory.runAtStartup()
+		}
+		return { /* The cleanup runs once when this static is first read; calling it is a no-op. */ }
 	}()
 
 	static let setupIAP: @Sendable () -> Void = {

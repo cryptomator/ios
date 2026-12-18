@@ -28,6 +28,22 @@ enum PurchaseError: LocalizedError {
 			return LocalizedString.getValue("purchase.error.unknown")
 		}
 	}
+
+	static func map(_ error: Error) -> Error {
+		if (error as? SKError)?.code == .paymentCancelled {
+			return PurchaseError.paymentCancelled
+		} else if (error as? SKError)?.code == .paymentNotAllowed {
+			return PurchaseError.paymentNotAllowed
+		} else if (error as? SKError)?.code == .unknown {
+			return PurchaseError.unknown
+		} else if case StoreKitError.userCancelled = error {
+			return PurchaseError.paymentCancelled
+		} else if error is StoreKitError || error is PremiumManagerError {
+			return PurchaseError.unknown
+		} else {
+			return error
+		}
+	}
 }
 
 class PurchaseViewModel: BaseIAPViewModel, ProductFetching {
@@ -73,7 +89,7 @@ class PurchaseViewModel: BaseIAPViewModel, ProductFetching {
 			cells.append(.trialCell(TrialCellViewModel(expirationDate: trialExpirationDate)))
 		} else {
 			cells.append(.purchaseCell(PurchaseCellViewModel(productName: LocalizedString.getValue("purchase.product.trial"),
-			                                                 productDetail: nil,
+			                                                 productDetail: LocalizedString.getValue("purchase.product.trial.hint"),
 			                                                 price: LocalizedString.getValue("purchase.product.pricing.free"),
 			                                                 purchaseDetail: LocalizedString.getValue("purchase.product.trial.duration"),
 			                                                 productIdentifier: .thirtyDayTrial)))

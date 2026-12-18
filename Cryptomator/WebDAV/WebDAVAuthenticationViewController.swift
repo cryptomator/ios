@@ -14,7 +14,7 @@ import UIKit
 
 class WebDAVAuthenticationViewController: UIViewController {
 	weak var coordinator: (Coordinator & WebDAVAuthenticating)?
-	private let viewModel: WebDAVAuthenticationViewModel
+	let viewModel: WebDAVAuthenticationViewModel
 	private var cancellables = Set<AnyCancellable>()
 	private var hud: ProgressHUD?
 
@@ -32,7 +32,7 @@ class WebDAVAuthenticationViewController: UIViewController {
 		super.viewDidLoad()
 		setupSwiftUIView()
 
-		title = "WebDAV"
+		title = viewModel.title
 		let cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
 		navigationItem.leftBarButtonItem = cancelButton
 		let doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
@@ -62,6 +62,8 @@ class WebDAVAuthenticationViewController: UIViewController {
 			}
 		case .insecureConnectionNotAllowed:
 			showInsecureConnectionAlert()
+		case let .wrongWebDAVPath(suggestedURL: suggestedURL, productName: productName):
+			showWrongWebDAVPathAlert(suggestedURL: suggestedURL, productName: productName)
 		case let .untrustedCertificate(certificate: certificate, url: url):
 			showUntrustedCertificateAlert(certificate: certificate, url: url)
 		case .initial:
@@ -78,10 +80,7 @@ class WebDAVAuthenticationViewController: UIViewController {
 
 	func showHUD() {
 		hud = ProgressHUD()
-
-		hud?.text = LocalizedString.getValue("common.hud.authenticating")
-		hud?.show(presentingViewController: self)
-		hud?.showLoadingIndicator()
+		hud?.showLoadingIndicator(text: LocalizedString.getValue("common.hud.authenticating"), presentingViewController: self)
 	}
 
 	private func showUntrustedCertificateAlert(certificate: TLSCertificate, url: URL) {
@@ -115,6 +114,22 @@ class WebDAVAuthenticationViewController: UIViewController {
 			alertController.addAction(UIAlertAction(title: LocalizedString.getValue("webDAVAuthentication.httpConnection.continue"), style: .destructive, handler: { _ in
 				self?.viewModel.saveAccountWithInsecureConnection()
 			}))
+			self?.present(alertController, animated: true)
+		}
+	}
+
+	private func showWrongWebDAVPathAlert(suggestedURL: URL, productName: String) {
+		Task { [weak self] in
+			await self?.hud?.dismiss(animated: true)
+			let alertController = UIAlertController(title: LocalizedString.getValue("webDAVAuthentication.wrongPath.alert.title"),
+			                                        message: String(format: LocalizedString.getValue("webDAVAuthentication.wrongPath.alert.message"), productName),
+			                                        preferredStyle: .alert)
+			let retryAction = UIAlertAction(title: String(format: LocalizedString.getValue("webDAVAuthentication.wrongPath.alert.retry"), suggestedURL.absoluteString), style: .default, handler: { _ in
+				self?.viewModel.saveAccountWithSuggestedURL()
+			})
+			alertController.addAction(retryAction)
+			alertController.preferredAction = retryAction
+			alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
 			self?.present(alertController, animated: true)
 		}
 	}

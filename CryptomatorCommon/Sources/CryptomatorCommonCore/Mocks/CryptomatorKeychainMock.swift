@@ -52,6 +52,29 @@ final class CryptomatorKeychainMock: CryptomatorKeychainType, @unchecked Sendabl
 		return getAsDataClosure.map({ $0(key) }) ?? getAsDataReturnValue
 	}
 
+	// MARK: - getAsDataThrowing
+
+	var getAsDataThrowingThrowableError: Error?
+	var getAsDataThrowingCallsCount = 0
+	var getAsDataThrowingCalled: Bool {
+		getAsDataThrowingCallsCount > 0
+	}
+
+	var getAsDataThrowingReceivedKey: String?
+	var getAsDataThrowingReceivedInvocations: [String] = []
+	var getAsDataThrowingReturnValue: Data?
+	var getAsDataThrowingClosure: ((String) throws -> Data?)?
+
+	func getAsDataThrowing(_ key: String) throws -> Data? {
+		if let error = getAsDataThrowingThrowableError {
+			throw error
+		}
+		getAsDataThrowingCallsCount += 1
+		getAsDataThrowingReceivedKey = key
+		getAsDataThrowingReceivedInvocations.append(key)
+		return try getAsDataThrowingClosure.map({ try $0(key) }) ?? getAsDataThrowingReturnValue
+	}
+
 	// MARK: - delete
 
 	var deleteThrowableError: Error?

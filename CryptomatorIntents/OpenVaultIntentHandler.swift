@@ -26,14 +26,8 @@ class OpenVaultIntentHandler: NSObject, OpenVaultIntentHandling {
 		return .init(code: .continueInApp, userActivity: activity)
 	}
 
-	@available(iOSApplicationExtension 14.0, *)
 	func provideVaultOptionsCollection(for intent: OpenVaultIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
-	}
-
-	@available(iOS, introduced: 13.0, deprecated: 14.0, message: "")
-	func provideVaultOptions(for intent: OpenVaultIntent, with completion: @escaping ([Vault]?, Error?) -> Void) {
-		vaultOptionsProvider.provideVaultOptions(with: completion)
 	}
 }
 

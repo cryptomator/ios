@@ -36,17 +36,26 @@ class SettingsCoordinator: Coordinator {
 
 	func sendLogFile(sourceView: UIView) throws {
 		let logsDirectoryURL = URL(fileURLWithPath: DDFileLogger.sharedInstance.logFileManager.logsDirectory)
-		let tmpDirURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
-		try FileManager.default.createDirectory(at: tmpDirURL, withIntermediateDirectories: true)
-		let zippedLogsURL = tmpDirURL.appendingPathComponent("Logs.zip", isDirectory: false)
-		try logsDirectoryURL.zipFolder(toFileAt: zippedLogsURL)
+		let zippedLogsURL = try SettingsCoordinator.makeLogArchive(from: logsDirectoryURL)
 		let activityController = UIActivityViewController(activityItems: [zippedLogsURL], applicationActivities: nil)
 		activityController.completionWithItemsHandler = { _, _, _, _ -> Void in
-			try? FileManager.default.removeItem(at: tmpDirURL)
+			try? FileManager.default.removeItem(at: zippedLogsURL.deletingLastPathComponent())
 		}
 		activityController.popoverPresentationController?.sourceView = sourceView
 		activityController.popoverPresentationController?.sourceRect = sourceView.bounds
 		navigationController.present(activityController, animated: true)
+	}
+
+	static func makeLogArchive(from logsDirectoryURL: URL, scratchRoot: URL = FileManager.default.temporaryDirectory) throws -> URL {
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder(in: scratchRoot)
+		let zippedLogsURL = tmpDirURL.appendingPathComponent("Logs.zip", isDirectory: false)
+		do {
+			try logsDirectoryURL.zipFolder(toFileAt: zippedLogsURL)
+		} catch {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+			throw error
+		}
+		return zippedLogsURL
 	}
 
 	func showTrustedHubHosts() {
@@ -56,7 +65,7 @@ class SettingsCoordinator: Coordinator {
 	}
 
 	func showCloudServices() {
-		let viewModel = ChooseCloudViewModel(clouds: [.dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud, .box, .webDAV(type: .custom), .s3(type: .custom)], headerTitle: "")
+		let viewModel = ChooseCloudViewModel(builtInClouds: [.dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud, .box, .webDAV(type: .custom), .s3(type: .custom)], questionHeader: nil)
 		let chooseCloudVC = ChooseCloudViewController(viewModel: viewModel)
 		chooseCloudVC.title = LocalizedString.getValue("settings.cloudServices")
 		chooseCloudVC.coordinator = self
@@ -86,6 +95,15 @@ class SettingsCoordinator: Coordinator {
 		let child = SettingsPurchaseCoordinator(navigationController: navigationController)
 		childCoordinators.append(child) // TODO: remove missing?
 		child.start()
+	}
+
+	func showRestoreResult(_ result: RestoreTransactionsResult) async {
+		let eligibleForUpgrade = UpgradeChecker.shared.isEligibleForUpgrade()
+		let presentingViewController = await navigationController.settledPresentingViewController()
+		await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: eligibleForUpgrade, on: presentingViewController)
+		if result == .noRestorablePurchases, eligibleForUpgrade {
+			showUnlockFullVersion()
+		}
 	}
 
 	func showUpgradeToLifetime() {

@@ -22,6 +22,15 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 
 	private var underlyingCurrentSyncAnchor: Data!
 
+	// MARK: - currentContainerSyncAnchor
+
+	var currentContainerSyncAnchor: Data {
+		get { underlyingCurrentContainerSyncAnchor }
+		set(value) { underlyingCurrentContainerSyncAnchor = value }
+	}
+
+	private var underlyingCurrentContainerSyncAnchor: Data!
+
 	// MARK: - invalidatedWorkingSet
 
 	var invalidatedWorkingSetCallsCount = 0
@@ -51,21 +60,6 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 		return getItemIdentifiersToDeleteFromWorkingSetClosure.map({ $0() }) ?? getItemIdentifiersToDeleteFromWorkingSetReturnValue
 	}
 
-	// MARK: - popDeleteContainerItemIdentifiers
-
-	var popDeleteContainerItemIdentifiersCallsCount = 0
-	var popDeleteContainerItemIdentifiersCalled: Bool {
-		popDeleteContainerItemIdentifiersCallsCount > 0
-	}
-
-	var popDeleteContainerItemIdentifiersReturnValue: [NSFileProviderItemIdentifier]!
-	var popDeleteContainerItemIdentifiersClosure: (() -> [NSFileProviderItemIdentifier])?
-
-	func popDeleteContainerItemIdentifiers() -> [NSFileProviderItemIdentifier] {
-		popDeleteContainerItemIdentifiersCallsCount += 1
-		return popDeleteContainerItemIdentifiersClosure.map({ $0() }) ?? popDeleteContainerItemIdentifiersReturnValue
-	}
-
 	// MARK: - popUpdateWorkingSetItems
 
 	var popUpdateWorkingSetItemsCallsCount = 0
@@ -81,19 +75,37 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 		return popUpdateWorkingSetItemsClosure.map({ $0() }) ?? popUpdateWorkingSetItemsReturnValue
 	}
 
-	// MARK: - popUpdateContainerItems
+	// MARK: - containerChanges
 
-	var popUpdateContainerItemsCallsCount = 0
-	var popUpdateContainerItemsCalled: Bool {
-		popUpdateContainerItemsCallsCount > 0
+	var containerChangesForSinceLimitCallsCount = 0
+	var containerChangesForSinceLimitCalled: Bool {
+		containerChangesForSinceLimitCallsCount > 0
 	}
 
-	var popUpdateContainerItemsReturnValue: [NSFileProviderItem]!
-	var popUpdateContainerItemsClosure: (() -> [NSFileProviderItem])?
+	var containerChangesForSinceLimitReceivedArguments: (containerIdentifier: NSFileProviderItemIdentifier, anchorData: Data, limit: Int?)?
+	var containerChangesForSinceLimitReceivedInvocations: [(containerIdentifier: NSFileProviderItemIdentifier, anchorData: Data, limit: Int?)] = []
+	var containerChangesForSinceLimitReturnValue: ContainerChanges!
+	var containerChangesForSinceLimitClosure: ((NSFileProviderItemIdentifier, Data, Int?) -> ContainerChanges)?
 
-	func popUpdateContainerItems() -> [NSFileProviderItem] {
-		popUpdateContainerItemsCallsCount += 1
-		return popUpdateContainerItemsClosure.map({ $0() }) ?? popUpdateContainerItemsReturnValue
+	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges {
+		containerChangesForSinceLimitCallsCount += 1
+		containerChangesForSinceLimitReceivedArguments = (containerIdentifier: containerIdentifier, anchorData: anchorData, limit: limit)
+		containerChangesForSinceLimitReceivedInvocations.append((containerIdentifier: containerIdentifier, anchorData: anchorData, limit: limit))
+		return containerChangesForSinceLimitClosure.map({ $0(containerIdentifier, anchorData, limit) }) ?? containerChangesForSinceLimitReturnValue
+	}
+
+	// MARK: - expireContainerChanges
+
+	var expireContainerChangesCallsCount = 0
+	var expireContainerChangesCalled: Bool {
+		expireContainerChangesCallsCount > 0
+	}
+
+	var expireContainerChangesClosure: (() -> Void)?
+
+	func expireContainerChanges() {
+		expireContainerChangesCallsCount += 1
+		expireContainerChangesClosure?()
 	}
 
 	// MARK: - signalUpdate
@@ -112,6 +124,60 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 		signalUpdateForReceivedItem = item
 		signalUpdateForReceivedInvocations.append(item)
 		signalUpdateForClosure?(item)
+	}
+
+	// MARK: - signalUpdate alsoNotifying
+
+	var signalUpdateForAlsoNotifyingCallsCount = 0
+	var signalUpdateForAlsoNotifyingCalled: Bool {
+		signalUpdateForAlsoNotifyingCallsCount > 0
+	}
+
+	var signalUpdateForAlsoNotifyingReceivedArguments: (item: NSFileProviderItem, extraContainers: [NSFileProviderItemIdentifier])?
+	var signalUpdateForAlsoNotifyingReceivedInvocations: [(item: NSFileProviderItem, extraContainers: [NSFileProviderItemIdentifier])] = []
+	var signalUpdateForAlsoNotifyingClosure: ((NSFileProviderItem, [NSFileProviderItemIdentifier]) -> Void)?
+
+	func signalUpdate(for item: NSFileProviderItem, alsoNotifying extraContainers: [NSFileProviderItemIdentifier]) {
+		signalUpdateForAlsoNotifyingCallsCount += 1
+		signalUpdateForAlsoNotifyingReceivedArguments = (item: item, extraContainers: extraContainers)
+		signalUpdateForAlsoNotifyingReceivedInvocations.append((item: item, extraContainers: extraContainers))
+		signalUpdateForAlsoNotifyingClosure?(item, extraContainers)
+	}
+
+	// MARK: - requestRelist
+
+	var requestRelistOfCallsCount = 0
+	var requestRelistOfCalled: Bool {
+		requestRelistOfCallsCount > 0
+	}
+
+	var requestRelistOfReceivedContainerIdentifiers: [NSFileProviderItemIdentifier]?
+	var requestRelistOfReceivedInvocations: [[NSFileProviderItemIdentifier]] = []
+	var requestRelistOfClosure: (([NSFileProviderItemIdentifier]) -> Void)?
+
+	func requestRelist(of containerIdentifiers: [NSFileProviderItemIdentifier]) {
+		requestRelistOfCallsCount += 1
+		requestRelistOfReceivedContainerIdentifiers = containerIdentifiers
+		requestRelistOfReceivedInvocations.append(containerIdentifiers)
+		requestRelistOfClosure?(containerIdentifiers)
+	}
+
+	// MARK: - forgetItems
+
+	var forgetItemsWithIdentifiersCallsCount = 0
+	var forgetItemsWithIdentifiersCalled: Bool {
+		forgetItemsWithIdentifiersCallsCount > 0
+	}
+
+	var forgetItemsWithIdentifiersReceivedIdentifiers: [NSFileProviderItemIdentifier]?
+	var forgetItemsWithIdentifiersReceivedInvocations: [[NSFileProviderItemIdentifier]] = []
+	var forgetItemsWithIdentifiersClosure: (([NSFileProviderItemIdentifier]) -> Void)?
+
+	func forgetItems(withIdentifiers identifiers: [NSFileProviderItemIdentifier]) {
+		forgetItemsWithIdentifiersCallsCount += 1
+		forgetItemsWithIdentifiersReceivedIdentifiers = identifiers
+		forgetItemsWithIdentifiersReceivedInvocations.append(identifiers)
+		forgetItemsWithIdentifiersClosure?(identifiers)
 	}
 
 	// MARK: - removeItemFromWorkingSet

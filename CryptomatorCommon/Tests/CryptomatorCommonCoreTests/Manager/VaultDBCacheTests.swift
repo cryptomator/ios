@@ -102,6 +102,7 @@ class VaultDBCacheTests: XCTestCase {
 		XCTAssertEqual(2, cloudProviderMock.downloadFileFromToCallsCount)
 		assertFetchItemMetadataCalledForVaultConfigAndMasterkey()
 		assertDownloadedVaultConfigAndMasterkey()
+		assertDownloadsInRemovedScratchFolders()
 	}
 
 	func testRefreshCacheUpdatedMasterkeyMissingVaultConfig() async throws {
@@ -136,6 +137,23 @@ class VaultDBCacheTests: XCTestCase {
 		XCTAssertEqual(expectedCachedVault, fetchedVault)
 		assertFetchItemMetadataCalledForVaultConfigAndMasterkey()
 		assertDownloadedOnlyMasterkey()
+	}
+
+	func testRefreshCacheMissingVaultConfigKeepsCacheForStaleVaultAccount() async throws {
+		try vaultCache.cache(defaultCachedVault)
+		let staleVaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: CloudPath("/OldVault"), vaultName: "OldVault")
+		let masterkeyFileLastModifiedDate = defaultCachedVault.masterkeyFileLastModifiedDate
+		cloudProviderMock.fetchItemMetadataAtClosure = { cloudPath in
+			if cloudPath.lastPathComponent == "masterkey.cryptomator" {
+				return CloudItemMetadata(name: "masterkey.cryptomator", cloudPath: cloudPath, itemType: .file, lastModifiedDate: masterkeyFileLastModifiedDate, size: 100)
+			} else {
+				throw CloudProviderError.itemNotFound
+			}
+		}
+		try await vaultCache.refreshVaultCache(for: staleVaultAccount, with: cloudProviderMock)
+		let fetchedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		XCTAssertEqual(defaultCachedVault, fetchedVault)
+		XCTAssertFalse(cloudProviderMock.downloadFileFromToCalled)
 	}
 
 	func testRefreshVaultCacheOnlyMasterkeyUpdated() async throws {
@@ -260,6 +278,50 @@ class VaultDBCacheTests: XCTestCase {
 		assertDownloadedOnlyVaultConfig()
 	}
 
+	func testRefreshCacheMarksMissingLegacyVaultFolder() async throws {
+		cloudProviderMock.fetchItemMetadataAtClosure = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		try vaultCache.cache(createLegacyCachedVault(vaultFolderNotFound: false))
+		await XCTAssertThrowsAsyncError(try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)) { error in
+			XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+		}
+		XCTAssertTrue(try vaultCache.getCachedVault(withVaultUID: vaultUID).vaultFolderNotFound)
+	}
+
+	func testRefreshCacheLeavesLegacyVaultFolderUnmarkedUnlessFolderIsMissing() async throws {
+		for folderError in [nil, CloudProviderError.noInternetConnection] {
+			let vaultPath = vaultPath
+			cloudProviderMock.fetchItemMetadataAtClosure = { cloudPath in
+				guard cloudPath == vaultPath else {
+					throw CloudProviderError.itemNotFound
+				}
+				if let folderError {
+					throw folderError
+				}
+				return CloudItemMetadata(name: "Vault", cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+			}
+			try vaultCache.cache(createLegacyCachedVault(vaultFolderNotFound: false))
+			await XCTAssertThrowsAsyncError(try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)) { error in
+				XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+			}
+			XCTAssertFalse(try vaultCache.getCachedVault(withVaultUID: vaultUID).vaultFolderNotFound, "Folder error: \(String(describing: folderError))")
+		}
+	}
+
+	func testRefreshCacheClearsVaultFolderNotFound() async throws {
+		cloudProviderMock.fetchItemMetadataAtClosure = { cloudPath in
+			guard cloudPath.lastPathComponent == "masterkey.cryptomator" else {
+				throw CloudProviderError.itemNotFound
+			}
+			return CloudItemMetadata(name: "masterkey.cryptomator", cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 100)
+		}
+		cloudProviderMock.downloadFileFromToClosure = downloadMock()
+		try vaultCache.cache(createLegacyCachedVault(vaultFolderNotFound: true))
+		try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+		XCTAssertFalse(try vaultCache.getCachedVault(withVaultUID: vaultUID).vaultFolderNotFound)
+	}
+
 	func testRefreshForNonCachedVault() async {
 		await XCTAssertThrowsAsyncError(try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)) { error in
 			guard case VaultCacheError.vaultNotFound = error else {
@@ -267,6 +329,11 @@ class VaultDBCacheTests: XCTestCase {
 				return
 			}
 		}
+	}
+
+	private func createLegacyCachedVault(vaultFolderNotFound: Bool) throws -> CachedVault {
+		let legacyMasterkeyFileData = try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: 7, passphrase: "PW", scryptCostParam: 2)
+		return CachedVault(vaultUID: vaultUID, masterkeyFileData: legacyMasterkeyFileData, vaultConfigToken: nil, lastUpToDateCheck: defaultCachedVault.lastUpToDateCheck, masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil, vaultFolderNotFound: vaultFolderNotFound)
 	}
 
 	private func downloadMock() -> @Sendable (CloudPath, URL) async throws -> CloudItemMetadata {
@@ -306,6 +373,15 @@ class VaultDBCacheTests: XCTestCase {
 
 	private func assertDownloadedOnlyVaultConfig() {
 		XCTAssertEqual([CloudPath("/Vault/vault.cryptomator")], cloudProviderMock.downloadFileFromToReceivedInvocations.map { $0.cloudPath })
+	}
+
+	private func assertDownloadsInRemovedScratchFolders() {
+		let scratchFolders = cloudProviderMock.downloadFileFromToReceivedInvocations.map { $0.localURL.deletingLastPathComponent() }
+		XCTAssertEqual(2, Set(scratchFolders).count)
+		for scratchFolder in scratchFolders {
+			XCTAssertEqual(AppTemporaryDirectory.url().path, scratchFolder.deletingLastPathComponent().path)
+			XCTAssertFalse(FileManager.default.fileExists(atPath: scratchFolder.path))
+		}
 	}
 
 	private func assertDownloadedOnlyMasterkey() {

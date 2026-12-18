@@ -21,13 +21,13 @@ struct ShareVaultView: View {
 			VStack {
 				ScrollView {
 					VStack(spacing: 0) {
-						Image(viewModel.logoImageName)
+						Image(viewModel.logoImageName, bundle: .cryptomatorCommonCore)
 							.resizable()
 							.scaledToFit()
 							.frame(height: 44)
 							.padding(.top, 32)
 
-						Image("cryptomator-hub")
+						Image("cryptomator-hub", bundle: .cryptomatorCommonCore)
 							.resizable()
 							.scaledToFit()
 							.aspectRatio(1 / 0.7, contentMode: .fit)

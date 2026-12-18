@@ -62,7 +62,7 @@ class WorkingSetObserver: WorkingSetObserving, @unchecked Sendable {
 	}
 
 	func handleWorkingSetUpdate(items: [FileProviderItem]) {
-		let newWorkingSet = Set(items)
+		let newWorkingSet = Set(removingHiddenItems(from: items))
 		let currentWorkingSetItemIdentifiers = Set(currentWorkingSetItems.map { $0.itemIdentifier })
 		let newWorkingSetItemIdentifiers = Set(newWorkingSet.map { $0.itemIdentifier })
 		let removedItems = Array(currentWorkingSetItemIdentifiers.subtracting(newWorkingSetItemIdentifiers))
@@ -77,6 +77,21 @@ class WorkingSetObserver: WorkingSetObserving, @unchecked Sendable {
 			notificator.refreshWorkingSet()
 		}
 		currentWorkingSetItems = newWorkingSet
+	}
+
+	/// The database can change between an observation's fetch and its delivery, such as by a deletion that was admitted or finished, so the items are checked against the working set again as the update is handled.
+	private func removingHiddenItems(from items: [FileProviderItem]) -> [FileProviderItem] {
+		do {
+			let stillInWorkingSet = try database.read { db in
+				try ItemMetadata.filterWorkingSet().filter(keys: items.compactMap(\.metadata.id)).selectPrimaryKey(as: Int64.self).fetchSet(db)
+			}
+			return items.filter { item in
+				item.metadata.id.map(stillInWorkingSet.contains) ?? true
+			}
+		} catch {
+			DDLogError("Working set: filtering out hidden items failed with error: \(error)")
+			return items
+		}
 	}
 
 	func createFileProviderItems(from metadataList: [ItemMetadata]) throws -> [FileProviderItem] {

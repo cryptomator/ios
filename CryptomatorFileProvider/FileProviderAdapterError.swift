@@ -17,4 +17,7 @@ enum FileProviderAdapterError: Error {
 	case itemNotFound
 	case unresolvableParentChain
 	case symbolicLinkNotSupported
+	case itemMovedSinceDeletion
+	case deletionNotConfirmed
+	case deletionInProgress
 }

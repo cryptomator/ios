@@ -85,9 +85,7 @@ class UnlockVaultViewController: UITableViewController {
 
 	@objc func unlock() {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("unlockVault.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("unlockVault.progress"), presentingViewController: self)
 		Task {
 			do {
 				try await viewModel.unlock(withPassword: passwordCell.textField.text ?? "", storePasswordInKeychain: enableBiometricalUnlockSwitch.isOn)
@@ -115,6 +113,8 @@ class UnlockVaultViewController: UITableViewController {
 	func handleError(_ error: Error) {
 		switch error {
 		case let error as NSError where error.code == (MasterkeyFileError.invalidPassphrase as NSError).code && error.domain == (MasterkeyFileError.invalidPassphrase as NSError).domain:
+			viewModel.showsIncorrectPasswordError = true
+			tableView.showIncorrectPasswordFooter()
 			viewToShake?.shake()
 		default:
 			coordinator?.handleError(error, for: self)
@@ -123,6 +123,13 @@ class UnlockVaultViewController: UITableViewController {
 
 	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
 		return viewModel.getFooterTitle(for: section)
+	}
+
+	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+		guard viewModel.isPasswordSection(section) else {
+			return nil
+		}
+		return tableView.dequeuePasswordFooterView(hint: viewModel.passwordFooterHint, showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 
 	// MARK: - UITableViewDataSource

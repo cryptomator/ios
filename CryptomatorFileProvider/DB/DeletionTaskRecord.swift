@@ -10,7 +10,7 @@ import CryptomatorCloudAccessCore
 import Foundation
 import GRDB
 
-struct DeletionTaskRecord: Decodable, FetchableRecord, TableRecord {
+struct DeletionTaskRecord: Decodable, Equatable, FetchableRecord, TableRecord {
 	static let databaseTableName = "deletionTasks"
 	let correspondingItem: Int64
 	let cloudPath: CloudPath
@@ -26,6 +26,10 @@ extension DeletionTaskRecord {
 	static let itemMetadata = belongsTo(ItemMetadata.self)
 	var itemMetadata: QueryInterfaceRequest<ItemMetadata> {
 		request(for: DeletionTaskRecord.itemMetadata)
+	}
+
+	func matchesPosition(of itemMetadata: ItemMetadata) -> Bool {
+		return parentID == itemMetadata.parentID && cloudPath.lastPathComponent == itemMetadata.name
 	}
 }
 

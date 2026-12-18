@@ -11,7 +11,6 @@ import CryptomatorCloudAccessCore
 import CryptomatorCommon
 import CryptomatorCommonCore
 import Dependencies
-import MSAL
 import StoreKit
 import UIKit
 
@@ -37,20 +36,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		cleanup()
 
 		// Set up cloud storage services
-		DropboxSetup.constants = DropboxSetup(appKey: CloudAccessSecrets.dropboxAppKey, sharedContainerIdentifier: nil, keychainService: CryptomatorConstants.mainAppBundleId, forceForegroundSession: true)
-		GoogleDriveSetup.constants = GoogleDriveSetup(clientId: CloudAccessSecrets.googleDriveClientId, redirectURL: CloudAccessSecrets.googleDriveRedirectURL!, sharedContainerIdentifier: nil)
-		do {
-			let microsoftGraphConfiguration = MSALPublicClientApplicationConfig(clientId: CloudAccessSecrets.microsoftGraphClientId, redirectUri: CloudAccessSecrets.microsoftGraphRedirectURI, authority: nil)
-			microsoftGraphConfiguration.cacheConfig.keychainSharingGroup = CryptomatorConstants.mainAppBundleId
-			let microsoftGraphClientApplication = try MSALPublicClientApplication(configuration: microsoftGraphConfiguration)
-			MicrosoftGraphSetup.constants = MicrosoftGraphSetup(clientApplication: microsoftGraphClientApplication, sharedContainerIdentifier: nil)
-		} catch {
-			DDLogError("Setting up OneDrive failed with error: \(error)")
-		}
-		PCloudSetup.constants = PCloudSetup(appKey: CloudAccessSecrets.pCloudAppKey, sharedContainerIdentifier: nil)
-		BoxSetup.constants = BoxSetup(clientId: CloudAccessSecrets.boxClientId, clientSecret: CloudAccessSecrets.boxClientSecret, sharedContainerIdentifier: nil)
+		CloudAccessSetups.setUpMicrosoftGraph(redirectURI: CloudAccessSecrets.microsoftGraphRedirectURI)
 
-		// Set up payment queue
+		// Set up purchase observers
+		PremiumManager.shared.startObservingTransactionUpdates()
 		SKPaymentQueue.default().add(StoreObserver.shared)
 		return true
 	}
@@ -63,9 +52,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		Task {
 			try? await VaultDBManager.shared.removeAllUnusedFileProviderDomains()
 		}
+		Task {
+			await AppTemporaryDirectory.runAtStartup()
+		}
 		do {
-			let webDAVAccountUIDs = try CloudProviderAccountDBManager.shared.getAllAccountUIDs(for: .webDAV(type: .custom))
-			try WebDAVCredentialManager.shared.removeUnusedWebDAVCredentials(existingAccountUIDs: webDAVAccountUIDs)
+			try WebDAVCredentialManager.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
 		} catch {
 			DDLogError("Clean up unused WebDAV Credentials failed with error: \(error)")
 		}

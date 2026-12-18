@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 
@@ -19,13 +20,16 @@ struct WorkflowFactory {
 	let reparentTaskManager: ReparentTaskManager
 	let deletionTaskManager: DeletionTaskManager
 	let itemEnumerationTaskManager: ItemEnumerationTaskManager
-	let downloadTaskManager: DownloadTaskManager
 	let dependencyFactory = WorkflowDependencyFactory()
 	private let uploadLimiter: ConcurrencyLimiter
 	private let downloadLimiter: ConcurrencyLimiter
 	/// Many sibling folders, as in a package, would otherwise be requested all at once.
 	private let folderCreationLimiter = ConcurrencyLimiter(label: "FolderCreation", maxConcurrentOperations: 2)
 	let domainIdentifier: NSFileProviderDomainIdentifier
+	let moveLeftoverLock: MoveLeftoverLockGeneration?
+	let signInStatusManager: CloudAccountSignInStatusManager
+	let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
+	let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -34,10 +38,13 @@ struct WorkflowFactory {
 	                 reparentTaskManager: ReparentTaskManager,
 	                 deletionTaskManager: DeletionTaskManager,
 	                 itemEnumerationTaskManager: ItemEnumerationTaskManager,
-	                 downloadTaskManager: DownloadTaskManager,
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
-	                 domainIdentifier: NSFileProviderDomainIdentifier) {
+	                 domainIdentifier: NSFileProviderDomainIdentifier,
+	                 moveLeftoverLock: MoveLeftoverLockGeneration?,
+	                 signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
+	                 onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
+	                 onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager
@@ -45,14 +52,17 @@ struct WorkflowFactory {
 		self.reparentTaskManager = reparentTaskManager
 		self.deletionTaskManager = deletionTaskManager
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
-		self.downloadTaskManager = downloadTaskManager
 		self.uploadLimiter = ConcurrencyLimiter(label: "Upload", maxConcurrentOperations: maxParallelUploads)
 		self.downloadLimiter = ConcurrencyLimiter(label: "Download", maxConcurrentOperations: maxParallelDownloads)
 		self.domainIdentifier = domainIdentifier
+		self.moveLeftoverLock = moveLeftoverLock
+		self.signInStatusManager = signInStatusManager
+		self.onItemsRemoved = onItemsRemoved
+		self.onListingDeferred = onListingDeferred
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
-		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager)
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, onItemsRemoved: onItemsRemoved)
 		let errorMapper = ErrorMapper<Void>()
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
@@ -76,8 +86,8 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for downloadTask: DownloadTask) -> Workflow<FileProviderItem> {
-		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, downloadTaskManager: downloadTaskManager, limiter: downloadLimiter)
-		let errorMapper = ErrorMapper<FileProviderItem>()
+		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, limiter: downloadLimiter)
+		let errorMapper = ErrorMapper<FileProviderItem>(signInRequired: markSignInRequired)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -87,12 +97,10 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for reparentTask: ReparentTask) -> Workflow<FileProviderItem> {
-		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock)
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
-		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())
-		onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
 		let sourceCloudPath = reparentTask.taskRecord.sourceCloudPath
 		let targetCloudPath = reparentTask.taskRecord.targetCloudPath
@@ -103,8 +111,9 @@ struct WorkflowFactory {
 
 	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask) -> Workflow<FileProviderItemList> {
 		let deleteItemHelper = DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
-		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, deleteItemHelper: deleteItemHelper)
-		let errorMapper = ErrorMapper<FileProviderItemList>()
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, deleteItemHelper: deleteItemHelper, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred)
+		// A per-object policy can refuse a single file while the account works, thus a file's metadata check reports that file as unreadable instead of marking.
+		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -125,6 +134,12 @@ struct WorkflowFactory {
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 
 		return Workflow(middleware: middleware, task: folderCreationTask)
+	}
+
+	private var markSignInRequired: @Sendable () -> Void {
+		let signInStatusManager = signInStatusManager
+		let vaultUID = domainIdentifier.rawValue
+		return { signInStatusManager.markSignInRequired(forVaultUID: vaultUID) }
 	}
 
 	private func wrapIntoDependencyMiddleware<T>(_ middleware: AnyWorkflowMiddleware<T>, workflowDependency: WorkflowDependency) -> AnyWorkflowMiddleware<T> {

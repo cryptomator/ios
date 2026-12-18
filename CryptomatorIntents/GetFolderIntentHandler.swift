@@ -57,14 +57,8 @@ class GetFolderIntentHandler: NSObject, GetFolderIntentHandling {
 		return GetFolderIntentResponse(code: .success, userActivity: nil)
 	}
 
-	@available(iOSApplicationExtension 14.0, *)
 	func provideVaultOptionsCollection(for intent: GetFolderIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
-	}
-
-	@available(iOS, introduced: 13.0, deprecated: 14.0, message: "")
-	func provideVaultOptions(for intent: GetFolderIntent, with completion: @escaping ([Vault]?, Error?) -> Void) {
-		vaultOptionsProvider.provideVaultOptions(with: completion)
 	}
 
 	// MARK: Internal

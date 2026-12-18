@@ -15,15 +15,19 @@ class WebDAVCredentialCoordinator: Coordinator, WebDAVAuthenticating {
 	var navigationController: UINavigationController
 	lazy var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: Coordinator?
-	private let credential: WebDAVCredential
+	private let viewModel: WebDAVAuthenticationViewModel
 
-	init(credential: WebDAVCredential, navigationController: UINavigationController) {
-		self.credential = credential
+	init(credential: WebDAVCredential, type: WebDAVType, navigationController: UINavigationController) {
+		self.viewModel = WebDAVAuthenticationViewModel(credential: credential, type: type)
+		self.navigationController = navigationController
+	}
+
+	init(repairingAccountWithUID accountUID: String, type: WebDAVType, navigationController: UINavigationController) {
+		self.viewModel = WebDAVAuthenticationViewModel(repairingAccountWithUID: accountUID, type: type)
 		self.navigationController = navigationController
 	}
 
 	func start() {
-		let viewModel = WebDAVAuthenticationViewModel(credential: credential)
 		let viewController = WebDAVAuthenticationViewController(viewModel: viewModel)
 		viewController.coordinator = self
 		navigationController.pushViewController(viewController, animated: false)

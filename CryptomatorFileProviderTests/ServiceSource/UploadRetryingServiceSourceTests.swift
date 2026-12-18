@@ -14,7 +14,7 @@ class UploadRetryingServiceSourceTests: XCTestCase {
 	var adapterProvidingMock: FileProviderAdapterProvidingMock!
 	var urlProviderMock: LocalURLProviderMock!
 	var notificatorMock: FileProviderNotificatorTypeMock!
-	var progressManagerMock: ProgressManagerMock!
+	var progressManagerMock: ProgressManagerTypeMock!
 	let dbPath = FileManager.default.temporaryDirectory
 	let testDomain = NSFileProviderDomain(identifier: .test, displayName: "Test", pathRelativeToDocumentStorage: "")
 
@@ -22,7 +22,7 @@ class UploadRetryingServiceSourceTests: XCTestCase {
 		adapterProvidingMock = FileProviderAdapterProvidingMock()
 		urlProviderMock = LocalURLProviderMock()
 		notificatorMock = FileProviderNotificatorTypeMock()
-		progressManagerMock = ProgressManagerMock()
+		progressManagerMock = ProgressManagerTypeMock()
 
 		serviceSource = UploadRetryingServiceSource(domain: testDomain,
 		                                            notificator: notificatorMock,

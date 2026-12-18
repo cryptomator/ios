@@ -187,6 +187,36 @@ private final class PasswordVaultManagerMock: VaultManager, @unchecked Sendable 
 	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider {
 		throw MockError.notMocked
 	}
+
+	func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding? {
+		throw MockError.notMocked
+	}
+
+	func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed? {
+		return nil
+	}
+
+	func checkRelinkTarget(forVaultUID vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?) async throws -> VaultRelinkTarget {
+		throw MockError.notMocked
+	}
+
+	func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws {
+		throw MockError.notMocked
+	}
+
+	func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws {
+		throw MockError.notMocked
+	}
+
+	func providerShouldUpdate(forVaultUID vaultUID: String) {}
+
+	func credentialMissing(forVaultUID vaultUID: String) -> Bool {
+		return false
+	}
+
+	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
+		throw MockError.notMocked
+	}
 }
 
 private struct CreatedVault {

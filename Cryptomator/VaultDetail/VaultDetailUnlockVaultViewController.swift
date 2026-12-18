@@ -59,9 +59,15 @@ class VaultDetailUnlockVaultViewController: SingleSectionStaticUITableViewContro
 			try viewModel.unlockVault()
 			coordinator?.verifiedVaultPassword()
 		} catch MasterkeyFileError.invalidPassphrase {
+			viewModel.showsIncorrectPasswordError = true
+			tableView.showIncorrectPasswordFooter()
 			viewToShake?.shake()
 		} catch {
 			coordinator?.handleError(error, for: self)
 		}
+	}
+
+	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+		return tableView.dequeuePasswordFooterView(hint: viewModel.passwordFooterHint, showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 }

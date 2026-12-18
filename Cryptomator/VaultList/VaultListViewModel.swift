@@ -27,6 +27,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	var vaultCellViewModels: [VaultCellViewModel]
 	private let dbManager: DatabaseManager
 	private let vaultManager: VaultDBManager
+	private let signInStatusManager: CloudAccountSignInStatusManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private var observation: DatabaseCancellable?
 	private lazy var subscribers = Set<AnyCancellable>()
@@ -38,10 +39,20 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		self.init(dbManager: DatabaseManager.shared, vaultManager: VaultDBManager.shared)
 	}
 
-	init(dbManager: DatabaseManager, vaultManager: VaultDBManager) {
+	init(dbManager: DatabaseManager, vaultManager: VaultDBManager, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.dbManager = dbManager
 		self.vaultManager = vaultManager
+		self.signInStatusManager = signInStatusManager
 		self.vaultCellViewModels = [VaultCellViewModel]()
+		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] _ in
+			self?.startRefreshingVaultLockStates()
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] _ in
+			self?.refreshAccountAccessStates()
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
+			self?.vaultLockDidSettle(notification)
+		}.store(in: &subscribers)
 	}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
@@ -67,7 +78,6 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	func refreshItems() throws {
 		var vaults = try dbManager.getAllVaults()
 		vaults.sort { $0.listPosition < $1.listPosition }
-		startRefreshingVaultLockStates()
 		vaultCellViewModels = vaults.map { VaultCellViewModel(vault: $0) }
 	}
 
@@ -100,6 +110,11 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	}
 
 	func refreshVaultLockStates() async {
+		for vaultCellViewModel in vaultCellViewModels {
+			let vault = vaultCellViewModel.vault
+			vault.relinkNeed.value = vaultManager.relinkNeed(forVaultUID: vault.vaultUID)
+		}
+		refreshAccountAccessStates()
 		await withTaskGroup(of: Void.self) { group in
 			for vaultCellViewModel in vaultCellViewModels {
 				group.addTask {
@@ -107,6 +122,21 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 				}
 			}
 		}
+	}
+
+	private func refreshAccountAccessStates() {
+		for vaultCellViewModel in vaultCellViewModels {
+			let vault = vaultCellViewModel.vault
+			vault.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vault.delegateAccountUID)
+			vault.credentialMissing.value = vaultManager.credentialMissing(forVaultUID: vault.vaultUID)
+		}
+	}
+
+	private func vaultLockDidSettle(_ notification: Notification) {
+		guard notification.userInfo?[AccountAccessRecovery.vaultLockSucceededKey] as? Bool == true, let vaultUID = notification.object as? String else {
+			return
+		}
+		vaultCellViewModels.first(where: { $0.vault.vaultUID == vaultUID })?.vault.vaultIsUnlocked.value = false
 	}
 
 	private func startRefreshingVaultLockStates() {

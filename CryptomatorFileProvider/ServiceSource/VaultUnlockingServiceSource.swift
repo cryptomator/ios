@@ -41,7 +41,7 @@ public class VaultUnlockingServiceSource: ServiceSource, VaultUnlocking, @unchec
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
 			guard let notificator = self.notificator else {
 				DDLogError("Unlocking vault failed, unable to find FileProviderDomain")
-				reply(VaultManagerError.fileProviderDomainNotFound as NSError)
+				reply(XPCErrorHelper.bridgeError(VaultManagerError.fileProviderDomainNotFound))
 				return
 			}
 			do {
@@ -74,7 +74,7 @@ public class VaultUnlockingServiceSource: ServiceSource, VaultUnlocking, @unchec
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
 			guard let notificator = self.notificator else {
 				DDLogError("Unlocking vault failed, unable to find FileProviderDomain")
-				reply(VaultManagerError.fileProviderDomainNotFound as NSError)
+				reply(XPCErrorHelper.bridgeError(VaultManagerError.fileProviderDomainNotFound))
 				return
 			}
 			do {

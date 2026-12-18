@@ -9,7 +9,7 @@
 import FileProvider
 import Foundation
 
-protocol ProgressManager: Sendable {
+protocol ProgressManagerType: Sendable {
 	/**
 	 Returns the progress for the given `itemIdentifier` - `nil` if no progress could be found for the given `itemIdentifier`.
 	 */
@@ -24,11 +24,11 @@ protocol ProgressManager: Sendable {
 }
 
 /// @unchecked Sendable: state confined to `queue`
-final class InMemoryProgressManager: ProgressManager, @unchecked Sendable {
+final class InMemoryProgressManager: ProgressManagerType, @unchecked Sendable {
 	static let shared = InMemoryProgressManager()
 
 	private let queue = DispatchQueue(label: "InMemoryProgressManager", attributes: .concurrent)
-	private lazy var progressDictionary = [NSFileProviderItemIdentifier: Progress]()
+	private var progressDictionary = [NSFileProviderItemIdentifier: Progress]()
 
 	func getProgress(for itemIdentifier: NSFileProviderItemIdentifier) -> Progress? {
 		return queue.sync {

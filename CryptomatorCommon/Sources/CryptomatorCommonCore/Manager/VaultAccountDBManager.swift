@@ -69,6 +69,8 @@ public final class VaultAccountDBManager: VaultAccountManager, Sendable {
 			try database.write { db in
 				try account.save(db)
 			}
+		} catch let error as DatabaseError where error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY {
+			throw CloudProviderAccountError.accountNotFoundError
 		} catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
 			throw VaultAccountManagerError.vaultAccountAlreadyExists
 		}
@@ -99,6 +101,7 @@ public final class VaultAccountDBManager: VaultAccountManager, Sendable {
 			return try VaultAccount.fetchOne(db, key: vaultUID)
 		}
 		guard let account = fetchedAccount else {
+			DDLogError("No vault account for vault \(vaultUID)")
 			throw CloudProviderAccountError.accountNotFoundError
 		}
 		return account

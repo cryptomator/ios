@@ -42,7 +42,7 @@ class FolderCreationTaskExecutorTests: CloudTaskExecutorTestCase {
 		let taskExecutor = FolderCreationTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, itemMetadataManager: metadataManagerMock, limiter: ConcurrencyLimiter(label: "Test Folder Creations", maxConcurrentOperations: 2))
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: task)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}
@@ -92,7 +92,7 @@ class FolderCreationTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: FolderCreationTask(itemMetadata: failingMetadata, cloudPath: CloudPath("/Failing")))) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
-				XCTFail("Rejected with the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)")
 				return
 			}
 		}

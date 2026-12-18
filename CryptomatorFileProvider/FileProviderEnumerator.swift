@@ -50,7 +50,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 
 	 2. Open in Files app:
 	 From time to time the FileProviderExtensionUI is dismissed directly, so the user only sees the password input for a short moment and has to trigger it manually again.
-	 This is fixed by notifying the Files App with a delay of 1s in case of an error. Apparently the Files app has problems with a too fast reporting of the notAuthenticated error.
+	 This is mitigated by cancelling the FileProviderExtensionUI request when the Files app moves to the background (see `RootViewController.extensionHostDidEnterBackground`).
 	 */
 	public func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
 		/* TODO:
@@ -87,6 +87,9 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 					DDLogDebug("enumerateItems returned \(itemList.items.count) items for identifier: \(self.enumeratedItemIdentifier)")
 					observer.didEnumerate(itemList.items)
 					observer.finishEnumerating(upTo: itemList.nextPageToken)
+				} catch let error as NSFileProviderError where error.code == .notAuthenticated {
+					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the sign-in error.
+					self.handleEnumerateItemsError(error, for: observer)
 				} catch {
 					DDLogError("enumerateItems failed with: \(error) for identifier: \(self.enumeratedItemIdentifier)")
 					observer.finishEnumeratingWithError(error)
@@ -106,53 +109,84 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 		 - inform the observer when you have finished enumerating up to a subsequent sync anchor
 		 */
 
-		DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) anchor: \(String(describing: try? JSONDecoder().decode(SyncAnchor.self, from: anchor.rawValue)))")
-		var itemsDelete = [NSFileProviderItemIdentifier]()
-		var itemsUpdate = [NSFileProviderItem]()
-		let currentSyncAnchor = NSFileProviderSyncAnchor(notificator.currentSyncAnchor)
-
-		// Handle working set
-		if enumeratedItemIdentifier == .workingSet {
-			let workingSetSyncAnchor: SyncAnchor
-			do {
-				workingSetSyncAnchor = try JSONDecoder().decode(SyncAnchor.self, from: anchor.rawValue)
-			} catch {
-				DDLogDebug("Invalidate working set because the sync anchor for vault \(domain.displayName) is invalid")
-				invalidateWorkingSet(observer: observer)
-				return
-			}
-
-			let adapter: FileProviderAdapterType
-			do {
-				adapter = try adapterProvider.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProvider, notificator: notificator, taskRegistrator: taskRegistrator)
-			} catch {
-				if workingSetSyncAnchor.invalidated {
-					DDLogDebug("Working set for \(domain.displayName) is already invalidated -> return empty array")
-					observer.finishEnumeratingChanges(upTo: anchor, moreComing: false)
-				} else {
-					DDLogDebug("Invalidate working set because the vault \(domain.displayName) is locked")
-					invalidateWorkingSet(observer: observer)
-				}
-				return
-			}
-			guard adapter.lastUnlockedDate <= workingSetSyncAnchor.date else {
-				invalidateWorkingSet(observer: observer)
-				return
-			}
-			itemsDelete.append(contentsOf: notificator.getItemIdentifiersToDeleteFromWorkingSet())
-			DDLogDebug("Remove \(itemsDelete.count) items from the working set")
-
-			itemsUpdate.append(contentsOf: notificator.popUpdateWorkingSetItems())
-			DDLogDebug("Updated \(itemsUpdate.count) items from the working set")
-		} else {
-			itemsUpdate.append(contentsOf: notificator.popUpdateContainerItems())
+		guard enumeratedItemIdentifier == .workingSet else {
+			enumerateContainerChanges(for: observer, from: anchor)
+			return
 		}
+		DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) anchor: \(String(describing: try? JSONDecoder().decode(SyncAnchor.self, from: anchor.rawValue)))")
+		let currentSyncAnchor = NSFileProviderSyncAnchor(notificator.currentSyncAnchor)
+		let workingSetSyncAnchor: SyncAnchor
+		do {
+			workingSetSyncAnchor = try JSONDecoder().decode(SyncAnchor.self, from: anchor.rawValue)
+		} catch {
+			DDLogDebug("Invalidate working set because the sync anchor for vault \(domain.displayName) is invalid")
+			invalidateWorkingSet(observer: observer)
+			return
+		}
+
+		let adapter: FileProviderAdapterType
+		do {
+			adapter = try adapterProvider.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProvider, notificator: notificator, taskRegistrator: taskRegistrator)
+		} catch {
+			if workingSetSyncAnchor.invalidated {
+				DDLogDebug("Working set for \(domain.displayName) is already invalidated -> return empty array")
+				observer.finishEnumeratingChanges(upTo: anchor, moreComing: false)
+			} else {
+				DDLogDebug("Invalidate working set because the vault \(domain.displayName) is locked")
+				invalidateWorkingSet(observer: observer)
+			}
+			return
+		}
+		guard adapter.lastUnlockedDate <= workingSetSyncAnchor.date else {
+			invalidateWorkingSet(observer: observer)
+			return
+		}
+		let itemsDelete = notificator.getItemIdentifiersToDeleteFromWorkingSet()
+		DDLogDebug("Remove \(itemsDelete.count) items from the working set")
+
+		let itemsUpdate = notificator.popUpdateWorkingSetItems()
+		DDLogDebug("Updated \(itemsUpdate.count) items from the working set")
 		observer.didDeleteItems(withIdentifiers: itemsDelete)
 		observer.didUpdate(itemsUpdate)
 		observer.finishEnumeratingChanges(upTo: currentSyncAnchor, moreComing: false)
 	}
 
+	/// The change log keeps decrypted names after the vault locks, so they are read and handed to the observer only while the vault stays unlocked.
+	private func enumerateContainerChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
+		let limit = Self.changeLimit(for: observer)
+		var currentAnchor: Data?
+		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			guard case let .changes(items, changesAnchor) = notificator.containerChanges(for: enumeratedItemIdentifier, since: anchor.rawValue, limit: limit) else {
+				return
+			}
+			DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) delivered: \(items.map(\.itemIdentifier.rawValue))")
+			observer.didUpdate(items)
+			currentAnchor = changesAnchor
+		}
+		guard let currentAnchor = currentAnchor else {
+			DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) expired")
+			observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+			return
+		}
+		observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(currentAnchor), moreComing: false)
+	}
+
+	/// The system enforces at most 100 times the suggested batch size, so more changes than that expire the anchor instead.
+	private static func changeLimit(for observer: NSFileProviderChangeObserver) -> Int? {
+		guard let suggestedBatchSize = observer.suggestedBatchSize, suggestedBatchSize > 0 else {
+			return nil
+		}
+		let (limit, overflow) = suggestedBatchSize.multipliedReportingOverflow(by: 100)
+		return overflow ? nil : limit
+	}
+
 	public func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) {
+		guard enumeratedItemIdentifier == .workingSet else {
+			let containerSyncAnchor = notificator.currentContainerSyncAnchor
+			DDLogDebug("currentSyncAnchor for \(enumeratedItemIdentifier.rawValue) called -> return: \(String(describing: try? JSONDecoder().decode(ContainerSyncAnchor.self, from: containerSyncAnchor)))")
+			completionHandler(NSFileProviderSyncAnchor(containerSyncAnchor))
+			return
+		}
 		DDLogDebug("currentSyncAnchor for \(enumeratedItemIdentifier.rawValue) called -> return: \(String(describing: try? JSONDecoder().decode(SyncAnchor.self, from: notificator.currentSyncAnchor))) ")
 		let syncAnchor = NSFileProviderSyncAnchor(notificator.currentSyncAnchor)
 		completionHandler(syncAnchor)
@@ -161,25 +195,19 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	/**
 	 Handle errors from `enumerateItems(for:, startingAt:)` calls.
 
-	 If this gets called for a working set enumerator, the working set cache gets invalidated by calling `finishEnumeratingWithError` with `NSFileProviderErrorSyncAnchorExpired`.
-	 Invalidating the working set cache is necessary as otherwise recently accessed items can be found in the global Siri search even if the vault is locked.
+	 If this gets called for a working set enumerator, it reports an empty working set, so that recently accessed items cannot be found in the global Siri search or in Recents while the vault is locked. Invalidating the working set cache with `NSFileProviderErrorSyncAnchorExpired` is left to `enumerateChanges(for:from:)`, which does so when it finds the vault locked.
 
-	 For all other enumerators the error gets wrapped and reported with 1s delay as the Files app has problems with too fast reporting of an `notAuthenticated` error.
+	 For all other enumerators the error gets wrapped and reported without delay, because the Files app keeps showing the vault's cached listing until it arrives.
 	 */
 	private func handleEnumerateItemsError(_ error: Error, for observer: NSFileProviderEnumerationObserver) {
 		guard enumeratedItemIdentifier != .workingSet else {
-			DDLogDebug("enumerateItems getAdapter failed with: \(error) -> return empty working set array")
+			DDLogDebug("enumerateItems failed with: \(error) -> return empty working set array")
 			observer.didEnumerate([])
 			observer.finishEnumerating(upTo: nil)
 			return
 		}
-		DDLogError("enumerateItems getAdapter failed with: \(error) for identifier: \(enumeratedItemIdentifier)")
-		// nonisolated(unsafe): fileproviderd observer, called once from any thread
-		nonisolated(unsafe) let observer = observer
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-			let wrappedError = ErrorWrapper.wrapError(error, domain: self.domain)
-			observer.finishEnumeratingWithError(wrappedError)
-		}
+		DDLogError("enumerateItems failed with: \(error) for identifier: \(enumeratedItemIdentifier)")
+		observer.finishEnumeratingWithError(ErrorWrapper.wrapError(error, domain: domain))
 	}
 
 	private func invalidateWorkingSet(observer: NSFileProviderChangeObserver) {

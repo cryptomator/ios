@@ -33,12 +33,6 @@ class LockVaultIntentHandler: NSObject, LockVaultIntentHandling {
 		return .success()
 	}
 
-	@available(iOS, introduced: 13.0, deprecated: 14.0, message: "")
-	func provideVaultOptions(for intent: LockVaultIntent, with completion: @escaping ([Vault]?, Error?) -> Void) {
-		vaultOptionsProvider.provideVaultOptions(with: completion)
-	}
-
-	@available(iOSApplicationExtension 14.0, *)
 	func provideVaultOptionsCollection(for intent: LockVaultIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
 	}

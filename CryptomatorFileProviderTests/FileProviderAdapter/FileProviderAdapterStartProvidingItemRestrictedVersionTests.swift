@@ -21,18 +21,27 @@ class FileProviderAdapterStartProvidingItemRestrictedVersionTests: FileProviderA
 
 	override func assertNewestVersionDownloaded(localURL: URL, cloudPath: CloudPath, itemID: Int64) {
 		super.assertNewestVersionDownloaded(localURL: localURL, cloudPath: cloudPath, itemID: itemID)
+		assertImmutableAndUnlock(localURL)
+	}
+
+	override func assertLocalFileKept(at localURL: URL, content: Data) {
+		super.assertLocalFileKept(at: localURL, content: content)
+		assertImmutableAndUnlock(localURL)
+	}
+
+	private func assertImmutableAndUnlock(_ localURL: URL, file: StaticString = #filePath, line: UInt = #line) {
 		let attributes: [FileAttributeKey: Any]
 		do {
 			attributes = try FileManager.default.attributesOfItem(atPath: localURL.path)
 		} catch {
-			XCTFail("attributesOfItem at path: \(localURL.path) failed with error: \(error)")
+			XCTFail("attributesOfItem at path: \(localURL.path) failed with error: \(error)", file: file, line: line)
 			return
 		}
 		guard let immutable = attributes[.immutable] as? Bool else {
-			XCTFail("Missing FileAttributeKey .immutable")
+			XCTFail("Missing FileAttributeKey .immutable", file: file, line: line)
 			return
 		}
-		XCTAssertTrue(immutable)
+		XCTAssertTrue(immutable, file: file, line: line)
 		// Remove the immutable flag so the file can be deleted in the tear down
 		try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: localURL.path)
 	}

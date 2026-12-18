@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import FileProvider
@@ -13,6 +14,11 @@ import Foundation
 
 class ErrorMapper<T>: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<T>?
+	private let signInRequired: (@Sendable () -> Void)?
+
+	init(signInRequired: (@Sendable () -> Void)? = nil) {
+		self.signInRequired = signInRequired
+	}
 
 	func setNext(_ next: AnyWorkflowMiddleware<T>) {
 		self.next = next
@@ -30,6 +36,9 @@ class ErrorMapper<T>: WorkflowMiddleware {
 		do {
 			return try await nextMiddleware.execute(task: task)
 		} catch {
+			if error.isUnauthorizedError {
+				signInRequired?()
+			}
 			throw mapError(error)
 		}
 	}
@@ -47,6 +56,9 @@ extension Error {
 		switch cloudProviderError {
 		case .itemNotFound, .parentFolderDoesNotExist:
 			return NSFileProviderError(.noSuchItem)
+		case .invalidPath:
+			DDLogInfo("The cloud provider refused a path with \(cloudProviderError)")
+			return NSFileProviderError(.noSuchItem)
 		case .itemAlreadyExists, .itemTypeMismatch:
 			return NSFileProviderError(.filenameCollision)
 		case .pageTokenInvalid:
@@ -57,6 +69,8 @@ extension Error {
 			return NSFileProviderError(.notAuthenticated)
 		case .noInternetConnection:
 			return NSFileProviderError(.serverUnreachable)
+		case .deletionIncomplete, .moveCompletedWithSourceRemaining, .uploadSourceSizeMismatch:
+			return self
 		}
 	}
 }

@@ -13,7 +13,6 @@
 "common.button.create" = "Sukurti";
 "common.button.createFolder" = "Sukurti aplanką";
 "common.button.done" = "Atlikta";
-"common.button.download" = "Atsisiųsti";
 "common.button.edit" = "Taisyti";
 "common.button.enable" = "Įjungti";
 "common.button.next" = "Kitas";
@@ -103,6 +102,5 @@
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Slėptuvės konfigūracija yra nepalaikoma. Įsitikinkite, kad naudojate naujausią Cryptomator versiją.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Slėptuvės versija %ld yra nepalaikoma. Ši slėptuvė sukurta naudojant senesnę arba naujesnę Cryptomator versiją.";
-
 "webDAVAuthentication.httpConnection.alert.title" = "Naudoti HTTPS?";
 "Clear from Cache" = "Išvalyti iš podėlio";

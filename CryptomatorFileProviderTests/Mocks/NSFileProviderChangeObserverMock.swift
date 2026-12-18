@@ -10,7 +10,7 @@ import FileProvider
 import Foundation
 
 // swiftlint:disable all
-final class NSFileProviderChangeObserverMock: NSObject, NSFileProviderChangeObserver {
+class NSFileProviderChangeObserverMock: NSObject, NSFileProviderChangeObserver {
 	// MARK: - didUpdate
 
 	var didUpdateCallsCount = 0
@@ -82,6 +82,11 @@ final class NSFileProviderChangeObserverMock: NSObject, NSFileProviderChangeObse
 		finishEnumeratingWithErrorReceivedInvocations.append(error)
 		finishEnumeratingWithErrorClosure?(error)
 	}
+}
+
+/// A separate class, because an optional requirement is implemented per class and the plain mock must not implement it.
+final class NSFileProviderBatchSizingChangeObserverMock: NSFileProviderChangeObserverMock {
+	@objc var suggestedBatchSize = 0
 }
 
 // swiftlint:enable all

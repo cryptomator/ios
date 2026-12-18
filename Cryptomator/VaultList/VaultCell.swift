@@ -7,17 +7,21 @@
 //
 
 import Combine
+import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import UIKit
 
 class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 	private weak var viewModel: VaultCellViewModel?
 	private var buttonSubscriber: AnyCancellable?
+	private var warningSubscriber: AnyCancellable?
 
 	private lazy var lockButton: ActionButton = {
 		let button = ActionButton()
 		let lockSymbol = UIImage(systemName: "lock.open.fill",
 		                         withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .regular, scale: .default))
 		button.setImage(lockSymbol, for: .normal)
+		button.accessibilityLabel = LocalizedString.getValue("vaultDetail.button.lock")
 		button.sizeToFit()
 		button.isHidden = true
 		button.primaryAction = { [weak self] _ in
@@ -50,8 +54,31 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		imageView?.image = UIImage(vaultIconFor: vault.cloudProviderType, state: .normal)
 		imageView?.highlightedImage = UIImage(vaultIconFor: vault.cloudProviderType, state: .highlighted)
 		textLabel?.text = vault.vaultName
-		detailTextLabel?.text = vault.vaultPath.path
-		detailTextLabel?.textColor = .secondaryLabel
+		warningSubscriber = viewModel.relinkNeed.combineLatest(viewModel.signInRequired, viewModel.credentialMissing).sink { [weak self] relinkNeed, signInRequired, credentialMissing in
+			let warning = VaultCell.warning(for: vault.cloudProviderType, relinkNeed: relinkNeed, signInRequired: signInRequired, credentialMissing: credentialMissing)
+			self?.configureDetailTextLabel(vaultPath: vault.vaultPath, warning: warning)
+			self?.setNeedsLayout()
+		}
+	}
+
+	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool, credentialMissing: Bool) -> String? {
+		if credentialMissing {
+			return LocalizedString.getValue("vaultList.cell.credentialMissing")
+		}
+		if signInRequired, let signInRequiredWarningText = cloudProviderType.signInRequiredWarningText {
+			return signInRequiredWarningText
+		}
+		return relinkNeed != nil ? LocalizedString.getValue("vaultList.cell.vaultFolderNotFound") : nil
+	}
+
+	private func configureDetailTextLabel(vaultPath: CloudPath, warning: String?) {
+		guard let warning else {
+			detailTextLabel?.attributedText = nil
+			detailTextLabel?.text = vaultPath.path
+			detailTextLabel?.textColor = .secondaryLabel
+			return
+		}
+		detailTextLabel?.attributedText = .warning(warning, font: detailTextLabel?.font ?? .preferredFont(forTextStyle: .subheadline))
 	}
 
 	private func setCustomAccessoryView() {

@@ -11,6 +11,7 @@ import CryptomatorCommonCore
 import Dependencies
 import FileProvider
 import Foundation
+import os
 
 public protocol PermissionProvider: Sendable {
 	/**
@@ -36,12 +37,15 @@ public protocol PermissionProvider: Sendable {
 	 - deleting
 	 - renaming
 	 - reparenting
-	 - Note: In case of a running upload for a file it's only allowed to read the item. To prevent additional modifications.
+	 - Note: While a file's upload runs, it can only be read and deleted, so that nothing else modifies it. A deletion waits for the upload to finish.
 
 	 */
 	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities
 
 	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities
+
+	/// Call whenever the vault is asked to unlock, because the Hub subscription state that grants write access is written right before a Hub unlock reaches the File Provider.
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier)
 }
 
 private enum PermissionProviderKey: DependencyKey {
@@ -59,8 +63,11 @@ extension DependencyValues {
 }
 
 struct PermissionProviderImpl: PermissionProvider {
+	private static let folderCapabilities: NSFileProviderItemCapabilities = [.allowsAddingSubItems, .allowsContentEnumerating, .allowsReading, .allowsDeleting, .allowsRenaming, .allowsReparenting]
+
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
 	@Dependency(\.hubRepository) private var hubRepository
+	private let hubWriteAccessCache = OSAllocatedUnfairLock(initialState: HubWriteAccessCache())
 
 	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities {
 		if item.statusCode == .uploadError {
@@ -69,17 +76,7 @@ struct PermissionProviderImpl: PermissionProvider {
 			return [.allowsReading, .allowsDeleting]
 		}
 
-		let vaultID = domain.rawValue
-		let hubSubscriptionState: HubSubscriptionState?
-		do {
-			let hubVault = try hubRepository.getHubVault(vaultID: vaultID)
-			hubSubscriptionState = hubVault?.subscriptionState
-		} catch {
-			hubSubscriptionState = nil
-			DDLogError("Failed to retrieve possible hub vault for with id: \(vaultID)")
-		}
-
-		if !fullVersionChecker.isFullVersion && hubSubscriptionState != .active {
+		guard hasWriteAccess(at: domain) else {
 			return FileProviderItem.readOnlyCapabilities
 		}
 		if item.type == .folder {
@@ -87,39 +84,59 @@ struct PermissionProviderImpl: PermissionProvider {
 				// A rename or reparent here would be overwritten by the collision handler writing its task-derived name back to
 				// the row. Adding sub items stays allowed, because that is how the Files app copies a folder tree into the vault.
 				// Deleting stays allowed, so a folder whose creation never completes can still be removed by the user.
-				return [.allowsAddingSubItems, .allowsContentEnumerating, .allowsReading, .allowsDeleting]
+				return Self.folderCapabilities.subtracting([.allowsRenaming, .allowsReparenting])
 			}
-			return [.allowsAddingSubItems, .allowsContentEnumerating, .allowsReading, .allowsDeleting, .allowsRenaming, .allowsReparenting]
+			return Self.folderCapabilities
 		}
 		if item.statusCode == .isUploading {
-			return FileProviderItem.readOnlyCapabilities
+			return [.allowsReading, .allowsDeleting]
 		}
 		return [.allowsWriting, .allowsReading, .allowsDeleting, .allowsRenaming, .allowsReparenting]
 	}
 
 	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities {
-		if fullVersionChecker.isFullVersion {
-			return [.allowsAll]
-		}
-		guard let domain else {
-			return FileProviderItem.readOnlyCapabilities
-		}
-		let vaultID = domain.rawValue
-		let hubSubscriptionState: HubSubscriptionState?
-		do {
-			let hubVault = try hubRepository.getHubVault(vaultID: vaultID)
-			hubSubscriptionState = hubVault?.subscriptionState
-		} catch {
-			hubSubscriptionState = nil
-			DDLogError("Failed to retrieve possible hub vault for with id: \(vaultID)")
-		}
-		switch hubSubscriptionState {
-		case .active:
-			return [.allowsAll]
-		case .inactive, nil:
-			return FileProviderItem.readOnlyCapabilities
+		return hasWriteAccess(at: domain) ? Self.folderCapabilities : FileProviderItem.readOnlyCapabilities
+	}
+
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier) {
+		hubWriteAccessCache.withLock { cache in
+			cache.hasWriteAccess[domain.rawValue] = nil
+			cache.generations[domain.rawValue, default: 0] += 1
 		}
 	}
+
+	private func hasWriteAccess(at domain: NSFileProviderDomainIdentifier?) -> Bool {
+		if fullVersionChecker.isFullVersion {
+			return true
+		}
+		guard let vaultID = domain?.rawValue else {
+			return false
+		}
+		let (cachedWriteAccess, generation) = hubWriteAccessCache.withLock { cache in
+			(cache.hasWriteAccess[vaultID], cache.generations[vaultID, default: 0])
+		}
+		if let cachedWriteAccess {
+			return cachedWriteAccess
+		}
+		do {
+			let hasWriteAccess = try hubRepository.getHubVault(vaultID: vaultID)?.subscriptionState == .active
+			// A read that started before an invalidation may have seen the previous subscription state.
+			hubWriteAccessCache.withLock { cache in
+				if cache.generations[vaultID, default: 0] == generation {
+					cache.hasWriteAccess[vaultID] = hasWriteAccess
+				}
+			}
+			return hasWriteAccess
+		} catch {
+			DDLogError("Retrieving a possible hub vault with id \(vaultID) failed with error: \(error)")
+			return false
+		}
+	}
+}
+
+private struct HubWriteAccessCache {
+	var hasWriteAccess = [String: Bool]()
+	var generations = [String: Int]()
 }
 
 #if DEBUG
@@ -130,6 +147,10 @@ struct UnimplementedPermissionProvider: PermissionProvider {
 
 	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities {
 		unimplemented("\(Self.self).getPermissionsForRootItem", placeholder: .allowsReading)
+	}
+
+	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier) {
+		unimplemented("\(Self.self).invalidateCachedPermissions", placeholder: ())
 	}
 }
 #endif

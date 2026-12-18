@@ -25,10 +25,10 @@ extension CloudProviderType {
 			return type.localizedString()
 		case .pCloud:
 			return "pCloud"
-		case .s3:
-			return "S3"
-		case .webDAV:
-			return "WebDAV"
+		case let .s3(type):
+			return type.displayName
+		case let .webDAV(type):
+			return type.displayName
 		}
 	}
 

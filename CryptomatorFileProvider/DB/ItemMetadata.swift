@@ -91,8 +91,26 @@ public class ItemMetadata: Record, Codable {
 		case id, name, type, size, parentID, lastModifiedDate, statusCode, isPlaceholderItem, isMaybeOutdated, favoriteRank, tagData, lastEnumeratedAt
 	}
 
+	/// The depth shared by the queries that decide what a pending deletion hides, so that they agree. `DeletionTaskDBManager.finishDeletion` has no limit, because it has to match the `parentID` cascade.
+	static let maxSubtreeDepth = 1025
+
+	/// Leaves out every item whose deletion is pending on it or on an ancestor up to `maxSubtreeDepth` levels above it.
 	static func filterWorkingSet() -> QueryInterfaceRequest<ItemMetadata> {
-		return ItemMetadata.filter(ItemMetadata.Columns.tagData != nil || ItemMetadata.Columns.favoriteRank != nil)
+		return ItemMetadata
+			.filter(ItemMetadata.Columns.tagData != nil || ItemMetadata.Columns.favoriteRank != nil)
+			.filter(sql: """
+			id NOT IN (
+				WITH RECURSIVE hidden(id, depth) AS (
+					SELECT correspondingItem, 0 FROM deletionTasks
+					UNION ALL
+					SELECT m.id, h.depth + 1
+					FROM itemMetadata m
+					JOIN hidden h ON m.parentID = h.id
+					WHERE m.id != m.parentID AND h.depth < \(maxSubtreeDepth)
+				)
+				SELECT id FROM hidden
+			)
+			""")
 	}
 }
 

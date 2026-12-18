@@ -34,14 +34,8 @@ class IsVaultUnlockedIntentHandler: NSObject, IsVaultUnlockedIntentHandling {
 		return .success(isUnlocked: isUnlocked)
 	}
 
-	@available(iOSApplicationExtension 14.0, *)
 	func provideVaultOptionsCollection(for intent: IsVaultUnlockedIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
-	}
-
-	@available(iOS, introduced: 13.0, deprecated: 14.0, message: "")
-	func provideVaultOptions(for intent: IsVaultUnlockedIntent, with completion: @escaping ([Vault]?, Error?) -> Void) {
-		vaultOptionsProvider.provideVaultOptions(with: completion)
 	}
 
 	// MARK: Internal

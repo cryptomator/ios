@@ -12,6 +12,7 @@ import CryptomatorCommonCore
 import Dependencies
 import FileProvider
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 public protocol FileProviderAdapterType: AnyObject, Sendable {
@@ -30,6 +31,8 @@ public protocol FileProviderAdapterType: AnyObject, Sendable {
 	func setTagData(_ tagData: Data?, forItemIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: (NSFileProviderItem?, Error?) -> Void)
 	func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier)
 	func recoverStuckUploads()
+	/// Signals the item unless its deletion is pending or finished, in order with the deletion's admission.
+	func signalUpdate(forItemWithIdentifier identifier: NSFileProviderItemIdentifier)
 	func getItemIdentifier(for cloudPath: CloudPath) async throws -> NSFileProviderItemIdentifier
 }
 
@@ -65,10 +68,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let workflowFactory: WorkflowFactory
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let fileCoordinatorPurposeIdentifier: String
+	private let fileCoordinatorFactory: @Sendable () -> NSFileCoordinator
 	private let taskRegistrator: SessionTaskRegistrator
 	private let deleteItemHelper: DeleteItemHelper
+	private let moveLeftoverLock: MoveLeftoverLockGeneration?
+	private let forgetItems: @Sendable ([Int64]) -> Void
+	private let deferredListings: DeferredListings
 	@Dependency(\.permissionProvider) private var permissionProvider
-	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, task: Task<Void, Never>)]()
+	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, isDownload: Bool, task: Task<Void, Never>)]()
 
 	nonisolated init(domainIdentifier: NSFileProviderDomainIdentifier,
 	                 uploadTaskManager: UploadTaskManager,
@@ -83,9 +90,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	                 maxParallelDownloads: Int,
 	                 provider: CloudProvider,
 	                 fileCoordinatorPurposeIdentifier: String,
+	                 fileCoordinatorFactory: @escaping @Sendable () -> NSFileCoordinator = { NSFileCoordinator() },
 	                 notificator: FileProviderItemUpdateDelegate? = nil,
 	                 localURLProvider: LocalURLProviderType,
-	                 taskRegistrator: SessionTaskRegistrator) {
+	                 taskRegistrator: SessionTaskRegistrator,
+	                 moveLeftoverLock: MoveLeftoverLockGeneration?) {
 		self.lastUnlockedDate = Date()
 		self.domainIdentifier = domainIdentifier
 		self.uploadTaskManager = uploadTaskManager
@@ -96,6 +105,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.downloadTaskManager = downloadTaskManager
 		self.deleteItemHelper = DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
+		// Keeps a reader at an older anchor from bringing back an item that is gone, so every removal of an item that Files may know of calls it.
+		let forgetItems: @Sendable ([Int64]) -> Void = { itemIDs in
+			notificator?.forgetItems(withIdentifiers: itemIDs.map { NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0) })
+		}
+		self.forgetItems = forgetItems
+		let deferredListings = DeferredListings()
+		self.deferredListings = deferredListings
 		self.workflowFactory = WorkflowFactory(provider: provider,
 		                                       uploadTaskManager: uploadTaskManager,
 		                                       cachedFileManager: cachedFileManager,
@@ -103,16 +119,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       reparentTaskManager: reparentTaskManager,
 		                                       deletionTaskManager: deletionTaskManager,
 		                                       itemEnumerationTaskManager: itemEnumerationTaskManager,
-		                                       downloadTaskManager: downloadTaskManager,
 		                                       maxParallelUploads: maxParallelUploads,
 		                                       maxParallelDownloads: maxParallelDownloads,
-		                                       domainIdentifier: domainIdentifier)
+		                                       domainIdentifier: domainIdentifier,
+		                                       moveLeftoverLock: moveLeftoverLock,
+		                                       onItemsRemoved: forgetItems,
+		                                       onListingDeferred: { deferredListings.insert($0) })
 		self.scheduler = scheduler
 		self.provider = provider
 		self.notificator = notificator
 		self.localURLProvider = localURLProvider
 		self.fileCoordinatorPurposeIdentifier = fileCoordinatorPurposeIdentifier
+		self.fileCoordinatorFactory = fileCoordinatorFactory
 		self.taskRegistrator = taskRegistrator
+		self.moveLeftoverLock = moveLeftoverLock
 	}
 
 	/**
@@ -139,9 +159,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 If an enumeration is performed on a file, only its metadata is refreshed.
 
-	 An enumeration on the `workingSet` always returns an empty `FileProviderItemList`.
-
-	 This is because the contents of the working set are visible in the "Recents" tab of the Files app and could therefore also be visible when the vault is locked.
+	 An enumeration on the `workingSet` returns the working set stored in the database.
 
 	 - Parameter identifier: The identifier of the item on which the enumeration is to be performed.
 	 - Parameter pageToken: (Optional) The page token that was previously returned when this function was called with the same identifier.
@@ -149,7 +167,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 - Precondition: The `itemType` of the `ItemMetadata` is either file or folder.
 	 - Precondition: An authenticated `VaultDecorator` exists for the `vaultUID`.
 	 - Returns: Depending on the type of item associated with the passed identifier, the following is returned:
-	   - If the `identifier` is the `workingSet`: empty `FileProviderItemList`.
+	   - If the `identifier` is the `workingSet`: `FileProviderItemList` with the items of the working set.
 	   - If the `identifier` belongs to a folder: `FileProviderItemList` with children of the folder and if it was not a complete enumeration, i.e. there are more items in the folder, also a `nextPageToken`.
 	   - If the `identifier` belongs to a file: `FileProviderItemList` with exactly one `FileProviderItem`, which corresponds to the `identifier`.
 	 */
@@ -159,7 +177,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return try enumerateWorkingSet()
 		}
 		let id = try convertFileProviderItemIdentifierToInt64(identifier)
-		guard let cachedItemMetadata = try itemMetadataManager.getCachedMetadata(for: id) else {
+		guard let cachedItemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: id) else {
 			throw CloudProviderError.itemNotFound
 		}
 		let enumerationTask = try itemEnumerationTaskManager.createTask(for: cachedItemMetadata, pageToken: pageToken)
@@ -187,17 +205,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				} catch let error as NSError {
 					return self.reportLocalImportFailure(error, importing: fileURL, completionHandler: completionHandler)
 				}
-				let localImportHandler: (Error?) -> Void = { error in
-					if let error = error {
-						completionHandler(nil, error)
-					} else {
-						completionHandler(localItemImportResult.item, nil)
-					}
-				}
-				// Network Stuff
-				self.uploadFile(taskRecord: localItemImportResult.uploadTaskRecord,
-				                completionHandler: localImportHandler,
-				                itemIdentifier: localItemImportResult.item.itemIdentifier)
+				let item = localItemImportResult.item
+				let itemID = item.metadata.id!
+				completionHandler(item, nil)
+				self.startWorkflow(localItemImportResult.uploadWorkflow, for: item.itemIdentifier, onFailure: { _ in
+					self.recordUploadFailure(ofItemWithID: itemID)
+				})
 			}
 		}
 	}
@@ -217,8 +230,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 Imports a file locally.
 
-	 If an error occurs while copying the file, the corresponding item will be removed from the database.
-	 Because in this case the user will have to try importing the file again.
+	 If any step after creating the placeholder fails, the import is rolled back, since the item has not been reported yet.
 
 	 This import checks for local filename collisions via the CloudPath.
 	 - Precondition: A file exists at the `fileURL`
@@ -236,25 +248,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		let placeholderMetadata = try createPlaceholderItemForFile(for: fileURL, in: parentIdentifier)
 		let itemIdentifier = convertIDToItemIdentifier(placeholderMetadata.id!)
-
-		let localURL: URL
 		do {
-			guard let url = localURLProvider.urlForItem(withPersistentIdentifier: itemIdentifier, itemName: placeholderMetadata.name) else {
+			guard let localURL = localURLProvider.urlForItem(withPersistentIdentifier: itemIdentifier, itemName: placeholderMetadata.name) else {
 				throw NSFileProviderError(.noSuchItem)
 			}
-			localURL = url
 			try copyItem(from: fileURL, to: localURL, itemMetadata: placeholderMetadata)
+			try cacheCopiedFile(at: localURL, for: placeholderMetadata)
+			let uploadTaskRecord = try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: placeholderMetadata)
+			let uploadWorkflow = try createUploadWorkflow(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
+			let item = FileProviderItem(metadata: placeholderMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
+			return LocalItemImportResult(item: item, uploadWorkflow: uploadWorkflow)
 		} catch {
-			// Remove the item from the database, because the local import failed and therefore the user has to start a new import.
-			try itemMetadataManager.removeItemMetadata(with: placeholderMetadata.id!)
+			rollBackLocalImport(of: placeholderMetadata)
 			throw error
 		}
-
-		// Register LocalURL in the DB
-		try cachedFileManager.cacheLocalFileInfo(for: placeholderMetadata.id!, localURL: localURL, lastModifiedDate: nil)
-		let item = FileProviderItem(metadata: placeholderMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
-		let uploadTaskRecord = try registerFileInUploadQueue(with: localURL, itemMetadata: placeholderMetadata)
-		return LocalItemImportResult(item: item, uploadTaskRecord: uploadTaskRecord)
 	}
 
 	func copyItem(from sourceURL: URL, to targetURL: URL, itemMetadata: ItemMetadata) throws {
@@ -309,21 +316,21 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		completionHandler(result.item, nil)
-		let rootNode = result.rootNode
+		let rootFolder = result.rootFolder
 		// Created before the run starts, so the root registers its dependencies ahead of anything submitted after this import.
 		let workflow: Workflow<FileProviderItem>
 		do {
-			workflow = try createPackageFolderWorkflow(for: rootNode, isRoot: true)
+			workflow = try createPackageFolderWorkflow(for: rootFolder, isRoot: true)
 		} catch {
 			// The item exists in the vault by now, so log its id rather than its cleartext name.
-			DDLogError("importPackage failed for item \(rootNode.itemMetadata.id ?? -1) with error: \(error)")
+			DDLogError("importPackage failed for item \(rootFolder.itemMetadata.id ?? -1) with error: \(error)")
 			return
 		}
 		start(for: result.item.itemIdentifier) {
 			do {
-				try await self.runPackageFolder(workflow, for: rootNode)
+				try await self.runPackageFolder(workflow, for: rootFolder)
 			} catch {
-				DDLogError("importPackage failed for item \(rootNode.itemMetadata.id ?? -1) with error: \(error)")
+				DDLogError("importPackage failed for item \(rootFolder.itemMetadata.id ?? -1) with error: \(error)")
 			}
 		}
 	}
@@ -343,23 +350,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				fileURL.stopAccessingSecurityScopedResource()
 			}
 		}
-		let parentID = try convertFileProviderItemIdentifierToInt64(parentIdentifier)
-		let name = fileURL.lastPathComponent.precomposedStringWithCanonicalMapping
-		let cloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID, type: .folder)
-		// Stricter than `checkLocalItemCollision`, which treats a pending deletion as free: that deletion would complete later
-		// and take the freshly imported package with it.
-		if let existingItemMetadata = try itemMetadataManager.getCachedMetadata(for: cloudPath) {
-			throw NSError.fileProviderErrorForCollision(with: FileProviderItem(metadata: existingItemMetadata, domainIdentifier: domainIdentifier))
-		}
-		let rootItem = try createPlaceholderItemForFolder(withName: name, in: parentIdentifier)
+		let rootItem = try createPlaceholderItemForFolder(withName: fileURL.lastPathComponent, in: parentIdentifier)
 		do {
 			let rootIdentifier = convertIDToItemIdentifier(rootItem.metadata.id!)
 			let children = try coordinatedPackageContents(of: fileURL, into: rootIdentifier)
 			// A fresh instance, because the folder creation mutates it while fileproviderd may still read the returned item.
-			let rootNode = try ImportedPackageNode(itemMetadata: getCachedMetadata(for: rootIdentifier), localURL: nil, children: children)
-			return LocalPackageImportResult(item: rootItem, rootNode: rootNode)
+			let rootFolder = try ImportedPackageFolder(itemMetadata: getCachedMetadata(for: rootIdentifier), children: children)
+			return LocalPackageImportResult(item: rootItem, rootFolder: rootFolder)
 		} catch {
-			rollBackPackageImport(rootMetadata: rootItem.metadata)
+			rollBackLocalImport(of: rootItem.metadata)
 			throw error
 		}
 	}
@@ -421,11 +420,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			case FileAttributeType.typeDirectory:
 				let folderItem = try createPlaceholderItemForFolder(withName: name, in: parentIdentifier)
 				let children = try importPackageContents(of: childURL, into: convertIDToItemIdentifier(folderItem.metadata.id!))
-				return ImportedPackageNode(itemMetadata: folderItem.metadata, localURL: nil, children: children)
+				return .folder(ImportedPackageFolder(itemMetadata: folderItem.metadata, children: children))
 			default:
 				let fileMetadata = try createPlaceholderItemForFile(for: childURL, in: parentIdentifier)
 				let localURL = try copyPackageFile(from: childURL, itemMetadata: fileMetadata)
-				return ImportedPackageNode(itemMetadata: fileMetadata, localURL: localURL, children: [])
+				return .file(fileMetadata, localURL: localURL)
 			}
 		}
 	}
@@ -439,57 +438,67 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		// second reservation per file is what would let a writer tear the copy apart.
 		try FileManager.default.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 		try FileManager.default.copyItem(at: sourceURL, to: localURL)
+		try cacheCopiedFile(at: localURL, for: itemMetadata)
+		return localURL
+	}
+
+	/// Deletes the copy itself when it cannot record it, because the rollback finds copied bytes only through their `LocalCachedFileInfo`.
+	private func cacheCopiedFile(at localURL: URL, for itemMetadata: ItemMetadata) throws {
 		do {
 			try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: nil)
 		} catch {
-			// The rollback finds copied bytes through their `LocalCachedFileInfo`, so without that row it would leave the
-			// cleartext behind. Nothing else ever reclaims it.
 			do {
 				try FileManager.default.removeItem(at: localURL)
 			} catch let removalError as NSError {
 				// Only domain and code: a `FileManager` error carries `NSFilePath`, which would put the item's cleartext name
 				// into a log the user can export.
-				DDLogError("Package import: cleartext left behind for item \(itemMetadata.id ?? -1), removal failed with \(removalError.domain) \(removalError.code)")
+				DDLogError("Local import: cleartext left behind for item \(itemMetadata.id ?? -1), removal failed with \(removalError.domain) \(removalError.code)")
 			}
 			throw error
 		}
-		return localURL
 	}
 
 	/**
-	 Removes a partially imported package again.
+	 Attempts to remove an imported item that has not been reported yet, a folder together with its whole subtree. Failures are only logged.
 
 	 Only correct before the completion handler reported success. Afterwards the local copies may be all the user has left,
 	 because the Files app removes the source of a move as soon as the import returns.
 	 */
-	private func rollBackPackageImport(rootMetadata: ItemMetadata) {
+	private func rollBackLocalImport(of itemMetadata: ItemMetadata) {
 		do {
-			try deleteItemHelper.removeItemFromCache(rootMetadata)
+			// Removed first, because a cached file with an upload task record counts as unsynced and is refused removal.
+			try uploadTaskManager.removeTaskRecord(for: itemMetadata)
+			// Files never learned of the item, so the notificator has nothing to forget.
+			_ = try deleteItemHelper.removeItemFromCache(itemMetadata)
 		} catch let error as NSError {
 			// Domain and code only, because a `FileManager` error names the path it failed on.
-			DDLogError("Package import: removing cached files during rollback failed with \(error.domain) \(error.code)")
+			DDLogError("Local import: removing the task record or cached files during rollback failed with \(error.domain) \(error.code)")
 		}
 		do {
 			// Descendants go with it, because `itemMetadata.parentID` cascades. Attempted even when the cache removal failed,
 			// though it can only succeed once every `cachedFiles` row is gone — that table has no cascade rule.
-			try itemMetadataManager.removeItemMetadata(with: rootMetadata.id!)
+			try itemMetadataManager.removeItemMetadata(with: itemMetadata.id!)
 		} catch {
-			DDLogError("Package import: removing metadata during rollback failed with error: \(error)")
+			DDLogError("Local import: removing metadata during rollback failed with error: \(error)")
 		}
 	}
 
-	func schedulePackageFolder(_ node: ImportedPackageNode, isRoot: Bool) async throws {
-		try await runPackageFolder(createPackageFolderWorkflow(for: node, isRoot: isRoot), for: node)
+	func schedulePackageFolder(_ folder: ImportedPackageFolder, isRoot: Bool) async throws {
+		try await runPackageFolder(createPackageFolderWorkflow(for: folder, isRoot: isRoot), for: folder)
 	}
 
-	private func createPackageFolderWorkflow(for node: ImportedPackageNode, isRoot: Bool) throws -> Workflow<FileProviderItem> {
+	private func createPackageFolderWorkflow(for folder: ImportedPackageFolder, isRoot: Bool) throws -> Workflow<FileProviderItem> {
 		do {
-			let cloudPath = try itemMetadataManager.getCloudPath(for: node.itemMetadata.id!)
-			let task = FolderCreationTask(itemMetadata: node.itemMetadata, cloudPath: cloudPath, onlineCollisionDisposition: isRoot ? .renameAndRetry : .fail)
+			// A user can delete a package subfolder while its parent folder is being created.
+			guard mayScheduleWork(onItemWithID: folder.itemMetadata.id!) else {
+				throw NSFileProviderError(.noSuchItem)
+			}
+			let cloudPath = try itemMetadataManager.getCloudPath(for: folder.itemMetadata.id!)
+			let task = FolderCreationTask(itemMetadata: folder.itemMetadata, cloudPath: cloudPath, onlineCollisionDisposition: isRoot ? .renameAndRetry : .fail)
 			return workflowFactory.createWorkflow(for: task)
 		} catch {
-			DDLogError("Package import: building the task for folder \(node.itemMetadata.id ?? -1) failed with error: \(error)")
-			markPackageSubtreeAsUploadError(node, error: error)
+			DDLogError("Package import: building the task for folder \(folder.itemMetadata.id ?? -1) failed with error: \(error)")
+			markPackageSubtreeAsUploadError(folder, error: error)
 			throw error
 		}
 	}
@@ -499,27 +508,33 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 The dependency graph alone would not hold them back, because it releases dependents even when the parent failed.
 	 */
-	private func runPackageFolder(_ workflow: Workflow<FileProviderItem>, for node: ImportedPackageNode) async throws {
+	private func runPackageFolder(_ workflow: Workflow<FileProviderItem>, for folder: ImportedPackageFolder) async throws {
 		let item: FileProviderItem
 		do {
-			item = try await run(workflow, for: convertIDToItemIdentifier(node.itemMetadata.id!))
+			item = try await run(workflow, for: convertIDToItemIdentifier(folder.itemMetadata.id!))
 		} catch {
-			DDLogError("Package import: creating folder \(node.itemMetadata.id ?? -1) failed with error: \(error)")
-			markPackageSubtreeAsUploadError(node, error: error)
+			DDLogError("Package import: creating folder \(folder.itemMetadata.id ?? -1) failed with error: \(error)")
+			markPackageSubtreeAsUploadError(folder, error: error)
 			throw error
 		}
-		notificator?.signalUpdate(for: item)
-		await schedulePackageChildren(of: node)
+		// A pending or finished deletion already removed the package from Files. Its children are marked, so that a refused deletion shows them as failed rather than as placeholders that nothing uploads.
+		if isHiddenOrGone(item.metadata) {
+			markPackageChildrenAsUploadError(of: folder, error: NSFileProviderError(.noSuchItem))
+			return
+		}
+		signalUpdateUnlessDeletionIsPending(for: item)
+		await schedulePackageChildren(of: folder)
 	}
 
 	/// Sibling subtrees are independent, so one failing child neither cancels nor fails the others.
-	private func schedulePackageChildren(of node: ImportedPackageNode) async {
-		let scheduledChildren = node.children.map { child in
+	private func schedulePackageChildren(of folder: ImportedPackageFolder) async {
+		let scheduledChildren = folder.children.map { child in
 			Task { @MainActor in
-				if child.itemMetadata.type == .folder {
-					try? await self.schedulePackageFolder(child, isRoot: false)
-				} else {
-					try? await self.schedulePackageFileUpload(child)
+				switch child {
+				case let .file(itemMetadata, localURL):
+					await self.schedulePackageFileUpload(itemMetadata, localURL: localURL)
+				case let .folder(childFolder):
+					try? await self.schedulePackageFolder(childFolder, isRoot: false)
 				}
 			}
 		}
@@ -529,49 +544,43 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// Marks the descendants too, because nothing schedules them once their folder failed.
-	private func markPackageSubtreeAsUploadError(_ node: ImportedPackageNode, error: Error) {
-		if node.itemMetadata.type == .folder {
-			markPackageFolderAsUploadError(node.itemMetadata, error: error)
-		} else {
-			markPackageFileAsUploadError(node.itemMetadata)
-		}
-		for child in node.children {
-			markPackageSubtreeAsUploadError(child, error: error)
+	private func markPackageSubtreeAsUploadError(_ folder: ImportedPackageFolder, error: Error) {
+		markFolderAsUploadError(folder.itemMetadata, error: error)
+		markPackageChildrenAsUploadError(of: folder, error: error)
+	}
+
+	private func markPackageChildrenAsUploadError(of folder: ImportedPackageFolder, error: Error) {
+		for child in folder.children {
+			switch child {
+			case let .file(itemMetadata, _):
+				recordUploadFailure(ofItemWithID: itemMetadata.id!)
+			case let .folder(childFolder):
+				markPackageSubtreeAsUploadError(childFolder, error: error)
+			}
 		}
 	}
 
 	/// `markUploadAsError` cannot be used, because it creates an `UploadTaskRecord`, which only a file may have.
-	private func markPackageFolderAsUploadError(_ itemMetadata: ItemMetadata, error: Error) {
+	private func markFolderAsUploadError(_ itemMetadata: ItemMetadata, error: Error) {
 		do {
 			itemMetadata.statusCode = .uploadError
 			try itemMetadataManager.updateMetadata(itemMetadata)
 			let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, error: error)
-			notificator?.signalUpdate(for: item)
+			signalUpdateUnlessDeletionIsPending(for: item)
 		} catch {
-			DDLogError("Package import: marking folder \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
+			DDLogError("Marking folder \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
 		}
 	}
 
-	private func markPackageFileAsUploadError(_ itemMetadata: ItemMetadata) {
-		do {
-			try markUploadAsError(itemMetadata)
-		} catch {
-			DDLogError("Package import: marking item \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
+	private func schedulePackageFileUpload(_ itemMetadata: ItemMetadata, localURL: URL) async {
+		let itemIdentifier = convertIDToItemIdentifier(itemMetadata.id!)
+		guard mayScheduleWork(onItemWithID: itemMetadata.id!) else {
+			recordUploadFailure(ofItemWithID: itemMetadata.id!)
+			return
 		}
-	}
-
-	private func schedulePackageFileUpload(_ node: ImportedPackageNode) async throws {
-		let itemIdentifier = convertIDToItemIdentifier(node.itemMetadata.id!)
-		let taskRecord: UploadTaskRecord
-		do {
-			guard let localURL = node.localURL else {
-				throw NSFileProviderError(.noSuchItem)
-			}
-			taskRecord = try registerFileInUploadQueue(with: localURL, itemMetadata: node.itemMetadata)
-		} catch {
-			DDLogError("Package import: registering item \(node.itemMetadata.id ?? -1) for upload failed with error: \(error)")
-			markPackageFileAsUploadError(node.itemMetadata)
-			throw error
+		// Registration logs and records its own failure.
+		guard let taskRecord = try? registerFileInUploadQueue(with: localURL, itemMetadata: itemMetadata) else {
+			return
 		}
 		let item: FileProviderItem
 		do {
@@ -580,24 +589,17 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			// The upload executor records every failure it catches and returns an error-bearing item instead, so a thrown error is one nothing has recorded.
 			// Domain and code only, because a `FileManager` error names the path it failed on.
 			let error = error as NSError
-			DDLogError("Package import: uploading item \(node.itemMetadata.id ?? -1) failed with \(error.domain) \(error.code)")
-			markPackageFileAsUploadError(node.itemMetadata)
-			throw error
-		}
-		notificator?.signalUpdate(for: item)
-		// The upload executor catches provider errors internally and returns an error-bearing item, so a collision only
-		// becomes visible here. Nothing was renamed, which is why inspecting it after the fact is still in time.
-		guard let error = item.uploadingError as NSError?, error.domain == NSFileProviderErrorDomain,
-		      error.code == NSFileProviderError.filenameCollision.rawValue else {
+			DDLogError("Package import: uploading item \(itemMetadata.id ?? -1) failed with \(error.domain) \(error.code)")
+			recordUploadFailure(of: itemMetadata)
 			return
 		}
-		DDLogError("Package import: item \(node.itemMetadata.id ?? -1) collided with an existing item, not retrying")
-		throw error
+		signalUpdateUnlessDeletionIsPending(for: item)
 	}
 
 	/**
 	 Tells the File Provider adapter that a document has changed.
 
+	 Registers the edit even while the item's deletion is pending, because an editor can still save through a URL it got before. `uploadFile(taskRecord:itemIdentifier:)` then records the upload as failed, so that a refused deletion shows the edit with Retry.
 	 */
 	public nonisolated func itemChanged(at url: URL) {
 		guard let itemIdentifier = localURLProvider.persistentIdentifierForItem(at: url) else {
@@ -606,7 +608,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		let uploadTaskRecord: UploadTaskRecord
 		do {
-			let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+			guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: convertFileProviderItemIdentifierToInt64(itemIdentifier)) else {
+				throw NSFileProviderError(.noSuchItem)
+			}
 			uploadTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata)
 		} catch {
 			DDLogError("itemChanged - register file in upload queue for identifier: \(itemIdentifier) failed with error: \(error)")
@@ -634,15 +638,47 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
-		notificator?.signalUpdate(for: item)
 		submit {
+			self.signalUpdateUnlessDeletionIsPending(for: item)
 			self.uploadFile(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
 		}
 	}
 
 	public nonisolated func recoverStuckUploads() {
+		failInterruptedCreations()
 		recoverActiveUploads()
 		retryConnectivityFailedUploads()
+	}
+
+	/**
+	 A folder creation, or a package file that was never registered for upload, has nothing that resumes it. While it counts as running, a listing leaves the cloud item of the same name out, so it is marked as failed instead.
+
+	 - Parameter itemID: Limits the marking to the item and its descendants.
+	 */
+	private nonisolated func failInterruptedCreations(inside itemID: Int64? = nil) {
+		var placeholders: [ItemMetadata]
+		do {
+			placeholders = try itemMetadataManager.getUnfinishedPlaceholdersWithoutUploadTask()
+			if let itemID = itemID, !placeholders.isEmpty {
+				let subtreeIDs = try Set(getItemAndDescendants(ofItemWithID: itemID).compactMap(\.id))
+				placeholders = placeholders.filter { subtreeIDs.contains($0.id!) }
+			}
+		} catch {
+			DDLogError("failInterruptedCreations - failed to get unfinished placeholders: \(error)")
+			return
+		}
+		// An item that a pending deletion still hides is left to that deletion's restore.
+		for itemMetadata in placeholders where !isHiddenOrUnknown(itemWithID: itemMetadata.id!) {
+			DDLogInfo("failInterruptedCreations - marking the creation of item \(itemMetadata.id!) as failed")
+			if itemMetadata.type == .folder {
+				let folderID = itemMetadata.id!
+				submit {
+					self.markFolderCreationAsFailed(ofFolderWithID: folderID, error: NSFileProviderError(.noSuchItem))
+				}
+			} else {
+				recordUploadFailure(of: itemMetadata)
+			}
+		}
 	}
 
 	private nonisolated func recoverActiveUploads() {
@@ -657,7 +693,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		DDLogInfo("recoverActiveUploads - found \(activeTaskRecords.count) stuck upload(s), attempting recovery")
-		for taskRecord in activeTaskRecords {
+		// An item whose deletion is pending keeps its record as it is, because the deletion's confirmation either removes the item or, when it restores it, reschedules the upload.
+		for taskRecord in activeTaskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
 			rescheduleUpload(for: taskRecord)
 		}
 	}
@@ -674,7 +711,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		DDLogInfo("retryConnectivityFailedUploads - found \(retryableTaskRecords.count) connectivity-failed upload(s), retrying")
-		for taskRecord in retryableTaskRecords {
+		for taskRecord in retryableTaskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
 			rescheduleUpload(for: taskRecord)
 		}
 	}
@@ -716,22 +753,53 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		try uploadTaskManager.updateTaskRecord(for: itemMetadata, with: error)
 		itemMetadata.statusCode = .uploadError
-		try itemMetadataManager.updateMetadata(itemMetadata)
-		let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, error: error)
-		notificator?.signalUpdate(for: item)
+		let currentMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: itemMetadata.id!)
+		let item = FileProviderItem(metadata: currentMetadata, domainIdentifier: domainIdentifier, error: error)
+		submit {
+			self.signalUpdateUnlessDeletionIsPending(for: item)
+		}
 	}
 
-	/// Reports to `completionHandler` once the workflow is created and before it runs, so the upload's outcome never reaches it.
-	func uploadFile(taskRecord: UploadTaskRecord, completionHandler: ((Error?) -> Void)? = nil, itemIdentifier: NSFileProviderItemIdentifier) {
+	/// Without an error code, a task record counts as a running upload, which blocks maintenance mode until the next unlock.
+	private nonisolated func recordUploadFailure(of itemMetadata: ItemMetadata) {
+		do {
+			try markUploadAsError(itemMetadata)
+		} catch {
+			DDLogError("Marking the upload of item \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
+		}
+	}
+
+	private func recordUploadFailure(ofItemWithID id: Int64) {
+		let itemMetadata: ItemMetadata?
+		do {
+			itemMetadata = try itemMetadataManager.getCachedMetadata(for: id)
+		} catch {
+			DDLogError("Marking the upload of item \(id) as failed itself failed with error: \(error)")
+			return
+		}
+		// Without metadata there is no task record left to mark, because deleting the item cascades to it.
+		if let itemMetadata = itemMetadata {
+			recordUploadFailure(of: itemMetadata)
+		}
+	}
+
+	/// Runs on the main actor in order with the admission of a deletion, so an upload of an item that a deletion hides by now is recorded as failed instead. A refused deletion then shows the item with Retry.
+	func uploadFile(taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) {
+		guard mayScheduleWork(onItemWithID: taskRecord.correspondingItem) else {
+			recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
+			return
+		}
 		let workflow: Workflow<FileProviderItem>
 		do {
 			workflow = try createUploadWorkflow(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 		} catch {
-			completionHandler?(error)
+			DDLogError("Creating the upload for item \(taskRecord.correspondingItem) failed with error: \(error)")
+			recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
 			return
 		}
-		completionHandler?(nil)
-		startWorkflow(workflow, for: itemIdentifier)
+		startWorkflow(workflow, for: itemIdentifier, onFailure: { _ in
+			self.recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
+		})
 	}
 
 	private func createUploadWorkflow(taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) throws -> Workflow<FileProviderItem> {
@@ -740,6 +808,16 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	nonisolated func registerFileInUploadQueue(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord {
+		do {
+			return try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: itemMetadata)
+		} catch {
+			recordUploadFailure(of: itemMetadata)
+			throw error
+		}
+	}
+
+	/// A failure keeps whatever was already written, possibly a task record without an error code, so the caller has to record it or remove the item.
+	private nonisolated func registerFileInUploadQueueWithoutRecordingFailure(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord {
 		precondition(localURL.isFileURL)
 		precondition(itemMetadata.type == .file)
 
@@ -747,7 +825,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let uploadTaskRecord: UploadTaskRecord
 		do {
 			let lastModifiedDate = try lastModifiedDateOfItem(at: localURL)
-			try itemMetadataManager.updateMetadata(itemMetadata)
+			try itemMetadataManager.setStatusCode(to: .isUploading, forItemWithID: itemMetadata.id!)
 			try uploadTaskManager.removeTaskRecord(for: itemMetadata)
 			uploadTaskRecord = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
 			try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate)
@@ -796,11 +874,30 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				task = try FolderCreationTask(itemMetadata: self.getCachedMetadata(for: placeholderItem.itemIdentifier), cloudPath: cloudPath)
 			} catch {
 				DDLogError("Create directory: getCloudPath failed with error: \(error)")
+				self.rollBackLocalImport(of: placeholderItem.metadata)
 				return completionHandler(nil, error)
 			}
 			let workflow = self.workflowFactory.createWorkflow(for: task)
 			completionHandler(placeholderItem, nil)
-			self.startWorkflow(workflow, for: placeholderItem.itemIdentifier)
+			let folderID = placeholderItem.metadata.id!
+			self.startWorkflow(workflow, for: placeholderItem.itemIdentifier, onFailure: { error in
+				self.markFolderCreationAsFailed(ofFolderWithID: folderID, error: error)
+			})
+		}
+	}
+
+	/// Reads the row back instead of marking the placeholder, because a failed folder creation can have saved a collision rename before it failed. Files learns that name only from the signalled item.
+	private func markFolderCreationAsFailed(ofFolderWithID id: Int64, error: Error) {
+		let itemMetadata: ItemMetadata?
+		do {
+			itemMetadata = try itemMetadataManager.getCachedMetadata(for: id)
+		} catch let lookupError {
+			DDLogError("Marking the creation of folder \(id) as failed itself failed with error: \(lookupError)")
+			return
+		}
+		// A folder whose deletion already finished has no row left to mark.
+		if let itemMetadata = itemMetadata {
+			markFolderAsUploadError(itemMetadata, error: error)
 		}
 	}
 
@@ -808,43 +905,68 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	public nonisolated func renameItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toName itemName: String, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void) {
 		submit {
-			let result: MoveItemLocallyResult
-			do {
-				result = try self.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: itemName)
-			} catch {
-				return completionHandler(nil, error)
-			}
-
-			let reparentTask: ReparentTask
-			do {
-				reparentTask = try self.reparentTaskManager.getTask(for: result.reparentTaskRecord)
-			} catch {
-				return completionHandler(nil, error)
-			}
-			let workflow = self.workflowFactory.createWorkflow(for: reparentTask)
-			completionHandler(result.item, nil)
-			self.startWorkflow(workflow, for: itemIdentifier)
+			self.moveItem(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: itemName, completionHandler: completionHandler)
 		}
 	}
 
 	public nonisolated func reparentItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier, newName: String?, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void) {
 		submit {
-			let result: MoveItemLocallyResult
-			do {
-				result = try self.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName)
-			} catch {
-				return completionHandler(nil, error)
-			}
-
-			let reparentTask: ReparentTask
-			do {
-				reparentTask = try self.reparentTaskManager.getTask(for: result.reparentTaskRecord)
-			} catch {
-				return completionHandler(nil, error)
-			}
-			completionHandler(result.item, nil)
-			self.startWorkflow(self.workflowFactory.createWorkflow(for: reparentTask), for: itemIdentifier)
+			self.moveItem(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName, completionHandler: completionHandler)
 		}
+	}
+
+	private func moveItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void) {
+		runAdmittedFolderOperation(forItemWithIdentifier: itemIdentifier, lockError: MoveLeftoverLockError.folderMoveLocked(name:), onError: { completionHandler(nil, $0) }, operation: {
+			try self.moveItemAndStartWorkflow(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName, completionHandler: completionHandler)
+		})
+	}
+
+	/// Reports to `completionHandler` only on success, so that its caller reports a thrown error.
+	private func moveItemAndStartWorkflow(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?, completionHandler: @Sendable (NSFileProviderItem?, Error?) -> Void) throws {
+		let result = try moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier, newName: newName)
+		let workflow = workflowFactory.createWorkflow(for: result.reparentTask)
+		completionHandler(result.item, nil)
+		let taskRecord = result.reparentTask.taskRecord
+		startWorkflow(workflow, for: itemIdentifier, onSuccess: { item in
+			self.signalMoveOutcome(item, of: taskRecord)
+		}, onFailure: { _ in
+			self.reconcileFailedMove(taskRecord)
+		})
+	}
+
+	/**
+	 A move across folders also tells the source, because a download that finished during the move can have republished the item there. When the item is back at its source, the target is listed again instead.
+
+	 While a deletion of the item or an ancestor is pending or has finished, the item itself is not signalled, because the deletion already removed it from Files. The source is still listed again. When a refused move put the item back there, the deletion fails and shows it again.
+	 */
+	private func signalMoveOutcome(_ item: FileProviderItem, of taskRecord: ReparentTaskRecord) {
+		if isHiddenOrGone(item.metadata) {
+			notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.oldParentID)])
+			return
+		}
+		let movedAcrossFolders = taskRecord.newParentID != taskRecord.oldParentID
+		if movedAcrossFolders, item.metadata.parentID != taskRecord.oldParentID {
+			notificator?.signalUpdate(for: item, alsoNotifying: [convertIDToItemIdentifier(taskRecord.oldParentID)])
+		} else {
+			notificator?.signalUpdate(for: item)
+		}
+		if movedAcrossFolders, item.metadata.parentID == taskRecord.oldParentID {
+			notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.newParentID)])
+		}
+	}
+
+	/**
+	 Leaves the item at its target, releases the record of a failed move and has both folders listed again, so that the cloud decides where the item shows.
+
+	 Reparent tasks are never retried, and a pending record keeps the item at its target until the next unlock. The release comes first, because a listing hides the source and shows the target while the record exists. A record that a later move replaced is left to that move, and the folders are listed again all the same.
+	 */
+	private func reconcileFailedMove(_ taskRecord: ReparentTaskRecord) {
+		do {
+			_ = try reparentTaskManager.finishMove(taskRecord)
+		} catch {
+			DDLogError("Releasing the task record of item \(taskRecord.correspondingItem) after its failed move failed with error: \(error)")
+		}
+		notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.oldParentID), convertIDToItemIdentifier(taskRecord.newParentID)])
 	}
 
 	/**
@@ -860,7 +982,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 - Precondition: `parentItemIdentifier != nil || newName != nil`.
 	 - Postcondition: `newName != nil` implies that the `ItemMetadata` entry in the database has the `name == newName`.
 	 - Postcondition: `parentItemIdentifier != nil` implies that now the `ItemMetadata` entry in the database has the `parentID == parentItemIdentifier`.
-	 - Postcondition: A `ReparentTask` was created for the passed `itemIdentifier`.
+	 - Postcondition: A `ReparentTask` was created for the passed `itemIdentifier` in the same write that moved its row, and nothing that can fail runs after that write.
 	 */
 	func moveItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?) throws -> MoveItemLocallyResult {
 		precondition(parentItemIdentifier != nil || newName != nil)
@@ -882,17 +1004,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 		let sourceCloudPath = try itemMetadataManager.getCloudPath(for: itemMetadata.id!)
 		let targetCloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID, type: itemMetadata.type)
+		if itemMetadata.type == .folder, targetCloudPath.deletingLastPathComponent().contains(sourceCloudPath) {
+			throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.moveIntoOwnSubfolder"), NSLocalizedFailureReasonErrorKey: ""])
+		}
 		try checkLocalItemCollision(for: targetCloudPath)
-		let taskRecord = try reparentTaskManager.createTaskRecord(for: itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: parentID)
-
-		itemMetadata.name = name
-		itemMetadata.parentID = parentID
-		itemMetadata.statusCode = .isUploading
-		try itemMetadataManager.updateMetadata(itemMetadata)
-
 		let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
-		let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
-		return MoveItemLocallyResult(item: item, reparentTaskRecord: taskRecord)
+		let reparentTask = try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: parentID, newName: name)
+		let item = FileProviderItem(metadata: reparentTask.itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
+		return MoveItemLocallyResult(item: item, reparentTask: reparentTask)
 	}
 
 	func validateItemName(_ name: String) throws {
@@ -907,57 +1026,238 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	public nonisolated func deleteItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @escaping @Sendable (Error?) -> Void) {
 		submit {
-			let taskRecord: DeletionTaskRecord
+			self.runAdmittedFolderOperation(forItemWithIdentifier: itemIdentifier, lockError: MoveLeftoverLockError.folderDeletionLocked(name:), onError: { self.reportDeletionFailure($0, completionHandler: completionHandler) }, operation: {
+				self.deleteItemAndStartWorkflow(withIdentifier: itemIdentifier, completionHandler: completionHandler)
+			})
+		}
+	}
+
+	private func deleteItemAndStartWorkflow(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @Sendable (Error?) -> Void) {
+		let result: DeleteItemLocallyResult
+		do {
+			result = try deleteItemLocally(withIdentifier: itemIdentifier)
+		} catch {
+			return reportDeletionFailure(error, completionHandler: completionHandler)
+		}
+		let taskRecord = result.deletionTask.taskRecord
+		let workflow = workflowFactory.createWorkflow(for: result.deletionTask)
+		// Files drops the item and everything below it. The finished deletion forgets the rows it removes, which can include a child that a refused move put back meanwhile.
+		// Only now, because Files keeps a refused item and may still need its pending updates.
+		forgetItems([taskRecord.correspondingItem] + result.descendantIDs)
+		completionHandler(nil)
+		start(for: itemIdentifier) {
 			do {
-				taskRecord = try self.deleteItemLocally(withIdentifier: itemIdentifier)
-			} catch let error as NSError {
-				if error.domain == NSFileProviderErrorDomain, error.code == NSFileProviderError.noSuchItem.rawValue {
-					DDLogInfo("Delete Item called for nonexistent item")
-					completionHandler(nil)
-					return
-				}
-				completionHandler(error)
-				return
-			}
-			let deletionTask: DeletionTask
-			do {
-				deletionTask = try self.deletionTaskManager.getTask(for: taskRecord)
+				try await self.scheduler.schedule(workflow)
+				DDLogVerbose("DeleteItem success")
 			} catch {
-				completionHandler(error)
-				return
+				let error = error as NSError
+				DDLogError("DeleteItem failed with \(error.domain) \(error.code)")
+				self.restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
 			}
-			let workflow = self.workflowFactory.createWorkflow(for: deletionTask)
+			InFlightDeletions.shared.release(itemID: taskRecord.correspondingItem, in: self.domainIdentifier)
+		}
+	}
+
+	private func reportDeletionFailure(_ error: Error, completionHandler: @Sendable (Error?) -> Void) {
+		let error = error as NSError
+		if error.domain == NSFileProviderErrorDomain, error.code == NSFileProviderError.noSuchItem.rawValue {
+			DDLogInfo("Delete Item called for nonexistent item")
 			completionHandler(nil)
-			self.start(for: itemIdentifier) {
-				do {
-					try await self.scheduler.schedule(workflow)
-					DDLogVerbose("DeleteItem success")
-				} catch {
-					let error = error as NSError
-					DDLogError("DeleteItem failed with \(error.domain) \(error.code)")
-				}
+			return
+		}
+		completionHandler(error)
+	}
+
+	/**
+	 Deletion tasks are never retried, and a pending record hides the item and everything below it until the next adapter creation confirms the deletion. Restoring it now shows the item again at once, with its rows and cached files untouched, because those are removed only after the cloud delete succeeded.
+
+	 When the item left the position it was deleted at, the record also hid the other item that holds that position, so its folder is listed again once the record is gone. A folder is listed again too, because Files dropped its contents together with it.
+	 */
+	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
+		do {
+			try deletionTaskManager.removeTaskRecord(taskRecord)
+			let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+			// Before the row update, so that the folders are listed again even when that update or rebuilding the item throws.
+			if !taskRecord.matchesPosition(of: itemMetadata) {
+				notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.parentID)])
 			}
+			if itemMetadata.type == .folder {
+				notificator?.requestRelist(of: [itemIdentifier])
+			}
+			// A listing during the deletion flagged the row as maybe outdated, so its cleanup would remove the restored item.
+			itemMetadata.isMaybeOutdated = false
+			try itemMetadataManager.updateMetadata(itemMetadata)
+			try notificator?.signalUpdate(for: item(for: itemIdentifier))
+		} catch {
+			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
 		}
 	}
 
 	/**
-	 Deletes the item locally.
+	 Admits the deletion of the item by recording it, which hides the item and everything below it.
 
-	 Deletes the corresponding `ItemMetadata` entry and all child items from the database and if the respective item was cached locally also from the local file system.
+	 Removes nothing: the rows and cached files of the item and its descendants stay until its `DeletionTask` has deleted the item in the cloud, so that a failed deletion brings everything back as it was.
 
-	 If there is no `ItemMetadata` entry for the passed `itemIdentifier` in the database, no error will be thrown.
-
-	 This ensures that this item will be removed from the UI of the Files app anyway.
-
-	 - Postcondition: A `DeletionTask` was created for the passed `itemIdentifier`.
-	 - Postcondition: The `ItemMetadata` entry for the passed `itemIdentifier` and all `ItemMetadata` entries that have this entry as implicit parent were removed from the database and the associated locally cached files were removed from the file system.
+	 - Postcondition: A `DeletionTask` was created for the passed `itemIdentifier`, and nothing that can fail runs after it.
+	 - Postcondition: The deletion holds a claim in `InFlightDeletions`, which the caller releases once the deletion's workflow ends.
+	 - Returns: The task and the ids of the item's descendants as they were at admission.
 	 */
-	func deleteItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws -> DeletionTaskRecord {
+	func deleteItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws -> DeleteItemLocallyResult {
 		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
-		// Resolve the cloud path BEFORE removeItemFromCache deletes the row — afterwards the resolver would fail.
-		let cloudPath = try itemMetadataManager.getCloudPath(for: itemMetadata.id!)
-		try deleteItemHelper.removeItemFromCache(itemMetadata)
-		return try deletionTaskManager.createTaskRecord(for: itemMetadata, cloudPath: cloudPath)
+		let itemID = itemMetadata.id!
+		let cloudPath = try itemMetadataManager.getCloudPath(for: itemID)
+		let descendantIDs = try itemMetadata.type == .folder ? itemMetadataManager.getAllCachedMetadata(inside: itemMetadata).map { $0.id! } : []
+		// Before the record, so that an adapter created meanwhile never finds a record that is not registered. A claim held elsewhere belongs to a deletion or confirmation still running for the item, and Files has to keep the item, which `noSuchItem` would make it drop.
+		guard InFlightDeletions.shared.claim(itemID: itemID, in: domainIdentifier) else {
+			throw FileProviderAdapterError.deletionInProgress
+		}
+		do {
+			let deletionTask = try deletionTaskManager.createTask(for: itemMetadata, cloudPath: cloudPath)
+			return DeleteItemLocallyResult(deletionTask: deletionTask, descendantIDs: descendantIDs)
+		} catch {
+			InFlightDeletions.shared.release(itemID: itemID, in: domainIdentifier)
+			throw error
+		}
+	}
+
+	/**
+	 Checks the deletion records that an earlier process or adapter left behind against the cloud.
+
+	 Reads the records before the adapter is cached, so that none of them comes from a deletion admitted on this adapter. A record whose workflow still runs in this process, behind a force lock for example, is left to that workflow. The item stays hidden until its check ends. An item the cloud no longer holds is removed locally, and one it still holds, or one that cannot be checked, is restored and its folder listed again.
+	 */
+	nonisolated func confirmInterruptedDeletions() {
+		let taskRecords: [DeletionTaskRecord]
+		do {
+			taskRecords = try deletionTaskManager.getAllTaskRecords()
+		} catch {
+			DDLogError("confirmInterruptedDeletions - failed to get deletion task records: \(error)")
+			return
+		}
+		for taskRecord in taskRecords where InFlightDeletions.shared.claim(itemID: taskRecord.correspondingItem, in: domainIdentifier) {
+			submit {
+				self.startConfirmation(of: taskRecord)
+			}
+		}
+	}
+
+	private func startConfirmation(of taskRecord: DeletionTaskRecord) {
+		let itemIdentifier = convertIDToItemIdentifier(taskRecord.correspondingItem)
+		let workflow: Workflow<Void>
+		do {
+			// The snapshot was read before the claim, so an older adapter's workflow can have restored the item and released it in between.
+			guard let confirmationTask = try deletionTaskManager.getConfirmationTask(for: taskRecord) else {
+				InFlightDeletions.shared.release(itemID: taskRecord.correspondingItem, in: domainIdentifier)
+				return
+			}
+			workflow = workflowFactory.createWorkflow(for: confirmationTask)
+		} catch {
+			DDLogError("Confirming the deletion of item \(taskRecord.correspondingItem) failed with error: \(error)")
+			restoreItem(withIdentifier: itemIdentifier, afterInterruptedDeletion: taskRecord)
+			InFlightDeletions.shared.release(itemID: taskRecord.correspondingItem, in: domainIdentifier)
+			return
+		}
+		start(for: itemIdentifier) {
+			do {
+				try await self.scheduler.schedule(workflow)
+			} catch {
+				let error = error as NSError
+				DDLogInfo("Deletion of item \(taskRecord.correspondingItem) was not confirmed: \(error.domain) \(error.code)")
+				self.restoreItem(withIdentifier: itemIdentifier, afterInterruptedDeletion: taskRecord)
+			}
+			InFlightDeletions.shared.release(itemID: taskRecord.correspondingItem, in: self.domainIdentifier)
+		}
+	}
+
+	/// Lists the folder again, because Files removed the item in an earlier run. Also fails the creations and resumes the uploads in and below the item, which stuck upload recovery skipped while it was hidden.
+	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterInterruptedDeletion taskRecord: DeletionTaskRecord) {
+		restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
+		notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.parentID)])
+		failInterruptedCreations(inside: taskRecord.correspondingItem)
+		rescheduleInterruptedUploads(inside: taskRecord.correspondingItem)
+	}
+
+	private nonisolated func rescheduleInterruptedUploads(inside itemID: Int64) {
+		do {
+			let subtree = try getItemAndDescendants(ofItemWithID: itemID)
+			guard !subtree.isEmpty else {
+				return
+			}
+			let subtreeIDs = Set(subtree.compactMap(\.id))
+			// Matched in memory rather than looked up per item, because a subtree can hold more items than SQLite binds parameters in one statement.
+			let taskRecords = try (uploadTaskManager.getActiveUploadTaskRecords() + uploadTaskManager.getRetryableUploadTaskRecords()).filter { subtreeIDs.contains($0.correspondingItem) }
+			// An item that another pending deletion still hides is left to that deletion's restore.
+			for taskRecord in taskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
+				rescheduleUpload(for: taskRecord)
+			}
+		} catch {
+			DDLogError("Rescheduling the uploads inside restored item \(itemID) failed with error: \(error)")
+		}
+	}
+
+	private nonisolated func getItemAndDescendants(ofItemWithID itemID: Int64) throws -> [ItemMetadata] {
+		guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: itemID) else {
+			return []
+		}
+		let descendants = try itemMetadata.type == .folder ? itemMetadataManager.getAllCachedMetadata(inside: itemMetadata) : []
+		return [itemMetadata] + descendants
+	}
+
+	// MARK: Move Leftover Lock
+
+	private struct MoveLeftoverAdmission {
+		let lock: VaultMoveLeftoverLock
+		let ticket: VaultMoveLeftoverLock.AdmissionTicket
+		let itemID: Int64
+		let itemName: String
+	}
+
+	/// Reserves the admission synchronously in submission order, so that later folder operations in the vault wait behind it. A file operation never waits.
+	private func reserveMoveLeftoverAdmission(forItemWithIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws -> MoveLeftoverAdmission? {
+		guard let moveLeftoverLock = moveLeftoverLock else {
+			return nil
+		}
+		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+		guard itemMetadata.type == .folder, moveLeftoverLock.lock.requiresAdmission() else {
+			return nil
+		}
+		let ticket = moveLeftoverLock.lock.reserveAdmission(token: moveLeftoverLock.token)
+		return MoveLeftoverAdmission(lock: moveLeftoverLock.lock, ticket: ticket, itemID: itemMetadata.id ?? -1, itemName: itemMetadata.name)
+	}
+
+	/// Runs the operation at once, or once its admission is granted, and refuses it otherwise.
+	private func runAdmittedFolderOperation(forItemWithIdentifier itemIdentifier: NSFileProviderItemIdentifier, lockError: @escaping (String) -> MoveLeftoverLockError, onError: @escaping (Error) -> Void, operation: @escaping () throws -> Void) {
+		let admission: MoveLeftoverAdmission?
+		do {
+			admission = try reserveMoveLeftoverAdmission(forItemWithIdentifier: itemIdentifier)
+		} catch {
+			return onError(error)
+		}
+		guard let admission = admission else {
+			do {
+				try operation()
+			} catch {
+				onError(error)
+			}
+			return
+		}
+		start(for: itemIdentifier) {
+			do {
+				try await admission.lock.withAdmission(admission.ticket) { isGranted in
+					guard isGranted else {
+						throw self.refusal(lockError(admission.itemName), forItemWithID: admission.itemID)
+					}
+					try operation()
+				}
+			} catch {
+				onError(error)
+			}
+		}
+	}
+
+	private func refusal(_ lockError: MoveLeftoverLockError, forItemWithID itemID: Int64) -> CocoaError {
+		DDLogInfo("Refused to change folder \(itemID), because a move may have left leftovers in this vault")
+		// fileproviderd drops errors outside the Cocoa and File Provider domains. For a refused delete, Files on iOS 27 shows no error, so its text only reaches fileproviderd's log.
+		return CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: lockError.localizedDescription, NSLocalizedFailureReasonErrorKey: ""])
 	}
 
 	// MARK: Start Providing Item
@@ -970,27 +1270,29 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	public nonisolated func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
 		submit {
 			let identifier: NSFileProviderItemIdentifier
-			let downloadWorkflow: Workflow<FileProviderItem>?
+			let download: Download?
 			do {
 				guard let persistentIdentifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
 					throw NSFileProviderError(.noSuchItem)
 				}
 				identifier = persistentIdentifier
 				// Created before the run starts, so the download captures the cloud path and registers its dependencies ahead of anything submitted after it.
-				downloadWorkflow = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownloadWorkflow(with: identifier, to: url)
+				download = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownload(with: identifier, to: url)
 			} catch {
 				completionHandler(error)
 				return
 			}
-			self.start(for: identifier) {
+			self.start(for: identifier, isDownload: download != nil) {
 				do {
-					if let downloadWorkflow = downloadWorkflow {
-						try await self.runDownload(downloadWorkflow, for: identifier)
+					if let download = download {
+						try await self.runDownload(download, for: identifier)
 					} else {
 						try await self.startProvidingItemWithLocalFile(identifier: identifier, url: url)
 					}
 					try self.postProcessStartProvidingItem(at: url)
 					completionHandler(nil)
+				} catch is CancellationError {
+					completionHandler(CocoaError(.userCancelled))
 				} catch {
 					completionHandler(error)
 				}
@@ -1008,24 +1310,36 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	func startProvidingItemWithOutdatedLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
 		let hasVersioningConflict = try hasPossibleVersioningConflictForItem(withIdentifier: identifier)
 		try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
-		if hasVersioningConflict {
-			try await startProvidingItemWithVersioningConflict(identifier: identifier, url: url)
-		} else {
-			try await downloadFile(with: identifier, to: url, replaceExisting: true)
+		do {
+			if hasVersioningConflict {
+				try await startProvidingItemWithVersioningConflict(identifier: identifier, url: url)
+			} else {
+				try await downloadFile(with: identifier, to: url, replaceExisting: true)
+			}
+		} catch {
+			try? FileManager.default.setAttributes([.immutable: !fullVersionChecker.isFullVersion], ofItemAtPath: url.path)
+			throw error
 		}
 	}
 
 	func startProvidingItemWithVersioningConflict(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		let tmpDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-		let tmpFileURL = tmpDirectory.appendingPathComponent(url.lastPathComponent).createCollisionURL()
-		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: false, attributes: nil)
-		try FileManager.default.moveItem(at: url, to: tmpFileURL)
-		let parentItemIdentifier = try item(for: identifier).parentItemIdentifier
-		_ = try await importDocument(at: tmpFileURL, toParentItemIdentifier: parentItemIdentifier)
-		try FileManager.default.removeItem(at: tmpDirectory)
+		try await importLocalVersionAsConflictCopy(at: url, identifier: identifier)
+		try FileManager.default.removeItem(at: url)
 		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
 		try uploadTaskManager.removeTaskRecord(for: itemID)
 		try await downloadFile(with: identifier, to: url, replaceExisting: false)
+	}
+
+	/// Imports a copy, so that the local changes stay at `url` if the import fails.
+	private func importLocalVersionAsConflictCopy(at url: URL, identifier: NSFileProviderItemIdentifier) async throws {
+		let tmpDirectory = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirectory)
+		}
+		let tmpFileURL = tmpDirectory.appendingPathComponent(url.lastPathComponent).createCollisionURL()
+		try FileManager.default.copyItem(at: url, to: tmpFileURL)
+		let parentItemIdentifier = try item(for: identifier).parentItemIdentifier
+		_ = try await importDocument(at: tmpFileURL, toParentItemIdentifier: parentItemIdentifier)
 	}
 
 	/**
@@ -1091,18 +1405,28 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) async throws {
-		try await runDownload(createDownloadWorkflow(with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
+		try await runDownload(createDownload(with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
 	}
 
-	private func createDownloadWorkflow(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Workflow<FileProviderItem> {
+	private typealias Download = (workflow: Workflow<FileProviderItem>, taskRecord: DownloadTaskRecord)
+
+	private func createDownload(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
 		let itemMetadata = try getCachedMetadata(for: identifier)
 		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		return workflowFactory.createWorkflow(for: task)
+		return (workflowFactory.createWorkflow(for: task), task.taskRecord)
 	}
 
-	private func runDownload(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier) async throws {
-		let item = try await run(workflow, for: identifier)
-		notificator?.signalUpdate(for: item)
+	private func runDownload(_ download: Download, for identifier: NSFileProviderItemIdentifier) async throws {
+		// Removed here rather than by the executor, because a download cancelled while it waits for its dependencies never reaches its executor.
+		defer {
+			do {
+				try downloadTaskManager.removeTaskRecord(download.taskRecord)
+			} catch {
+				DDLogError("Remove DownloadTask failed with error: \(error)")
+			}
+		}
+		let item = try await run(download.workflow, for: identifier)
+		signalUpdateUnlessDeletionIsPending(for: item)
 	}
 
 	/**
@@ -1126,8 +1450,16 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	// MARK: Stop Providing Item
 
+	/// Cancels only the item's download, because an edit to the item can still be uploading when the system stops providing it.
 	public nonisolated func stopProvidingItem(at url: URL) {
-		#warning("TODO: Implement stopProvidingItem logic")
+		submit {
+			guard let identifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
+				return
+			}
+			for entry in self.workflows.values where entry.isDownload && entry.identifier == identifier {
+				entry.task.cancel()
+			}
+		}
 	}
 
 	// MARK: Placeholder
@@ -1182,10 +1514,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 Gets the cloud path based on the item name and parent id.
 
-	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`.
+	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`, which no pending deletion hides.
 	 */
 	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64, type: CloudItemType) throws -> CloudPath {
-		guard let parentItemMetadata = try itemMetadataManager.getCachedMetadata(for: parentID), parentItemMetadata.type == .folder else {
+		guard let parentItemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: parentID), parentItemMetadata.type == .folder else {
 			throw FileProviderAdapterError.parentFolderNotFound
 		}
 		let parentCloudPath = try itemMetadataManager.getCloudPath(for: parentID)
@@ -1195,16 +1527,70 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 Checks if there is a local item collision.
 
-	 A local item collision occurs if there is already an item in the DB that has the passed `path` as path and there is no existing `DeleteItemTask` for this item.
-	 Because in case of an existing `DeleteItemTask`, there is no conflict as the item can be considered as deleted.
+	 A local item collision occurs if there is already an item in the DB that has the passed `path` as path. An item whose deletion is pending does not count, because the path lookup skips it. The new item gets a row of its own, and if the deletion is refused, the new item's cloud creation resolves the name collision.
 	 */
 	func checkLocalItemCollision(for path: CloudPath) throws {
-		if let existingItemMetadata = try itemMetadataManager.getCachedMetadata(for: path) {
-			do {
-				_ = try deletionTaskManager.getTaskRecord(for: existingItemMetadata.id!)
-			} catch DBManagerError.taskNotFound {
-				throw NSError.fileProviderErrorForCollision(with: FileProviderItem(metadata: existingItemMetadata, domainIdentifier: domainIdentifier))
+		guard let existingItemMetadata = try itemMetadataManager.getCachedMetadata(for: path) else {
+			return
+		}
+		throw NSError.fileProviderErrorForCollision(with: FileProviderItem(metadata: existingItemMetadata, domainIdentifier: domainIdentifier))
+	}
+
+	/**
+	 An accepted deletion already removed the item from Files, but its row stays until the deletion finishes. A signal would show it again.
+
+	 A listing that left a cloud item out while this placeholder was being created gets the folder listed again, because the signal carries the placeholder alone. That happens even for a hidden item, whose row no longer keeps the cloud item out.
+	 */
+	private func signalUpdateUnlessDeletionIsPending(for item: FileProviderItem) {
+		if deferredListings.remove(item.metadata.id!) {
+			notificator?.requestRelist(of: [item.parentItemIdentifier])
+		}
+		if isHiddenOrGone(item.metadata) {
+			return
+		}
+		notificator?.signalUpdate(for: item)
+	}
+
+	/**
+	 Whether a deletion of the item or of an ancestor is pending, or the item's row is gone, which a finished deletion leaves.
+
+	 A failed lookup counts as neither, because a wrongly shown item is less harmful than a stale one.
+	 */
+	private func isHiddenOrGone(_ itemMetadata: ItemMetadata) -> Bool {
+		do {
+			return try itemMetadataManager.getVisibleCachedMetadata(for: itemMetadata.id!) == nil
+		} catch {
+			DDLogError("Looking up the pending deletion of item \(itemMetadata.id ?? -1) failed with error: \(error)")
+			return false
+		}
+	}
+
+	/// Unlike `isHiddenOrGone(_:)`, a failed lookup refuses the work, because cloud work scheduled into a pending deletion runs against an item that may be gone.
+	private nonisolated func mayScheduleWork(onItemWithID id: Int64) -> Bool {
+		do {
+			return try itemMetadataManager.getVisibleCachedMetadata(for: id) != nil
+		} catch {
+			DDLogError("Looking up item \(id) failed with error: \(error)")
+			return false
+		}
+	}
+
+	/// A missing row is neither, so that its caller can clean up after it.
+	private nonisolated func isHiddenOrUnknown(itemWithID id: Int64) -> Bool {
+		do {
+			return try deletionTaskManager.hasPendingDeletion(onItemOrAncestorOf: id)
+		} catch {
+			DDLogError("Looking up the pending deletion of item \(id) failed with error: \(error)")
+			return true
+		}
+	}
+
+	public nonisolated func signalUpdate(forItemWithIdentifier identifier: NSFileProviderItemIdentifier) {
+		submit {
+			guard let item = try? self.item(for: identifier) else {
+				return
 			}
+			self.notificator?.signalUpdate(for: item)
 		}
 	}
 
@@ -1251,19 +1637,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		} else {
 			parentItemIdentifier = try await getItemIdentifier(for: parentCloudPath)
 		}
-		_ = try await enumerateItemsExtensively(for: parentItemIdentifier)
+		try await enumerateItemsExtensively(for: parentItemIdentifier)
 		guard let metadata = try itemMetadataManager.getCachedMetadata(for: cloudPath) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: metadata.id!)
 	}
 
-	func enumerateItemsExtensively(for identifier: NSFileProviderItemIdentifier, withPageToken pageToken: String? = nil) async throws -> FileProviderItemList {
-		let itemList = try await enumerateItems(for: identifier, withPageToken: pageToken)
-		if let pageToken = pageToken {
-			return try await enumerateItemsExtensively(for: identifier, withPageToken: pageToken)
-		}
-		return itemList
+	/// Caches every page of the folder's listing, so that a lookup by cloud path finds an item on any page.
+	func enumerateItemsExtensively(for identifier: NSFileProviderItemIdentifier) async throws {
+		var pageToken: String?
+		repeat {
+			let itemList = try await enumerateItems(for: identifier, withPageToken: pageToken)
+			pageToken = itemList.nextPageToken.flatMap { String(data: $0.rawValue, encoding: .utf8) }
+		} while pageToken != nil
 	}
 
 	// MARK: Internal
@@ -1282,9 +1669,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		return maybeTagData
 	}
 
+	/// An item whose deletion is pending on it or on an ancestor counts as missing, so that Files can neither see nor change it.
 	nonisolated func getCachedMetadata(for identifier: NSFileProviderItemIdentifier) throws -> ItemMetadata {
 		let id = try convertFileProviderItemIdentifierToInt64(identifier)
-		guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: id) else {
+		guard let itemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: id) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return itemMetadata
@@ -1305,7 +1693,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	private nonisolated func makeFileCoordinator() -> NSFileCoordinator {
-		let fileCoordinator = NSFileCoordinator()
+		let fileCoordinator = fileCoordinatorFactory()
 		fileCoordinator.purposeIdentifier = fileCoordinatorPurposeIdentifier
 		return fileCoordinator
 	}
@@ -1333,7 +1721,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// Registers the task in the same synchronous stretch that creates it, so its cleanup cannot run before it is registered.
-	private func start(for identifier: NSFileProviderItemIdentifier?, _ body: @escaping @MainActor () async -> Void) {
+	@discardableResult
+	private func start(for identifier: NSFileProviderItemIdentifier?, isDownload: Bool = false, _ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
 		let id = UUID()
 		let task = Task { @MainActor in
 			defer {
@@ -1341,12 +1730,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			await body()
 		}
-		workflows[id] = (identifier, task)
+		workflows[id] = (identifier: identifier, isDownload: isDownload, task: task)
+		return task
 	}
 
 	private func run<T: Sendable>(_ workflow: Workflow<T>, for identifier: NSFileProviderItemIdentifier?) async throws -> T {
 		return try await withCheckedThrowingContinuation { continuation in
-			start(for: identifier) {
+			let task = start(for: identifier, isDownload: workflow.task is DownloadTask) {
 				do {
 					let value = try await self.scheduler.schedule(workflow)
 					continuation.resume(returning: value)
@@ -1354,18 +1744,28 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 					continuation.resume(throwing: error)
 				}
 			}
+			// The new task doesn't inherit the caller's cancellation, which can arrive before the task is registered for `stopProvidingItem(at:)` to find.
+			if Task.isCancelled {
+				task.cancel()
+			}
 		}
 	}
 
-	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier) {
+	/// Signals the resulting item unless `onSuccess` takes it.
+	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier, onSuccess: (@MainActor (FileProviderItem) -> Void)? = nil, onFailure: (@MainActor (Error) -> Void)? = nil) {
 		start(for: identifier) {
 			do {
 				let item = try await self.scheduler.schedule(workflow)
-				self.notificator?.signalUpdate(for: item)
+				if let onSuccess = onSuccess {
+					onSuccess(item)
+				} else {
+					self.signalUpdateUnlessDeletionIsPending(for: item)
+				}
 			} catch {
 				// Domain and code only, because a `FileManager` error names the path it failed on.
 				let error = error as NSError
 				DDLogError("Workflow for identifier: \(identifier) failed with \(error.domain) \(error.code)")
+				onFailure?(error)
 			}
 		}
 	}
@@ -1382,28 +1782,47 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
+	/// The placeholders that a listing waited for. A signal of the placeholder after its creation ended releases it, and one that comes earlier only costs a listing that waits again.
+	private final class DeferredListings: Sendable {
+		private let placeholderIDs = OSAllocatedUnfairLock(initialState: Set<Int64>())
+
+		func insert(_ ids: Set<Int64>) {
+			placeholderIDs.withLock { $0.formUnion(ids) }
+		}
+
+		func remove(_ id: Int64) -> Bool {
+			placeholderIDs.withLock { $0.remove(id) != nil }
+		}
+	}
+
 	struct LocalItemImportResult {
 		let item: FileProviderItem
-		let uploadTaskRecord: UploadTaskRecord
+		let uploadWorkflow: Workflow<FileProviderItem>
 	}
 
 	struct LocalPackageImportResult {
 		let item: FileProviderItem
-		let rootNode: ImportedPackageNode
+		let rootFolder: ImportedPackageFolder
 	}
 
-	/**
-	 Keyed by parent rather than flattened, because each node's workflow is created only after its parent folder was created in the cloud.
-	 Carries the `localURL` of a file, because `registerFileInUploadQueue` needs it later and nothing else recomputes it.
-	 */
-	struct ImportedPackageNode {
+	/// Nested rather than flattened, because a child's workflow is created only after its parent folder was created in the cloud.
+	struct ImportedPackageFolder {
 		let itemMetadata: ItemMetadata
-		let localURL: URL?
 		let children: [ImportedPackageNode]
+	}
+
+	enum ImportedPackageNode {
+		case file(ItemMetadata, localURL: URL)
+		case folder(ImportedPackageFolder)
 	}
 
 	struct MoveItemLocallyResult {
 		let item: FileProviderItem
-		let reparentTaskRecord: ReparentTaskRecord
+		let reparentTask: ReparentTask
+	}
+
+	struct DeleteItemLocallyResult {
+		let deletionTask: DeletionTask
+		let descendantIDs: [Int64]
 	}
 }

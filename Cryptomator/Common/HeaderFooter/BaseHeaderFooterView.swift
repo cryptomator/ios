@@ -16,18 +16,8 @@ class BaseHeaderFooterView: UITableViewHeaderFooterView, HeaderFooterViewModelCo
 
 	func configure(with viewModel: HeaderFooterViewModel) {
 		textLabel?.numberOfLines = 0
-		textLabel?.text = viewModel.title.value
-		subscriber = viewModel.title.$value.receive(on: DispatchQueue.main).sink(receiveValue: { [weak self] text in
-			self?.textLabel?.text = text
-			self?.setNeedsLayout()
-			guard self?.tableView?.window != nil else {
-				return
-			}
-			UIView.performWithoutAnimation {
-				self?.tableView?.performBatchUpdates({
-					// performBatchUpdates call is needed to actually trigger an tableView (layout) update
-				})
-			}
-		})
+		subscriber = bind(viewModel.title) { view, text in
+			view.textLabel?.text = text
+		}
 	}
 }

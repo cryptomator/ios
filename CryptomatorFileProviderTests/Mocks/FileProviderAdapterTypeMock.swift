@@ -286,6 +286,24 @@ final class FileProviderAdapterTypeMock: FileProviderAdapterType, @unchecked Sen
 		recoverStuckUploadsClosure?()
 	}
 
+	// MARK: - signalUpdate
+
+	var signalUpdateForItemWithIdentifierCallsCount = 0
+	var signalUpdateForItemWithIdentifierCalled: Bool {
+		signalUpdateForItemWithIdentifierCallsCount > 0
+	}
+
+	var signalUpdateForItemWithIdentifierReceivedIdentifier: NSFileProviderItemIdentifier?
+	var signalUpdateForItemWithIdentifierReceivedInvocations: [NSFileProviderItemIdentifier] = []
+	var signalUpdateForItemWithIdentifierClosure: ((NSFileProviderItemIdentifier) -> Void)?
+
+	func signalUpdate(forItemWithIdentifier identifier: NSFileProviderItemIdentifier) {
+		signalUpdateForItemWithIdentifierCallsCount += 1
+		signalUpdateForItemWithIdentifierReceivedIdentifier = identifier
+		signalUpdateForItemWithIdentifierReceivedInvocations.append(identifier)
+		signalUpdateForItemWithIdentifierClosure?(identifier)
+	}
+
 	// MARK: - retryUpload
 
 	var retryUploadForCallsCount = 0

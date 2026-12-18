@@ -9,20 +9,20 @@
 import CocoaLumberjackSwift
 import Combine
 import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import Dependencies
 import FileProvider
 import Foundation
 
 protocol ChangePasswordViewModelProtocol: TableViewModel<ChangePasswordSection>, ReturnButtonSupport {
+	var showsIncorrectPasswordError: Bool { get set }
 	func changePassword() async throws
 	func validatePasswords() throws
+	func focusOldPassword()
 }
 
 enum ChangePasswordViewModelError: Error {
 	case emptyPassword
 	case newPasswordsDoNotMatch
-	case invalidOldPassword
 	case tooShortPassword
 }
 
@@ -33,8 +33,6 @@ extension ChangePasswordViewModelError: LocalizedError {
 			return LocalizedString.getValue("addVault.createNewVault.password.error.emptyPassword")
 		case .newPasswordsDoNotMatch:
 			return LocalizedString.getValue("addVault.createNewVault.password.error.nonMatchingPasswords")
-		case .invalidOldPassword:
-			return LocalizedString.getValue("changePassword.error.invalidOldPassword")
 		case .tooShortPassword:
 			return LocalizedString.getValue("addVault.createNewVault.password.error.tooShortPassword")
 		}
@@ -81,6 +79,7 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 	private let oldPasswordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
 	private let newPasswordCellViewModel = TextFieldCellViewModel(type: .password)
 	private let newPasswordConfirmationCellViewModel = TextFieldCellViewModel(type: .password)
+	var showsIncorrectPasswordError = false
 
 	private var oldPassword: String {
 		return oldPasswordCellViewModel.input.value
@@ -112,16 +111,16 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 		}
 		try await xpc.proxy.executeExclusiveOperation { @MainActor in
 			try await self.lockVault()
-			do {
-				try await self.changePassphrase(validatedPasswords: validatedPasswords)
-			} catch MasterkeyFileError.invalidPassphrase {
-				throw ChangePasswordViewModelError.invalidOldPassword
-			}
+			try await self.changePassphrase(validatedPasswords: validatedPasswords)
 		}
 	}
 
 	func validatePasswords() throws {
 		_ = try getValidatedPasswords()
+	}
+
+	func focusOldPassword() {
+		oldPasswordCellViewModel.becomeFirstResponder()
 	}
 
 	override func getHeaderTitle(for section: Int) -> String? {

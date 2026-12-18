@@ -16,7 +16,6 @@
 "common.button.create" = "Erstellen";
 "common.button.createFolder" = "Ordner erstellen";
 "common.button.done" = "Fertig";
-"common.button.download" = "Herunterladen";
 "common.button.edit" = "Bearbeiten";
 "common.button.enable" = "Aktivieren";
 "common.button.next" = "Weiter";
@@ -36,8 +35,10 @@
 
 "accountList.header.title" = "Authentifizierungen";
 "accountList.emptyList.message" = "Tipp hier, um einen Account hinzuzufügen";
+"accountList.missingCredential" = "Zugangsdaten fehlen";
 "accountList.signOut.alert.title" = "Zugehörige Tresore entfernen?";
 "accountList.signOut.alert.message" = "Durch das Ausloggen werden alle zugehörigen Tresore aus der Tresorliste entfernt. Es werden keine verschlüsselten Daten gelöscht. Du kannst dich erneut anmelden und die Tresore später wieder hinzufügen.";
+"accountList.signOut.error.cleanupFailed" = "Beim Ausloggen konnten der Account und seine Tresore nicht vollständig entfernt werden. Logge dich erneut aus, um den Vorgang abzuschließen.";
 
 "addVault.title" = "Tresor hinzufügen";
 "addVault.createNewVault.title" = "Neuen Tresor erstellen";
@@ -69,11 +70,15 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
-"changePassword.error.invalidOldPassword" = "Das aktuelle Passwort ist falsch. Bitte versuche es erneut.";
 "changePassword.header.currentPassword.title" = "Das aktuelle Passwort eingeben.";
 "changePassword.header.newPassword.title" = "Gib ein neues Passwort ein.";
 "changePassword.header.newPasswordConfirmation.title" = "Bestätige das neue Passwort.";
 "changePassword.progress" = "Passwort wird geändert …";
+
+"chooseCloud.section.moreCloudServices" = "Weitere Cloud-Dienste";
+"chooseCloud.section.s3Services" = "S3-Dienste";
+"chooseCloud.section.webDAVServices" = "WebDAV-Dienste";
+"chooseCloud.section.yourServices" = "Deine Dienste";
 
 "chooseFolder.emptyFolder.footer" = "Ordner ist leer";
 "chooseFolder.createNewFolder.header.title" = "Wähle einen Namen für den Ordner.";
@@ -81,9 +86,12 @@
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Ordnername darf nicht leer sein.";
 "chooseFolder.createNewFolder.progress" = "Ordner wird erstellt …";
 
+"cloudProvider.error.deletionIncomplete" = "„%@“ konnte nicht vollständig gelöscht werden.";
+"cloudProvider.error.invalidPath" = "„%@“ ist kein gültiger Pfad.";
 "cloudProvider.error.itemNotFound" = "„%@“ konnte nicht gefunden werden.";
 "cloudProvider.error.itemAlreadyExists" = "„%@“ existiert bereits.";
 "cloudProvider.error.itemTypeMismatch" = "„%@“ hat einen unerwarteten Dateityp.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "„%@“ wurde verschoben, am ursprünglichen Speicherort sind jedoch noch Dateien vorhanden.";
 "cloudProvider.error.parentFolderDoesNotExist" = "Übergeordneter Ordner „%@“ existiert nicht.";
 "cloudProvider.error.pageTokenInvalid" = "Abrufen von Verzeichnisinhalten konnte nicht fortgesetzt werden.";
 "cloudProvider.error.quotaInsufficient" = "Dein Speicher hat nicht genügend Platz.";
@@ -93,6 +101,11 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Anmelden";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Du hast dich mit einem anderen Account angemeldet. Bitte versuche es erneut und melde dich mit dem ursprünglichen %@-Account an.";
 "cloudProvider.error.noInternetConnection" = "Für diesen Vorgang wird eine Internetverbindung benötigt.";
+"cloudProvider.error.uploadSourceSizeMismatch" = "„%@“ wurde während des Hochladens geändert. Bitte versuche es erneut.";
+
+"cloudProviderAccount.error.accountNotFound" = "Dieses Konto wurde nicht gefunden.";
+"cloudProviderAccount.error.credentialMissing" = "Die Zugangsdaten für dieses Konto fehlen auf diesem Gerät. Bearbeite das Konto und gib sie erneut ein.";
+"cloudProviderAccount.error.loginHoldsOtherVaults" = "Diese Anmeldung gehört nicht zu dem Konto mit diesen Tresoren. Prüfe Server und Anmeldedaten.";
 
 "cloudProviderType.localFileSystem" = "Anderer Speicher-Anbieter";
 "cloudProviderType.sharePoint.secondary" = "inkl. Microsoft Teams";
@@ -106,7 +119,14 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Das für %@ gespeicherte Passwort ist falsch. Bitte versuche es erneut und gib dein Passwort ein, um %@ wieder zu aktivieren.";
 "fileProvider.error.defaultLock.title" = "Entsperren erforderlich";
 "fileProvider.error.defaultLock.message" = "Um auf den Inhalt deines Tresors zuzugreifen und ihn anzuzeigen, muss dieser entsperrt werden.";
-"fileprovider.error.unauthorized.text" = "Der Zugriff auf deinen Tresor „%@“ wurde verweigert. Öffne die Haupt-App, um die Verbindung zu überprüfen, und authentifiziere dich bei Bedarf neu.";
+"fileProvider.error.credentialMissing.text" = "Die Zugangsdaten für das Konto deines Tresors „%@“ fehlen auf diesem Gerät. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Konto bearbeiten“.";
+"fileProvider.error.unauthorized.signIn.text" = "Der Zugriff auf deinen Tresor „%@“ wurde verweigert. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Erneut anmelden“ oder „Konto bearbeiten“.";
+"fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator hat keinen Zugriff mehr auf den Ordner deines Tresors „%@“. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+"fileProvider.error.vaultFolderNotFound.text" = "Der Ordner deines Tresors „%@“ wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+"fileProvider.error.hubVaultFolderNotFound.text" = "Der Ordner deines Hub-Tresors „%@“ wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Öffne Cryptomator, entferne den Tresor aus der Tresorliste und füge ihn von seinem neuen Speicherort aus erneut hinzu.";
+"fileProvider.error.moveIntoOwnSubfolder" = "Ein Ordner kann nicht in sich selbst oder einen seiner Unterordner verschoben werden.";
+"fileProvider.error.moveLeftoverLock" = "„%@“ kann nicht gelöscht werden, da ein früherer Verschiebevorgang in diesem Tresor möglicherweise Dateien in der Cloud hinterlassen hat. Wenn du jetzt Ordner löschst, könnten Dateien des verschobenen Ordners verloren gehen. Öffne den Tresor in Cryptomator, um zu sehen, wie du vorgehen kannst.";
+"fileProvider.error.moveLeftoverLock.move" = "„%@“ kann nicht umbenannt oder verschoben werden, da ein früherer Verschiebevorgang in diesem Tresor möglicherweise Dateien in der Cloud hinterlassen hat. Wenn du jetzt Ordner änderst, könnten Dateien des verschobenen Ordners verloren gehen. Öffne den Tresor in Cryptomator, um zu sehen, wie du vorgehen kannst.";
 "fileProvider.error.unlockButton" = "Entsperren";
 "fileProvider.clearFileFromCache.title" = "Datei aus Cache löschen";
 "fileProvider.clearFileFromCache.message" = "Dies entfernt nur die lokale Datei von deinem Gerät und löscht nicht die Datei in der Cloud.";
@@ -116,6 +136,9 @@
 "fileProvider.uploadProgress.missing" = "Der Fortschritt konnte nicht ermittelt werden. Möglicherweise läuft der Upload noch im Hintergrund.";
 "fileProvider.uploadProgress.title" = "Wird hochgeladen …";
 "fileProvider.uploadProgress.missingDomainError" = "Domain konnte nicht gefunden werden.";
+
+"fileProviderXPCConnector.error.connectionFailed" = "Cryptomator konnte keine Verbindung zur Erweiterung für die App „Dateien“ herstellen. Öffne die Cryptomator-App und versuche es erneut.";
+"fileProviderXPCConnector.error.domainNotFound" = "Der Tresor konnte in der App „Dateien“ nicht gefunden werden. Öffne die Cryptomator-App und versuche es erneut.";
 
 "getFolderIntent.error.missingPath" = "Es wurde kein Pfad angegeben. Bitte geben Sie einen gültigen Pfad an, für den ein Ordner angegeben werden soll.";
 "getFolderIntent.error.noVaultSelected" = "Es wurde kein Tresor ausgewählt.";
@@ -168,6 +191,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Der ausgewählte Ordner ist kein Tresor. Bitte versuche es erneut mit einem anderen Ordner.";
 "localFileSystemAuthentication.info.footer" = "Speicher-Anbieter, die ausgegraut sind, unterstützen keine „Ordnerauswahl“. Dies ist keine Einschränkung von Cryptomator.";
 
+"localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator hat keinen Zugriff mehr auf den Tresorordner. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+
 "maintenanceModeError.runningCloudTask" = "Der Vorgang kann nicht durchgeführt werden, da zuerst andere Hintergrundprozesse für diesen Tresor beendet werden müssen. Bitte versuche es später erneut.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Die notwendigen Berechtigungen für den Zugriff auf die Ressourcen konnten nicht abgerufen werden. Bitte versuche es mit einem anderen Konto erneut.";
@@ -181,7 +206,9 @@
 "onboarding.button.continue" = "Weiter";
 
 "purchase.beginFreeTrial.alert.title" = "Testversion freigeschaltet";
+"purchase.beginFreeTrial.alert.message" = "Du kannst jetzt die Vollversion von Cryptomator bis zum %@ nutzen. Das ist kein Abonnement: Die Testversion endet automatisch, und es entstehen keine Kosten. Danach bleiben deine Tresore im Lesemodus verfügbar.";
 "purchase.expiredTrial" = "Deine Testversion ist abgelaufen.";
+"purchase.footer.platformInfo" = "Schaltet Cryptomator auf deinem iPhone und iPad frei.";
 "purchase.footer.privacyPolicy" = "Datenschutzerklärung";
 "purchase.footer.termsOfUse" = "Nutzungsbedingungen";
 "purchase.header.feature.familySharing" = "Familienfreigabe";
@@ -195,6 +222,7 @@
 "purchase.product.trial" = "30-Tage-Testversion";
 "purchase.product.trial.expirationDate" = "Ablaufdatum: %@";
 "purchase.product.trial.duration" = "für 30 Tage";
+"purchase.product.trial.hint" = "Teste alle Funktionen unverbindlich.";
 "purchase.product.yearlySubscription" = "Jahresabonnement";
 "purchase.product.yearlySubscription.duration" = "jährlich";
 "purchase.readOnlyMode.alert.title" = "Schreibgeschützter Modus";
@@ -204,7 +232,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Du kannst jetzt die Vollversion von Cryptomator für eine begrenzte Zeit nutzen. Deine Testversion läuft am %@ ab. Danach werden deine Tresore nur noch im Lesemodus zugänglich sein.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Wiederherstellung erfolgreich";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Keine Vollversion";
-"purchase.restorePurchase.fullVersionNotFound.alert.message" = "Wir konnten keine zuvor gekaufte Vollversion finden, die wiederhergestellt werden kann. Bitte versuche eine andere Option.";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Wir konnten keinen Kauf der Vollversion für Ihr Apple Konto finden. Gewöhnliche Gründe:\n\n• Du hast die separate App \"Cryptomator: Vollversion\" gekauft. Der Kauf dieser App wird nicht übernommen, also benutze diese App.\n• Sie haben es mit einem anderen Apple Account gekauft. Überprüfen Sie die Einstellungen > [Ihren Namen] > Medien & Einkäufe.\n• Ein über Family Sharing geteilter Kauf kann eine Weile dauern. Versuchen Sie es später erneut.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Berechtigt für Upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Du versuchst offenbar, eine ältere Version von Cryptomator zu aktualisieren. Wähle bitte in diesem Fall stattdessen die Option „Upgrade-Angebot“ aus.";
 "purchase.retry.button" = "Wiederholen";
@@ -213,13 +241,18 @@
 "purchase.unlockedFullVersion.message" = "Du kannst jetzt die Vollversion von Cryptomator verwenden. Viel Spaß beim Verschlüsseln!";
 "purchase.unlockedFullVersion.title" = "Vielen Dank";
 "purchase.error.paymentNotAllowed" = "In-App Käufe sind auf diesem Gerät nicht erlaubt. Bitte prüfe die Bildschirmzeiteinstellungen unter Inhalt & Datenschutzeinschränkungen, um Käufe zu aktivieren.";
-"purchase.error.unknown" = "Dieser Kauf ist aus einem unbekannten Grund im App Store aktuell nicht möglich. Bitte versuche es später erneut.\n\nWenn dieser Fehler weiterhin besteht, versuche dein Gerät neu zu starten oder dich in den iOS-Einstellungen mit deiner Apple ID ab- und wieder anzumelden.";
+"purchase.error.unknown" = "Dieser Kauf ist im App Store aus unbekanntem Grund derzeit nicht verfügbar. Bitte versuche es später erneut.\n\nWenn der Fehler weiterhin auftritt, starte dein Gerät neu oder melde dich in den iOS-Einstellungen von deinem Apple Account ab und wieder an.";
 "purchase.lifetime.hasSubscription.alert.title" = "Sie haben ein aktives Abonnement";
 "purchase.lifetime.hasSubscription.alert.message" = "Nach dem Kauf der lebenslangen Lizenz musst du dein Jahresabonnement kündigen, um zu vermeiden, dass dir beide in Rechnung gestellt werden.";
 "purchase.lifetime.hasSubscription.hint" = "Kündige dein Abonnement nach dem Kauf, um doppelte Gebühren zu vermeiden.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Lebenslange Lizenz aktiviert";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Um zukünftige Abonnementgebühren zu vermeiden, kündige bitte dein Jahresabonnement.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement verwalten";
+
+"relinkVault.detectedVault.relink" = "Diesen Ordner verknüpfen";
+"relinkVault.detectedVault.text" = "Cryptomator hat den Tresor „%@“ erkannt.\nMöchtest du deinen Tresor mit diesem Ordner verknüpfen?";
+"relinkVault.error.differentVault" = "Der ausgewählte Ordner enthält einen anderen Tresor. Um ihn zu verwenden, entferne diesen Tresor aus der Tresorliste und füge den anderen Tresor hinzu.";
+"relinkVault.progress" = "Wird verknüpft …";
 
 "settings.title" = "Einstellungen";
 "settings.aboutCryptomator" = "Über Cryptomator";
@@ -282,8 +315,25 @@
 "s3Authentication.existingBucket" = "Bestehender Bucket";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Region";
+"s3Authentication.server" = "Serveradresse";
+"s3Authentication.accountID" = "Konto-ID";
+"s3Authentication.endpointName" = "Endpunktname";
+"s3Authentication.otherChoice" = "Andere …";
+"s3Authentication.example" = "z. B. %@";
+"s3Authentication.forcePathStyle" = "Zugriff im Pfadformat erzwingen";
+"s3Authentication.forcePathStyle.footer" = "Aktiviere diese Option, wenn dein Server den Bucket nur im URL-Pfad akzeptiert, wie bei manchen MinIO-, Garage- oder Ceph-Installationen. Andernfalls wählt Cryptomator das Format automatisch.";
 "s3Authentication.error.invalidCredentials" = "Ungültige Zugangsdaten.";
 "s3Authentication.error.invalidEndpoint" = "Der angegebene Endpunkt entspricht nicht dem Format einer URL.";
+"s3Authentication.error.invalidServerAddress" = "Die Serveradresse ist ungültig.";
+"s3Authentication.error.invalidAccountID" = "Die Konto-ID ist ungültig.";
+"s3Authentication.error.invalidRegion" = "Die Region ist ungültig.";
+"s3Authentication.error.invalidEndpointName" = "Der Endpunktname ist ungültig.";
+"s3Authentication.hint.akamai" = "Den Endpunktnamen findest du in den Details deines Buckets vor .linodeobjects.com.";
+"s3Authentication.hint.backblazeB2" = "Erstelle einen Application Key und verwende dessen keyID als Access Key und den applicationKey als Secret Key. Mit dem Master Application Key funktioniert es nicht.";
+"s3Authentication.hint.cloudflareR2" = "Erstelle ein R2-API-Token, um Access Key und Secret Key zu erhalten. Für Buckets mit festgelegter Gerichtsbarkeit ist stattdessen eine S3-Verbindung nötig.";
+"s3Authentication.hint.googleCloudStorage" = "Erstelle unter Cloud Storage > Einstellungen > Interoperabilität einen HMAC-Schlüssel und verwende dessen Zugriffs-ID als Access Key.";
+"s3Authentication.hint.storj" = "Erstelle in der Storj-Konsole S3-Zugangsdaten (S3 Credentials), um Access Key und Secret Key zu erhalten.";
+"s3Authentication.hint.vultr" = "Den Endpunktnamen findest du im Hostnamen deines Object Storage vor .vultrobjects.com.";
 
 "trialStatus.active" = "Aktiv";
 "trialStatus.expired" = "Abgelaufen";
@@ -295,6 +345,7 @@
 "unlockVault.button.unlock" = "Entsperren";
 "unlockVault.button.unlockVia" = "Entsperren über %@";
 "unlockVault.password.footer" = "Gib das Passwort für „%@“ ein.";
+"unlockVault.error.incorrectPassword" = "Falsches Passwort. Bitte versuche es erneut.";
 "unlockVault.enableBiometricalUnlock.switch" = "%@ aktivieren";
 "unlockVault.enableBiometricalUnlock.footer" = "Anstatt deinen Tresor mit deinem Passwort zu entsperren, kannst du ihn über %@ entsperren.";
 "unlockVault.evaluatePolicy.reason" = "Entsperre deinen Tresor";
@@ -307,7 +358,8 @@
 
 "upgrade.title" = "Upgrade-Angebot";
 "upgrade.notEligible.alert.title" = "Upgrade gescheitert";
-"upgrade.notEligible.alert.message" = "Cryptomator konnte keine ältere Version auf deinem Gerät finden. Falls du die App gekauft hast, lade sie bitte erneut aus dem App Store herunter und versuche es erneut.";
+"upgrade.notEligible.alert.supportMessage" = "Cryptomator 1.x gekauft? Schick uns deinen App-Store-Kaufbeleg, dann helfen wir dir beim kostenlosen Upgrade.";
+"upgrade.notEligible.alert.contactSupport" = "Support kontaktieren";
 "upgrade.info" = "Vielen Dank für das Vertrauen in Cryptomator seit Version eins. Als treuer Nutzer bist du für ein kostenloses Upgrade berechtigt.";
 
 "urlSession.error.httpError.401" = "Benutzername und/oder Passwort falsch.";
@@ -322,11 +374,14 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Dieser Vault wurde bereits hinzugefügt.";
 
 "vaultDetail.button.changeVaultPassword" = "Passwort ändern";
+"vaultDetail.button.editAccount" = "Konto bearbeiten";
 "vaultDetail.button.lock" = "Jetzt sperren";
 "vaultDetail.button.moveVault" = "Verschieben";
+"vaultDetail.button.relinkVault" = "Tresorordner auswählen";
 "vaultDetail.button.removeVault" = "Aus Tresorliste entfernen";
 "vaultDetail.button.renameVault" = "Umbenennen";
 "vaultDetail.button.shareVault" = "Tresor teilen";
+"vaultDetail.button.signInAgain" = "Erneut anmelden";
 "vaultDetail.shareVault.footer" = "Arbeite mit Cryptomator Hub sicher mit deinem Team zusammen.";
 "vaultDetail.changePassword.footer" = "Wähle ein starkes Passwort für deinen Tresor, das nur du kennst, und bewahre es an einem sicheren Ort auf.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Wenn du %@ aktivierst, wird dein Tresor-Passwort im iOS-Schlüsselbund gespeichert.";
@@ -338,10 +393,22 @@
 "vaultDetail.keepUnlocked.footer.limitedDuration" = "Entsperren wird benötigt, wenn dein Tresor für %@ inaktiv war.";
 "vaultDetail.keepUnlocked.footer.unlimitedDuration" = "Kein Entsperren wird benötigt, außer nach einem manuellen Sperren.";
 "vaultDetail.locked.footer" = "Dein Tresor ist zurzeit gesperrt.";
+"vaultDetail.moveLeftovers.button.checkAgain" = "Erneut prüfen";
+"vaultDetail.moveLeftovers.footer.checkFailed" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat. Die Prüfung konnte nicht abgeschlossen werden. Bitte versuche es erneut, sobald du online bist.";
+"vaultDetail.moveLeftovers.footer.locked" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat. Cryptomator prüft das beim nächsten Entsperren des Tresors erneut.";
+"vaultDetail.moveLeftovers.footer.paused" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat. Cryptomator entfernt diese Dateien, sobald sich der Verschiebevorgang überprüfen lässt.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Löschen, Umbenennen und Verschieben von Ordnern in diesem Tresor ist angehalten, weil ein früheres Verschieben möglicherweise Dateien in der Cloud hinterlassen hat, die Cryptomator nicht selbstständig entfernen kann. Bitte kontaktieren Sie den Cryptomator Support diesbezüglich.";
+"vaultDetail.moveVault.alert.sourceRemaining" = "Der Tresor wurde verschoben, einige Dateien konnten jedoch nicht aus „%@“ entfernt werden. Du kannst diesen Ordner in deinem Cloud-Speicher löschen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator hat an diesem Ort einen bestehenden Tresor erkannt.\nUm deinen Tresor zu verschieben, gehe bitte zurück und wähle einen anderen Ordner.";
 "vaultDetail.moveVault.progress" = "Tresor wird verschoben …";
+"vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator hat keinen Zugriff mehr auf den Tresorordner. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Wähle den Tresorordner erneut aus, um wieder auf deinen Tresor zuzugreifen.";
+"vaultDetail.relinkVault.folderNotFound.footer" = "Der Tresorordner wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Wähle den Tresorordner an seinem aktuellen Speicherort aus, um wieder auf deinen Tresor zuzugreifen.";
+"vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Der Tresorordner wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Um wieder auf diesen Hub-Tresor zuzugreifen, entferne ihn aus der Tresorliste und füge ihn von seinem neuen Speicherort aus erneut hinzu.";
 "vaultDetail.removeVault.footer" = "Dadurch wird nur der Tresor aus der Tresorliste entfernt und keine verschlüsselten Daten gelöscht.";
 "vaultDetail.renameVault.progress" = "Tresor wird umbenannt …";
+"vaultDetail.signIn.credentialMissing.footer" = "Die Zugangsdaten für dieses %@-Konto fehlen auf diesem Gerät. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Bearbeite das Konto, um wieder auf diesen Tresor zuzugreifen.";
+"vaultDetail.signIn.editAccount.footer" = "%@ hat den Zugriff auf diesen Tresor verweigert. Prüfe die Zugangsdaten des Kontos, damit du in der App „Dateien“ wieder auf diesen Tresor zugreifen kannst.";
+"vaultDetail.signIn.reauthenticate.footer" = "Deine %@-Sitzung ist abgelaufen. Melde dich mit demselben Konto erneut an, damit du in der App „Dateien“ wieder auf diesen Tresor zugreifen kannst.";
 "vaultDetail.unlocked.footer" = "Dein Tresor ist in der App „Dateien“ zurzeit entsperrt.";
 "vaultDetail.unlockVault.footer" = "Gib das Passwort für „%1$@“ ein, um es im iOS-Schlüsselbund zu speichern und %2$@ zu aktivieren.";
 
@@ -349,14 +416,40 @@
 "vaultList.emptyList.message" = "Tipp hier, um einen Tresor hinzuzufügen";
 "vaultList.remove.alert.title" = "Tresor entfernen?";
 "vaultList.remove.alert.message" = "Dadurch wird nur der Tresor aus der Tresorliste entfernt. Es werden keine verschlüsselten Daten gelöscht. Du kannst den Tresor später wieder hinzufügen.";
+"vaultList.cell.accountAccessDenied" = "Zugriff auf Konto verweigert";
+"vaultList.cell.credentialMissing" = "Zugangsdaten fehlen";
+"vaultList.cell.signInRequired" = "Anmeldung erforderlich";
+"vaultList.cell.vaultFolderNotFound" = "Tresorordner nicht gefunden";
+
+"vaultManager.error.vaultFolderNotFound" = "Der Tresorordner wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
+"vaultManager.error.hubVaultFolderNotFound" = "Der Tresorordner wurde nicht gefunden. Möglicherweise wurde er verschoben oder umbenannt. Öffne Cryptomator, entferne den Tresor aus der Tresorliste und füge ihn von seinem neuen Speicherort aus erneut hinzu.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Tresorkonfiguration wird nicht unterstützt. Bitte stelle sicher, dass du die neueste Version von Cryptomator verwendest.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Tresorversion %ld wird nicht unterstützt. Dieser Tresor wurde mit einer älteren oder neueren Version von Cryptomator erstellt.";
 
+"webDAVAuthentication.contract" = "Vertrag";
+"webDAVAuthentication.error.credentialBelongsToAnotherAccount" = "Diese URL und dieser Benutzername werden bereits von einem anderen Konto verwendet.";
+"webDAVAuthentication.error.invalidServerAddress" = "Die Serveradresse ist ungültig.";
+"webDAVAuthentication.error.invalidSpaceID" = "Die Space-ID ist ungültig.";
+"webDAVAuthentication.error.notWebDAVFolder" = "Unter dieser Adresse befindet sich kein WebDAV-Ordner. Prüfe die Adresse oder wähle deinen Anbieter in der Liste der Cloud-Dienste unter „WebDAV-Dienste“ aus.";
+"webDAVAuthentication.hint.appPasswordWith2FA" = "Falls die Zwei-Faktor-Authentifizierung aktiviert ist, erstelle ein App-Passwort und verwende es statt deines Kontopassworts.";
+"webDAVAuthentication.hint.disroot" = "Verwende deinen Disroot-Benutzernamen oder – bei eigener Domain – deine E-Mail-Adresse. Falls die Zwei-Faktor-Authentifizierung aktiviert ist, erstelle ein App-Passwort und verwende es statt deines Kontopassworts.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Falls die Zwei-Faktor-Authentifizierung aktiviert ist, hänge einen Doppelpunkt und den aktuellen Zahlencode an dein Passwort an, z. B. passwort:123456. Der Code bleibt 30 Minuten gültig.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Falls die Zwei-Faktor-Authentifizierung aktiviert ist, hänge einen Doppelpunkt und den aktuellen 2FA-Token an dein Passwort an, z. B. passwort:123456. Der Token verfällt nach 60 Minuten ohne Aktivität.";
+"webDAVAuthentication.hint.icedrive" = "Icedrive bietet WebDAV für Neukunden nicht mehr an. Falls du noch WebDAV-Zugriff hast, verwende den WebDAV-Access-Key aus deinem Icedrive-Konto als Passwort.";
+"webDAVAuthentication.hint.kDrive" = "Mit kSuite Free, kSuite Standard, my kSuite und my kSuite+ ist WebDAV nicht verfügbar.";
+"webDAVAuthentication.hint.koofr" = "Erstelle in deinem Koofr-Konto ein App-Passwort und verwende es statt deines Kontopassworts.";
+"webDAVAuthentication.hint.magentaCloud" = "Erstelle in den MagentaCLOUD-Einstellungen ein Protokoll-Passwort für WebDAV und verwende es statt deines Kontopassworts.";
+"webDAVAuthentication.hint.openCloud" = "Erstelle unter Einstellungen > App-Token ein App-Token und verwende es als Passwort. Die Space-ID findest du im Info-Panel des Spaces.";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPS nutzen?";
 "webDAVAuthentication.httpConnection.alert.message" = "Die Verwendung von HTTP ist unsicher. Wir empfehlen stattdessen die Verwendung von HTTPS. Wenn du dir der Risiken bewusst bist, kannst du mit HTTP fortfahren.";
 "webDAVAuthentication.httpConnection.change" = "Zu HTTPS ändern";
 "webDAVAuthentication.httpConnection.continue" = "HTTP beibehalten";
+"webDAVAuthentication.server" = "Serveradresse";
+"webDAVAuthentication.spaceID" = "Space-ID";
+"webDAVAuthentication.wrongPath.alert.title" = "Kein WebDAV-Ordner";
+"webDAVAuthentication.wrongPath.alert.message" = "Diese Adresse gehört zu einem %@-Server, verweist aber nicht auf dessen WebDAV-Ordner. Möchtest du dich stattdessen mit dem WebDAV-Ordner verbinden?";
+"webDAVAuthentication.wrongPath.alert.retry" = "%@ verwenden";
 
 "webDAVAuthenticator.error.unsupportedProtocol" = "Der Server scheint mit WebDAV nicht kompatibel zu sein. Bitte überprüfe, ob du die richtige URL verwendet hast.";
 "webDAVAuthenticator.error.untrustedCertificate" = "Das Zertifikat dieses Servers ist nicht vertrauenswürdig. Eventuell musst du diese WebDAV-Verbindung erneut hinzufügen.";

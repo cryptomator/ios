@@ -1,0 +1,15 @@
+{
+  "images" : [
+    {
+      "filename" : "webdav-disroot-vault-selected.svg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  },
+  "properties" : {
+    "preserves-vector-representation" : true
+  }
+}

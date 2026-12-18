@@ -63,6 +63,10 @@ class AddLocalVaultViewModelTestCase: XCTestCase {
 			throw MockError.notMocked
 		}
 
+		func getAllAccountUIDs() throws -> [String] {
+			throw MockError.notMocked
+		}
+
 		func getAllAccountUIDs(for type: CloudProviderType) throws -> [String] {
 			throw MockError.notMocked
 		}
@@ -71,6 +75,10 @@ class AddLocalVaultViewModelTestCase: XCTestCase {
 
 		func saveNewAccount(_ account: CloudProviderAccount) throws {
 			savedAccounts.append(account)
+		}
+
+		func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+			throw MockError.notMocked
 		}
 
 		func removeAccount(with accountUID: String) throws {

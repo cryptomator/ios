@@ -15,16 +15,14 @@ import XCTest
 class StoreObserverTests: XCTestCase {
 	var queue: PaymentQueuingMock!
 	var storeObserver: StoreObserver!
-	var cryptomatorSettingsMock: CryptomatorSettingsMock!
 	var premiumManagerMock: PremiumManagerTypeMock!
 	let dummyQueue = SKPaymentQueue()
 
 	override func setUp() async throws {
 		try await super.setUp()
-		cryptomatorSettingsMock = CryptomatorSettingsMock()
 		premiumManagerMock = PremiumManagerTypeMock()
 		queue = PaymentQueuingMock()
-		storeObserver = StoreObserver(queue: queue, cryptomatorSettings: cryptomatorSettingsMock, premiumManager: premiumManagerMock)
+		storeObserver = StoreObserver(queue: queue, premiumManager: premiumManagerMock)
 	}
 
 	// MARK: Buy Product
@@ -97,7 +95,7 @@ class StoreObserverTests: XCTestCase {
 		let approvedTxn = PaymentTransactionMock(state: .purchased, payment: payment, transactionDate: Date())
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [approvedTxn])
 
-		await fulfillment(of: [fallbackCalledExpectation])
+		await fulfillment(of: [fallbackCalledExpectation], timeout: 5.0)
 		XCTAssertEqual(1, fallbackDelegateMock.purchaseDidSucceedTransactionCallsCount)
 		XCTAssertEqual(1, queue.finishTransactionCallsCount)
 	}
@@ -120,7 +118,7 @@ class StoreObserverTests: XCTestCase {
 			XCTAssertEqual(expectedError, error as NSError)
 		}
 		XCTAssertEqual(1, queue.finishTransactionCallsCount)
-		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
+		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
 	}
 
 	func testBuyFailedWithoutError() async throws {
@@ -138,7 +136,7 @@ class StoreObserverTests: XCTestCase {
 			XCTAssertEqual(.missingTransactionError, error as? StoreObserverError)
 		}
 		XCTAssertEqual(1, queue.finishTransactionCallsCount)
-		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
+		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
 	}
 
 	// MARK: Buy Product Variants
@@ -219,56 +217,43 @@ class StoreObserverTests: XCTestCase {
 		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
 	}
 
+	func testBuyFinishesAndFulfillsAfterRefreshCompleted() async throws {
+		let product = makeSKProduct(identifier: .fullVersion, price: 11.99)
+		var events = [String]()
+		premiumManagerMock.refreshStatusClosure = {
+			events.append("refreshStarted")
+			await Task.yield()
+			events.append("refreshFinished")
+		}
+		queue.finishTransactionClosure = { _ in
+			events.append("finished")
+		}
+		queue.addPaymentClosure = { [unowned self] payment in
+			let txn = PaymentTransactionMock(state: .purchased, payment: payment)
+			storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
+		}
+
+		_ = try await storeObserver.buy(product)
+		events.append("fulfilled")
+
+		XCTAssertEqual(["refreshStarted", "refreshFinished", "finished", "fulfilled"], events)
+	}
+
 	// MARK: Restore Transactions
 
-	func testRestoreRunningSubscription() async throws {
-		let cryptomatorSettingsMock = CryptomatorSettingsMock()
-		cryptomatorSettingsMock.hasRunningSubscription = true
-		try await assertRestored(with: .restoredFullVersion, cryptomatorSettings: cryptomatorSettingsMock)
+	func testRestoreForwardsResultOfRestoreFromAppStore() async throws {
+		premiumManagerMock.restoreFromAppStoreReturnValue = .restoredFullVersion
+		let result = try await storeObserver.restore()
+		XCTAssertEqual(.restoredFullVersion, result)
+		XCTAssertEqual(1, premiumManagerMock.restoreFromAppStoreCallsCount)
 	}
 
-	func testRestoreLifetimePremium() async throws {
-		let cryptomatorSettingsMock = CryptomatorSettingsMock()
-		cryptomatorSettingsMock.fullVersionUnlocked = true
-		try await assertRestored(with: .restoredFullVersion, cryptomatorSettings: cryptomatorSettingsMock)
-	}
-
-	func testRestoreTrial() async throws {
-		let cryptomatorSettingsMock = CryptomatorSettingsMock()
-		let trialExpirationDate = Date.distantFuture
-		cryptomatorSettingsMock.trialExpirationDate = trialExpirationDate
-		try await assertRestored(with: .restoredFreeTrial(expiresOn: trialExpirationDate), cryptomatorSettings: cryptomatorSettingsMock)
-	}
-
-	func testRestoreExpiredTrial() async throws {
-		let cryptomatorSettingsMock = CryptomatorSettingsMock()
-		let trialExpirationDate = Date.distantPast
-		cryptomatorSettingsMock.trialExpirationDate = trialExpirationDate
-		try await assertRestored(with: .noRestorablePurchases, cryptomatorSettings: cryptomatorSettingsMock)
-	}
-
-	func testRestoreNothing() async throws {
-		let cryptomatorSettingsMock = CryptomatorSettingsMock()
-		try await assertRestored(with: .noRestorablePurchases, cryptomatorSettings: cryptomatorSettingsMock)
-	}
-
-	func testRestoreFailedWithError() async throws {
+	func testRestoreForwardsErrorOfRestoreFromAppStore() async {
 		let expectedError = NSError(domain: SKErrorDomain, code: SKError.unknown.rawValue)
-		let premiumManagerMock = PremiumManagerTypeMock()
-		let queue = PaymentQueuingMock()
-		let storeObserver = StoreObserver(queue: queue, cryptomatorSettings: cryptomatorSettingsMock, premiumManager: premiumManagerMock)
-
-		queue.restoreCompletedTransactionsClosure = {
-			storeObserver.paymentQueue(self.dummyQueue, restoreCompletedTransactionsFailedWithError: expectedError)
-		}
-
-		do {
-			_ = try await storeObserver.restore()
-			XCTFail("Restore did not fail")
-		} catch {
+		premiumManagerMock.restoreFromAppStoreThrowableError = expectedError
+		await XCTAssertThrowsAsyncError(try await storeObserver.restore()) { error in
 			XCTAssertEqual(expectedError, error as NSError)
 		}
-		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
 	}
 
 	func testRestoredTransactionsViaUpdatedTransactions() async {
@@ -276,9 +261,14 @@ class StoreObserverTests: XCTestCase {
 		let product2 = makeSKProduct(identifier: .yearlySubscription, price: 11.99)
 		let txn1 = PaymentTransactionMock(state: .restored, payment: SKPayment(product: product1))
 		let txn2 = PaymentTransactionMock(state: .restored, payment: SKPayment(product: product2))
+		let finishedExpectation = XCTestExpectation()
+		finishedExpectation.expectedFulfillmentCount = 2
+		queue.finishTransactionClosure = { _ in
+			finishedExpectation.fulfill()
+		}
 
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn1, txn2])
-		await drainMainQueue()
+		await fulfillment(of: [finishedExpectation], timeout: 5.0)
 
 		XCTAssertEqual(2, queue.finishTransactionCallsCount)
 		XCTAssertTrue(queue.finishTransactionReceivedInvocations.contains(where: { $0 === txn1 }))
@@ -286,18 +276,15 @@ class StoreObserverTests: XCTestCase {
 		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
 	}
 
-	func testRestoreFailedWithNilRunningRestore() async {
-		let error = NSError(domain: SKErrorDomain, code: SKError.unknown.rawValue)
-		storeObserver.paymentQueue(dummyQueue, restoreCompletedTransactionsFailedWithError: error)
-		await drainMainQueue()
-		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
-	}
-
 	// MARK: Entitlement Revocation
 
 	func testDidRevokeEntitlements() async {
+		let refreshedExpectation = XCTestExpectation()
+		premiumManagerMock.refreshStatusClosure = {
+			refreshedExpectation.fulfill()
+		}
 		storeObserver.paymentQueue(dummyQueue, didRevokeEntitlementsForProductIdentifiers: [ProductIdentifier.fullVersion.rawValue])
-		await drainMainQueue()
+		await fulfillment(of: [refreshedExpectation], timeout: 5.0)
 		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
 	}
 
@@ -309,7 +296,7 @@ class StoreObserverTests: XCTestCase {
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
 		await drainMainQueue()
 		XCTAssertEqual(1, queue.finishTransactionCallsCount)
-		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
+		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
 	}
 
 	func testDeferredTransactionWithoutRunningPayment() async {
@@ -318,7 +305,76 @@ class StoreObserverTests: XCTestCase {
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
 		await drainMainQueue()
 		XCTAssertEqual(0, queue.finishTransactionCallsCount)
-		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
+		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
+	}
+
+	func testUnsolicitedYearlySubscriptionIsFinishedWithoutFallback() async {
+		let fallbackDelegateMock = StoreObserverDelegateMock()
+		storeObserver.fallbackDelegate = fallbackDelegateMock
+		let finishedExpectation = XCTestExpectation()
+		queue.finishTransactionClosure = { _ in
+			finishedExpectation.fulfill()
+		}
+		let product = makeSKProduct(identifier: .yearlySubscription, price: 11.99)
+		let txn = PaymentTransactionMock(state: .purchased, payment: SKPayment(product: product))
+
+		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
+		await fulfillment(of: [finishedExpectation], timeout: 5.0)
+
+		XCTAssertEqual(1, queue.finishTransactionCallsCount)
+		XCTAssertFalse(fallbackDelegateMock.purchaseDidSucceedTransactionCalled)
+	}
+
+	func testUnsolicitedFullVersionCallsFallbackOnce() async {
+		let fallbackDelegateMock = StoreObserverDelegateMock()
+		storeObserver.fallbackDelegate = fallbackDelegateMock
+		let finishedExpectation = XCTestExpectation()
+		queue.finishTransactionClosure = { _ in
+			finishedExpectation.fulfill()
+		}
+		let product = makeSKProduct(identifier: .fullVersion, price: 11.99)
+		let txn = PaymentTransactionMock(state: .purchased, payment: SKPayment(product: product))
+
+		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
+		await fulfillment(of: [finishedExpectation], timeout: 5.0)
+
+		XCTAssertEqual(1, fallbackDelegateMock.purchaseDidSucceedTransactionCallsCount)
+		XCTAssertEqual(.fullVersion, fallbackDelegateMock.purchaseDidSucceedTransactionReceivedTransaction)
+	}
+
+	func testUnsolicitedPurchaseDuringRefreshDoesNotFulfillLaterBuy() async throws {
+		let storeObserver: StoreObserver = self.storeObserver
+		let product = makeSKProduct(identifier: .yearlySubscription, price: 11.99)
+		let refreshGate = OneShotSignal<Void>()
+		var refreshCount = 0
+		premiumManagerMock.refreshStatusClosure = {
+			refreshCount += 1
+			if refreshCount == 1 {
+				try? await refreshGate.value
+			}
+		}
+		let unsolicitedFinished = XCTestExpectation()
+		unsolicitedFinished.assertForOverFulfill = false
+		queue.finishTransactionClosure = { _ in
+			unsolicitedFinished.fulfill()
+		}
+		let paymentAdded = XCTestExpectation()
+		queue.addPaymentClosure = { _ in
+			paymentAdded.fulfill()
+		}
+
+		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [PaymentTransactionMock(state: .purchased, payment: SKPayment(product: product))])
+		await drainMainQueue()
+		let buy = Task {
+			try await storeObserver.buy(product)
+		}
+		await fulfillment(of: [paymentAdded], timeout: 5.0)
+		refreshGate.fulfill(())
+		await fulfillment(of: [unsolicitedFinished], timeout: 5.0)
+
+		let declinedPayment = try XCTUnwrap(queue.addPaymentReceivedPayment)
+		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [PaymentTransactionMock(state: .failed, payment: declinedPayment)])
+		await XCTAssertThrowsAsyncError(try await buy.value)
 	}
 
 	func testRemovedTransactions() {
@@ -335,7 +391,7 @@ class StoreObserverTests: XCTestCase {
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
 		await drainMainQueue()
 		XCTAssertEqual(0, queue.finishTransactionCallsCount)
-		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
+		XCTAssertEqual(0, premiumManagerMock.refreshStatusCallsCount)
 	}
 
 	// MARK: - Internal
@@ -360,7 +416,7 @@ class StoreObserverTests: XCTestCase {
 		let product = makeSKProduct(identifier: identifier, price: 11.99)
 		let premiumManagerMock = PremiumManagerTypeMock()
 		let queue = PaymentQueuingMock()
-		let storeObserver = StoreObserver(queue: queue, cryptomatorSettings: cryptomatorSettingsMock, premiumManager: premiumManagerMock)
+		let storeObserver = StoreObserver(queue: queue, premiumManager: premiumManagerMock)
 
 		queue.addPaymentClosure = { payment in
 			let txn = PaymentTransactionMock(state: .purchased, payment: payment)
@@ -373,20 +429,6 @@ class StoreObserverTests: XCTestCase {
 		XCTAssertEqual(1, queue.addPaymentCallsCount, file: file, line: line)
 		XCTAssertEqual(1, queue.finishTransactionCallsCount, file: file, line: line)
 		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount, file: file, line: line)
-	}
-
-	private func assertRestored(with expectedResult: RestoreTransactionsResult, cryptomatorSettings: CryptomatorSettings, file: StaticString = #filePath, line: UInt = #line) async throws {
-		let premiumManagerMock = PremiumManagerTypeMock()
-		let queue = PaymentQueuingMock()
-		let storeObserver = StoreObserver(queue: queue, cryptomatorSettings: cryptomatorSettings, premiumManager: premiumManagerMock)
-
-		queue.restoreCompletedTransactionsClosure = {
-			storeObserver.paymentQueueRestoreCompletedTransactionsFinished(self.dummyQueue)
-		}
-
-		let result = try await storeObserver.restore()
-		XCTAssertEqual(expectedResult, result, file: file, line: line)
-		XCTAssert(premiumManagerMock.refreshStatusCalled, file: file, line: line)
 	}
 }
 

@@ -55,12 +55,14 @@ class MoveVaultViewController: ChooseFolderViewController {
 			return
 		}
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("vaultDetail.moveVault.progress")
-		hud.show(presentingViewController: self)
-		hud.showLoadingIndicator()
+		hud.showLoadingIndicator(text: LocalizedString.getValue("vaultDetail.moveVault.progress"), presentingViewController: self)
 		do {
 			try await viewModel.moveVault()
 			await hud.transformToSelfDismissingSuccess()
+			coordinator?.chooseItem(Folder(path: viewModel.cloudPath))
+		} catch let LocalizedCloudProviderError.moveCompletedWithSourceRemaining(cloudPath: oldVaultPath) {
+			await hud.dismiss(animated: true)
+			await presentMoveSourceRemainingAlert(oldVaultPath: oldVaultPath)
 			coordinator?.chooseItem(Folder(path: viewModel.cloudPath))
 		} catch {
 			await handleError(error, coordinator: coordinator, progressHUD: hud)

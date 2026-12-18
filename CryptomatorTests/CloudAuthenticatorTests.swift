@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import UIKit
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
@@ -17,12 +18,14 @@ class CloudAuthenticatorTests: XCTestCase {
 	private var accountManagerMock: CloudProviderAccountManagerMock!
 	private var vaultManagerMock: VaultManagerMock!
 	private var authenticator: CloudAuthenticator!
+	private var vaultAccountManagerMock: VaultAccountManagerMock!
+	private var removedAccountUIDs = [String]()
 
 	override func setUp() async throws {
 		try await super.setUp()
 		accountManagerMock = CloudProviderAccountManagerMock()
 		vaultManagerMock = VaultManagerMock()
-		let vaultAccountManagerMock = VaultAccountManagerMock(accounts: [
+		vaultAccountManagerMock = VaultAccountManagerMock(accounts: [
 			VaultAccount(vaultUID: "vault-1", delegateAccountUID: "account-1", vaultPath: CloudPath("/Vault1"), vaultName: "Vault1"),
 			VaultAccount(vaultUID: "vault-2", delegateAccountUID: "account-2", vaultPath: CloudPath("/Vault2"), vaultName: "Vault2"),
 			VaultAccount(vaultUID: "vault-3", delegateAccountUID: "account-1", vaultPath: CloudPath("/Vault3"), vaultName: "Vault3")
@@ -32,43 +35,347 @@ class CloudAuthenticatorTests: XCTestCase {
 
 	func testDeauthenticateRemovesVaultsOfAccountBeforeAccount() async throws {
 		var removedUIDs = [String]()
-		let accountRemoved = XCTestExpectation()
 		vaultManagerMock.removeVaultsWithUIDsClosure = { vaultUIDs in
 			removedUIDs.append(contentsOf: vaultUIDs)
 		}
 		accountManagerMock.removeAccountClosure = { accountUID in
 			removedUIDs.append(accountUID)
-			accountRemoved.fulfill()
 		}
 
-		try authenticator.deauthenticate(account: account)
+		let accountWasRemoved = try await authenticator.deauthenticate(account: account)
 
-		await fulfillment(of: [accountRemoved], timeout: 5.0)
 		XCTAssertEqual(["vault-1", "vault-3", "account-1"], removedUIDs)
+		XCTAssertTrue(accountWasRemoved)
 	}
 
-	func testDeauthenticateKeepsAccountWhenVaultRemovalFails() async throws {
-		let vaultRemovalFailed = XCTestExpectation()
-		let accountRemoved = XCTestExpectation()
-		accountRemoved.isInverted = true
+	func testDeauthenticateThrowsWhenVaultRemovalFails() async throws {
 		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
-			vaultRemovalFailed.fulfill()
 			throw MockError.notMocked
 		}
+		var accountRemoved = false
 		accountManagerMock.removeAccountClosure = { _ in
-			accountRemoved.fulfill()
+			accountRemoved = true
 		}
 
-		try authenticator.deauthenticate(account: account)
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
+		}
+		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
+		XCTAssertFalse(accountRemoved)
+	}
 
-		await fulfillment(of: [vaultRemovalFailed, accountRemoved], timeout: 1.0)
+	func testDeauthenticateThrowsWhenAccountRemovalFails() async throws {
+		accountManagerMock.removeAccountClosure = { _ in
+			throw MockError.notMocked
+		}
+
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
+		}
+		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
+	}
+
+	func testDeauthenticateKeepsAccountWhenLocalDeletionFails() async throws {
+		for cloudProviderType in [CloudProviderType.box, .dropbox] {
+			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { true })
+			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))) { error in
+				XCTAssertEqual(.notMocked, error as? MockError)
+			}
+		}
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testDeauthenticateRemovesAccountWhenRevocationFails() async throws {
+		for cloudProviderType in [CloudProviderType.box, .dropbox] {
+			removedAccountUIDs = []
+			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { false })
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))
+			XCTAssertEqual(["account-1"], removedAccountUIDs, "\(cloudProviderType)")
+			XCTAssertTrue(accountWasRemoved, "\(cloudProviderType)")
+		}
+	}
+
+	func testDeauthenticateKeepsBoxAccountWhenStoredLoginCheckFails() async throws {
+		let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { throw CancellationError() })
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .box))) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testDeauthenticateKeepsAccountWithoutRevocationOnAnyError() async throws {
+		for cloudProviderType in [CloudProviderType.googleDrive, .pCloud] {
+			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { false })
+			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))) { error in
+				XCTAssertEqual(.notMocked, error as? MockError)
+			}
+		}
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testDeauthenticateKeepsAccountWhenNewLoginWasStored() async throws {
+		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: { true })
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))
+		XCTAssert(removedAccountUIDs.isEmpty)
+		XCTAssertFalse(vaultManagerMock.removeVaultsWithUIDsCalled)
+		XCTAssertFalse(accountWasRemoved)
+	}
+
+	func testDeauthenticateKeepsAccountWhenNewLoginWasStoredWhileRemovingVaults() async throws {
+		var newLoginWasStored = false
+		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
+			newLoginWasStored = true
+		}
+		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: { newLoginWasStored })
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))
+		XCTAssertEqual([["vault-1", "vault-3"]], vaultManagerMock.removeVaultsWithUIDsReceivedInvocations)
+		XCTAssert(removedAccountUIDs.isEmpty)
+		XCTAssertFalse(accountWasRemoved)
+	}
+
+	func testDeauthenticateThrowsWhenNewLoginCheckFailsAfterRemovingVaults() async throws {
+		var vaultsRemoved = false
+		vaultManagerMock.removeVaultsWithUIDsClosure = { _ in
+			vaultsRemoved = true
+		}
+		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: {
+			guard !vaultsRemoved else {
+				throw MockError.notMocked
+			}
+			return false
+		})
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(vaultsRemoved)
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	func testOAuthSignInRestoresAccessToTheSavedAccount() async throws {
+		for cloudProviderType in [CloudProviderType.box, .dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud] {
+			let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+			let signedInAccount = CloudProviderAccount(accountUID: "account-2", cloudProviderType: cloudProviderType)
+			let authenticator = SignInStubbingCloudAuthenticator(signInResult: .success(signedInAccount), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+
+			let account = try await authenticator.authenticate(cloudProviderType, from: UIViewController())
+			XCTAssertEqual(signedInAccount, account, "\(cloudProviderType)")
+			XCTAssertEqual(["account-2"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations, "\(cloudProviderType)")
+		}
+	}
+
+	func testCredentialSignInLeavesAccessRestoreToItsEditor() async throws {
+		for cloudProviderType in [CloudProviderType.s3(type: .custom), .s3(type: .hetzner), .webDAV(type: .custom)] {
+			let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+			let authenticator = SignInStubbingCloudAuthenticator(signInResult: .success(CloudProviderAccount(accountUID: "account-2", cloudProviderType: cloudProviderType)), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+
+			_ = try await authenticator.authenticate(cloudProviderType, from: UIViewController())
+			XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled, "\(cloudProviderType)")
+			if case let .s3(type) = cloudProviderType {
+				XCTAssertEqual([type], authenticator.s3SignInTypes)
+			}
+		}
+	}
+
+	func testCancelledSignInRestoresNothing() async {
+		let cloudProviderUpdatingMock = CloudProviderUpdatingMock()
+		let authenticator = SignInStubbingCloudAuthenticator(signInResult: .failure(CocoaError(.userCancelled)), accountManager: accountManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+
+		await XCTAssertThrowsAsyncError(try await authenticator.authenticate(.dropbox, from: UIViewController()))
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+	}
+
+	// MARK: - Save WebDAV account
+
+	func testSaveWebDAVAccountMovesPlainDuplicateToPreset() throws {
+		accountManagerMock.getAccountResult = .success(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .custom)))
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .nextcloud)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .nextcloud)), account)
+		XCTAssertEqual(["webdav-1"], accountManagerMock.movedAccounts.map(\.accountUID))
+		XCTAssertEqual([.webDAV(type: .nextcloud)], accountManagerMock.movedAccounts.map(\.type))
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountKeepsPlainAccountOnPlainDuplicate() throws {
+		let plainAccount = CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .custom))
+		accountManagerMock.getAccountResult = .success(plainAccount)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .custom)
+
+		XCTAssertEqual(plainAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountKeepsPresetAccountOnPlainDuplicate() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .ownCloud))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .custom)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountKeepsOtherPresetAccountOnPresetDuplicate() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .nextcloud))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .ownCloud)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountSavesNewPresetAccount() throws {
+		accountManagerMock.getAccountResult = .failure(CloudProviderAccountError.accountNotFoundError)
+
+		let account = try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .koofr)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .koofr)), account)
+		XCTAssertEqual([account], accountManagerMock.savedAccounts)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
+	func testSaveWebDAVAccountRethrowsDatabaseError() {
+		accountManagerMock.getAccountResult = .failure(MockError.notMocked)
+
+		XCTAssertThrowsError(try authenticator.saveWebDAVAccount(for: .webDAVMock(identifier: "webdav-1"), type: .nextcloud)) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
+	// MARK: - Save S3 account
+
+	func testSaveS3AccountMovesPlainDuplicateToPreset() throws {
+		accountManagerMock.getAccountResult = .success(CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .custom)))
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .hetzner)), account)
+		XCTAssertEqual(["s3-1"], accountManagerMock.movedAccounts.map(\.accountUID))
+		XCTAssertEqual([.s3(type: .hetzner)], accountManagerMock.movedAccounts.map(\.type))
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountKeepsAccountOfSamePreset() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .hetzner))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountKeepsOtherPresetAccountOnPresetDuplicate() throws {
+		let presetAccount = CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .wasabi))
+		accountManagerMock.getAccountResult = .success(presetAccount)
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(presetAccount, account)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountSavesNewPresetAccount() throws {
+		accountManagerMock.getAccountResult = .failure(CloudProviderAccountError.accountNotFoundError)
+
+		let account = try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)
+
+		XCTAssertEqual(CloudProviderAccount(accountUID: "s3-1", cloudProviderType: .s3(type: .hetzner)), account)
+		XCTAssertEqual([account], accountManagerMock.savedAccounts)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
+	func testSaveS3AccountRethrowsDatabaseError() {
+		accountManagerMock.getAccountResult = .failure(MockError.notMocked)
+
+		XCTAssertThrowsError(try authenticator.saveS3Account(for: .s3Mock(identifier: "s3-1"), type: .hetzner)) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssert(accountManagerMock.savedAccounts.isEmpty)
+		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
+	}
+
+	private func makeAuthenticator(deauthenticateError: Error?, hasStoredLogin: @escaping () throws -> Bool) -> CloudAuthenticator {
+		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
+			removedAccountUIDs.append(accountUID)
+		}
+		return CloudAuthenticator(accountManager: accountManagerMock,
+		                          vaultManager: vaultManagerMock,
+		                          vaultAccountManager: vaultAccountManagerMock,
+		                          deauthenticateStoredLogin: { _ in
+		                          	if let deauthenticateError = deauthenticateError {
+		                          		throw deauthenticateError
+		                          	}
+		                          },
+		                          hasStoredLogin: { _ in try hasStoredLogin() })
+	}
+}
+
+/// Stubs only the provider-specific sign-in, so that the dispatcher runs as in production.
+private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
+	private let signInResult: Result<CloudProviderAccount, Error>
+	private(set) var s3SignInTypes = [S3Type]()
+
+	init(signInResult: Result<CloudProviderAccount, Error>, accountManager: CloudProviderAccountManager, cloudProviderUpdating: CloudProviderUpdating) {
+		self.signInResult = signInResult
+		super.init(accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
+	}
+
+	override func authenticateBox(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateDropbox(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateGoogleDrive(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateOneDrive(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateSharePoint(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticatePCloud(from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateWebDAV(type: WebDAVType, from viewController: UIViewController) async throws -> CloudProviderAccount {
+		return try signInResult.get()
+	}
+
+	override func authenticateS3(type: S3Type, from viewController: UIViewController) async throws -> CloudProviderAccount {
+		s3SignInTypes.append(type)
+		return try signInResult.get()
 	}
 }
 
 private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
-	var removeAccountClosure: ((String) -> Void)?
+	var removeAccountClosure: ((String) throws -> Void)?
+	var getAccountResult: Result<CloudProviderAccount, Error> = .failure(MockError.notMocked)
+	private(set) var savedAccounts = [CloudProviderAccount]()
+	private(set) var movedAccounts = [(accountUID: String, type: CloudProviderType)]()
 
 	func getAccount(for accountUID: String) throws -> CloudProviderAccount {
+		try getAccountResult.get()
+	}
+
+	func getAllAccountUIDs() throws -> [String] {
 		throw MockError.notMocked
 	}
 
@@ -77,11 +384,27 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	}
 
 	func saveNewAccount(_ account: CloudProviderAccount) throws {
-		throw MockError.notMocked
+		savedAccounts.append(account)
+	}
+
+	func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+		movedAccounts.append((accountUID, type))
 	}
 
 	func removeAccount(with accountUID: String) throws {
-		removeAccountClosure?(accountUID)
+		try removeAccountClosure?(accountUID)
+	}
+}
+
+private extension WebDAVCredential {
+	static func webDAVMock(identifier: String) -> WebDAVCredential {
+		WebDAVCredential(baseURL: URL(string: "https://example.com/remote.php/webdav")!, username: "user", password: "pass", allowedCertificate: nil, identifier: identifier)
+	}
+}
+
+private extension S3Credential {
+	static func s3Mock(identifier: String) -> S3Credential {
+		S3Credential(accessKey: "access-key", secretKey: "secret-key", url: URL(string: "https://fsn1.your-objectstorage.com")!, bucket: "bucket", region: "fsn1", identifier: identifier)
 	}
 }
 

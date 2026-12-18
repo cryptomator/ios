@@ -30,6 +30,60 @@ final class FileProviderItemUpdateDelegateMock: FileProviderItemUpdateDelegate, 
 		signalUpdateForClosure?(item)
 	}
 
+	// MARK: - signalUpdate alsoNotifying
+
+	var signalUpdateForAlsoNotifyingCallsCount = 0
+	var signalUpdateForAlsoNotifyingCalled: Bool {
+		signalUpdateForAlsoNotifyingCallsCount > 0
+	}
+
+	var signalUpdateForAlsoNotifyingReceivedArguments: (item: NSFileProviderItem, extraContainers: [NSFileProviderItemIdentifier])?
+	var signalUpdateForAlsoNotifyingReceivedInvocations: [(item: NSFileProviderItem, extraContainers: [NSFileProviderItemIdentifier])] = []
+	var signalUpdateForAlsoNotifyingClosure: ((NSFileProviderItem, [NSFileProviderItemIdentifier]) -> Void)?
+
+	func signalUpdate(for item: NSFileProviderItem, alsoNotifying extraContainers: [NSFileProviderItemIdentifier]) {
+		signalUpdateForAlsoNotifyingCallsCount += 1
+		signalUpdateForAlsoNotifyingReceivedArguments = (item: item, extraContainers: extraContainers)
+		signalUpdateForAlsoNotifyingReceivedInvocations.append((item: item, extraContainers: extraContainers))
+		signalUpdateForAlsoNotifyingClosure?(item, extraContainers)
+	}
+
+	// MARK: - requestRelist
+
+	var requestRelistOfCallsCount = 0
+	var requestRelistOfCalled: Bool {
+		requestRelistOfCallsCount > 0
+	}
+
+	var requestRelistOfReceivedContainerIdentifiers: [NSFileProviderItemIdentifier]?
+	var requestRelistOfReceivedInvocations: [[NSFileProviderItemIdentifier]] = []
+	var requestRelistOfClosure: (([NSFileProviderItemIdentifier]) -> Void)?
+
+	func requestRelist(of containerIdentifiers: [NSFileProviderItemIdentifier]) {
+		requestRelistOfCallsCount += 1
+		requestRelistOfReceivedContainerIdentifiers = containerIdentifiers
+		requestRelistOfReceivedInvocations.append(containerIdentifiers)
+		requestRelistOfClosure?(containerIdentifiers)
+	}
+
+	// MARK: - forgetItems
+
+	var forgetItemsWithIdentifiersCallsCount = 0
+	var forgetItemsWithIdentifiersCalled: Bool {
+		forgetItemsWithIdentifiersCallsCount > 0
+	}
+
+	var forgetItemsWithIdentifiersReceivedIdentifiers: [NSFileProviderItemIdentifier]?
+	var forgetItemsWithIdentifiersReceivedInvocations: [[NSFileProviderItemIdentifier]] = []
+	var forgetItemsWithIdentifiersClosure: (([NSFileProviderItemIdentifier]) -> Void)?
+
+	func forgetItems(withIdentifiers identifiers: [NSFileProviderItemIdentifier]) {
+		forgetItemsWithIdentifiersCallsCount += 1
+		forgetItemsWithIdentifiersReceivedIdentifiers = identifiers
+		forgetItemsWithIdentifiersReceivedInvocations.append(identifiers)
+		forgetItemsWithIdentifiersClosure?(identifiers)
+	}
+
 	// MARK: - removeItemFromWorkingSet
 
 	var removeItemFromWorkingSetWithCallsCount = 0

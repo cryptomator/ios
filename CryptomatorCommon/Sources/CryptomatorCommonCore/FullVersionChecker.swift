@@ -14,6 +14,12 @@ public protocol FullVersionChecker: Sendable {
 	var hasExpiredTrial: Bool { get }
 }
 
+public extension FullVersionChecker {
+	var shouldOfferTrialExpiredPrompt: Bool {
+		return hasExpiredTrial && !isFullVersion
+	}
+}
+
 public enum FullVersionCheckerKey {}
 
 extension FullVersionCheckerKey: TestDependencyKey {

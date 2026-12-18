@@ -63,19 +63,47 @@ class CachedFileManagerHelper: @unchecked Sendable {
 	 This sets the `.immutable` attribute of the file or directory at the specified URL to `false` prior to deletion.
 	 */
 	func removeItem(at url: URL) throws {
-		var fileManagerError: NSError?
+		try coordinateDeletion(of: url) { url in
+			try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+			try FileManager.default.removeItem(at: url)
+		}
+	}
+
+	/**
+	 Leaves the moved item mutable, so that a plain `FileManager` removal can delete it.
+
+	 - Returns: Whether the item was immutable, for a caller that moves it back and restores the attribute.
+	 */
+	func moveItem(at sourceURL: URL, to targetURL: URL) throws -> Bool {
+		var isImmutable = false
+		try coordinateDeletion(of: sourceURL) { url in
+			isImmutable = try FileManager.default.attributesOfItem(atPath: url.path)[.immutable] as? Bool ?? false
+			try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+			do {
+				try FileManager.default.moveItem(at: url, to: targetURL)
+			} catch {
+				if isImmutable {
+					try? FileManager.default.setAttributes([.immutable: true], ofItemAtPath: url.path)
+				}
+				throw error
+			}
+		}
+		return isImmutable
+	}
+
+	private func coordinateDeletion(of url: URL, accessor: (URL) throws -> Void) throws {
+		var accessorError: Error?
 		var fileCoordinatorError: NSError?
 		let fileCoordinator = NSFileCoordinator()
 		fileCoordinator.purposeIdentifier = fileCoordinatorPurposeIdentifier
 		fileCoordinator.coordinate(writingItemAt: url, options: .forDeleting, error: &fileCoordinatorError) { url in
 			do {
-				try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
-				try FileManager.default.removeItem(at: url)
-			} catch let error as NSError {
-				fileManagerError = error as NSError
+				try accessor(url)
+			} catch {
+				accessorError = error
 			}
 		}
-		if let error = fileManagerError ?? fileCoordinatorError {
+		if let error = accessorError ?? fileCoordinatorError {
 			throw error
 		}
 	}

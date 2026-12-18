@@ -103,6 +103,18 @@ public class CryptomatorDatabase {
 		migrator.registerMigration("removePositionRenumberingOnDelete") { db in
 			try removePositionRenumberingOnDelete(db)
 		}
+		migrator.registerMigration("moveLeftoverLocks") { db in
+			try moveLeftoverLocksMigration(db)
+		}
+		migrator.registerMigration("vaultFolderNotFound") { db in
+			try vaultFolderNotFoundMigration(db)
+		}
+		migrator.registerMigration("moveLeftoverLockReceipts") { db in
+			try moveLeftoverLockReceiptsMigration(db)
+		}
+		migrator.registerMigration("accountSignInRequired") { db in
+			try accountSignInRequiredMigration(db)
+		}
 		return migrator
 	}
 
@@ -256,6 +268,56 @@ public class CryptomatorDatabase {
 	class func removePositionRenumberingOnDelete(_ db: Database) throws {
 		try db.execute(sql: "DROP TRIGGER IF EXISTS position_update")
 		try db.execute(sql: "DROP TRIGGER IF EXISTS accountList_position_update")
+	}
+
+	/**
+	 Adds the table of move leftover locks. While a move may have left leftovers at its source, its entry locks folder deletes in its vault.
+
+	 The table references no vault, so its entries survive removing and re-adding the vault. Deleting the cloud account deletes them.
+	 */
+	class func moveLeftoverLocksMigration(_ db: Database) throws {
+		try db.create(table: "moveLeftoverLocks") { table in
+			table.column("accountUID", .text).notNull().references("cloudProviderAccounts", onDelete: .cascade)
+			table.column("vaultPath", .text).notNull()
+			table.column("operationID", .text).notNull()
+			table.primaryKey(["accountUID", "vaultPath", "operationID"])
+		}
+	}
+
+	/**
+	 Adds the marker for a vault without a config whose folder a refresh found missing. It stays set until a refresh finds the masterkey again. A legacy vault has no config by design, so a missing config cannot tell that its folder moved.
+	 */
+	class func vaultFolderNotFoundMigration(_ db: Database) throws {
+		try db.alter(table: "cachedVaults") { table in
+			table.add(column: "vaultFolderNotFound", .boolean).notNull().defaults(to: false)
+		}
+	}
+
+	/**
+	 Stores the receipt of the move with each move leftover lock, so that a cleanup can delete the leftover and remove the entry.
+
+	 The dropped rows came only from unreleased development builds, which had no receipt to clean up with.
+	 */
+	class func moveLeftoverLockReceiptsMigration(_ db: Database) throws {
+		try db.drop(table: "moveLeftoverLocks")
+		try db.create(table: "moveLeftoverLocks") { table in
+			table.column("accountUID", .text).notNull().references("cloudProviderAccounts", onDelete: .cascade)
+			table.column("vaultPath", .text).notNull()
+			table.column("operationID", .text).notNull()
+			table.column("receipt", .blob).notNull()
+			table.primaryKey(["accountUID", "vaultPath", "operationID"])
+		}
+	}
+
+	/**
+	 Adds the marker for a cloud account whose credential the cloud refused. It stays set until a listing succeeds or the user fixes the credential.
+
+	 `CloudProviderAccount` doesn't encode the column, so saving an account keeps the marker.
+	 */
+	class func accountSignInRequiredMigration(_ db: Database) throws {
+		try db.alter(table: "cloudProviderAccounts") { table in
+			table.add(column: "needsSignIn", .boolean).notNull().defaults(to: false)
+		}
 	}
 
 	public static func openSharedDatabase(at databaseURL: URL) throws -> DatabasePool {

@@ -14,6 +14,9 @@ import UIKit
 protocol VaultCellViewModelProtocol: TableViewCellViewModel, ViewModel {
 	var vault: VaultInfo { get }
 	var lockButtonIsHidden: AnyPublisher<Bool, Never> { get }
+	var relinkNeed: AnyPublisher<VaultRelinkNeed?, Never> { get }
+	var signInRequired: AnyPublisher<Bool, Never> { get }
+	var credentialMissing: AnyPublisher<Bool, Never> { get }
 	func lockVault() async throws
 }
 
@@ -28,6 +31,18 @@ class VaultCellViewModel: TableViewCellViewModel, VaultCellViewModelProtocol {
 
 	var lockButtonIsHidden: AnyPublisher<Bool, Never> {
 		return vault.vaultIsUnlocked.$value.map { !$0 }.eraseToAnyPublisher()
+	}
+
+	var relinkNeed: AnyPublisher<VaultRelinkNeed?, Never> {
+		return vault.relinkNeed.$value.eraseToAnyPublisher()
+	}
+
+	var signInRequired: AnyPublisher<Bool, Never> {
+		return vault.signInRequired.$value.eraseToAnyPublisher()
+	}
+
+	var credentialMissing: AnyPublisher<Bool, Never> {
+		return vault.credentialMissing.$value.eraseToAnyPublisher()
 	}
 
 	let vault: VaultInfo

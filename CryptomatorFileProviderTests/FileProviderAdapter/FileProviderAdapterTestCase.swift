@@ -47,7 +47,7 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 			                    fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier,
 			                    notificator: fileProviderItemUpdateDelegateMock,
 			                    localURLProvider: localURLProviderMock,
-			                    taskRegistrator: taskRegistratorMock)
+			                    taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
 		uploadTaskManagerMock.createNewTaskRecordForClosure = {
 			return UploadTaskRecord(correspondingItem: $0.id!, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
@@ -63,6 +63,14 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 
 	class WorkflowSchedulerMock: WorkflowScheduler {
 		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
+			throw CloudTaskTestError.correctPassthrough
+		}
+	}
+
+	/// Keeps every workflow pending, like a deletion whose cloud call hasn't returned. `WorkflowSchedulerMock` fails it instead, and a failed deletion restores its item.
+	class PendingWorkflowSchedulerMock: WorkflowScheduler {
+		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
+			try await Task.sleep(for: .seconds(3600))
 			throw CloudTaskTestError.correctPassthrough
 		}
 	}
@@ -150,13 +158,13 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 
 	class GraphWorkflowSchedulerMock: WorkflowScheduler {
 		/// Off for tests whose injected failure makes a scheduled workflow throw.
-		var failsTestOnRejection = true
+		var failsTestOnError = true
 
 		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
 			do {
 				return try await super.schedule(workflow)
 			} catch {
-				if failsTestOnRejection {
+				if failsTestOnError {
 					XCTFail("failed with error: \(error)")
 				}
 				throw error
@@ -211,24 +219,47 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 2, maxParallelDownloads: 2, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 2, maxParallelDownloads: 2, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
 	}
 
-	func createFullyMockedAdapter() -> FileProviderAdapter {
+	func createFullyMockedAdapter(scheduler: WorkflowScheduler = WorkflowSchedulerMock(), fileCoordinatorFactory: @escaping @Sendable () -> NSFileCoordinator = { NSFileCoordinator() }) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowSchedulerMock(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: cloudProviderMock, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: scheduler, maxParallelUploads: 1, maxParallelDownloads: 1, provider: cloudProviderMock, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, fileCoordinatorFactory: fileCoordinatorFactory, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
 	}
 
-	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider.
-	func createAdapter(provider: CloudProvider) -> FileProviderAdapter {
+	/// Fails upload registration after it created the task record, leaving that record without an error code.
+	func failCachingLocalFileInfoAfterCreatingTaskRecord() {
+		let cachedFileManagerMock = cachedFileManagerMock!
+		let createNewTaskRecord = uploadTaskManagerMock.createNewTaskRecordForClosure
+		uploadTaskManagerMock.createNewTaskRecordForClosure = { itemMetadata in
+			cachedFileManagerMock.cacheLocalFileInfoThrowableError = MockError.notMocked
+			return try XCTUnwrap(createNewTaskRecord)(itemMetadata)
+		}
+	}
+
+	/// Like the database, which refuses to remove a cached file while its upload task record exists.
+	func refuseCachedFileRemovalWhileTaskRecordExists() {
+		let cachedFileManagerMock = cachedFileManagerMock!
+		let createNewTaskRecord = uploadTaskManagerMock.createNewTaskRecordForClosure
+		uploadTaskManagerMock.createNewTaskRecordForClosure = { itemMetadata in
+			cachedFileManagerMock.removeCachedFileThrowableError = CachedFileManagerError.fileHasUnsyncedEdits
+			return try XCTUnwrap(createNewTaskRecord)(itemMetadata)
+		}
+		uploadTaskManagerMock.removeTaskRecordForClosure = { _ in
+			cachedFileManagerMock.removeCachedFileThrowableError = nil
+		}
+	}
+
+	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider and it signals updates.
+	func createAdapter(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration? = nil, notificator: FileProviderItemUpdateDelegate? = nil) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: notificator ?? fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: moveLeftoverLock)
 		}
 	}
 }
@@ -316,4 +347,29 @@ private extension CloudPath {
 
 extension NSFileProviderDomainIdentifier {
 	static let test = NSFileProviderDomainIdentifier("Test")
+}
+
+extension FileProviderAdapter.ImportedPackageNode {
+	var itemMetadata: ItemMetadata {
+		switch self {
+		case let .file(itemMetadata, _):
+			return itemMetadata
+		case let .folder(folder):
+			return folder.itemMetadata
+		}
+	}
+
+	var localURL: URL? {
+		guard case let .file(_, localURL) = self else {
+			return nil
+		}
+		return localURL
+	}
+
+	var children: [FileProviderAdapter.ImportedPackageNode] {
+		guard case let .folder(folder) = self else {
+			return []
+		}
+		return folder.children
+	}
 }

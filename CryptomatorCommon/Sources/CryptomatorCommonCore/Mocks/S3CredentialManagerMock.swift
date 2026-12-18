@@ -81,6 +81,7 @@ final class S3CredentialManagerTypeMock: S3CredentialManagerType {
 
 	// MARK: - getCredential
 
+	var getCredentialWithThrowableError: Error?
 	var getCredentialWithCallsCount = 0
 	var getCredentialWithCalled: Bool {
 		getCredentialWithCallsCount > 0
@@ -89,13 +90,16 @@ final class S3CredentialManagerTypeMock: S3CredentialManagerType {
 	var getCredentialWithReceivedIdentifier: String?
 	var getCredentialWithReceivedInvocations: [String] = []
 	var getCredentialWithReturnValue: S3Credential?
-	var getCredentialWithClosure: ((String) -> S3Credential?)?
+	var getCredentialWithClosure: ((String) throws -> S3Credential?)?
 
-	func getCredential(with identifier: String) -> S3Credential? {
+	func getCredential(with identifier: String) throws -> S3Credential? {
+		if let error = getCredentialWithThrowableError {
+			throw error
+		}
 		getCredentialWithCallsCount += 1
 		getCredentialWithReceivedIdentifier = identifier
 		getCredentialWithReceivedInvocations.append(identifier)
-		return getCredentialWithClosure.map({ $0(identifier) }) ?? getCredentialWithReturnValue
+		return try getCredentialWithClosure.map({ try $0(identifier) }) ?? getCredentialWithReturnValue
 	}
 }
 

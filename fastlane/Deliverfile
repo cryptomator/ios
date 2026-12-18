@@ -2,3 +2,5 @@ metadata_path(ENV["METADATA_PATH"])
 submission_information({
   add_id_info_uses_idfa: false
 })
+# deliver aborts when precheck includes in-app purchases under an App Store Connect API key login
+precheck_include_in_app_purchases(false)

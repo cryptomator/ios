@@ -23,6 +23,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	var itemEnumerationTaskManagerMock: ItemEnumerationTaskManagerMock!
 	var downloadTaskManagerMock: DownloadTaskManagerMock!
 	var deleteItemHelper: DeleteItemHelper!
+	var moveLeftoverLockManagerMock: MoveLeftoverLockManagerMock!
 	var tmpDirectory: URL!
 
 	override func setUp() async throws {
@@ -32,19 +33,52 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		cachedFileManagerMock = CachedFileManagerMock()
 		uploadTaskManagerMock = UploadTaskManagerMock()
 		reparentTaskManagerMock = ReparentTaskManagerMock()
+		reparentTaskManagerMock.metadataManager = metadataManagerMock
 		deletionTaskManagerMock = DeletionTaskManagerMock()
-		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock()
-		itemEnumerationTaskManagerMock.itemMetadataManager = metadataManagerMock
-		downloadTaskManagerMock = DownloadTaskManagerMock()
-		downloadTaskManagerMock.itemMetadataManager = metadataManagerMock
+		deletionTaskManagerMock.metadataManager = metadataManagerMock
+		metadataManagerMock.pendingDeletionItemIDs = { [weak deletionTaskManagerMock] in
+			Set(deletionTaskManagerMock?.deletionTasks.keys.map { $0 } ?? [])
+		}
+		metadataManagerMock.hasPendingDeletionOnItemOrAncestorOf = { [weak deletionTaskManagerMock] id in
+			try deletionTaskManagerMock?.hasPendingDeletion(onItemOrAncestorOf: id) ?? false
+		}
+		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock(itemMetadataManager: metadataManagerMock)
+		downloadTaskManagerMock = DownloadTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		deleteItemHelper = DeleteItemHelper(itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock)
+		moveLeftoverLockManagerMock = MoveLeftoverLockManagerMock()
 		tmpDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: false, attributes: nil)
 	}
 
 	override func tearDown() async throws {
+		// A deletion behind a scheduler that never runs it keeps its claim, which would refuse the next test's deletion of the same id.
+		for itemID in deletionTaskManagerMock.associatedItemMetadata.keys {
+			InFlightDeletions.shared.release(itemID: itemID, in: .test)
+		}
 		try FileManager.default.removeItem(at: tmpDirectory)
 		try await super.tearDown()
+	}
+
+	nonisolated static let moveLeftoverLockBinding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+
+	/// Each call binds a new instance, as a relaunched extension would.
+	func createMoveLeftoverLock() -> VaultMoveLeftoverLock {
+		return VaultMoveLeftoverLock(binding: Self.moveLeftoverLockBinding, manager: moveLeftoverLockManagerMock)
+	}
+
+	/// Activates `lock` for a new generation, as an unlocked adapter would.
+	func activateGeneration(of lock: VaultMoveLeftoverLock, provider: VaultProvider, maintenanceFlag: @escaping @Sendable () -> Bool = { false }) -> MoveLeftoverLockGeneration {
+		let token = UUID()
+		lock.activate(token: token, provider: provider, maintenanceFlag: maintenanceFlag)
+		return MoveLeftoverLockGeneration(lock: lock, token: token)
+	}
+
+	func createMoveLeftoverLockGeneration(provider: VaultProvider) -> MoveLeftoverLockGeneration {
+		return activateGeneration(of: createMoveLeftoverLock(), provider: provider)
+	}
+
+	func makeURLSessionTask() throws -> URLSessionDownloadTask {
+		return try URLSession.shared.downloadTask(with: XCTUnwrap(URL(string: "https://example.com/")))
 	}
 
 	/// Asserts against the values written to the metadata store, not against the live object.
@@ -60,6 +94,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	struct PersistedMetadata: Equatable {
 		let name: String
 		let statusCode: ItemStatus
+		let isMaybeOutdated: Bool
+		let isPlaceholderItem: Bool
 	}
 
 	/// @unchecked Sendable: test double, never touched concurrently
@@ -70,8 +106,18 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var workingSetMetadata = [ItemMetadata]()
 		var setTagData = [Int64: Data?]()
 		var setFavoriteRank = [Int64: Int64?]()
+		var setStatusCode = [Int64: ItemStatus]()
+		var updateMetadataThrowableError: Error?
 		/// A `CloudTask` resolves its path when it is constructed, so this records task construction rather than scheduling.
 		var getCloudPathForReceivedInvocations = [Int64]()
+		/// Thrown by the next `getCachedMetadata(for:)` only.
+		var getCachedMetadataForNextThrowableError: Error?
+		/// The items with a deletion record, which the real manager reads from `deletionTasks`.
+		var pendingDeletionItemIDs: () -> Set<Int64> = { [] }
+		/// Replaces `pendingDeletionItemIDs` in `getVisibleCachedMetadata(for:)`, so that it agrees with a deletion task manager double.
+		var hasPendingDeletionOnItemOrAncestorOf: ((Int64) throws -> Bool)?
+		/// The upload task records, which the real manager reads from `uploadTasks`.
+		var uploadTaskRecords: () -> [UploadTaskRecord] = { [] }
 		/**
 		 Field values as they were at the moment of the write.
 
@@ -85,35 +131,33 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard let id = metadata.id else {
 				return
 			}
-			persistedSnapshots[id] = PersistedMetadata(name: metadata.name, statusCode: metadata.statusCode)
+			persistedSnapshots[id] = PersistedMetadata(name: metadata.name, statusCode: metadata.statusCode, isMaybeOutdated: metadata.isMaybeOutdated, isPlaceholderItem: metadata.isPlaceholderItem)
 		}
 
 		func cacheMetadata(_ metadata: ItemMetadata) throws {
-			if let cachedItemMetadata = try childOfFolder(parentID: metadata.parentID, name: metadata.name), cachedItemMetadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
-				metadata.id = cachedItemMetadata.id
-				metadata.statusCode = cachedItemMetadata.statusCode
-				metadata.tagData = cachedItemMetadata.tagData
-				metadata.favoriteRank = cachedItemMetadata.favoriteRank
-				metadata.lastEnumeratedAt = cachedItemMetadata.lastEnumeratedAt
-				cachedMetadata[cachedItemMetadata.id!] = metadata
-				recordSnapshot(of: metadata)
-				return
-			}
-			if let itemID = metadata.id {
-				cachedMetadata[itemID] = metadata
-			} else {
-				let itemID = Int64(cachedMetadata.count + 1)
-				metadata.id = itemID
-				cachedMetadata[itemID] = metadata
-			}
-			recordSnapshot(of: metadata)
+			try cacheMetadata([metadata])
 		}
 
 		func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
+			if let error = getCachedMetadataForNextThrowableError {
+				getCachedMetadataForNextThrowableError = nil
+				throw error
+			}
 			return cachedMetadata[identifier]
 		}
 
+		func getVisibleCachedMetadata(for id: Int64) throws -> ItemMetadata? {
+			guard let metadata = try getCachedMetadata(for: id) else {
+				return nil
+			}
+			let isHidden = try hasPendingDeletionOnItemOrAncestorOf?(id) ?? isHidden(id)
+			return isHidden ? nil : metadata
+		}
+
 		func updateMetadata(_ metadata: ItemMetadata) throws {
+			if let error = updateMetadataThrowableError {
+				throw error
+			}
 			updatedMetadata.append(metadata)
 			if let id = metadata.id {
 				cachedMetadata[id] = metadata
@@ -121,10 +165,102 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			recordSnapshot(of: metadata)
 		}
 
-		func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws {
-			for metadata in itemMetadataList {
-				try cacheMetadata(metadata)
+		@discardableResult
+		func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws -> Set<Int64> {
+			let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
+			var deferringPlaceholderIDs = Set<Int64>()
+			for (parentID, siblings) in itemMetadataListByParentID {
+				deferringPlaceholderIDs.formUnion(reconcile(siblings, inFolder: parentID))
 			}
+			return deferringPlaceholderIDs
+		}
+
+		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:database:)`, including its pool, which leaves out rows whose deletion is pending, and its deferral to placeholders being created.
+		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64) -> Set<Int64> {
+			var cachedChildren = childrenOfFolder(parentID: parentID).filter { !pendingDeletionItemIDs().contains($0.id!) }
+			let placeholdersBeingCreated = placeholdersBeingCreated(among: cachedChildren)
+			var deferringPlaceholderIDs = Set<Int64>()
+
+			func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) {
+				metadata.id = cached.id
+				metadata.statusCode = cached.statusCode
+				metadata.tagData = cached.tagData
+				metadata.favoriteRank = cached.favoriteRank
+				metadata.lastEnumeratedAt = cached.lastEnumeratedAt
+				metadata.isMaybeOutdated = false
+				cachedMetadata[cached.id!] = metadata
+				recordSnapshot(of: metadata)
+				if let index = cachedChildren.firstIndex(where: { $0 === cached }) {
+					cachedChildren[index] = metadata
+				}
+			}
+
+			func insert(_ metadata: ItemMetadata) {
+				if metadata.id == nil {
+					metadata.id = (cachedMetadata.keys.max() ?? 0) + 1
+				}
+				cachedMetadata[metadata.id!] = metadata
+				recordSnapshot(of: metadata)
+				cachedChildren.append(metadata)
+			}
+
+			var unmatchedMetadata = [ItemMetadata]()
+			for metadata in itemMetadataList {
+				if let sameName = firstClaimableByName(metadata.name, in: cachedChildren) {
+					overwrite(sameName, with: metadata)
+				} else {
+					unmatchedMetadata.append(metadata)
+				}
+			}
+
+			for metadata in unmatchedMetadata {
+				let lowercasedName = metadata.name.lowercased()
+				let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == lowercasedName }
+				if let sameName = firstClaimableByName(metadata.name, in: cachedChildren) {
+					overwrite(sameName, with: metadata)
+				} else if !deferringPlaceholders.isEmpty {
+					deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
+					if let caseSibling = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
+						caseSibling.isMaybeOutdated = false
+						recordSnapshot(of: caseSibling)
+					}
+				} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
+					overwrite(claimed, with: metadata)
+				} else {
+					insert(metadata)
+				}
+			}
+			return deferringPlaceholderIDs
+		}
+
+		private func placeholdersBeingCreated(among cachedChildren: [ItemMetadata]) -> [ItemMetadata] {
+			let failedUploadItemIDs = Set(uploadTaskRecords().filter { $0.uploadErrorCode != nil }.map { $0.correspondingItem })
+			return cachedChildren.filter { $0.isPlaceholderItem && $0.statusCode != .uploadError && !failedUploadItemIDs.contains($0.id!) }
+		}
+
+		private func firstClaimableByName(_ name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+			return cachedChildren.first { !$0.isPlaceholderItem && $0.name == name }
+		}
+
+		private func firstClaimableByCase(named name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+			let lowercasedName = name.lowercased()
+			return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.name.lowercased() == lowercasedName }
+		}
+
+		/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`.
+		private func isHidden(_ id: Int64) -> Bool {
+			let pendingDeletionItemIDs = pendingDeletionItemIDs()
+			var currentID = id
+			for _ in 0 ... ItemMetadata.maxSubtreeDepth {
+				if pendingDeletionItemIDs.contains(currentID) {
+					return true
+				}
+				guard let metadata = cachedMetadata[currentID], metadata.parentID != currentID else {
+					return false
+				}
+				currentID = metadata.parentID
+			}
+			return false
 		}
 
 		func getCloudPath(for id: Int64) throws -> CloudPath {
@@ -168,29 +304,42 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return current
 		}
 
+		private func childrenOfFolder(parentID: Int64) -> [ItemMetadata] {
+			return cachedMetadata
+				.filter { id, metadata in metadata.parentID == parentID && id != NSFileProviderItemIdentifier.rootContainerDatabaseValue }
+				.sorted { $0.key < $1.key }
+				.map { $0.value }
+		}
+
+		/// Mirrors `ItemMetadataDBManager.childOfFolder(parentID:name:database:)`.
 		private func childOfFolder(parentID: Int64, name: String) throws -> ItemMetadata? {
+			let allChildren = childrenOfFolder(parentID: parentID).filter { !pendingDeletionItemIDs().contains($0.id!) }
+			let children = allChildren.filter { !$0.isPlaceholderItem } + allChildren.filter { $0.isPlaceholderItem }
+			if let exactMatch = children.first(where: { $0.name == name }) {
+				return exactMatch
+			}
 			let lowercasedName = name.lowercased()
-			return cachedMetadata.values.first(where: { $0.parentID == parentID && $0.name.lowercased() == lowercasedName && $0.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue })
+			return children.first { $0.name.lowercased() == lowercasedName }
 		}
 
 		func getPlaceholderMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
-			var result = [ItemMetadata]()
-			for metadata in cachedMetadata.values where metadata.parentID == parentID && metadata.isPlaceholderItem && metadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
-				result.append(metadata)
-			}
-			return result
+			return childrenOfFolder(parentID: parentID).filter { $0.isPlaceholderItem }
+		}
+
+		func getUnfinishedPlaceholdersWithoutUploadTask() throws -> [ItemMetadata] {
+			let uploadTaskItemIDs = Set(uploadTaskRecords().map { $0.correspondingItem })
+			return cachedMetadata
+				.filter { id, metadata in metadata.isPlaceholderItem && metadata.statusCode != .uploadError && id != NSFileProviderItemIdentifier.rootContainerDatabaseValue && !uploadTaskItemIDs.contains(id) }
+				.sorted { $0.key < $1.key }
+				.map { $0.value }
 		}
 
 		func getCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
-			var result = [ItemMetadata]()
-			for metadata in cachedMetadata.values where metadata.parentID == parentID {
-				result.append(metadata)
-			}
-			return result
+			return childrenOfFolder(parentID: parentID)
 		}
 
 		func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws {
-			for metadata in cachedMetadata.values where metadata.parentID == parentID && metadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
+			for metadata in childrenOfFolder(parentID: parentID) where !metadata.isPlaceholderItem {
 				metadata.isMaybeOutdated = true
 			}
 		}
@@ -208,9 +357,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedMetadata[identifier] = nil
 		}
 
-		func removeItemMetadata(_ identifiers: [Int64]) throws {
-			for id in identifiers {
-				try removeItemMetadata(with: id)
+		func removeAllItemMetadata(inside parent: ItemMetadata) throws {
+			for metadata in try getAllCachedMetadata(inside: parent) {
+				try removeItemMetadata(with: metadata.id!)
 			}
 		}
 
@@ -240,6 +389,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func setTagData(to tagData: Data?, forItemWithID id: Int64) throws {
+			if isHidden(id) {
+				throw NSFileProviderError(.noSuchItem)
+			}
 			let metadata = cachedMetadata[id]
 			metadata?.tagData = tagData
 			cachedMetadata[id] = metadata
@@ -247,6 +399,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws {
+			if isHidden(id) {
+				throw NSFileProviderError(.noSuchItem)
+			}
 			let metadata = cachedMetadata[id]
 			metadata?.favoriteRank = favoriteRank
 			cachedMetadata[id] = metadata
@@ -258,6 +413,19 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			metadata?.lastEnumeratedAt = date
 			cachedMetadata[id] = metadata
 		}
+
+		func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata {
+			guard let metadata = cachedMetadata[id] else {
+				throw DBManagerError.missingItemMetadata
+			}
+			metadata.statusCode = statusCode
+			if clearingPlaceholderFlag {
+				metadata.isPlaceholderItem = false
+			}
+			setStatusCode[id] = statusCode
+			recordSnapshot(of: metadata)
+			return metadata
+		}
 	}
 
 	/// @unchecked Sendable: test double, never touched concurrently
@@ -267,6 +435,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var cachedLocalFileInfo = [Int64: LocalCachedFileInfo]()
 		var cacheLocalFileInfoThrowableError: Error?
 		var removeCachedFile = [Int64]()
+		var removeCachedFileThrowableError: Error?
 		var getLocalCachedFileInfoForThrowableError: Error?
 
 		func getLocalCachedFileInfo(for identifier: Int64) throws -> LocalCachedFileInfo? {
@@ -288,6 +457,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func removeCachedFile(for identifier: Int64) throws {
+			if let error = removeCachedFileThrowableError {
+				throw error
+			}
 			let localFileInfo = cachedLocalFileInfo[identifier]
 			cachedLocalFileInfo[identifier] = nil
 			removeCachedFile.append(identifier)
@@ -337,6 +509,20 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 			self.downloadFileReceivedOnTaskCreation = onTaskCreation
 			return try await response(cloudPath, localURL)
+		}
+
+		/// Behaves like a cloud provider, which ends a running download only when its `URLSessionTask` is cancelled.
+		func downloadUntilCancelled(_ urlSessionTask: URLSessionDownloadTask, started: XCTestExpectation) async throws -> CloudItemMetadata {
+			await self.downloadFileReceivedOnTaskCreation?(urlSessionTask)
+			started.fulfill()
+			let deadline = Date().addingTimeInterval(5.0)
+			while urlSessionTask.state == .suspended {
+				guard Date() < deadline else {
+					throw URLError(.timedOut)
+				}
+				try? await Task.sleep(for: .milliseconds(10))
+			}
+			throw CancellationError()
 		}
 
 		@concurrent
@@ -393,38 +579,87 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	class DeletionTaskManagerMock: DeletionTaskManager, @unchecked Sendable {
 		var deletionTasks = [Int64: DeletionTaskRecord]()
 		var associatedItemMetadata = [Int64: ItemMetadata]()
+		var createTaskThrowableError: Error?
+		/// Lets `finishDeletion` remove the rows below the item, as the real manager's cascade does.
+		var metadataManager: MetadataManagerMock?
+		/// Replaces the lookup of the item's own record, for a test that needs a record on an ancestor.
+		var hasPendingDeletionOnItemOrAncestorOfClosure: ((Int64) throws -> Bool)?
+		var finishDeletionThrowableError: Error?
+		var finishDeletionReceivedInvocations = [DeletionTaskRecord]()
 
-		func createTaskRecord(for item: ItemMetadata, cloudPath: CloudPath) throws -> DeletionTaskRecord {
-			let deletionTask = DeletionTaskRecord(correspondingItem: item.id!, cloudPath: cloudPath, parentID: item.parentID, itemType: item.type)
-			deletionTasks[item.id!] = deletionTask
-			associatedItemMetadata[item.id!] = item
-			return deletionTask
-		}
-
-		func getTaskRecord(for id: Int64) throws -> DeletionTaskRecord {
-			guard let record = deletionTasks[id] else {
-				throw DBManagerError.taskNotFound
+		func createTask(for item: ItemMetadata, cloudPath: CloudPath) throws -> DeletionTask {
+			if let error = createTaskThrowableError {
+				throw error
 			}
-			return record
+			let taskRecord = DeletionTaskRecord(correspondingItem: item.id!, cloudPath: cloudPath, parentID: item.parentID, itemType: item.type)
+			deletionTasks[item.id!] = taskRecord
+			associatedItemMetadata[item.id!] = item
+			return DeletionTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath)
 		}
+
+		func getAllTaskRecords() throws -> [DeletionTaskRecord] {
+			return Array(deletionTasks.values)
+		}
+
+		func hasPendingDeletion(onItemOrAncestorOf id: Int64) throws -> Bool {
+			if let closure = hasPendingDeletionOnItemOrAncestorOfClosure {
+				return try closure(id)
+			}
+			return deletionTasks[id] != nil
+		}
+
+		/// Walks up from each record through `metadataManager`, so it finds a record below a child only when that is set.
+		func getIDsOfChildrenHoldingAPendingDeletion(inFolder parentID: Int64) throws -> Set<Int64> {
+			var childIDs = Set<Int64>()
+			for recordItemID in deletionTasks.keys {
+				var currentID = recordItemID
+				var visitedIDs = Set<Int64>()
+				while visitedIDs.insert(currentID).inserted, let metadata = metadataManager?.cachedMetadata[currentID] ?? associatedItemMetadata[currentID], metadata.parentID != currentID {
+					if metadata.parentID == parentID {
+						childIDs.insert(currentID)
+						break
+					}
+					currentID = metadata.parentID
+				}
+			}
+			return childIDs
+		}
+
+		func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> [Int64]? {
+			if let error = finishDeletionThrowableError {
+				throw error
+			}
+			finishDeletionReceivedInvocations.append(taskRecord)
+			guard deletionTasks[taskRecord.correspondingItem] == taskRecord else {
+				return nil
+			}
+			deletionTasks[taskRecord.correspondingItem] = nil
+			guard let metadataManager = metadataManager, let itemMetadata = metadataManager.cachedMetadata[taskRecord.correspondingItem] else {
+				return [taskRecord.correspondingItem]
+			}
+			let descendants = itemMetadata.type == .folder ? try metadataManager.getAllCachedMetadata(inside: itemMetadata) : []
+			let removedIDs = ([itemMetadata] + descendants).map { $0.id! }
+			for removedID in removedIDs {
+				metadataManager.cachedMetadata[removedID] = nil
+			}
+			return removedIDs
+		}
+
+		var removedTaskRecords = [DeletionTaskRecord]()
 
 		func removeTaskRecord(_ task: DeletionTaskRecord) throws {
-			throw MockError.notMocked
+			deletionTasks[task.correspondingItem] = nil
+			removedTaskRecords.append(task)
 		}
 
-		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [DeletionTaskRecord] {
-			var result = [DeletionTaskRecord]()
-			for deletionTask in deletionTasks.values where deletionTask.parentID == parentID {
-				result.append(deletionTask)
+		func getConfirmationTask(for taskRecord: DeletionTaskRecord) throws -> DeletionTask? {
+			guard deletionTasks[taskRecord.correspondingItem] == taskRecord else {
+				return nil
 			}
-			return result
-		}
-
-		func getTask(for deletionTask: DeletionTaskRecord) throws -> DeletionTask {
-			guard let itemMetadata = associatedItemMetadata[deletionTask.correspondingItem] else {
+			guard let itemMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
 				throw DBManagerError.missingItemMetadata
 			}
-			return DeletionTask(taskRecord: deletionTask, itemMetadata: itemMetadata, cloudPath: deletionTask.cloudPath)
+			return DeletionTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: taskRecord.cloudPath, confirmsAbsenceOnly: true)
 		}
 	}
 
@@ -432,24 +667,48 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	class ReparentTaskManagerMock: ReparentTaskManager, @unchecked Sendable {
 		var associatedItemMetadata = [Int64: ItemMetadata]()
 		var reparentTasks = [Int64: ReparentTaskRecord]()
-		var removedReparentTasks = [ReparentTaskRecord]()
+		var finishMoveReceivedInvocations = [ReparentTaskRecord]()
+		/// Lets `admitMove` write the moved row, as the real manager does in the same write.
+		var metadataManager: MetadataManagerMock?
+		var admitMoveThrowableError: Error?
 
-		func createTaskRecord(for itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64) throws -> ReparentTaskRecord {
+		/// Moves the passed instance, which is the paired metadata mock's row, so that tests see the move on the row they seeded.
+		func admitMove(_ itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64, newName: String) throws -> ReparentTask {
+			if let error = admitMoveThrowableError {
+				throw error
+			}
 			let taskRecord = ReparentTaskRecord(correspondingItem: itemMetadata.id!, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: newParentID)
 			reparentTasks[itemMetadata.id!] = taskRecord
 			associatedItemMetadata[itemMetadata.id!] = itemMetadata
-			return taskRecord
-		}
-
-		func renameItemAndUpdateReparentTask(itemMetadata: ItemMetadata, newName: String, targetCloudPath: CloudPath, reparentRecord: ReparentTaskRecord) throws -> ReparentTaskRecord {
 			itemMetadata.name = newName
-			let refreshed = ReparentTaskRecord(correspondingItem: reparentRecord.correspondingItem, sourceCloudPath: reparentRecord.sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: reparentRecord.oldParentID, newParentID: reparentRecord.newParentID)
-			reparentTasks[reparentRecord.correspondingItem] = refreshed
-			return refreshed
+			itemMetadata.parentID = newParentID
+			itemMetadata.statusCode = .isUploading
+			try metadataManager?.updateMetadata(itemMetadata)
+			return ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
 		}
 
-		func removeTaskRecord(_ task: ReparentTaskRecord) throws {
-			removedReparentTasks.append(task)
+		/// Hands back a copy, as the real manager decodes a fresh row, so that a test fails when an executor returns the task's captured metadata.
+		/// Always sets `.isUploaded`, because the mock cannot see upload records. The GRDB tests cover the status rule.
+		func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
+			finishMoveReceivedInvocations.append(taskRecord)
+			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let storedMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
+				return nil
+			}
+			let itemMetadata = ItemMetadata(id: storedMetadata.id, name: taskRecord.targetCloudPath.lastPathComponent, type: storedMetadata.type, size: storedMetadata.size, parentID: taskRecord.newParentID, lastModifiedDate: storedMetadata.lastModifiedDate, statusCode: .isUploaded, isPlaceholderItem: storedMetadata.isPlaceholderItem, isCandidateForCacheCleanup: false, favoriteRank: storedMetadata.favoriteRank, tagData: storedMetadata.tagData, lastEnumeratedAt: storedMetadata.lastEnumeratedAt)
+			associatedItemMetadata[taskRecord.correspondingItem] = itemMetadata
+			reparentTasks[taskRecord.correspondingItem] = nil
+			return itemMetadata
+		}
+
+		func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
+			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let itemMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
+				return nil
+			}
+			itemMetadata.name = taskRecord.sourceCloudPath.lastPathComponent
+			itemMetadata.parentID = taskRecord.oldParentID
+			itemMetadata.statusCode = .isUploaded
+			reparentTasks[taskRecord.correspondingItem] = nil
+			return itemMetadata
 		}
 
 		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord] {
@@ -467,13 +726,6 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 			return result
 		}
-
-		func getTask(for reparentTask: ReparentTaskRecord) throws -> ReparentTask {
-			guard let itemMetadata = associatedItemMetadata[reparentTask.correspondingItem] else {
-				throw DBManagerError.missingItemMetadata
-			}
-			return ReparentTask(taskRecord: reparentTask, itemMetadata: itemMetadata, cloudPath: reparentTask.sourceCloudPath)
-		}
 	}
 
 	/// @unchecked Sendable: test double, never touched concurrently
@@ -481,12 +733,16 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removedTaskRecords = [ItemEnumerationTaskRecord]()
 		var createdTasks = [ItemEnumerationTask]()
 
-		var itemMetadataManager: ItemMetadataManager?
+		let itemMetadataManager: ItemMetadataManager
 		var stubCloudPath: CloudPath?
+
+		init(itemMetadataManager: ItemMetadataManager) {
+			self.itemMetadataManager = itemMetadataManager
+		}
 
 		func createTask(for item: ItemMetadata, pageToken: String?) throws -> ItemEnumerationTask {
 			let taskRecord = ItemEnumerationTaskRecord(correspondingItem: item.id!, pageToken: pageToken)
-			let cloudPath = try stubCloudPath ?? itemMetadataManager?.getCloudPath(for: item.id!) ?? CloudPath("/")
+			let cloudPath = try stubCloudPath ?? itemMetadataManager.getCloudPath(for: item.id!)
 			let task = ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath)
 			createdTasks.append(task)
 			return task
@@ -502,18 +758,129 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removedTasks = [DownloadTaskRecord]()
 		var lastOnURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?
 
-		var itemMetadataManager: ItemMetadataManager?
+		let itemMetadataManager: ItemMetadataManager
 		var stubCloudPath: CloudPath?
+
+		init(itemMetadataManager: ItemMetadataManager) {
+			self.itemMetadataManager = itemMetadataManager
+		}
 
 		func createTask(for item: ItemMetadata, replaceExisting: Bool, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask {
 			lastOnURLSessionTaskCreation = onURLSessionTaskCreation
 			let taskRecord = DownloadTaskRecord(correspondingItem: item.id!, replaceExisting: replaceExisting, localURL: localURL)
-			let cloudPath = try stubCloudPath ?? itemMetadataManager?.getCloudPath(for: item.id!) ?? CloudPath("/")
+			let cloudPath = try stubCloudPath ?? itemMetadataManager.getCloudPath(for: item.id!)
 			return DownloadTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
 		}
 
 		func removeTaskRecord(_ task: DownloadTaskRecord) throws {
 			removedTasks.append(task)
+		}
+	}
+
+	/// @unchecked Sendable: all state is guarded by `lock`, because a provider call reads it concurrently
+	/// Keys entries by account and normalized vault path bytes, as `MoveLeftoverLockDBManager` does, so that an entry written under another binding stays invisible.
+	final class MoveLeftoverLockManagerMock: MoveLeftoverLockManager, @unchecked Sendable {
+		private let lock = NSLock()
+		private var storedEntries = [(key: MoveLeftoverLockKey, entry: MoveLeftoverLockEntry)]()
+		private var recordedCalls = [String]()
+		private var addEntryError: Error?
+		private var removeEntryError: Error?
+		private var entriesError: Error?
+		private var removeEntryHandler: (() -> Void)?
+
+		var storedOperationIDs: [String] {
+			lock.withLock { storedEntries.map(\.entry.operationID) }
+		}
+
+		/// The `addEntry` and `removeEntry` calls that didn't throw, in call order.
+		var calls: [String] {
+			lock.withLock { recordedCalls }
+		}
+
+		func failAddEntry(with error: Error) {
+			lock.withLock { addEntryError = error }
+		}
+
+		func failRemoveEntry(with error: Error) {
+			lock.withLock { removeEntryError = error }
+		}
+
+		/// Fails `entries` and `entriesWithReceipts`.
+		func failEntries(with error: Error?) {
+			lock.withLock { entriesError = error }
+		}
+
+		/// Runs `handler` after each successful `removeEntry`.
+		func onRemoveEntry(_ handler: @escaping () -> Void) {
+			lock.withLock { removeEntryHandler = handler }
+		}
+
+		/// Stores an entry with the receipt of `VaultProviderMock`, as a move's commit would.
+		@discardableResult
+		func seedEntry(receipt: Data = VaultProviderMock.encodedReceipt(), binding: MoveLeftoverLockBinding = CloudTaskExecutorTestCase.moveLeftoverLockBinding) -> String {
+			let operationID = UUID().uuidString
+			let key = MoveLeftoverLockKey(binding)
+			lock.withLock { storedEntries.append((key: key, entry: MoveLeftoverLockEntry(operationID: operationID, receipt: receipt))) }
+			return operationID
+		}
+
+		func addEntry(accountUID: String, vaultPath: CloudPath, receipt: Data) throws -> String {
+			try lock.withLock {
+				if let error = addEntryError {
+					throw error
+				}
+				recordedCalls.append("addEntry")
+				let operationID = UUID().uuidString
+				storedEntries.append((key: Self.key(accountUID: accountUID, vaultPath: vaultPath), entry: MoveLeftoverLockEntry(operationID: operationID, receipt: receipt)))
+				return operationID
+			}
+		}
+
+		func removeEntry(operationID: String, accountUID: String, vaultPath: CloudPath) throws {
+			let handler = try lock.withLock {
+				if let error = removeEntryError {
+					throw error
+				}
+				recordedCalls.append("removeEntry")
+				let key = Self.key(accountUID: accountUID, vaultPath: vaultPath)
+				storedEntries.removeAll { $0.key == key && $0.entry.operationID == operationID }
+				return removeEntryHandler
+			}
+			handler?()
+		}
+
+		func clearEntries() {
+			lock.withLock { storedEntries.removeAll() }
+		}
+
+		func entries(accountUID: String, vaultPath: CloudPath) throws -> [String] {
+			try entriesWithReceipts(accountUID: accountUID, vaultPath: vaultPath).map(\.operationID)
+		}
+
+		func entriesWithReceipts(accountUID: String, vaultPath: CloudPath) throws -> [MoveLeftoverLockEntry] {
+			try lock.withLock {
+				if let error = entriesError {
+					throw error
+				}
+				let key = Self.key(accountUID: accountUID, vaultPath: vaultPath)
+				return storedEntries.filter { $0.key == key }.map(\.entry)
+			}
+		}
+
+		func copyEntries(accountUID: String, from sourceVaultPath: CloudPath, to targetVaultPath: CloudPath) throws -> [String] {
+			throw MockError.notMocked
+		}
+
+		func removeEntries(_ operationIDs: [String], accountUID: String, vaultPath: CloudPath) throws {
+			throw MockError.notMocked
+		}
+
+		func removeAllEntries(accountUID: String, vaultPath: CloudPath) throws {
+			throw MockError.notMocked
+		}
+
+		private static func key(accountUID: String, vaultPath: CloudPath) -> MoveLeftoverLockKey {
+			return MoveLeftoverLockKey(MoveLeftoverLockBinding(accountUID: accountUID, vaultPath: vaultPath))
 		}
 	}
 

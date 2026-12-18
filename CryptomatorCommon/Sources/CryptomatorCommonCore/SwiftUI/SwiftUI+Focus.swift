@@ -18,4 +18,12 @@ public extension CaseIterable where Self: Equatable {
 		}
 		return all[next]
 	}
+
+	func next(where isIncluded: (Self) -> Bool) -> Self? {
+		var candidate = next()
+		while let field = candidate, !isIncluded(field) {
+			candidate = field.next()
+		}
+		return candidate
+	}
 }

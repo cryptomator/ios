@@ -3,12 +3,21 @@ fastlane_version("2.232.2")
 default_platform(:ios)
 
 PROJECT_PATH = "../Cryptomator.xcodeproj/project.xcproj"
+LANES_WITHOUT_APP_STORE_CONNECT = [:apply_config, :create_screenshots, :test]
 
 def marketing_version
   File.read(PROJECT_PATH)[/"MARKETING_VERSION": "([^"]+)"/, 1]
 end
 
 platform :ios do
+  before_all do |lane|
+    next if LANES_WITHOUT_APP_STORE_CONNECT.include?(lane)
+    ensure_env_vars(
+      env_vars: ['APP_STORE_CONNECT_API_KEY_ISSUER_ID', 'APP_STORE_CONNECT_API_KEY_KEY_FILEPATH', 'APP_STORE_CONNECT_API_KEY_KEY_ID']
+    )
+    app_store_connect_api_key
+  end
+
   desc "Sync certificates and provisioning profiles for all targets"
   desc "Requires --env to be set to 'freemium' or 'premium'"
   lane :sync_certificates do
@@ -48,18 +57,11 @@ platform :ios do
     scan
   end
 
-  desc "Submit a new beta build to TestFlight"
-  desc "Requires --env to be set to 'freemium' or 'premium'"
+  desc "Submit a new freemium and premium beta build to TestFlight"
   lane :beta do
-    ensure_env_vars(
-      env_vars: ['APP_GROUP', 'ASSETS_CAR_PATH', 'BUNDLE_IDENTIFIER', 'DISPLAY_NAME', 'ENCRYPTION_EXPORT_COMPLIANCE_CODE', 'KEYCHAIN_GROUP', 'METADATA_PATH']
-    )
-    apply_config
-    scan
-    gym
+    _beta(env_file: ".env.premium")
+    _beta(env_file: ".env.freemium")
     changelog = File.read("changelog.txt")
-    beta_app_description = File.read("beta_app_description.txt")
-    pilot(beta_app_feedback_email: "testflight@cryptomator.org", beta_app_description: beta_app_description, changelog: changelog, distribute_external: true, groups: ["External Testers"])
     version = marketing_version
     build = `git rev-list --count $(git rev-parse --abbrev-ref HEAD) | tr -d " \t\n\r"`
     slack(
@@ -69,6 +71,19 @@ platform :ios do
         "Changes" => changelog
       }
     )
+  end
+
+  private_lane :_beta do |options|
+    Dotenv.overload(options[:env_file])
+    ensure_env_vars(
+      env_vars: ['APP_GROUP', 'ASSETS_CAR_PATH', 'BUNDLE_IDENTIFIER', 'DISPLAY_NAME', 'ENCRYPTION_EXPORT_COMPLIANCE_CODE', 'KEYCHAIN_GROUP', 'METADATA_PATH']
+    )
+    apply_config
+    scan
+    gym
+    changelog = File.read("changelog.txt")
+    beta_app_description = File.read("beta_app_description.txt")
+    pilot(beta_app_feedback_email: "testflight@cryptomator.org", beta_app_description: beta_app_description, changelog: changelog, distribute_external: true, groups: ["External Testers"])
   end
 
   desc "Deploy a new freemium and premium version to the App Store"

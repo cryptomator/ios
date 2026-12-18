@@ -308,6 +308,130 @@ class DatabaseManagerTests: XCTestCase {
 		}
 	}
 
+	// MARK: Accounts per Cloud Service
+
+	func testHasAccountsCountsLocalFileSystemOnlyWhileAVaultUsesIt() throws {
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			let dbManager = DatabaseManager()
+			let iCloudDriveAccount = CloudProviderAccount(accountUID: "iCloud", cloudProviderType: .localFileSystem(type: .iCloudDrive))
+			try CloudProviderAccountDBManager().saveNewAccount(iCloudDriveAccount)
+			XCTAssertFalse(try dbManager.hasAccounts(for: .localFileSystem(type: .iCloudDrive)))
+
+			let vaultAccount = VaultAccount(vaultUID: "Vault1", delegateAccountUID: iCloudDriveAccount.accountUID, vaultPath: CloudPath("/Vault1"), vaultName: "Vault1")
+			try VaultAccountDBManager().saveNewAccount(vaultAccount)
+			XCTAssertTrue(try dbManager.hasAccounts(for: .localFileSystem(type: .iCloudDrive)))
+			XCTAssertFalse(try dbManager.hasAccounts(for: .localFileSystem(type: .custom)))
+
+			try VaultAccountDBManager().removeAccount(with: vaultAccount.vaultUID)
+			XCTAssertFalse(try dbManager.hasAccounts(for: .localFileSystem(type: .iCloudDrive)))
+		}
+	}
+
+	func testHasAccountsCountsWebDAVPresetAccount() throws {
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			let dbManager = DatabaseManager()
+			try CloudProviderAccountDBManager().saveNewAccount(CloudProviderAccount(accountUID: "nextcloud", cloudProviderType: .webDAV(type: .nextcloud)))
+			XCTAssertTrue(try dbManager.hasAccounts(for: .webDAV(type: .nextcloud)))
+			XCTAssertFalse(try dbManager.hasAccounts(for: .webDAV(type: .custom)))
+			XCTAssertFalse(try dbManager.hasAccounts(for: .webDAV(type: .ownCloud)))
+		}
+	}
+
+	// MARK: Moving Accounts
+
+	func testMoveAccountKeepsUIDAndVaultAndAppendsToNewType() throws {
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			let dbManager = DatabaseManager()
+			let cloudAccountManager = CloudProviderAccountDBManager()
+			for accountUID in ["webdav-1", "webdav-2", "webdav-3"] {
+				try cloudAccountManager.saveNewAccount(CloudProviderAccount(accountUID: accountUID, cloudProviderType: .webDAV(type: .custom)))
+			}
+			try cloudAccountManager.saveNewAccount(CloudProviderAccount(accountUID: "nextcloud-1", cloudProviderType: .webDAV(type: .nextcloud)))
+			try VaultAccountDBManager().saveNewAccount(VaultAccount(vaultUID: "Vault1", delegateAccountUID: "webdav-2", vaultPath: CloudPath("/Vault1"), vaultName: "Vault1"))
+
+			try cloudAccountManager.moveAccount(with: "webdav-2", to: .webDAV(type: .nextcloud))
+
+			XCTAssertEqual(.webDAV(type: .nextcloud), try cloudAccountManager.getAccount(for: "webdav-2").cloudProviderType)
+			XCTAssertEqual(["webdav-1", "webdav-3"], try dbManager.getAllAccounts(for: .webDAV(type: .custom)).map(\.accountUID))
+			XCTAssertEqual(["nextcloud-1", "webdav-2"], try dbManager.getAllAccounts(for: .webDAV(type: .nextcloud)).map(\.accountUID))
+			XCTAssertEqual("webdav-2", try VaultAccountDBManager().getAccount(with: "Vault1").delegateAccountUID)
+			try assertEachAccountHasOnePositionOfItsType()
+		}
+	}
+
+	func testMoveAccountIntoEmptyType() throws {
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			let dbManager = DatabaseManager()
+			let cloudAccountManager = CloudProviderAccountDBManager()
+			try cloudAccountManager.saveNewAccount(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .custom)))
+
+			try cloudAccountManager.moveAccount(with: "webdav-1", to: .webDAV(type: .koofr))
+
+			XCTAssert(try dbManager.getAllAccounts(for: .webDAV(type: .custom)).isEmpty)
+			let movedAccounts = try dbManager.getAllAccounts(for: .webDAV(type: .koofr))
+			XCTAssertEqual(["webdav-1"], movedAccounts.map(\.accountUID))
+			XCTAssertEqual([0], movedAccounts.map(\.listPosition))
+			try assertEachAccountHasOnePositionOfItsType()
+		}
+	}
+
+	func testMoveMissingAccountThrows() throws {
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			XCTAssertThrowsError(try CloudProviderAccountDBManager().moveAccount(with: "missing", to: .webDAV(type: .nextcloud))) { error in
+				XCTAssertEqual(.accountNotFoundError, error as? CloudProviderAccountError)
+			}
+		}
+	}
+
+	private func assertEachAccountHasOnePositionOfItsType(file: StaticString = #filePath, line: UInt = #line) throws {
+		let mismatches = try database.read { db in
+			try Int.fetchOne(db, sql: """
+			SELECT COUNT(*) FROM cloudProviderAccounts a
+			WHERE (SELECT COUNT(*) FROM accountListPosition p WHERE p.accountUID = a.accountUID AND p.cloudProviderType = a.cloudProviderType) != 1
+			""")
+		}
+		XCTAssertEqual(0, mismatches, file: file, line: line)
+	}
+
+	func testObserveVaultAccountsNotifiesOnMovedDelegateAccount() async throws {
+		try await withDependencies {
+			$0.database = database
+		} operation: {
+			let dbManager = DatabaseManager()
+			let cloudAccountManager = CloudProviderAccountDBManager()
+			try cloudAccountManager.saveNewAccount(CloudProviderAccount(accountUID: "webdav-1", cloudProviderType: .webDAV(type: .custom)))
+			try VaultAccountDBManager().saveNewAccount(VaultAccount(vaultUID: "Vault1", delegateAccountUID: "webdav-1", vaultPath: CloudPath("/Vault1"), vaultName: "Vault1"))
+
+			let accountMoved = XCTestExpectation()
+			var changeCount = 0
+			let observation = dbManager.observeVaultAccounts(onError: { error in
+				XCTFail("Observation failed with error: \(error)")
+			}, onChange: { _ in
+				changeCount += 1
+				if changeCount == 2 {
+					accountMoved.fulfill()
+				}
+			})
+			defer {
+				observation.cancel()
+			}
+
+			try cloudAccountManager.moveAccount(with: "webdav-1", to: .webDAV(type: .nextcloud))
+
+			await self.fulfillment(of: [accountMoved], timeout: 5.0)
+		}
+	}
+
 	// MARK: CloudProviderAccount Observation
 
 	func testObserveCloudProviderAccountsNotifiesOnS3DisplayNameChange() async throws {
