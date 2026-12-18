@@ -69,9 +69,7 @@ Requires --env to be set to 'freemium' or 'premium'
 [bundle exec] fastlane ios beta
 ```
 
-Submit a new beta build to TestFlight
-
-Requires --env to be set to 'freemium' or 'premium'
+Submit a new freemium and premium beta build to TestFlight
 
 ### ios app_store
 
