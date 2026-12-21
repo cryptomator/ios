@@ -383,6 +383,8 @@
 "webDAVAuthentication.contract" = "Contrato";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Se a autenticação em duas etapas estiver ativada, crie uma senha para o aplicativo e use-a ao invés da senha da sua conta.";
 "webDAVAuthentication.hint.disroot" = "Use seu nome de usuário do Desroot ou seu endereço de e-mail se você usar seu próprio domínio. Se a autenticação em duas etapas estiver ativada, crie uma senha para o aplicativo e use-a ao invés da senha da sua conta.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "Se a autenticação de dois fatores estiver ativada, adicione dois pontos e o código único atual à sua senha, por exemplo, senha:123456. O código é válido por 30 minutos.";
+"webDAVAuthentication.hint.hiDriveStrato" = "Se a autenticação de dois fatores estiver ativada, adicione dois pontos e o código único atual à sua senha, por exemplo, senha:123456. O código é válido por 60 minutos de inatividade.";
 "webDAVAuthentication.hint.koofr" = "Crie uma senha do aplicativo na sua conta Koofr e use-a ao invés da senha da sua conta.";
 "webDAVAuthentication.hint.magentaCloud" = "Crie uma senha do protocolo WebDAV nas configurações do MagentaCLOUD e use-a ao invés da senha da sua conta.";
 "webDAVAuthentication.httpConnection.alert.title" = "Usar HTTPS?";
