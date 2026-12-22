@@ -20,5 +20,8 @@
 "common.button.ok" = "හරි";
 "common.button.register" = "ලියාපදිංචි වන්න";
 "fileProvider.error.unlockButton" = "අගුළුහරින්න";
+"recoveryKey.button.show" = "පෙන්වන්න";
+"recoveryKey.button.copy" = "පිටපත් කරන්න";
+"recoveryKey.button.print" = "මුද්‍රණය කරන්න";
 
 "unlockVault.button.unlock" = "අගුළුහරින්න";
