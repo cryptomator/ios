@@ -52,7 +52,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Gib ein neues Passwort ein.";
 "addVault.createNewVault.password.confirmPassword.header" = "Bestätige das neue Passwort.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Passwort bestätigen?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "WICHTIG: Falls du dein Passwort vergisst, können deine Daten nicht wiederhergestellt werden.";
 "addVault.createNewVault.password.error.emptyPassword" = "Passwort darf nicht leer sein.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Passwörter stimmen nicht überein.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Passwort muss mindestens 8 Zeichen enthalten.";
@@ -249,6 +248,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Um zukünftige Abonnementgebühren zu vermeiden, kündige bitte dein Jahresabonnement.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement verwalten";
 
+"recoveryKey.title" = "Recovery Key";
+"recoveryKey.button.show" = "Anzeigen";
+"recoveryKey.button.copy" = "Kopieren";
+"recoveryKey.button.print" = "Drucken";
+"recoveryKey.saveReminder.alert.continue" = "Weiter";
+
 "relinkVault.detectedVault.relink" = "Diesen Ordner verknüpfen";
 "relinkVault.detectedVault.text" = "Cryptomator hat den Tresor „%@“ erkannt.\nMöchtest du deinen Tresor mit diesem Ordner verknüpfen?";
 "relinkVault.error.differentVault" = "Der ausgewählte Ordner enthält einen anderen Tresor. Um ihn zu verwenden, entferne diesen Tresor aus der Tresorliste und füge den anderen Tresor hinzu.";
@@ -382,6 +387,7 @@
 "vaultDetail.button.renameVault" = "Umbenennen";
 "vaultDetail.button.shareVault" = "Tresor teilen";
 "vaultDetail.button.signInAgain" = "Erneut anmelden";
+"vaultDetail.button.showRecoveryKey" = "Wiederherstellungsschlüssel anzeigen";
 "vaultDetail.shareVault.footer" = "Arbeite mit Cryptomator Hub sicher mit deinem Team zusammen.";
 "vaultDetail.changePassword.footer" = "Wähle ein starkes Passwort für deinen Tresor, das nur du kennst, und bewahre es an einem sicheren Ort auf.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Wenn du %@ aktivierst, wird dein Tresor-Passwort im iOS-Schlüsselbund gespeichert.";
