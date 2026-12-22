@@ -411,6 +411,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Táto adresa nie je priečinok WebDAV. Skontrolujte adresu alebo vyberte svojho poskytovateľa zo služieb WebDAV v zozname cloudových služieb.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Ak je povolené dvojfaktorové overenie, vytvorte heslo aplikácie a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.disroot" = "Použite svoje používateľské meno Disroot alebo svoju e-mailovú adresu, ak používate vlastnú doménu. Ak je povolené dvojfaktorové overenie, vytvorte si heslo aplikácie a používajte ho namiesto hesla k účtu.";
+"webDAVAuthentication.hint.fastmail" = "Použite e-mailovú adresu, s ktorou ste sa zaregistrovali. Vytvorte si heslo aplikácie s prístupom k súborom (WebDAV) vo svojom účte Fastmail a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu dvojbodku a aktuálny jednorazový kód, napr. heslo: 123456. Kód je platný 30 minút.";
 "webDAVAuthentication.hint.hiDriveStrato" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu dvojbodku a aktuálny jednorazový kód, napr. heslo: 123456. Platnosť kódu vyprší po 60 minútach nečinnosti.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive už neponúka WebDAV novým používateľom. Ak váš účet stále má prístup k WebDAV, použite ako heslo prístupový kľúč WebDAV z vášho účtu Icedrive.";
