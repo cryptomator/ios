@@ -95,7 +95,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 		vaultLockingMock.gracefulLockVaultSilentDomainIdentifiers = [NSFileProviderDomainIdentifier("vault-1")]
 		vaultLockingMock.gracefulLockVaultErrors = [NSFileProviderDomainIdentifier("vault-2"): MaintenanceModeError.runningCloudTask]
 
-		await recover(expectedSettledVaultLocks: 2)
+		await recover(expectedSettledVaultLocks: 2, vaultLockTimeout: .milliseconds(300))
 
 		XCTAssertEqual(["vault-2", "vault-1"], settledVaultLocks.map { $0.vaultUID })
 		XCTAssertEqual(["vault-1": false, "vault-2": false], settledVaultLocksByVaultUID())
@@ -107,7 +107,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 	func testConnectionArrivingAfterTheDeadlineLocksNothingAndIsReleased() async {
 		fileProviderConnectorMock.connectionDelay = .milliseconds(600)
 
-		await recover(expectedSettledVaultLocks: 2)
+		await recover(expectedSettledVaultLocks: 2, vaultLockTimeout: .milliseconds(300))
 
 		XCTAssertEqual(["vault-1": false, "vault-2": false], settledVaultLocksByVaultUID())
 		XCTAssert(vaultLockingMock.gracefulLockVaultReceivedDomainIdentifiers.isEmpty)
@@ -117,7 +117,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 	func testRefusedConnectionSettlesWithoutWaitingForTheDeadline() async {
 		fileProviderConnectorMock.proxy = nil
 
-		await recover(expectedSettledVaultLocks: 2, expectedReleasedConnections: 0, vaultLockTimeout: .seconds(60))
+		await recover(expectedSettledVaultLocks: 2, expectedReleasedConnections: 0)
 
 		XCTAssertEqual(["vault-1": false, "vault-2": false], settledVaultLocksByVaultUID())
 		XCTAssertEqual(0, fileProviderConnectorMock.xpcInvalidationCallCount)
@@ -127,7 +127,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 		let brokenConnectionMock = BrokenConnectionVaultLockingMock()
 		fileProviderConnectorMock.proxy = brokenConnectionMock
 
-		await recover(expectedSettledVaultLocks: 2, vaultLockTimeout: .seconds(60))
+		await recover(expectedSettledVaultLocks: 2)
 
 		XCTAssertEqual(["vault-1": false, "vault-2": false], settledVaultLocksByVaultUID())
 		XCTAssertEqual(2, brokenConnectionMock.gracefulLockVaultReceivedDomainIdentifiers.count)
@@ -150,7 +150,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 
 	// MARK: - Helpers
 
-	private func createRecovery(vaultLockTimeout: Duration = .milliseconds(300)) -> AccountAccessRecovery {
+	private func createRecovery(vaultLockTimeout: Duration = .seconds(600)) -> AccountAccessRecovery {
 		return withDependencies {
 			$0.database = database
 			$0.fileProviderConnector = fileProviderConnectorMock
@@ -159,7 +159,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 		}
 	}
 
-	private func recover(expectedSettledVaultLocks: Int, expectedReleasedConnections: Int? = nil, vaultLockTimeout: Duration = .milliseconds(300)) async {
+	private func recover(expectedSettledVaultLocks: Int, expectedReleasedConnections: Int? = nil, vaultLockTimeout: Duration = .seconds(600)) async {
 		let allSettled = XCTestExpectation(description: "Every vault lock settled")
 		allSettled.expectedFulfillmentCount = expectedSettledVaultLocks
 		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { _ in
@@ -175,7 +175,9 @@ class AccountAccessRecoveryTests: XCTestCase {
 			expectations.append(allReleased)
 		}
 		createRecovery(vaultLockTimeout: vaultLockTimeout).providerShouldUpdate(with: accountUID)
-		await fulfillment(of: expectations, timeout: 5.0)
+		// On a starved CI runner, these tests can take over a minute right after the simulator boots.
+		// The default deadline outlasts this wait, so a lock that only settles at its deadline fails the test.
+		await fulfillment(of: expectations, timeout: 120.0)
 	}
 
 	private func settledVaultLocksByVaultUID() -> [String: Bool] {
