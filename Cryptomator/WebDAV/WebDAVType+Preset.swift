@@ -43,7 +43,12 @@ nonisolated extension WebDAVType {
 	private static let serverPlaceholder = "{server}"
 	private static let spaceIDPlaceholder = "{space-id}"
 	private static let variantPlaceholder = "{variant}"
-	private static let serverPathMarkers: Set<String> = ["remote.php", "index.php", "apps", "login", "seafdav"]
+	private static let endpointMarkers: Set<String> = ["remote.php", "index.php", "seafdav"]
+	/// The Nextcloud and ownCloud pages that may follow each segment. Not exhaustive: an unlisted name under `/apps` is taken for the server's installation path.
+	private static let browserPages: [String: Set<String>] = [
+		"apps": ["activity", "analytics", "bookmarks", "calendar", "collectives", "contacts", "cookbook", "cospend", "dashboard", "deck", "external", "files", "forms", "gallery", "mail", "maps", "memories", "music", "news", "notes", "onlyoffice", "passwords", "photos", "polls", "richdocuments", "spreed", "tables", "tasks"],
+		"login": ["challenge", "flow", "selectchallenge", "v2"]
+	]
 
 	static var presets: [WebDAVType] {
 		allCases.filter { $0 != .custom }.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
@@ -189,7 +194,7 @@ nonisolated extension WebDAVType {
 			throw WebDAVAuthenticationError.invalidInput
 		}
 		if requiresServer {
-			url = try url.replacingOccurrences(of: Self.serverPlaceholder, with: Self.serverURL(from: server))
+			url = try url.replacingOccurrences(of: Self.serverPlaceholder, with: serverURL(from: server))
 		}
 		if requiresSpaceID {
 			url = try url.replacingOccurrences(of: Self.spaceIDPlaceholder, with: Self.encodedSpaceID(from: spaceID))
@@ -215,15 +220,15 @@ nonisolated extension WebDAVType {
 	}
 
 	/**
-	 Returns the server's base URL, adding `https://` when the input has no scheme. A pasted WebDAV or browser path is cut before its first `serverPathMarkers` segment, along with the query and fragment. A query or fragment without such a path is rejected.
+	 Returns the server's base URL, adding `https://` when the input has no scheme. A pasted WebDAV or browser path that `pastedPathIndex` recognizes is cut, along with the query and fragment. A query or fragment without such a path is rejected.
 	 */
-	private static func serverURL(from server: String) throws -> String {
+	private func serverURL(from server: String) throws -> String {
 		guard var components = URLComponents(serverAddress: server) else {
 			throw WebDAVAuthenticationError.invalidServerAddress
 		}
 		var segments = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-		if let markerIndex = segments.firstIndex(where: isServerPathMarker) {
-			segments = Array(segments[..<markerIndex])
+		if let pastedPathIndex = pastedPathIndex(in: segments.map(Self.decodedSegment)) {
+			segments = Array(segments[..<pastedPathIndex])
 			components.percentEncodedQuery = nil
 			components.percentEncodedFragment = nil
 		} else if components.percentEncodedQuery != nil || components.percentEncodedFragment != nil {
@@ -236,9 +241,35 @@ nonisolated extension WebDAVType {
 		return serverURL
 	}
 
+	/// The server itself may be installed under `/apps` or `/login`, so such a segment only starts a browser page if a known page follows, or if `login` is the last segment. The last match wins, because the installation path comes before the page.
+	private func pastedPathIndex(in segments: [String]) -> Int? {
+		if let endpointIndex = segments.firstIndex(where: Self.endpointMarkers.contains) {
+			return endpointIndex
+		}
+		let browserPageIndex = segments.indices.last { index in
+			guard let pages = Self.browserPages[segments[index]] else {
+				return false
+			}
+			guard index + 1 < segments.endIndex else {
+				return segments[index] == "login"
+			}
+			return pages.contains(segments[index + 1])
+		}
+		guard let browserPageIndex else {
+			return nil
+		}
+		let isSeafileLogin = self == .seafile && segments[browserPageIndex] == "login" && segments[..<browserPageIndex].last == "accounts"
+		return isSeafileLogin ? browserPageIndex - 1 : browserPageIndex
+	}
+
+	/// Deliberately looser than `pastedPathIndex`: the server's base may end before this segment, but the caller has to verify that it does.
 	static func isServerPathMarker(_ percentEncodedSegment: some StringProtocol) -> Bool {
-		let segment = String(percentEncodedSegment)
-		return serverPathMarkers.contains(segment.removingPercentEncoding ?? segment)
+		let segment = decodedSegment(String(percentEncodedSegment))
+		return endpointMarkers.contains(segment) || browserPages[segment] != nil
+	}
+
+	private static func decodedSegment(_ percentEncodedSegment: String) -> String {
+		percentEncodedSegment.removingPercentEncoding ?? percentEncodedSegment
 	}
 
 	private static func encodedSpaceID(from spaceID: String) throws -> String {

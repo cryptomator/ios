@@ -86,11 +86,27 @@ class WebDAVTypePresetTests: XCTestCase {
 		XCTAssertEqual("https://host/cloud/remote.php/webdav", try compose(.nextcloud, server: "https://host/cloud/%6Cogin?next=1"))
 	}
 
+	func testComposeURLKeepsSubPathUnderAppsOrLogin() throws {
+		for path in ["/apps/nextcloud", "/login/nextcloud", "/apps"] {
+			for pastedPath in ["", "/", "/remote.php/webdav", "/remote.php/dav/files/user/", "/index.php/apps/files/?dir=/", "/apps/files/files/4?dir=/", "/apps/dashboard/", "/apps/deck/#/board/3", "/login", "/login?redirect_url=/apps/files", "/login/challenge/totp"] {
+				XCTAssertEqual("https://example.org\(path)/remote.php/webdav", try compose(.nextcloud, server: "https://example.org\(path)\(pastedPath)"), "\(path)\(pastedPath)")
+			}
+		}
+		XCTAssertEqual("https://example.org/apps/seafile/seafdav", try compose(.seafile, server: "https://example.org/apps/seafile/seafdav"))
+	}
+
+	func testComposeURLCutsSeafileLoginPage() throws {
+		XCTAssertEqual("https://cloud.example.org/seafdav", try compose(.seafile, server: "https://cloud.example.org/accounts/login/?next=/"))
+		XCTAssertEqual("https://cloud.example.org/apps/seafile/seafdav", try compose(.seafile, server: "https://cloud.example.org/apps/seafile/accounts/login"))
+		XCTAssertEqual("https://example.org/accounts/remote.php/webdav", try compose(.nextcloud, server: "https://example.org/accounts/login"))
+	}
+
 	func testComposeURLRejectsQueryWithoutMarkerSegment() {
 		XCTAssertThrowsError(try compose(.nextcloud, server: "https://host/nextcloud?next=/remote.php/webdav")) { error in
 			XCTAssertEqual(.invalidServerAddress, error as? WebDAVAuthenticationError)
 		}
 		XCTAssertThrowsError(try compose(.nextcloud, server: "https://host/#files"))
+		XCTAssertThrowsError(try compose(.nextcloud, server: "https://host/apps/nextcloud/?dir=/"))
 	}
 
 	func testComposeURLKeepsIPv6HostAndPort() throws {
