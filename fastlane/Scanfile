@@ -2,6 +2,7 @@
 workspace("Cryptomator.xcodeproj/project.xcworkspace")
 scheme("AllTests")
 device("iPhone 18 Pro")
-clean(true)
+collect_test_diagnostics("never")
+xcargs(ENV["XCARGS"])
 output_types("html")
 skip_slack(true)

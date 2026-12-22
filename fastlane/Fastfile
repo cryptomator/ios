@@ -79,7 +79,7 @@ platform :ios do
       env_vars: ['APP_GROUP', 'ASSETS_CAR_PATH', 'BUNDLE_IDENTIFIER', 'DISPLAY_NAME', 'ENCRYPTION_EXPORT_COMPLIANCE_CODE', 'KEYCHAIN_GROUP', 'METADATA_PATH']
     )
     apply_config
-    scan
+    scan(clean: true)
     gym
     changelog = File.read("changelog.txt")
     beta_app_description = File.read("beta_app_description.txt")
@@ -108,7 +108,7 @@ platform :ios do
       env_vars: ['APP_GROUP', 'ASSETS_CAR_PATH', 'BUNDLE_IDENTIFIER', 'DISPLAY_NAME', 'ENCRYPTION_EXPORT_COMPLIANCE_CODE', 'KEYCHAIN_GROUP', 'METADATA_PATH']
     )
     apply_config
-    scan
+    scan(clean: true)
     gym
     deliver(skip_screenshots: true, submit_for_review: true, force: true)
   end
