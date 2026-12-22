@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Vnesite novo geslo.";
 "addVault.createNewVault.password.confirmPassword.header" = "Potrdite novo geslo.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potrditev gesla?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "POMEMBNO: Če pozabite geslo, ni nobene možnosti za obnovitev vaših podatkov.";
 "addVault.createNewVault.password.error.emptyPassword" = "Geslo ne sme biti prazno.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Gesli se ne ujemata.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Geslo mora vsebovati vsaj 8 znakov.";
@@ -183,6 +182,10 @@
 "purchase.title" = "Odkleni polno različico";
 "purchase.unlockedFullVersion.message" = "Sedaj lahko uporabljate polno različico Cryptomatorja. Veselo šifriranje!";
 "purchase.unlockedFullVersion.title" = "Hvala Vam";
+"recoveryKey.button.show" = "Prikaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Natisni";
+"recoveryKey.saveReminder.alert.continue" = "Nadaljuj";
 
 "settings.title" = "Nastavitve";
 "settings.aboutCryptomator" = "O aplikaciji Cryptomator";
