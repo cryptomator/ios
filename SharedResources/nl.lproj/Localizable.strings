@@ -52,6 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Voer een nieuw wachtwoord in.";
 "addVault.createNewVault.password.confirmPassword.header" = "Bevestig het nieuwe wachtwoord.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Bevestig Wachtwoord?";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "BELANGRIJK: Als je je wachtwoord vergeet, kun je je gegevens alleen met je herstelsleutel herstellen.";
 "addVault.createNewVault.password.error.emptyPassword" = "Wachtwoord mag niet leeg zijn.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Wachtwoorden komen niet overeen.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Het wachtwoord moet minstens 8 karakters bevatten.";
@@ -121,6 +122,7 @@
 "fileProvider.error.hubVaultFolderNotFound.text" = "De map van je Hub kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de kluis lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
 "fileProvider.error.moveIntoOwnSubfolder" = "Een map kan niet naar zichzelf of naar een van zijn submappen worden verplaatst.";
 "fileProvider.error.unlockButton" = "Ontgrendel";
+"fileProvider.error.vaultDatabase" = "De gegevens van deze kluis op dit apparaat konden niet worden geopend. Probeer het opnieuw.";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
 "fileProvider.fileImporting.error.missingPremium" = "Ontgrendel de volledige versie in de Cryptomator-app om schrijftoegang te krijgen tot uw kluizen.";
@@ -236,10 +238,20 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement beheren";
 
 "recoveryKey.title" = "Herstelsleutel";
+"recoveryKey.description" = "De volgende herstelsleutel kan worden gebruikt om de toegang tot \"%@\" te herstellen:";
+"recoveryKey.footer" = "Bewaar het ergens heel veilig, bijvoorbeeld in een wachtwoordmanager of geprint op papier. Als je je wachtwoord vergeet, gebruik dan deze sleutel in Cryptomator voor desktop om een nieuw wachtwoord in te stellen.";
+"recoveryKey.password.footer" = "Voer het wachtwoord voor \"%@\" in om de herstelsleutel weer te geven.";
+"recoveryKey.evaluatePolicy.reason" = "Toon je herstelsleutel";
 "recoveryKey.button.show" = "Toon";
 "recoveryKey.button.copy" = "Kopieer";
+"recoveryKey.button.copied" = "Gekopieerd";
 "recoveryKey.button.print" = "Afdrukken";
+"recoveryKey.copied.footer" = "De gekopieerde herstelsleutel wordt na 5 minuten uit het klembord verwijderd.";
+"recoveryKey.saveReminder.alert.title" = "Herstelsleutel opgeslagen?";
+"recoveryKey.saveReminder.alert.message" = "Je hebt je herstelsleutel niet gekopieerd of uitgeprint. Als je je wachtwoord vergeet, kun je zonder dat wachtwoord geen toegang meer krijgen tot je kluis.";
 "recoveryKey.saveReminder.alert.continue" = "Doorgaan";
+"recoveryKey.error.keyNotVerified" = "Cryptomator kon niet verifiëren of de herstelsleutel tot deze kluis behoort. De bestanden van de kluis kunnen beschadigd zijn of tot een andere kluis behoren.";
+"recoveryKey.printout.heading" = "Cryptomator Herstelsleutel\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "Koppel deze map";
 "relinkVault.detectedVault.text" = "Cryptomator detecteerde de kluis \"%@\".\nWil je jouw kluis koppelen aan deze map?";
@@ -320,6 +332,7 @@
 "s3Authentication.error.invalidAccountID" = "Het account-ID is ongeldig.";
 "s3Authentication.error.invalidRegion" = "De regio is ongeldig.";
 "s3Authentication.error.invalidEndpointName" = "De eindpunt naam is ongeldig.";
+"s3Authentication.error.serverUnreachable" = "De server kon niet worden bereikt. Controleer het serveradres en je internetverbinding.";
 "s3Authentication.hint.akamai" = "Je vindt de eindpuntnaam in de details van je bucket, vóór .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Maak een applicatiesleutel aan en gebruik de keyID als toegangssleutel en de applicationKey als geheime sleutel. De masterapplicatiesleutel werkt niet.";
 "s3Authentication.hint.cloudflareR2" = "Maak een R2 API-token aan om de toegangssleutel en geheime sleutel te krijgen. Buckets met een jurisdictie hebben in plaats daarvan een S3-verbinding nodig.";
@@ -389,6 +402,7 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "De kluis is verplaatst, maar sommige bestanden konden niet worden verwijderd uit \"%@\". Je kunt die map in je cloudopslag verwijderen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator heeft een bestaande kluis gedetecteerd op deze locatie.\nOm uw kluis te verplaatsen, ga terug en kies een andere map.";
 "vaultDetail.moveVault.progress" = "Verplaatsen…";
+"vaultDetail.recoveryKey.footer" = "Als je je wachtwoord vergeet, is een herstelsleutel de enige manier om weer toegang te krijgen tot je kluis.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator verloor de toegang tot de kluismap, bijvoorbeeld na het installeren van een nieuwe iPhone. Zoek de kluismap om weer toegang te krijgen tot je kluis.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Zoek de kluismap om weer toegang te krijgen tot uw kluis.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Om weer toegang te krijgen tot deze Hub kluis, verwijder deze uit de lijst en voeg deze opnieuw toe vanaf de nieuwe locatie.";
