@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Introduceți o parolă nouă.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirmați noua parolă.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmați parola?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANT: Dacă vă uitați parola, nu există nicio modalitate de a vă recupera datele.";
 "addVault.createNewVault.password.error.emptyPassword" = "Parola nu poate fi goală.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Parolele nu se potrivesc.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Parola trebuie să conțină cel puțin 8 caractere.";
@@ -185,6 +184,10 @@
 "purchase.unlockedFullVersion.message" = "Acum poți folosi versiunea completă a Criptomatorului. Criptare fericită!";
 "purchase.unlockedFullVersion.title" = "Vă mulțumim!";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Administrați-vă abonamentul";
+"recoveryKey.button.show" = "Afișează";
+"recoveryKey.button.copy" = "Copiază";
+"recoveryKey.button.print" = "Tipărește";
+"recoveryKey.saveReminder.alert.continue" = "Continuați";
 
 "settings.title" = "Setări";
 "settings.aboutCryptomator" = "Despre Cryptomator";
@@ -267,6 +270,7 @@
 "vaultDetail.button.removeVault" = "Eliminați din lista de seifuri";
 "vaultDetail.button.renameVault" = "Redenumește";
 "vaultDetail.button.shareVault" = "Partajare seif";
+"vaultDetail.button.showRecoveryKey" = "Arată cheia de recuperare";
 "vaultDetail.changePassword.footer" = "Alegeți o parolă puternică pentru seiful dvs., pe care doar dvs. o cunoașteți și păstrați-o într-un loc sigur.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Dacă activați %@, parola de seif va fi stocată în iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Parola dvs. de seif va fi necesară doar dacă autentificarea %@ eșuează.";
