@@ -92,6 +92,11 @@ public enum JWEHelper {
 
 public extension P384.KeyAgreement.PrivateKey {
 	init(pkcs8DerRepresentation: Data) throws {
+		if pkcs8DerRepresentation.hasP384PKCS8Header, let privateKey = try? Self(derRepresentation: pkcs8DerRepresentation) {
+			self = privateKey
+			return
+		}
+		// CryptoKit refuses a private number with an extra leading zero, which SwiftECC imports.
 		let privateKey = try ECPrivateKey(der: Array(pkcs8DerRepresentation), pkcs8: true)
 		try self.init(derRepresentation: privateKey.der)
 	}
@@ -99,5 +104,15 @@ public extension P384.KeyAgreement.PrivateKey {
 	func derPkcs8() throws -> Data {
 		let privateKey = try ECPrivateKey(pem: pemRepresentation)
 		return Data(privateKey.derPkcs8)
+	}
+}
+
+private extension Data {
+	/// CryptoKit also accepts bare SEC1 keys, and PKCS #8 keys of any curve whose private number has 48 bytes. This check keeps both out of the direct import.
+	var hasP384PKCS8Header: Bool {
+		// Version 0, id-ecPublicKey, secp384r1
+		let header: [UInt8] = [0x02, 0x01, 0x00, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05, 0x2B, 0x81, 0x04, 0x00, 0x22]
+		// The outer sequence starts with its tag and a length of one or two bytes.
+		return dropFirst(2).starts(with: header) || dropFirst(3).starts(with: header)
 	}
 }
