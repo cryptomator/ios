@@ -1,6 +1,6 @@
 //
 //  WebDAVErrorLocalizationTests.swift
-//  CryptomatorCommonHostedTests
+//  CryptomatorTests
 //
 //  Created by Tobias Hagemann on 30.11.26.
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.

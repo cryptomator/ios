@@ -38,16 +38,6 @@
                ReferencedContainer = "container:Cryptomator.xcodeproj">
             </BuildableReference>
          </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4A51E5FB261C9A7000CC8C9B"
-               BuildableName = "CryptomatorCommonHostedTests.xctest"
-               BlueprintName = "CryptomatorCommonHostedTests"
-               ReferencedContainer = "container:Cryptomator.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

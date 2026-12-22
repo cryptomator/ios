@@ -1,6 +1,6 @@
 //
 //  CryptomatorAssetsTests.swift
-//  CryptomatorCommonHostedTests
+//  CryptomatorTests
 //
 //  Created by Tobias Hagemann on 03.12.26.
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.

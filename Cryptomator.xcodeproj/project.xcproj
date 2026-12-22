@@ -486,25 +486,6 @@
       ],
     }, {
       "kind": "group",
-      "path": "CryptomatorCommonHostedTests",
-      "children": [
-        { "path": "Info.plist" },
-        { "path": "CryptomatorAssetsTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-        { "path": "WebDAVErrorLocalizationTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-        {
-          "kind": "group",
-          "path": "Keychain",
-          "children": [
-            { "path": "CryptomatorKeychainTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-            { "path": "LegacyOAuthLoginKeychainTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-            { "path": "LocalFileSystemRelinkTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-            { "path": "VaultPasswordKeychainManagerTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-            { "path": "WebDAVKeychainTests.swift", "target-membership": [ "CryptomatorCommonHostedTests/compile-sources" ] },
-          ],
-        },
-      ],
-    }, {
-      "kind": "group",
       "path": "CryptomatorFileProvider",
       "children": [
         { "path": "CryptomatorFileProvider.h" },
@@ -870,6 +851,7 @@
         { "path": "CreateNewFolderViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewVaultPasswordViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewVaultPasswordViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "CryptomatorAssetsTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "DatabaseManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "FileProviderConnectorMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MockError.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -899,6 +881,7 @@
         { "path": "VaultDetailViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewModelMoveLeftoverTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVAuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "WebDAVErrorLocalizationTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVServerProductDetectorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVTypePresetTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         {
@@ -916,6 +899,16 @@
             { "path": "AddLocalVaultViewModelTestCase.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "CreateNewLocalVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "OpenExistingLocalVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+          ],
+        }, {
+          "kind": "group",
+          "path": "Keychain",
+          "children": [
+            { "path": "CryptomatorKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "LegacyOAuthLoginKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "LocalFileSystemRelinkTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "VaultPasswordKeychainManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "WebDAVKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
           ],
         }, {
           "kind": "group",
@@ -1024,7 +1017,6 @@
             "CryptomatorFileProviderTests/frameworks",
           ],
         },
-        { "path": "<PRODUCTS>/CryptomatorCommonHostedTests.xctest", "id": "4A51E5FC261C9A7000CC8C9B", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/Snapshots.xctest", "id": "4A136121276767D60077EB7F", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/CryptomatorIntents.appex", "id": "4AD3D7D4282EBDE7008188CD", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Cryptomator/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
@@ -1276,34 +1268,6 @@
           "@loader_path/Frameworks",
         ],
         "PRODUCT_BUNDLE_IDENTIFIER": "org.cryptomator.ios.tests",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
-        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Cryptomator.app/Cryptomator",
-      },
-    }, {
-      "name": "CryptomatorCommonHostedTests",
-      "id": "4A51E5FB261C9A7000CC8C9B",
-      "product": "Products/CryptomatorCommonHostedTests.xctest",
-      "product-type": "bundle.unit-test",
-      "test-host-target": "Cryptomator",
-      "dependencies": [
-        "Cryptomator",
-      ],
-      "build-phases": [
-        "compile-sources",
-        "frameworks",
-        "resources",
-      ],
-      "build-settings": {
-        "BUNDLE_LOADER": "$(TEST_HOST)",
-        "CODE_SIGN_STYLE": "Automatic",
-        "DEVELOPMENT_TEAM": "YZQJQUHA3L",
-        "INFOPLIST_FILE": "CryptomatorCommonHostedTests/Info.plist",
-        "LD_RUNPATH_SEARCH_PATHS": [
-          "$(inherited)",
-          "@executable_path/Frameworks",
-          "@loader_path/Frameworks",
-        ],
-        "PRODUCT_BUNDLE_IDENTIFIER": "org.cryptomator.ios.common-hostedtests",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Cryptomator.app/Cryptomator",
       },

@@ -27,7 +27,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 		try await super.setUp()
 		let masterkey = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64))
 		let masterkeyFileData = try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: 999, passphrase: "PW", pepper: [UInt8](), scryptCostParam: 2)
-		let vaultCacheMock = CryptomatorCommonCore.VaultCacheMock()
+		let vaultCacheMock = VaultCacheMock()
 		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = CachedVault(vaultUID: "Vault1", masterkeyFileData: masterkeyFileData, vaultConfigToken: nil, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
 		passwordManagerMock = CryptomatorCommonCore.VaultPasswordManagerMock()
 		passwordManagerMock.hasPasswordForVaultUIDReturnValue = false

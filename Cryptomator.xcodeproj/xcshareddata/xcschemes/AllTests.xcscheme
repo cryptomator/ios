@@ -42,20 +42,6 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4A51E5FB261C9A7000CC8C9B"
-               BuildableName = "CryptomatorCommonHostedTests.xctest"
-               BlueprintName = "CryptomatorCommonHostedTests"
-               ReferencedContainer = "container:Cryptomator.xcodeproj">
-            </BuildableReference>
-         </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "NO"
-            buildForProfiling = "NO"
-            buildForArchiving = "NO"
-            buildForAnalyzing = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
                BlueprintIdentifier = "4A2245CF24A5E16300DBA437"
                BuildableName = "CryptomatorFileProviderTests.xctest"
                BlueprintName = "CryptomatorFileProviderTests"
@@ -92,16 +78,6 @@
                BlueprintIdentifier = "4AE97DBC24572E4A00452814"
                BuildableName = "CryptomatorTests.xctest"
                BlueprintName = "CryptomatorTests"
-               ReferencedContainer = "container:Cryptomator.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4A51E5FB261C9A7000CC8C9B"
-               BuildableName = "CryptomatorCommonHostedTests.xctest"
-               BlueprintName = "CryptomatorCommonHostedTests"
                ReferencedContainer = "container:Cryptomator.xcodeproj">
             </BuildableReference>
          </TestableReference>

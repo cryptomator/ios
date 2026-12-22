@@ -47,9 +47,9 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4A51E5FB261C9A7000CC8C9B"
-               BuildableName = "CryptomatorCommonHostedTests.xctest"
-               BlueprintName = "CryptomatorCommonHostedTests"
+               BlueprintIdentifier = "4AE97DBC24572E4A00452814"
+               BuildableName = "CryptomatorTests.xctest"
+               BlueprintName = "CryptomatorTests"
                ReferencedContainer = "container:Cryptomator.xcodeproj">
             </BuildableReference>
          </TestableReference>

@@ -333,31 +333,6 @@ private final class VaultDBManagerMock: VaultDBManager, @unchecked Sendable {
 	}
 }
 
-/// @unchecked Sendable: test double, never touched concurrently
-final class VaultCacheMock: VaultCache, @unchecked Sendable {
-	var cachedVaults = [String: CachedVault]()
-	var invalidatedVaults = [String]()
-
-	func cache(_ entry: CachedVault) throws {
-		cachedVaults[entry.vaultUID] = entry
-	}
-
-	func getCachedVault(withVaultUID vaultUID: String) throws -> CachedVault {
-		guard let vault = cachedVaults[vaultUID] else {
-			throw VaultCacheError.vaultNotFound
-		}
-		return vault
-	}
-
-	func setMasterkeyFileData(_ data: Data, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws {
-		throw MockError.notMocked
-	}
-
-	func refreshVaultCache(for vault: VaultAccount, with provider: CloudProvider) async throws {
-		throw MockError.notMocked
-	}
-}
-
 class VaultLockingMock: VaultLocking {
 	var lockedVaults = [NSFileProviderDomainIdentifier]()
 	var unlockedVaults = [NSFileProviderDomainIdentifier]()

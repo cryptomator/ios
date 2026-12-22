@@ -21,7 +21,7 @@ class UnlockVaultViewModelTests: XCTestCase {
 	private var vaultAccount: VaultAccount!
 	private var masterkeyFileData: Data!
 
-	private var vaultCacheMock: CryptomatorCommonCore.VaultCacheMock!
+	private var vaultCacheMock: VaultCacheMock!
 	private var passwordManagerMock: CryptomatorCommonCore.VaultPasswordManagerMock!
 	private var providerManagerMock: CloudProviderManagerStub!
 	private var vaultAccountManagerMock: VaultAccountManagerStub!
@@ -36,7 +36,7 @@ class UnlockVaultViewModelTests: XCTestCase {
 		let masterkey = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64))
 		masterkeyFileData = try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: 8, passphrase: passphrase, pepper: [UInt8](), scryptCostParam: 2)
 
-		vaultCacheMock = CryptomatorCommonCore.VaultCacheMock()
+		vaultCacheMock = VaultCacheMock()
 		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: nil, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
 		passwordManagerMock = CryptomatorCommonCore.VaultPasswordManagerMock()
 		providerManagerMock = CloudProviderManagerStub()
