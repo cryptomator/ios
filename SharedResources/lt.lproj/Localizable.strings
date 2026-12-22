@@ -36,7 +36,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Įveskite naują slaptažodį.";
 "addVault.createNewVault.password.confirmPassword.header" = "Pakartokite naują slaptažodį.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Patvirtinti slaptažodį?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "SVARBU: Jei pamiršite slaptažodį, daugiau niekaip nebegalėsite atkurti savo duomenų.";
 "addVault.createNewVault.password.error.emptyPassword" = "Slaptažodis negali būti tuščias.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Slaptažodžiai nesutampa.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Slaptažodyje privalo būti bent 8 simboliai.";
@@ -69,6 +68,8 @@
 "purchase.footer.privacyPolicy" = "Privatumo politika";
 "purchase.readOnlyMode.alert.title" = "Tik skaitymo veiksena";
 "purchase.unlockedFullVersion.title" = "Ačiū";
+"recoveryKey.button.copy" = "Kopijuoti";
+"recoveryKey.button.print" = "Spausdinti";
 "settings.aboutCryptomator" = "Apie Cryptomator";
 "settings.aboutCryptomator.title" = "Versija %@ (%@)";
 "settings.cacheSize" = "Podėlio dydis";
