@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Skriv inn et nytt passord.";
 "addVault.createNewVault.password.confirmPassword.header" = "Bekreft det nye passordet.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Bekreft passord?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "VIKTIG: Hvis du glemmer passordet ditt, er det ikke mulig å gjenopprette dataene dine.";
 "addVault.createNewVault.password.error.emptyPassword" = "Du må angi et passord.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Passordene samsvarer ikke.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Passordet må inneholde minst 8 tegn.";
@@ -185,6 +184,10 @@
 "purchase.unlockedFullVersion.message" = "Du kan nå bruke fullversjonen av Cryptomator. God kryptering!";
 "purchase.unlockedFullVersion.title" = "Takk";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Administrer abonnement";
+"recoveryKey.button.show" = "Vis";
+"recoveryKey.button.copy" = "Kopier";
+"recoveryKey.button.print" = "Skriv ut";
+"recoveryKey.saveReminder.alert.continue" = "Fortsett";
 
 "settings.title" = "Innstillinger";
 "settings.aboutCryptomator" = "Om Cryptomator";
@@ -267,6 +270,7 @@
 "vaultDetail.button.removeVault" = "Fjern fra listen over hvelv";
 "vaultDetail.button.renameVault" = "Endre navn";
 "vaultDetail.button.shareVault" = "Del hvelv";
+"vaultDetail.button.showRecoveryKey" = "Vis gjenopprettingsnøkkel";
 "vaultDetail.changePassword.footer" = "Velg et sterkt passord for hvelvet ditt, som bare du vet. Lagre det på et trygt sted.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Hvis du aktiverer %@ vil hvelvet ditt bli lagret i iOS-nøkkelringen.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Passordet til hvelvet ditt vil kun være nødvendig hvis %@-autentiseringen feiler.";
