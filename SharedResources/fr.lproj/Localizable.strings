@@ -112,6 +112,7 @@
 "fileProvider.error.defaultLock.message" = "Pour accéder et afficher le contenu de votre coffre, il doit être déverrouillé.";
 "fileProvider.error.credentialMissing.text" = "Les identifiants pour le compte de votre coffre \"%@\" sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Modifier le compte\".";
 "fileProvider.error.unlockButton" = "Déverrouiller";
+"fileProvider.error.vaultDatabase" = "Les données de ce coffre sur cet appareil n'ont pas pu être ouvertes. Veuillez réessayer.";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
 "fileProvider.fileImporting.error.missingPremium" = "Débloquez la version complète dans l'application Cryptomator pour obtenir un accès en écriture à vos coffres.";
@@ -293,6 +294,7 @@
 "s3Authentication.error.invalidCredentials" = "Identifiants incorrects.";
 "s3Authentication.error.invalidEndpoint" = "La destination fournie ne correspond pas au format d'une URL.";
 "s3Authentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
+"s3Authentication.error.serverUnreachable" = "Le serveur n'a pas pu être atteint. Vérifiez l'adresse du serveur et votre connexion Internet.";
 
 "trialStatus.active" = "Actif";
 "trialStatus.expired" = "Expiré";
