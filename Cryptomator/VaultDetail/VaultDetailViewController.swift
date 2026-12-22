@@ -97,6 +97,8 @@ class VaultDetailViewController: BaseUITableViewController {
 			coordinator?.moveVault()
 		case .showChangeVaultPassword:
 			coordinator?.changeVaultPassword()
+		case .showRecoveryKey:
+			coordinator?.showRecoveryKey()
 		case let .showKeepUnlockedScreen(currentKeepUnlockedDuration):
 			coordinator?.showKeepUnlockedSettings(currentKeepUnlockedDuration: currentKeepUnlockedDuration)
 		case .shareVault:

@@ -7,14 +7,13 @@
 //
 
 import CryptomatorCloudAccessCore
-import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import XCTest
 @testable import Cryptomator
+@testable import CryptomatorCommonCore
 
 @MainActor
 class CreateNewVaultPasswordViewModelTests: XCTestCase {
-	private var vaultManagerMock: PasswordVaultManagerMock!
+	private var vaultManagerMock: CryptomatorCommonCore.VaultManagerMock!
 	private var viewModel: CreateNewVaultPasswordViewModel!
 	private let vaultPath = CloudPath("/Vault")
 	private let account = CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox)
@@ -22,7 +21,8 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
-		vaultManagerMock = PasswordVaultManagerMock()
+		vaultManagerMock = CryptomatorCommonCore.VaultManagerMock()
+		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReturnValue = "ad at assume"
 		viewModel = CreateNewVaultPasswordViewModel(vaultPath: vaultPath, account: account, vaultUID: vaultUID, vaultManager: vaultManagerMock)
 	}
 
@@ -31,9 +31,10 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 
 		setPassword(password)
 		setConfirmPassword(password)
-		try await viewModel.createNewVault()
-		XCTAssertEqual(1, vaultManagerMock.createdVaults.count)
-		let createdVault = try XCTUnwrap(vaultManagerMock.createdVaults.first)
+		let recoveryKey = try await viewModel.createNewVault()
+		XCTAssertEqual("ad at assume", recoveryKey)
+		XCTAssertEqual(1, vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCallsCount)
+		let createdVault = try XCTUnwrap(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReceivedArguments)
 		XCTAssertEqual(vaultUID, createdVault.vaultUID)
 		XCTAssertEqual("1", createdVault.delegateAccountUID)
 		XCTAssertEqual(vaultPath, createdVault.vaultPath)
@@ -53,7 +54,7 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 				return
 			}
 		}
-		XCTAssertEqual(0, vaultManagerMock.createdVaults.count)
+		XCTAssertFalse(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
 	}
 
 	// MARK: - validatePassword
@@ -80,7 +81,7 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 				XCTFail("Throws the wrong error: \(error)")
 				return
 			}
-			XCTAssertEqual(0, self.vaultManagerMock.createdVaults.count)
+			XCTAssertFalse(self.vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
 		}
 	}
 
@@ -94,7 +95,7 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 				XCTFail("Throws the wrong error: \(error)")
 				return
 			}
-			XCTAssertEqual(0, self.vaultManagerMock.createdVaults.count)
+			XCTAssertFalse(self.vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
 		}
 	}
 
@@ -110,7 +111,7 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 				XCTFail("Throws the wrong error: \(error)")
 				return
 			}
-			XCTAssertEqual(0, self.vaultManagerMock.createdVaults.count)
+			XCTAssertFalse(self.vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
 		}
 	}
 
@@ -129,100 +130,4 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 		}
 		confirmPasswordCellViewModel.input.value = password
 	}
-}
-
-/// @unchecked Sendable: test double, never touched concurrently
-private final class PasswordVaultManagerMock: VaultManager, @unchecked Sendable {
-	var createdVaults = [CreatedVault]()
-
-	func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws {
-		let vault = CreatedVault(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, password: password, storePasswordInKeychain: storePasswordInKeychain)
-		createdVaults.append(vault)
-	}
-
-	func getDecorator(forVaultUID vaultUID: String) throws -> CloudProvider {
-		throw MockError.notMocked
-	}
-
-	func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws {
-		throw MockError.notMocked
-	}
-
-	func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws {
-		throw MockError.notMocked
-	}
-
-	func manualUnlockVault(withUID vaultUID: String, kek: [UInt8]) throws -> CloudProvider {
-		throw MockError.notMocked
-	}
-
-	func removeVault(withUID vaultUID: String) throws -> Task<Void, Never> {
-		throw MockError.notMocked
-	}
-
-	func removeVaults(withUIDs vaultUIDs: [String]) async throws {
-		throw MockError.notMocked
-	}
-
-	func removeAllUnusedFileProviderDomains() async throws {
-		throw MockError.notMocked
-	}
-
-	func moveVault(account: VaultAccount, to targetVaultPath: CloudPath) async throws {
-		throw MockError.notMocked
-	}
-
-	func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		throw MockError.notMocked
-	}
-
-	func createVaultProvider(withUID vaultUID: String, masterkey: Masterkey) throws -> CloudProvider {
-		throw MockError.notMocked
-	}
-
-	func addExistingHubVault(_ vault: ExistingHubVault) async throws {
-		throw MockError.notMocked
-	}
-
-	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider {
-		throw MockError.notMocked
-	}
-
-	func moveLeftoverLockBinding(forVaultUID vaultUID: String) throws -> MoveLeftoverLockBinding? {
-		throw MockError.notMocked
-	}
-
-	func relinkNeed(forVaultUID vaultUID: String) -> VaultRelinkNeed? {
-		return nil
-	}
-
-	func checkRelinkTarget(forVaultUID vaultUID: String, provider: CloudProvider, vaultPath: CloudPath, localRootURL: URL?) async throws -> VaultRelinkTarget {
-		throw MockError.notMocked
-	}
-
-	func relinkCloudVault(account: VaultAccount, to targetVaultPath: CloudPath, validated: VaultRelinkTarget) async throws {
-		throw MockError.notMocked
-	}
-
-	func relinkLocalVault(account: VaultAccount, rootURL: URL, validated: VaultRelinkTarget) async throws {
-		throw MockError.notMocked
-	}
-
-	func providerShouldUpdate(forVaultUID vaultUID: String) {}
-
-	func credentialMissing(forVaultUID vaultUID: String) -> Bool {
-		return false
-	}
-
-	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
-		throw MockError.notMocked
-	}
-}
-
-private struct CreatedVault {
-	let vaultUID: String
-	let delegateAccountUID: String
-	let vaultPath: CloudPath
-	let password: String
-	let storePasswordInKeychain: Bool
 }

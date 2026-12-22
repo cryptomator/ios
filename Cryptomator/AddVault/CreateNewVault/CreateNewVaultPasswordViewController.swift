@@ -11,7 +11,7 @@ import CryptomatorCommonCore
 import UIKit
 
 class CreateNewVaultPasswordViewController: StaticUITableViewController<CreateNewVaultPasswordSection> {
-	weak var coordinator: (Coordinator & VaultInstalling)?
+	weak var coordinator: (Coordinator & VaultCreating)?
 	private let viewModel: CreateNewVaultPasswordViewModelProtocol
 	private var lastReturnButtonPressedSubscriber: AnyCancellable?
 
@@ -36,25 +36,13 @@ class CreateNewVaultPasswordViewController: StaticUITableViewController<CreateNe
 			coordinator?.handleError(error, for: self)
 			return
 		}
-		let alertController = UIAlertController(title: LocalizedString.getValue("addVault.createNewVault.password.confirmPassword.alert.title"), message: LocalizedString.getValue("addVault.createNewVault.password.confirmPassword.alert.message"), preferredStyle: .alert)
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.confirm"), style: .default) { _ in
-			self.userConfirmedPassword()
-		}
-
-		alertController.addAction(okAction)
-		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
-
-		present(alertController, animated: true, completion: nil)
-	}
-
-	private func userConfirmedPassword() {
 		let hud = ProgressHUD()
 		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.createNewVault.progress"), presentingViewController: self)
 		Task {
 			do {
-				try await viewModel.createNewVault()
+				let recoveryKey = try await viewModel.createNewVault()
 				await hud.transformToSelfDismissingSuccess()
-				coordinator?.showSuccessfullyAddedVault(withName: viewModel.vaultName, vaultUID: viewModel.vaultUID)
+				coordinator?.showRecoveryKey(recoveryKey, forVaultWithName: viewModel.vaultName, vaultUID: viewModel.vaultUID)
 			} catch {
 				await handleError(error, coordinator: coordinator, progressHUD: hud)
 			}

@@ -97,7 +97,7 @@ class CreateNewVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEditA
 	}
 }
 
-private class AuthenticatedCreateNewVaultCoordinator: FolderChoosing, VaultInstalling, Coordinator {
+private class AuthenticatedCreateNewVaultCoordinator: FolderChoosing, VaultCreating, Coordinator {
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: CreateNewVaultCoordinator?
@@ -158,9 +158,18 @@ private class AuthenticatedCreateNewVaultCoordinator: FolderChoosing, VaultInsta
 		}
 	}
 
-	// MARK: - VaultInstalling
+	// MARK: - VaultCreating
 
-	func showSuccessfullyAddedVault(withName name: String, vaultUID: String) {
+	func showRecoveryKey(_ recoveryKey: String, forVaultWithName name: String, vaultUID: String) {
+		let viewModel = RecoveryKeyViewModel(vaultName: name, recoveryKey: recoveryKey, doneButtonTitle: LocalizedString.getValue("common.button.next"), remindsToSave: true)
+		let recoveryKeyViewController = RecoveryKeyViewController(viewModel: viewModel) { [weak self] in
+			self?.showSuccessfullyAddedVault(withName: name, vaultUID: vaultUID)
+		}
+		// Remove the previous ViewControllers so that the user cannot navigate to the previous screens.
+		navigationController.setViewControllers([recoveryKeyViewController], animated: true)
+	}
+
+	private func showSuccessfullyAddedVault(withName name: String, vaultUID: String) {
 		let child = AddVaultSuccessCoordinator(vaultName: name, vaultUID: vaultUID, navigationController: navigationController)
 		child.parentCoordinator = self
 		childCoordinators.append(child)

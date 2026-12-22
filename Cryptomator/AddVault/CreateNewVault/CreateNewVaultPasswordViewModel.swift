@@ -15,7 +15,7 @@ protocol CreateNewVaultPasswordViewModelProtocol: TableViewModel<CreateNewVaultP
 	var vaultUID: String { get }
 	var vaultName: String { get }
 	func validatePassword() throws
-	func createNewVault() async throws
+	func createNewVault() async throws -> String
 }
 
 nonisolated enum CreateNewVaultPasswordSection: Int {
@@ -80,9 +80,9 @@ class CreateNewVaultPasswordViewModel: TableViewModel<CreateNewVaultPasswordSect
 		}
 	}
 
-	func createNewVault() async throws {
+	func createNewVault() async throws -> String {
 		try validatePassword()
-		try await vaultManager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: password, storePasswordInKeychain: false)
+		return try await vaultManager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: password, storePasswordInKeychain: false)
 	}
 
 	override func getHeaderTitle(for section: Int) -> String? {

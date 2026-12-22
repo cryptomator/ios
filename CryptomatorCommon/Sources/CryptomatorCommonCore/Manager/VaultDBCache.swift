@@ -19,7 +19,7 @@ public protocol VaultCache: Sendable {
 	func setMasterkeyFileData(_ data: Data, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws
 }
 
-public struct CachedVault: Codable, Equatable {
+public struct CachedVault: Codable, Equatable, Sendable {
 	let vaultUID: String
 	public let masterkeyFileData: Data
 	public let vaultConfigToken: Data?

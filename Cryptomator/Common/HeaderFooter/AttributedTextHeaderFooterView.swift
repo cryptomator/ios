@@ -58,17 +58,16 @@ class AttributedTextHeaderFooterView: UITableViewHeaderFooterView, HeaderFooterV
 }
 
 class BindableAttributedTextHeaderFooterView: AttributedTextHeaderFooterView {
-	private var subscriber = Set<AnyCancellable>()
+	private var subscriber: AnyCancellable?
 
 	override func configure(with viewModel: HeaderFooterViewModel) {
-		super.configure(with: viewModel)
 		guard let viewModel = viewModel as? BindableAttributedTextHeaderFooterViewModel else {
 			return
 		}
-		bind(viewModel.attributedText) { view, attributedText in
+		subscriber = bind(viewModel.attributedText) { view, attributedText in
 			view.textView.attributedText = attributedText
 			view.textView.font = view.textLabel?.font
 			view.textView.textColor = view.textLabel?.textColor
-		}.store(in: &subscriber)
+		}
 	}
 }

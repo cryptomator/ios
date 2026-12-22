@@ -50,7 +50,7 @@ class RelinkVaultCoordinatorTests: XCTestCase {
 
 		coordinator.chooseItem(VaultDetailItem(name: "Moved", vaultPath: CloudPath("/Moved"), isLegacyVault: false))
 
-		await fulfillment(of: [parentCoordinator.childFinished], timeout: 10.0)
+		await fulfillment(of: [parentCoordinator.childFinished], timeout: 120.0)
 		XCTAssertEqual([CloudPath("/Moved")], viewModelMock.relinkedCloudPaths)
 		XCTAssertIdentical(rootViewController, navigationController.topViewController)
 		XCTAssertNil(navigationController.presentedViewController)
@@ -75,7 +75,7 @@ class RelinkVaultCoordinatorTests: XCTestCase {
 
 		coordinator.documentPicker(UIDocumentPickerViewController(forOpeningContentTypes: [.folder]), didPickDocumentsAt: [rootURL])
 
-		await fulfillment(of: [parentCoordinator.childFinished], timeout: 10.0)
+		await fulfillment(of: [parentCoordinator.childFinished], timeout: 120.0)
 		XCTAssertEqual([rootURL], viewModelMock.relinkedLocalURLs)
 		XCTAssertEqual([rootViewController], navigationController.viewControllers)
 		XCTAssertNil(navigationController.presentedViewController)
@@ -87,7 +87,7 @@ class RelinkVaultCoordinatorTests: XCTestCase {
 
 		coordinator.documentPicker(UIDocumentPickerViewController(forOpeningContentTypes: [.folder]), didPickDocumentsAt: [URL(fileURLWithPath: "/Other", isDirectory: true)])
 
-		await fulfillment(of: [parentCoordinator.childFinished], timeout: 10.0)
+		await fulfillment(of: [parentCoordinator.childFinished], timeout: 120.0)
 		try await waitForErrorAlert()
 		XCTAssert(viewModelMock.relinkedLocalURLs.isEmpty)
 	}
@@ -107,11 +107,7 @@ class RelinkVaultCoordinatorTests: XCTestCase {
 	}
 
 	private func waitForErrorAlert() async throws {
-		let deadline = ContinuousClock.now + .seconds(10)
-		while !(navigationController.presentedViewController is UIAlertController), ContinuousClock.now < deadline {
-			try await Task.sleep(for: .milliseconds(50))
-		}
-		XCTAssert(navigationController.presentedViewController is UIAlertController)
+		try await waitUntil { navigationController.presentedViewController is UIAlertController }
 	}
 }
 

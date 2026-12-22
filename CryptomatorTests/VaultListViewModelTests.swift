@@ -200,6 +200,16 @@ class VaultListViewModelTests: XCTestCase {
 		XCTAssert(vaultListViewModel.getVaults().allSatisfy { !$0.signInRequired.value })
 	}
 
+	func testAccountAccessWasDeniedWarnsOnEveryVaultOfTheAccount() throws {
+		let vaultListViewModel = createVaultListViewModel(dbManager: DatabaseManagerMock())
+		try vaultListViewModel.refreshItems()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == "1" }
+
+		NotificationCenter.default.post(name: .accountAccessWasDenied, object: "1")
+
+		XCTAssertEqual(["vault1", "vault2"], vaultListViewModel.getVaults().filter { $0.signInRequired.value }.map { $0.vaultUID }.sorted())
+	}
+
 	func testRefreshVaultLockStatesReadsCredentialMissingPerVault() async throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)

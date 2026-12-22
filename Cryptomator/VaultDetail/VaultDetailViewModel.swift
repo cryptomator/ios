@@ -46,6 +46,7 @@ enum VaultDetailButtonAction {
 	case showRenameVault
 	case showMoveVault
 	case showChangeVaultPassword
+	case showRecoveryKey
 	case showKeepUnlockedScreen(currentKeepUnlockedDuration: Bindable<KeepUnlockedDuration>)
 	case shareVault
 }
@@ -60,6 +61,7 @@ private enum VaultDetailSection {
 	case removeVaultSection
 	case moveVaultSection
 	case changeVaultPasswordSection
+	case recoveryKeySection
 }
 
 class VaultDetailViewModel: VaultDetailViewModelProtocol {
@@ -133,6 +135,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 				moveVaultCellViewModel
 			] : [],
 			.changeVaultPasswordSection: [ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showChangeVaultPassword, title: LocalizedString.getValue("vaultDetail.button.changeVaultPassword"))],
+			.recoveryKeySection: [ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showRecoveryKey, title: LocalizedString.getValue("vaultDetail.button.showRecoveryKey"))],
 			.removeVaultSection: [ButtonCellViewModel<VaultDetailButtonAction>(action: .removeVault, title: LocalizedString.getValue("vaultDetail.button.removeVault"), titleTextColor: .systemRed)]
 		]
 	}
@@ -181,6 +184,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	private lazy var sectionFooter: [VaultDetailSection: HeaderFooterViewModel] = [.moveLeftoverSection: moveLeftoverFooterViewModel,
 	                                                                               .vaultInfoSection: VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: displayedCredentialMissing),
 	                                                                               .changeVaultPasswordSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.changePassword.footer")),
+	                                                                               .recoveryKeySection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.recoveryKey.footer")),
 	                                                                               .lockingSection: unlockSectionFooterViewModel,
 	                                                                               .shareVaultSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.shareVault.footer")),
 	                                                                               .removeVaultSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.removeVault.footer"))]
@@ -232,7 +236,8 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			}
 			self.refreshRelinkNeed()
 		}.store(in: &subscribers)
-		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] notification in
+		// The recovery key sheet dismisses without the screen appearing again, thus a refused login shows up here through its notification.
+		NotificationCenter.default.publisher(for: .accountAccessWasDenied).merge(with: NotificationCenter.default.publisher(for: .accountAccessDidRecover)).sink { [weak self] notification in
 			guard let self, notification.object as? String == self.vaultInfo.delegateAccountUID else {
 				return
 			}
@@ -453,9 +458,13 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		if vaultIsEligibleToMove() {
 			sections.append(.moveVaultSection)
 		}
+		let vaultConfigType = vaultInfo.vaultConfigType
 		// Changing the password rewrites the masterkey file, which a vault without folder access can't reach.
-		if vaultInfo.vaultConfigType == .masterkeyFile, vaultInfo.relinkNeed.value != .folderAccessLost {
+		if vaultConfigType == .masterkeyFile, vaultInfo.relinkNeed.value != .folderAccessLost {
 			sections.append(.changeVaultPasswordSection)
+		}
+		if vaultConfigType != .hub {
+			sections.append(.recoveryKeySection)
 		}
 		sections.append(.removeVaultSection)
 		return sections

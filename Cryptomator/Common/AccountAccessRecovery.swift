@@ -14,6 +14,8 @@ import Foundation
 
 extension Notification.Name {
 	/// The notification's object is the UID of the account.
+	static let accountAccessWasDenied = Notification.Name("AccountAccessWasDenied")
+	/// The notification's object is the UID of the account.
 	static let accountAccessDidRecover = Notification.Name("AccountAccessDidRecover")
 	/// The notification's object is the UID of the vault, and its `userInfo` holds whether the lock succeeded under `AccountAccessRecovery.vaultLockSucceededKey`.
 	static let accountAccessRecoveryVaultLockDidSettle = Notification.Name("AccountAccessRecoveryVaultLockDidSettle")
