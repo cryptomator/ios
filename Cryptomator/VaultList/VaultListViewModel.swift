@@ -47,7 +47,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] _ in
 			self?.startRefreshingVaultLockStates()
 		}.store(in: &subscribers)
-		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] _ in
+		NotificationCenter.default.publisher(for: .accountAccessWasDenied).merge(with: NotificationCenter.default.publisher(for: .accountAccessDidRecover)).sink { [weak self] _ in
 			self?.refreshAccountAccessStates()
 		}.store(in: &subscribers)
 		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in

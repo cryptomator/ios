@@ -122,6 +122,15 @@ class VaultDetailCoordinator: Coordinator {
 		navigationController.pushViewController(changePasswordViewController, animated: true)
 	}
 
+	func showRecoveryKey() {
+		let modalNavigationController = BaseNavigationController()
+		let child = ShowRecoveryKeyCoordinator(navigationController: modalNavigationController, vault: vaultInfo)
+		child.parentCoordinator = self
+		childCoordinators.append(child)
+		navigationController.topViewController?.present(modalNavigationController, animated: true)
+		child.start()
+	}
+
 	func showShareVault() {
 		let child = ShareVaultCoordinator(vaultInfo: vaultInfo, navigationController: navigationController)
 		child.parentCoordinator = self

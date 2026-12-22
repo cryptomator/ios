@@ -56,7 +56,7 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
-	func testMovedHubVaultShowsHubGuidanceWithoutLocateRenameMoveOrShare() throws {
+	func testMovedHubVaultShowsHubGuidanceWithoutLocateRenameMoveShareOrRecoveryKey() throws {
 		try cacheVault(masterkeyFileData: hubVaultKey, vaultConfigToken: nil)
 		vaultInfo.relinkNeed.value = .hubVaultFolderNotFound
 		try withTestDatabase {
@@ -67,10 +67,11 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssertFalse(offeredActions.contains("showRenameVault"))
 			XCTAssertFalse(offeredActions.contains("showMoveVault"))
 			XCTAssertFalse(offeredActions.contains("shareVault"))
+			XCTAssertFalse(offeredActions.contains("showRecoveryKey"))
 		}
 	}
 
-	func testMovedMasterkeyVaultOffersRenameMoveAndShareWithoutChangePassword() throws {
+	func testMovedMasterkeyVaultOffersRenameMoveShareAndRecoveryKeyWithoutChangePassword() throws {
 		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: nil)
 		vaultInfo.relinkNeed.value = .folderNotFound
 		try withTestDatabase {
@@ -79,6 +80,7 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssert(offeredActions.contains("showMoveVault"))
 			XCTAssert(offeredActions.contains("shareVault"))
 			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
+			XCTAssert(offeredActions.contains("showRecoveryKey"))
 		}
 	}
 
@@ -90,10 +92,11 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssert(offeredActions.contains("showRenameVault"))
 			XCTAssert(offeredActions.contains("showMoveVault"))
 			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
+			XCTAssert(offeredActions.contains("showRecoveryKey"))
 		}
 	}
 
-	func testHealthyVaultOffersChangePassword() throws {
+	func testHealthyVaultOffersChangePasswordAndRecoveryKey() throws {
 		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
 		try withTestDatabase {
 			let offeredActions = allActions(createViewModel())
@@ -104,6 +107,7 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssert(offeredActions.contains("showMoveVault"))
 			XCTAssert(offeredActions.contains("shareVault"))
 			XCTAssert(offeredActions.contains("showChangeVaultPassword"))
+			XCTAssert(offeredActions.contains("showRecoveryKey"))
 		}
 	}
 
@@ -177,6 +181,19 @@ class VaultDetailViewModelTests: XCTestCase {
 
 			signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == delegateAccountUID }
 			try await viewModel.refreshVaultStatus()
+			XCTAssertEqual(["signInAgain"], actions(viewModel, in: 0))
+		}
+	}
+
+	func testAccountAccessWasDeniedShowsSignInSectionOfItsAccountOnly() throws {
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = true
+
+			NotificationCenter.default.post(name: .accountAccessWasDenied, object: UUID().uuidString)
+			XCTAssertFalse(allActions(viewModel).contains("signInAgain"))
+
+			NotificationCenter.default.post(name: .accountAccessWasDenied, object: vaultInfo.delegateAccountUID)
 			XCTAssertEqual(["signInAgain"], actions(viewModel, in: 0))
 		}
 	}

@@ -38,8 +38,8 @@ final class PasswordFooterView: UITableViewHeaderFooterView {
 		applyConfiguration(for: configurationState)
 	}
 
-	func showIncorrectPasswordError() {
-		configure(hint: hint, showsIncorrectPasswordError: true)
+	func setShowsIncorrectPasswordError(_ showsIncorrectPasswordError: Bool) {
+		configure(hint: hint, showsIncorrectPasswordError: showsIncorrectPasswordError)
 	}
 
 	override func updateConfiguration(using state: UIViewConfigurationState) {
@@ -69,14 +69,22 @@ public extension UITableView {
 		return footerView
 	}
 
-	/// Updates the visible password footer in place, because reloading the section would recreate its cells and dismiss the keyboard.
 	func showIncorrectPasswordFooter() {
+		updatePasswordFooter(showsIncorrectPasswordError: true)
+		UIAccessibility.post(notification: .announcement, argument: PasswordFooterView.incorrectPasswordText)
+	}
+
+	func hideIncorrectPasswordFooter() {
+		updatePasswordFooter(showsIncorrectPasswordError: false)
+	}
+
+	/// Updates the visible password footer in place, because reloading the section would recreate its cells and dismiss the keyboard.
+	private func updatePasswordFooter(showsIncorrectPasswordError: Bool) {
 		for section in 0 ..< numberOfSections {
-			(footerView(forSection: section) as? PasswordFooterView)?.showIncorrectPasswordError()
+			(footerView(forSection: section) as? PasswordFooterView)?.setShowsIncorrectPasswordError(showsIncorrectPasswordError)
 		}
 		UIView.performWithoutAnimation {
 			performBatchUpdates(nil)
 		}
-		UIAccessibility.post(notification: .announcement, argument: PasswordFooterView.incorrectPasswordText)
 	}
 }

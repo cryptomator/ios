@@ -91,6 +91,7 @@
                 { "path": "DetectedVaultFailureViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "SetVaultNameViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "SetVaultNameViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "VaultCreating.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "VaultNaming.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 {
                   "kind": "group",
@@ -241,6 +242,14 @@
                 { "path": "BaseHeaderFooterView.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "BindableAttributedTextHeaderFooterViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "HeaderFooterViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+              ],
+            }, {
+              "kind": "group",
+              "path": "RecoveryKey",
+              "children": [
+                { "path": "RecoveryKeyView.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "RecoveryKeyViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "RecoveryKeyViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
               ],
             }, {
               "kind": "group",
@@ -428,6 +437,14 @@
                 { "path": "ChangePasswordViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "ChangePasswordViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "VaultPasswordChanging.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+              ],
+            }, {
+              "kind": "group",
+              "path": "ShowRecoveryKey",
+              "children": [
+                { "path": "ShowRecoveryKeyCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "ShowRecoveryKeyViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "ShowRecoveryKeyViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
               ],
             }, {
               "kind": "group",
@@ -852,6 +869,7 @@
         { "path": "CloudAuthenticatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewFolderViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewVaultPasswordViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "CreateNewVaultPasswordViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "DatabaseManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "FileProviderConnectorMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MockError.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -863,10 +881,14 @@
         { "path": "SettingsViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "XPCCacheControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SetVaultNameViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "ShowRecoveryKeyViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "ShowRecoveryKeyViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultKeepUnlockedViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "UnlockVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountReauthenticationOutcomeTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "QuickUnlockFailureTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "RecoveryKeyViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "RecoveryKeyViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RelinkVaultCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RelinkVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

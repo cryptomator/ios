@@ -52,7 +52,8 @@ public struct VaultRelinkTarget: Sendable {
 }
 
 public protocol VaultManager: Sendable {
-	func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws
+	/// - Returns: The recovery key of the new vault.
+	@discardableResult func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws -> String
 	func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws
 	func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws
 	func manualUnlockVault(withUID vaultUID: String, kek: [UInt8]) throws -> CloudProvider
@@ -131,7 +132,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 - Postcondition: `storePasswordInKeychain` <=> the password for the masterkey is stored in the keychain.
 	 - Postcondition: The passed `vaultUID`, `delegateAccountUID`, and `vaultPath` are stored as `VaultAccount` in the database.
 	 */
-	public func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws {
+	@discardableResult public func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws -> String {
 		let cipherCombo = CryptorScheme.sivGcm
 		let vaultConfig = VaultConfig.createNew(format: 8, cipherCombo: cipherCombo, shorteningThreshold: 220)
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
@@ -162,6 +163,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try vaultAccountManager.saveNewAccount(account)
 			try postProcessVaultCreation(cachedVault: cachedVault, password: password, storePasswordInKeychain: storePasswordInKeychain)
 			DDLogInfo("Created new vault \"\(vaultPath.lastPathComponent)\" (\(vaultUID))")
+			return await RecoveryKeyEncoder.encode(rawKey: masterkey.rawKey)
 		} catch {
 			DDLogError("Creating new vault \"\(vaultPath.lastPathComponent)\" (\(vaultUID)) failed with error: \(error)")
 			throw error
@@ -578,8 +580,8 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
 		return try await compare(cachedVault,
-		                         withConfigTokenData: { try await self.downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider) },
-		                         masterkeyFileData: { try await self.downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider) })
+		                         withConfigTokenData: { try await VaultDBManager.downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider) },
+		                         masterkeyFileData: { try await VaultDBManager.downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider) })
 	}
 
 	/**
@@ -724,7 +726,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		return (token, config)
 	}
 
-	private func downloadData(at cloudPath: CloudPath, provider: CloudProvider) async throws -> Data? {
+	static func downloadData(at cloudPath: CloudPath, provider: CloudProvider) async throws -> Data? {
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
 			try? FileManager.default.removeItem(at: tmpDirURL)
@@ -828,8 +830,8 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	public func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
 		for vaultAccount in try vaultAccountManager.getAllAccounts() where vaultAccount.delegateAccountUID == accountUID {
-			let configTokenData = try await downloadData(at: vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
-			let masterkeyFileData = try await downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+			let configTokenData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+			let masterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
 			guard configTokenData != nil || masterkeyFileData != nil else {
 				DDLogInfo("The login finds no vault at the path of vault \(vaultAccount.vaultUID)")
 				continue

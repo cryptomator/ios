@@ -52,7 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Enter a new password.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirm the new password.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirm Password?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANT: If you forget your password, there is no way to recover your data.";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANT: If you forget your password, you can only recover your data with your recovery key.";
 "addVault.createNewVault.password.error.emptyPassword" = "Password cannot be empty.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Passwords do not match.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Password must contain at least 8 characters.";
@@ -249,6 +249,22 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "To stop future subscription charges, please cancel your yearly subscription.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Manage Subscription";
 
+"recoveryKey.title" = "Recovery Key";
+"recoveryKey.description" = "The following recovery key can be used to restore access to \"%@\":";
+"recoveryKey.footer" = "Keep it somewhere very secure, e.g. in a password manager or printed on paper. If you forget your password, use this key in Cryptomator for desktop to set a new one.";
+"recoveryKey.password.footer" = "Enter the password for \"%@\" to show its recovery key.";
+"recoveryKey.evaluatePolicy.reason" = "Show your recovery key";
+"recoveryKey.button.show" = "Show";
+"recoveryKey.button.copy" = "Copy";
+"recoveryKey.button.copied" = "Copied";
+"recoveryKey.button.print" = "Print";
+"recoveryKey.copied.footer" = "The copied recovery key will be removed from the clipboard after 5 minutes.";
+"recoveryKey.saveReminder.alert.title" = "Recovery Key Saved?";
+"recoveryKey.saveReminder.alert.message" = "You haven't copied or printed your recovery key. If you forget your password, you can't regain access to your vault without it.";
+"recoveryKey.saveReminder.alert.continue" = "Continue";
+"recoveryKey.error.keyNotVerified" = "Cryptomator couldn't verify that the recovery key belongs to this vault. The vault's files may be damaged or belong to another vault.";
+"recoveryKey.printout.heading" = "Cryptomator Recovery Key\n\"%@\"";
+
 "relinkVault.detectedVault.relink" = "Link This Folder";
 "relinkVault.detectedVault.text" = "Cryptomator detected the vault \"%@\".\nWould you like to link your vault to this folder?";
 "relinkVault.error.differentVault" = "The selected folder contains a different vault. If you want to use the vault in this folder, remove this vault from the vault list and add it again.";
@@ -382,6 +398,7 @@
 "vaultDetail.button.renameVault" = "Rename";
 "vaultDetail.button.shareVault" = "Share Vault";
 "vaultDetail.button.signInAgain" = "Sign In Again";
+"vaultDetail.button.showRecoveryKey" = "Show Recovery Key";
 "vaultDetail.shareVault.footer" = "Securely collaborate with your team using Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Select a strong password for your vault that only you know and keep it in a safe place.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "If you enable %@, your vault password will be stored in the iOS keychain.";
@@ -401,6 +418,7 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "The vault was moved, but some of its files couldn't be removed from \"%@\". You can delete that folder in your cloud storage.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator detected an existing vault at this location.\nIn order to move your vault, please go back and choose a different folder.";
 "vaultDetail.moveVault.progress" = "Moving…";
+"vaultDetail.recoveryKey.footer" = "If you forget your password, a recovery key is the only way to regain access to your vault.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator lost access to the vault folder, for example after setting up a new iPhone. Locate the vault folder to access your vault again.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "The vault folder could not be found. It may have been moved or renamed. Locate the vault folder to access your vault again.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "The vault folder could not be found. It may have been moved or renamed. To access this Hub vault again, remove it from the vault list and add it again from its new location.";

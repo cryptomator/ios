@@ -98,7 +98,7 @@ class VaultManagerTests: XCTestCase {
 		let account = CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox)
 		try providerAccountManager.saveNewAccount(account)
 
-		try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)
+		let recoveryKey = try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)
 		XCTAssertEqual(vaultPath.path, cloudProviderMock.createdFolders[0])
 		XCTAssertEqual(CloudPath("/Vault/d").path, cloudProviderMock.createdFolders[1])
 		XCTAssertTrue(cloudProviderMock.createdFolders[2].hasPrefix(CloudPath("/Vault/d/").path) && cloudProviderMock.createdFolders[2].count == 11)
@@ -107,6 +107,8 @@ class VaultManagerTests: XCTestCase {
 		let uploadedMasterkeyFile = try MasterkeyFile.withContentFromData(data: getUploadedMasterkeyFileData())
 		XCTAssertEqual(999, uploadedMasterkeyFile.version)
 		let uploadedMasterkey = try uploadedMasterkeyFile.unlock(passphrase: "pw")
+		let expectedRecoveryKey = await RecoveryKeyEncoder.encode(rawKey: uploadedMasterkey.rawKey)
+		XCTAssertEqual(expectedRecoveryKey, recoveryKey)
 
 		let vaultAccount = try accountManager.getAccount(with: vaultUID)
 		XCTAssertEqual(vaultUID, vaultAccount.vaultUID)

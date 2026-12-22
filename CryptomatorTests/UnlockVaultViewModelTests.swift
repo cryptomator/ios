@@ -126,7 +126,7 @@ class UnlockVaultViewModelTests: XCTestCase {
 	}
 }
 
-private class VaultAccountManagerStub: VaultAccountManager {
+class VaultAccountManagerStub: VaultAccountManager {
 	private let vaultAccount: VaultAccount
 
 	init(vaultAccount: VaultAccount) {
