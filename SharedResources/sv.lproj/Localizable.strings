@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Ange ett nytt lösenord.";
 "addVault.createNewVault.password.confirmPassword.header" = "Bekräfta det nya lösenordet.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Bekräfta lösenord?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "VIKTIGT: Om du glömmer ditt lösenord finns det inget sätt att återställa dina data.";
 "addVault.createNewVault.password.error.emptyPassword" = "Du måste ange ett lösenord.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Lösenorden överensstämmer inte.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Lösenordet måste innehålla minst 8 tecken.";
@@ -215,6 +214,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Säg upp din årsprenumeration för att undvika fler prenumerationsavgifter.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Hantera prenumeration";
 
+"recoveryKey.title" = "Återställningsnyckel";
+"recoveryKey.button.show" = "Visa";
+"recoveryKey.button.copy" = "Kopiera";
+"recoveryKey.button.print" = "Skriv ut";
+"recoveryKey.saveReminder.alert.continue" = "Fortsätt";
+
 "settings.title" = "Inställningar";
 "settings.aboutCryptomator" = "Om Cryptomator";
 "settings.aboutCryptomator.title" = "Version %@ (%@)";
@@ -320,6 +325,7 @@
 "vaultDetail.button.removeVault" = "Ta bort från valvlistan";
 "vaultDetail.button.renameVault" = "Byt namn";
 "vaultDetail.button.shareVault" = "Dela valv";
+"vaultDetail.button.showRecoveryKey" = "Visa återställningsnyckel";
 "vaultDetail.shareVault.footer" = "Samarbeta säkert med din grupp med hjälp av Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Välj ett starkt lösenord för ditt valv som bara du känner till och förvara det på ett säkert ställe.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Om du aktiverar %@ lagras ditt valvlösenord i iOS-nyckelringen.";
