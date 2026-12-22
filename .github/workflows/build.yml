@@ -2,6 +2,9 @@ name: Build
 
 on:
   push:
+    # Tags are left out, since their commits already build on a branch.
+    branches:
+      - '**'
 
 permissions:
   contents: read
@@ -10,6 +13,7 @@ jobs:
   build:
     name: Build and test
     runs-on: xcode-27
+    timeout-minutes: 45
     env:
       DERIVED_DATA_PATH: 'DerivedData'
       DEVICE: 'iPhone 18 Pro'
