@@ -52,7 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Введите новый пароль.";
 "addVault.createNewVault.password.confirmPassword.header" = "Подтвердите новый пароль.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Подтвердить пароль?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ВАЖНО: Если вы забудете пароль, то не сможете восстановить данные.";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "ВАЖНО: Если вы забыли свой пароль, восстановить данные можно только с помощью ключа восстановления.";
 "addVault.createNewVault.password.error.emptyPassword" = "Пароль не может быть пустым.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Пароли не совпадают.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Пароль должен содержать не менее 8 символов.";
@@ -249,6 +249,22 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Чтобы больше ничего не оплачивать, отмените годовую подписку.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Управление подпиской";
 
+"recoveryKey.title" = "Ключ восстановления";
+"recoveryKey.description" = "Этот ключ можно использовать для восстановления доступа к \"%@\":";
+"recoveryKey.footer" = "Храните его в безопасном месте, например, в менеджере паролей или распечатанным на бумаге. Если вы забыли пароль, используйте этот ключ в Cryptomator для ПК, чтобы установить новый пароль.";
+"recoveryKey.password.footer" = "Введите пароль для \"%@\", чтобы показать его ключ восстановления.";
+"recoveryKey.evaluatePolicy.reason" = "Показать ключ восстановления";
+"recoveryKey.button.show" = "Показать";
+"recoveryKey.button.copy" = "Скопировать";
+"recoveryKey.button.copied" = "Скопировано";
+"recoveryKey.button.print" = "Печать";
+"recoveryKey.copied.footer" = "Скопированный ключ восстановления будет удалён из буфера обмена через 5 минут.";
+"recoveryKey.saveReminder.alert.title" = "Ключ восстановления сохранён?";
+"recoveryKey.saveReminder.alert.message" = "Вы не скопировали или не распечатали ключ восстановления. Если вы забудете пароль, то не сможете восстановить доступ к хранилищу.";
+"recoveryKey.saveReminder.alert.continue" = "Далее";
+"recoveryKey.error.keyNotVerified" = "Не удалось проверить, принадлежит ли ключ восстановления этому хранилищу. Возможно, файлы хранилища повреждены или принадлежат другому хранилищу.";
+"recoveryKey.printout.heading" = "Ключ восстановления Cryptomator\n\"%@\"";
+
 "relinkVault.detectedVault.relink" = "Связать эту папку";
 "relinkVault.detectedVault.text" = "Cryptomator обнаружил хранилище \"%@\".\nСвязать хранилище с этой папкой?";
 "relinkVault.error.differentVault" = "Выбранная папка содержит другое хранилище. Если вы хотите использовать хранилище в этой папке, удалите его из списка и добавьте снова.";
@@ -382,6 +398,7 @@
 "vaultDetail.button.renameVault" = "Переименовать";
 "vaultDetail.button.shareVault" = "Поделиться хранилищем";
 "vaultDetail.button.signInAgain" = "Войти снова";
+"vaultDetail.button.showRecoveryKey" = "Показать ключ восстановления";
 "vaultDetail.shareVault.footer" = "Безопасное сотрудничество с командой с помощью хаба Cryptomator.";
 "vaultDetail.changePassword.footer" = "Выберите надёжный пароль для хранилища, который знаете только вы. Храните его в безопасном месте.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Если вы включите %@, пароль для хранилища будет сохранён в Связке ключей iOS.";
@@ -401,6 +418,7 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "Хранилище перемещено, но некоторые его файлы не могут быть удалены из \"%@\". Эту папку можно удалить в облачном хранилище.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator обнаружил существующее хранилище в этом месте.\nЧтобы переместить хранилище, вернитесь и выберите другую папку.";
 "vaultDetail.moveVault.progress" = "Перемещение…";
+"vaultDetail.recoveryKey.footer" = "Если вы забыли пароль, восстановить доступ к хранилищу можно только с помощью ключа восстановления.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator потерял доступ к папке хранилища, например, это возможно после настройки нового iPhone. Найдите папку хранилища, чтобы снова получить к нему доступ.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "Папка хранилища не найдена. Возможно, она была перемещена или переименована. Найдите папку хранилища для повторного доступа к хранилищу.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Папка хранилища не найдена. Возможно, она была перемещена или переименована. Чтобы снова получить доступ к хранилищу хаба, удалите его из списка и добавьте снова из нового местоположения.";
@@ -434,6 +452,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Этот адрес не является папкой WebDAV. Проверьте адрес или выберите провайдера из сервисов WebDAV в списке облачных сервисов.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Если двухфакторная аутентификация включена, создайте пароль приложения и используйте его вместо пароля учётной записи.";
 "webDAVAuthentication.hint.disroot" = "Используйте логин Disroot, или адрес электронной почты, если вы используете свой собственный домен. Если включена двухфакторная аутентификация, создайте пароль приложения и используйте его вместо пароля учётной записи.";
+"webDAVAuthentication.hint.fastmail" = "Используйте адрес электронной почты, с которым вы зарегистрировались. Создайте пароль приложения с доступом к файлам (WebDAV) в своей учётной записи Fastmail и используйте его вместо пароля учётной записи.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Если включена двухфакторная аутентификация, добавьте к паролю двоеточие и текущий одноразовый код, например, password:123456. Код действителен в течение 30 минут.";
 "webDAVAuthentication.hint.hiDriveStrato" = "Если включена двухфакторная аутентификация, добавьте к паролю двоеточие и текущий одноразовый код, например, password:123456. Код истекает спустя 60 минут неактивности.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive больше не предлагает WebDAV новым пользователям. Если у вас ещё есть доступ к WebDAV, используйте в качестве пароля ключ доступа к WebDAV из вашего аккаунта Icedrive.";
