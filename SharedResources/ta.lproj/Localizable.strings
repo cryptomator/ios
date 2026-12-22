@@ -21,6 +21,9 @@
 "addVault.openExistingVault.title" = "இருக்கும் பெட்டகத்தைத் திறக்கவும்";
 "fileProvider.error.unlockButton" = "பூட்டுநீக்கு";
 "purchase.retry.button" = "மீண்டும் முயற்சிக்கவும்";
+"recoveryKey.button.show" = "காட்டு";
+"recoveryKey.button.copy" = "நகலெடு";
+"recoveryKey.button.print" = "அச்சிடு";
 
 "settings.title" = "அமைப்புகள்";
 
