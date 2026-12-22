@@ -29,6 +29,9 @@
 "keepUnlockedDuration.auto.shortDisplayName" = "Аўтаматычна";
 "purchase.retry.button" = "Паспрабаваць ізноў";
 "purchase.unlockedFullVersion.title" = "Шчыры дзякуй";
+"recoveryKey.button.show" = "Паказаць";
+"recoveryKey.button.copy" = "Капіяваць";
+"recoveryKey.button.print" = "Друкаваць";
 
 "settings.title" = "Налады";
 
@@ -42,4 +45,5 @@
 "vaultDetail.button.changeVaultPassword" = "Змяніць пароль";
 "vaultDetail.button.moveVault" = "Перамясціць";
 "vaultDetail.button.renameVault" = "Пераназваць";
+"vaultDetail.button.showRecoveryKey" = "Паказаць пароль аднаўлення";
 "vaultDetail.keepUnlocked.title" = "Працягласць размыкання";
