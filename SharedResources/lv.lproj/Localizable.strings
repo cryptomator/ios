@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Jāievada jaunā parole.";
 "addVault.createNewVault.password.confirmPassword.header" = "Apstiprināt jauno paroli.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Apstiprināt paroli?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "SVARĪGI: ja tiek aizmirsta parole, nav iespējams atkopt savus datus.";
 "addVault.createNewVault.password.error.emptyPassword" = "Parole nevar būt tukša.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Paroles nesakrīt.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Parolē jābūt vismaz 8 rakstzīmēm.";
@@ -201,6 +200,12 @@
 "purchase.error.paymentNotAllowed" = "Šajā ierīcē pirkumi lietotnē nav atļauti. Lūgums pārbaudīt ekrāna laika iestatījumus sadaļā “Saturs un privātuma ierobežojumi”, lai iespējotu pirkumus.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Pārvaldīt abonementu";
 
+"recoveryKey.title" = "Atkopes atslēga";
+"recoveryKey.button.show" = "Rādīt";
+"recoveryKey.button.copy" = "Ievietot starpliktuvē";
+"recoveryKey.button.print" = "Drukāt";
+"recoveryKey.saveReminder.alert.continue" = "Turpināt";
+
 "settings.title" = "Iestatījumi";
 "settings.aboutCryptomator" = "Par Cryptomator";
 "settings.aboutCryptomator.title" = "Versija %@ (%@)";
@@ -300,6 +305,7 @@
 "vaultDetail.button.removeVault" = "Noņemt no glabātavu saraksta";
 "vaultDetail.button.renameVault" = "Pārdēvēt";
 "vaultDetail.button.shareVault" = "Kopīgot glabātavu";
+"vaultDetail.button.showRecoveryKey" = "Parādīt atkopes atslēgu";
 "vaultDetail.shareVault.footer" = "Sadarbošanās ar savu komandu drošā veidā ar Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Jāizvēlas tikai sev zināma stipra glabātavas parole un jātur tā drošā vietā.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ja iespējo %@, glabātavas parole tiks glabāta iOS atslēgu saišķī.";
