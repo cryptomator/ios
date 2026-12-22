@@ -7,6 +7,7 @@
 //
 
 import CocoaLumberjackSwift
+import CryptomatorCommonCore
 import CryptomatorFileProvider
 import FileProvider
 import Foundation
@@ -117,10 +118,9 @@ func loggingFailure(of action: String = #function, for itemIdentifier: NSFilePro
 	}
 }
 
-/// Logs only domain and code, because a `FileManager` error names the path it failed on and a collision error carries the existing item.
 private func logFailure(_ error: Error?, of action: String, for itemIdentifier: NSFileProviderItemIdentifier?) {
-	guard let error = error as NSError? else {
+	guard let error else {
 		return
 	}
-	DDLogError("FPExt: \(action) for \(itemIdentifier?.rawValue ?? "unknown item") failed with \(error.domain) \(error.code)")
+	DDLogError("FPExt: \(action) for \(itemIdentifier?.rawValue ?? "unknown item") failed with \(error.domainAndCode)")
 }

@@ -172,9 +172,9 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 		}
 		do {
 			try FileManager.default.removeItem(at: stagingFolder)
-		} catch let error as NSError {
-			// Domain and code only, because a `FileManager` error names the path it failed on. The startup purge reclaims the folder.
-			DDLogError("Removing the cached files of a finished deletion failed with \(error.domain) \(error.code)")
+		} catch {
+			// The startup purge reclaims the folder.
+			DDLogError("Removing the cached files of a finished deletion failed with \(error.domainAndCode)")
 		}
 	}
 
@@ -187,16 +187,16 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 		for stagedFile in stagedFiles.reversed() {
 			do {
 				_ = try fileManagerHelper.moveItem(at: stagedFile.stagedURL, to: stagedFile.originalURL)
-			} catch let error as NSError {
+			} catch {
 				allRestored = false
-				DDLogError("Putting back a cached file after a failed deletion cleanup failed with \(error.domain) \(error.code)")
+				DDLogError("Putting back a cached file after a failed deletion cleanup failed with \(error.domainAndCode)")
 				continue
 			}
 			if stagedFile.wasImmutable {
 				do {
 					try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stagedFile.originalURL.path)
-				} catch let error as NSError {
-					DDLogError("Making a put-back cached file immutable again failed with \(error.domain) \(error.code)")
+				} catch {
+					DDLogError("Making a put-back cached file immutable again failed with \(error.domainAndCode)")
 				}
 			}
 		}

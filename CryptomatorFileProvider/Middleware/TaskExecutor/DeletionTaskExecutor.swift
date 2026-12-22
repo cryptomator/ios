@@ -8,6 +8,7 @@
 
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 
@@ -100,9 +101,8 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 				return
 			}
 			onItemsRemoved?(removedItemIDs)
-		} catch let error as NSError {
-			// Domain and code only, because a `FileManager` error names the path it failed on.
-			DDLogError("Removing the local copies of deleted item \(itemID) failed with \(error.domain) \(error.code)")
+		} catch {
+			DDLogError("Removing the local copies of deleted item \(itemID) failed with \(error.domainAndCode)")
 		}
 	}
 

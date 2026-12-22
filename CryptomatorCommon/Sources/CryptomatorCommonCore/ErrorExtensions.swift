@@ -11,6 +11,12 @@ import FileProvider
 import Foundation
 
 public extension Error {
+	/// For logs, which users can export. The full error can hold cleartext: a `FileManager` error names the path it failed on, and a collision error carries the existing item.
+	var domainAndCode: String {
+		let error = self as NSError
+		return "\(error.domain) \(error.code)"
+	}
+
 	var isNoInternetConnectionError: Bool {
 		if let cloudProviderError = self as? CloudProviderError, cloudProviderError == .noInternetConnection {
 			return true
