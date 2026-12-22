@@ -81,8 +81,9 @@ struct PermissionProviderImpl: PermissionProvider {
 		}
 		if item.type == .folder {
 			if item.statusCode == .isUploading {
-				// A rename or reparent here would be overwritten by the collision handler writing its task-derived name back to
-				// the row. Adding sub items stays allowed, because that is how the Files app copies a folder tree into the vault.
+				// The collision handler can still rename the folder. That would overwrite a rename made here, and a move admitted
+				// before it would keep the old source path, which another item holds in the cloud. Adding sub items stays allowed,
+				// because that is how the Files app copies a folder tree into the vault.
 				// Deleting stays allowed, so a folder whose creation never completes can still be removed by the user.
 				return Self.folderCapabilities.subtracting([.allowsRenaming, .allowsReparenting])
 			}

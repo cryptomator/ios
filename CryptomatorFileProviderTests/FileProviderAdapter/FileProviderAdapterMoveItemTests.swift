@@ -774,7 +774,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		provider.moveFileResponse = { _, _ in }
 		let notificator = FileProviderNotificator(manager: EnumerationSignalingMock())
 		let adapter = createAdapter(provider: provider, notificator: notificator)
-		// Stands in for a download that republished the item at its source during the move. The source reader has read the item there.
+		// Stands in for a download that finished before the move was admitted and signalled the item at its source afterwards. The source reader has read the item there.
 		let initialAnchor = notificator.currentContainerSyncAnchor
 		notificator.signalUpdate(for: FileProviderItem(metadata: ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false), domainIdentifier: .test))
 		guard case let .changes(_, sourceReaderAnchor) = notificator.containerChanges(for: .rootContainer, since: initialAnchor, limit: nil) else {
@@ -921,7 +921,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual("a.txt", fileMetadata.name)
 		XCTAssertEqual(.isUploaded, fileMetadata.statusCode)
 		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty)
-		XCTAssert(metadataManagerMock.updatedMetadata.isEmpty)
+		XCTAssertNil(metadataManagerMock.persistedSnapshots[3], "Wrote the row of the refused move")
 	}
 
 	func testValidateItemName() throws {

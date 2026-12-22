@@ -63,10 +63,8 @@ class FolderCreationTaskExecutor: WorkflowMiddleware {
 		try await limiter.withPermit {
 			try await provider.createFolder(at: cloudPath)
 		}
-		itemMetadata.statusCode = .isUploaded
-		itemMetadata.isPlaceholderItem = false
-		try itemMetadataManager.updateMetadata(itemMetadata)
-		return FileProviderItem(metadata: itemMetadata,
+		let createdItemMetadata = try itemMetadataManager.setStatusCode(to: .isUploaded, forItemWithID: itemMetadata.id!, clearingPlaceholderFlag: true)
+		return FileProviderItem(metadata: createdItemMetadata,
 		                        domainIdentifier: domainIdentifier,
 		                        newestVersionLocallyCached: true)
 	}

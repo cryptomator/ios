@@ -16,7 +16,6 @@ class DeletionTaskManagerTests: XCTestCase {
 	var manager: DeletionTaskDBManager!
 	var itemMetadataManager: ItemMetadataDBManager!
 	var cachedFileManager: CachedFileDBManager!
-	var uploadTaskManager: UploadTaskDBManager!
 	var tmpDirectory: URL!
 
 	override func setUpWithError() throws {
@@ -25,7 +24,6 @@ class DeletionTaskManagerTests: XCTestCase {
 		manager = createManager(fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests"))
 		itemMetadataManager = ItemMetadataDBManager(database: database)
 		cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests"))
-		uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 		tmpDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: true)
 	}
@@ -59,12 +57,7 @@ class DeletionTaskManagerTests: XCTestCase {
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		let createdTask = try manager.createTask(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name))
 		try manager.removeTaskRecord(createdTask.taskRecord)
-		XCTAssertThrowsError(try getTaskRecord(for: XCTUnwrap(itemMetadata.id))) { error in
-			guard case DBManagerError.taskNotFound = error else {
-				XCTFail("Throws the wrong error: \(error)")
-				return
-			}
-		}
+		XCTAssertThrowsError(try getTaskRecord(for: XCTUnwrap(itemMetadata.id))) { XCTAssert($0 is RecordError, "Throws the wrong error: \($0)") }
 	}
 
 	func testGetConfirmationTask() throws {
@@ -154,8 +147,7 @@ class DeletionTaskManagerTests: XCTestCase {
 		let file = try insertFile(named: "File", parentID: subfolder)
 		let localURL = try cacheFile(for: file)
 		let fileMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file))
-		_ = try uploadTaskManager.createNewTaskRecord(for: fileMetadata)
-		try uploadTaskManager.updateTaskRecord(for: fileMetadata, with: NSFileProviderError(.serverUnreachable) as NSError)
+		try database.insertUploadTaskRecord(for: fileMetadata, error: NSFileProviderError(.serverUnreachable) as NSError)
 		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: folder)), cloudPath: CloudPath("/Folder")).taskRecord
 
 		XCTAssertNotNil(try manager.finishDeletion(taskRecord))
@@ -285,10 +277,7 @@ class DeletionTaskManagerTests: XCTestCase {
 
 	private func getTaskRecord(for id: Int64) throws -> DeletionTaskRecord {
 		try database.read { db in
-			guard let taskRecord = try DeletionTaskRecord.fetchOne(db, key: id) else {
-				throw DBManagerError.taskNotFound
-			}
-			return taskRecord
+			try DeletionTaskRecord.find(db, key: id)
 		}
 	}
 

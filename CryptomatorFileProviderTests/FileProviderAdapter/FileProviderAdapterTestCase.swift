@@ -49,9 +49,6 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 			                    localURLProvider: localURLProviderMock,
 			                    taskRegistrator: taskRegistratorMock, moveLeftoverLock: nil)
 		}
-		uploadTaskManagerMock.createNewTaskRecordForClosure = {
-			return UploadTaskRecord(correspondingItem: $0.id!, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
-		}
 		let metadataManagerMock = metadataManagerMock!
 		uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationClosure = { taskRecord, onURLSessionTaskCreation in
 			let id = taskRecord.correspondingItem
@@ -231,29 +228,6 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		}
 	}
 
-	/// Fails upload registration after it created the task record, leaving that record without an error code.
-	func failCachingLocalFileInfoAfterCreatingTaskRecord() {
-		let cachedFileManagerMock = cachedFileManagerMock!
-		let createNewTaskRecord = uploadTaskManagerMock.createNewTaskRecordForClosure
-		uploadTaskManagerMock.createNewTaskRecordForClosure = { itemMetadata in
-			cachedFileManagerMock.cacheLocalFileInfoThrowableError = MockError.notMocked
-			return try XCTUnwrap(createNewTaskRecord)(itemMetadata)
-		}
-	}
-
-	/// Like the database, which refuses to remove a cached file while its upload task record exists.
-	func refuseCachedFileRemovalWhileTaskRecordExists() {
-		let cachedFileManagerMock = cachedFileManagerMock!
-		let createNewTaskRecord = uploadTaskManagerMock.createNewTaskRecordForClosure
-		uploadTaskManagerMock.createNewTaskRecordForClosure = { itemMetadata in
-			cachedFileManagerMock.removeCachedFileThrowableError = CachedFileManagerError.fileHasUnsyncedEdits
-			return try XCTUnwrap(createNewTaskRecord)(itemMetadata)
-		}
-		uploadTaskManagerMock.removeTaskRecordForClosure = { _ in
-			cachedFileManagerMock.removeCachedFileThrowableError = nil
-		}
-	}
-
 	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider and it signals updates.
 	func createAdapter(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration? = nil, notificator: FileProviderItemUpdateDelegate? = nil) -> FileProviderAdapter {
 		return withDependencies {
@@ -328,7 +302,7 @@ extension FileProviderAdapterType {
 
 extension UploadTaskRecord: Equatable {
 	public static func == (lhs: UploadTaskRecord, rhs: UploadTaskRecord) -> Bool {
-		lhs.correspondingItem == rhs.correspondingItem && lhs.lastFailedUploadDate == rhs.lastFailedUploadDate && lhs.uploadErrorCode == rhs.uploadErrorCode && lhs.uploadErrorDomain == rhs.uploadErrorDomain && lhs.uploadStartedAt == rhs.uploadStartedAt
+		lhs.correspondingItem == rhs.correspondingItem && lhs.lastFailedUploadDate == rhs.lastFailedUploadDate && lhs.uploadErrorCode == rhs.uploadErrorCode && lhs.uploadErrorDomain == rhs.uploadErrorDomain && lhs.uploadStartedAt == rhs.uploadStartedAt && lhs.attemptID == rhs.attemptID
 	}
 }
 

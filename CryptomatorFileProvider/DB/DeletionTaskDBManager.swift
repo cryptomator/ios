@@ -127,21 +127,13 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 				guard try DeletionTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) == taskRecord else {
 					return nil
 				}
-				// Unbounded and deduplicated by `UNION`, like the `parentID` cascade it has to match.
-				let withSubtree = """
-				WITH RECURSIVE subtree(id) AS (
-					SELECT ?
-					UNION
-					SELECT m.id FROM itemMetadata m JOIN subtree s ON m.parentID = s.id WHERE m.id != m.parentID
-				)
-				"""
 				let subtreeIDs = try Int64.fetchAll(db, sql: """
-				\(withSubtree)
+				\(ItemMetadata.withSubtree)
 				SELECT id FROM subtree
 				""", arguments: [taskRecord.correspondingItem])
 				// A subquery rather than the fetched ids, because a subtree can exceed SQLite's limit on bound parameters.
 				let cachedFiles = try LocalCachedFileInfo.fetchAll(db, sql: """
-				\(withSubtree)
+				\(ItemMetadata.withSubtree)
 				SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
 				""", arguments: [taskRecord.correspondingItem])
 				for cachedFile in cachedFiles {

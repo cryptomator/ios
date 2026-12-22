@@ -265,7 +265,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 		provider.responses.cleanupMoveSource = { _ in .unresolved }
 		let reparentTask = try createReparentTask(type: .folder)
-		let workflowFactory = WorkflowFactory(provider: provider, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, maxParallelUploads: 1, maxParallelDownloads: 1, domainIdentifier: .test, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+		let workflowFactory = WorkflowFactory(provider: provider, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, maxParallelUploads: 1, maxParallelDownloads: 1, domainIdentifier: .test, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
 
 		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: reparentTask))) { error in
 			XCTAssertEqual(NSFileProviderErrorDomain, (error as NSError).domain)

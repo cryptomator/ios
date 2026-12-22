@@ -31,7 +31,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		cloudProviderMock = CustomCloudProviderMock()
 		metadataManagerMock = MetadataManagerMock()
 		cachedFileManagerMock = CachedFileManagerMock()
+		cachedFileManagerMock.metadataManager = metadataManagerMock
 		uploadTaskManagerMock = UploadTaskManagerMock()
+		uploadTaskManagerMock.metadataManager = metadataManagerMock
+		uploadTaskManagerMock.cachedFileManager = cachedFileManagerMock
 		reparentTaskManagerMock = ReparentTaskManagerMock()
 		reparentTaskManagerMock.metadataManager = metadataManagerMock
 		deletionTaskManagerMock = DeletionTaskManagerMock()
@@ -44,7 +47,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		downloadTaskManagerMock = DownloadTaskManagerMock(itemMetadataManager: metadataManagerMock)
-		deleteItemHelper = DeleteItemHelper(itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock)
+		downloadTaskManagerMock.cachedFileManager = cachedFileManagerMock
+		deleteItemHelper = DeleteItemHelper(cachedFileManager: cachedFileManagerMock)
 		moveLeftoverLockManagerMock = MoveLeftoverLockManagerMock()
 		tmpDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: false, attributes: nil)
@@ -102,12 +106,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	class MetadataManagerMock: ItemMetadataManager, @unchecked Sendable {
 		var cachedMetadata = [Int64: ItemMetadata]()
 		var removedMetadataID = [Int64]()
-		var updatedMetadata = [ItemMetadata]()
 		var workingSetMetadata = [ItemMetadata]()
 		var setTagData = [Int64: Data?]()
 		var setFavoriteRank = [Int64: Int64?]()
 		var setStatusCode = [Int64: ItemStatus]()
-		var updateMetadataThrowableError: Error?
+		var setStatusCodeThrowableError: Error?
 		/// A `CloudTask` resolves its path when it is constructed, so this records task construction rather than scheduling.
 		var getCloudPathForReceivedInvocations = [Int64]()
 		/// Thrown by the next `getCachedMetadata(for:)` only.
@@ -154,11 +157,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return isHidden ? nil : metadata
 		}
 
-		func updateMetadata(_ metadata: ItemMetadata) throws {
-			if let error = updateMetadataThrowableError {
-				throw error
-			}
-			updatedMetadata.append(metadata)
+		/// Stands in for a write by a manager that owns the change, such as the move of a row.
+		func store(_ metadata: ItemMetadata) {
 			if let id = metadata.id {
 				cachedMetadata[id] = metadata
 			}
@@ -357,12 +357,6 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedMetadata[identifier] = nil
 		}
 
-		func removeAllItemMetadata(inside parent: ItemMetadata) throws {
-			for metadata in try getAllCachedMetadata(inside: parent) {
-				try removeItemMetadata(with: metadata.id!)
-			}
-		}
-
 		func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata] {
 			return try ids.map { try getCachedMetadata(for: $0)! }
 		}
@@ -414,7 +408,26 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedMetadata[id] = metadata
 		}
 
+		func setName(to name: String, forItemWithID id: Int64) throws {
+			guard let metadata = cachedMetadata[id] else {
+				throw DBManagerError.missingItemMetadata
+			}
+			metadata.name = name
+			recordSnapshot(of: metadata)
+		}
+
+		func clearMaybeOutdatedFlag(forItemWithID id: Int64) throws {
+			guard let metadata = cachedMetadata[id] else {
+				throw DBManagerError.missingItemMetadata
+			}
+			metadata.isMaybeOutdated = false
+			recordSnapshot(of: metadata)
+		}
+
 		func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata {
+			if let error = setStatusCodeThrowableError {
+				throw error
+			}
 			guard let metadata = cachedMetadata[id] else {
 				throw DBManagerError.missingItemMetadata
 			}
@@ -437,6 +450,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removeCachedFile = [Int64]()
 		var removeCachedFileThrowableError: Error?
 		var getLocalCachedFileInfoForThrowableError: Error?
+		/// Lets `removeContents` find and remove the rows below the folder, as the real manager does.
+		weak var metadataManager: MetadataManagerMock?
 
 		func getLocalCachedFileInfo(for identifier: Int64) throws -> LocalCachedFileInfo? {
 			if let error = getLocalCachedFileInfoForThrowableError {
@@ -466,6 +481,20 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			if let localURL = localFileInfo?.localURL {
 				try? FileManager.default.removeItem(at: localURL)
 			}
+		}
+
+		func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
+			guard let metadataManager = metadataManager, let folder = metadataManager.cachedMetadata[id] else {
+				return []
+			}
+			let descendants = try metadataManager.getAllCachedMetadata(inside: folder)
+			for descendant in descendants where descendant.type == .file {
+				try removeCachedFile(for: descendant.id!)
+			}
+			for descendant in descendants {
+				try metadataManager.removeItemMetadata(with: descendant.id!)
+			}
+			return descendants.map { $0.id! }
 		}
 
 		func getLocalCacheSizeInBytes() throws -> Int {
@@ -683,7 +712,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			itemMetadata.name = newName
 			itemMetadata.parentID = newParentID
 			itemMetadata.statusCode = .isUploading
-			try metadataManager?.updateMetadata(itemMetadata)
+			metadataManager?.store(itemMetadata)
 			return ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
 		}
 
@@ -757,6 +786,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	class DownloadTaskManagerMock: DownloadTaskManager, @unchecked Sendable {
 		var removedTasks = [DownloadTaskRecord]()
 		var lastOnURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?
+		var finishDownloadThrowableError: Error?
+		var finishDownloadReceivedInvocations = [(taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?)]()
+		/// Replaces the publication of the downloaded file.
+		var finishDownloadClosure: ((DownloadTaskRecord, URL) throws -> FinishedDownload?)?
+		weak var cachedFileManager: CachedFileManagerMock?
 
 		let itemMetadataManager: ItemMetadataManager
 		var stubCloudPath: CloudPath?
@@ -770,6 +804,25 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			let taskRecord = DownloadTaskRecord(correspondingItem: item.id!, replaceExisting: replaceExisting, localURL: localURL)
 			let cloudPath = try stubCloudPath ?? itemMetadataManager.getCloudPath(for: item.id!)
 			return DownloadTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
+		}
+
+		/// Publishes every download. The tests of the real manager cover what it keeps.
+		func finishDownload(_ taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?) throws -> FinishedDownload? {
+			if let error = finishDownloadThrowableError {
+				throw error
+			}
+			finishDownloadReceivedInvocations.append((taskRecord: taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate))
+			if let finishDownloadClosure = finishDownloadClosure {
+				return try finishDownloadClosure(taskRecord, downloadedFileURL)
+			}
+			guard try itemMetadataManager.getCachedMetadata(for: taskRecord.correspondingItem) != nil else {
+				return nil
+			}
+			if taskRecord.replaceExisting {
+				_ = try FileManager.default.replaceItemAt(taskRecord.localURL, withItemAt: downloadedFileURL, options: .usingNewMetadataOnly)
+			}
+			try cachedFileManager?.cacheLocalFileInfo(for: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: lastModifiedDate)
+			return try FinishedDownload(itemMetadata: itemMetadataManager.setStatusCode(to: .isUploaded, forItemWithID: taskRecord.correspondingItem), outcome: .published)
 		}
 
 		func removeTaskRecord(_ task: DownloadTaskRecord) throws {

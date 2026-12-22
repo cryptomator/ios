@@ -81,8 +81,7 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
 
 		// Simulate Pending Upload of file foo
-		let uploadManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
-		_ = try uploadManager.createNewTaskRecord(for: metadata)
+		try inMemoryDB.insertUploadTaskRecord(for: metadata)
 
 		XCTAssertThrowsError(try manager.removeCachedFile(for: XCTUnwrap(metadata.id))) { error in
 			guard case CachedFileManagerError.fileHasUnsyncedEdits = error else {
@@ -157,8 +156,7 @@ class CachedFileManagerTests: CacheTestCase {
 		}
 
 		// Simulate Pending Upload of file foo
-		let uploadManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
-		_ = try uploadManager.createNewTaskRecord(for: metadata[0])
+		try inMemoryDB.insertUploadTaskRecord(for: metadata[0])
 
 		XCTAssertEqual(256, try manager.getLocalCacheSizeInBytes())
 	}
@@ -263,6 +261,120 @@ class CachedFileManagerTests: CacheTestCase {
 	func testGetLocalCachedFileInfoBatchEmpty() throws {
 		let results = try manager.getLocalCachedFileInfo(forIds: [])
 		XCTAssertTrue(results.isEmpty)
+	}
+
+	// MARK: Remove Contents
+
+	func testRemoveContentsRemovesTheWholeSubtreeAndReportsIt() throws {
+		let tree = try createFolderTree()
+		let sibling = try cacheItem(named: "Sibling", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+
+		let removedIDs = try manager.removeContents(ofFolderWithID: tree.folderID)
+
+		XCTAssertEqual(Set([tree.subfolderID] + tree.fileIDs), Set(removedIDs))
+		XCTAssertEqual(1 + tree.fileIDs.count, removedIDs.count)
+		for id in removedIDs {
+			XCTAssertNil(try metadataManager.getCachedMetadata(for: id))
+			XCTAssertNil(try manager.getLocalCachedFileInfo(for: id))
+		}
+		for url in tree.fileURLs {
+			XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+		}
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: tree.folderID))
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: sibling))
+	}
+
+	func testRemoveContentsOfTheRootKeepsTheRoot() throws {
+		let tree = try createFolderTree()
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+
+		let removedIDs = try manager.removeContents(ofFolderWithID: rootID)
+
+		XCTAssertEqual(Set([tree.folderID, tree.subfolderID] + tree.fileIDs), Set(removedIDs))
+		XCTAssertNil(try metadataManager.getCachedMetadata(for: tree.folderID))
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: rootID))
+	}
+
+	func testRemoveContentsRemovesNothingWhileADescendantHasAnUploadRecord() throws {
+		let tree = try createFolderTree()
+		let failedUpload = try XCTUnwrap(metadataManager.getCachedMetadata(for: XCTUnwrap(tree.fileIDs.last)))
+		try inMemoryDB.insertUploadTaskRecord(for: failedUpload, error: NSFileProviderError(.serverUnreachable) as NSError)
+
+		XCTAssertThrowsError(try manager.removeContents(ofFolderWithID: tree.folderID)) { error in
+			guard case CachedFileManagerError.fileHasUnsyncedEdits = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+
+		try assertComplete(tree)
+	}
+
+	func testRemoveContentsKeepsAllRowsWhenAFileCannotBeRemovedAndFinishesOnTheNextCall() throws {
+		let tree = try createFolderTree()
+		let fileManagerHelper = CachedFileManagerHelperMock()
+		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper)
+		let helper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests")
+		var removalCount = 0
+		fileManagerHelper.removeItemClosure = { url in
+			removalCount += 1
+			if removalCount == 2 {
+				throw CocoaError(.fileWriteNoPermission)
+			}
+			try helper.removeItem(at: url)
+		}
+
+		XCTAssertThrowsError(try manager.removeContents(ofFolderWithID: tree.folderID))
+		for id in [tree.subfolderID] + tree.fileIDs {
+			XCTAssertNotNil(try metadataManager.getCachedMetadata(for: id))
+		}
+		for id in tree.fileIDs {
+			XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
+		}
+
+		XCTAssertEqual(Set([tree.subfolderID] + tree.fileIDs), try Set(manager.removeContents(ofFolderWithID: tree.folderID)))
+		for url in tree.fileURLs {
+			XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+		}
+	}
+
+	private struct FolderTree {
+		let folderID: Int64
+		let subfolderID: Int64
+		let fileIDs: [Int64]
+		let fileURLs: [URL]
+	}
+
+	/// Folder with a cached file and a subfolder, which holds another cached file.
+	private func createFolderTree() throws -> FolderTree {
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let subfolderID = try cacheItem(named: "Subfolder", type: .folder, parentID: folderID)
+		let fileIDs = try [cacheItem(named: "File", type: .file, parentID: folderID), cacheItem(named: "File", type: .file, parentID: subfolderID)]
+		let fileURLs = try fileIDs.map { id in
+			let url = tmpDirURL.appendingPathComponent("\(id)")
+			try Data("Content".utf8).write(to: url)
+			try manager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil)
+			return url
+		}
+		return FolderTree(folderID: folderID, subfolderID: subfolderID, fileIDs: fileIDs, fileURLs: fileURLs)
+	}
+
+	private func assertComplete(_ tree: FolderTree, file: StaticString = #filePath, line: UInt = #line) throws {
+		for id in [tree.folderID, tree.subfolderID] + tree.fileIDs {
+			XCTAssertNotNil(try metadataManager.getCachedMetadata(for: id), file: file, line: line)
+		}
+		for id in tree.fileIDs {
+			XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id), file: file, line: line)
+		}
+		for url in tree.fileURLs {
+			XCTAssert(FileManager.default.fileExists(atPath: url.path), file: file, line: line)
+		}
+	}
+
+	private func cacheItem(named name: String, type: CloudItemType, parentID: Int64) throws -> Int64 {
+		let metadata = ItemMetadata(name: name, type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManager.cacheMetadata(metadata)
+		return try XCTUnwrap(metadata.id)
 	}
 
 	private func createTestData(localURL: URL, data: Data, metadata: ItemMetadata) throws {

@@ -45,15 +45,11 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 
 		let taskRecord = UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
 		uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = [taskRecord]
-		// No cached file info exists
+		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: tmpDirectory.appendingPathComponent("Missing.txt"), lastModifiedDate: nil)
 
 		adapter.recoverStuckUploads()
 
-		XCTAssertTrue(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
-		let updateArgs = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedArguments
-		XCTAssertEqual(itemID, updateArgs?.id)
-		XCTAssertEqual(NSFileProviderErrorDomain, updateArgs?.uploadErrorDomain)
-		XCTAssertEqual(NSFileProviderError(.noSuchItem).errorCode, updateArgs?.uploadErrorCode)
+		try assertUploadMarkedAsNoSuchItem(itemMetadata)
 	}
 
 	func testRecoverStuckUploads_reschedulesWhenLocalFileExists() async throws {
@@ -62,22 +58,65 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		let adapter = createFullyMockedAdapter()
 		adapter.recoverStuckUploads()
 
-		// Verify the upload was re-registered
-		XCTAssertTrue(uploadTaskManagerMock.createNewTaskRecordForCalled)
-		XCTAssertEqual(itemID, uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.last?.id)
+		XCTAssertEqual([itemID], uploadTaskManagerMock.restartUploadReceivedInvocations.map { $0.taskRecord?.correspondingItem })
 
 		await adapter.awaitWorkflows()
 		XCTAssertEqual([itemID], uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationReceivedInvocations.map { $0.uploadTask.correspondingItem })
 	}
 
-	/// Without an error code, the recreated task record would count as a running upload and block maintenance mode.
-	func testRecoverStuckUploads_marksErrorWhenRegistrationFailsAfterCreatingTheTaskRecord() throws {
+	/// Without an error code, the task record would go on counting as a running upload and block maintenance mode.
+	func testRecoverStuckUploads_marksErrorWhenTheRestartFails() throws {
 		let itemMetadata = try cacheStuckUploadWithLocalFile()
-		failCachingLocalFileInfoAfterCreatingTaskRecord()
+		uploadTaskManagerMock.restartUploadThrowableError = MockError.notMocked
 
 		adapter.recoverStuckUploads()
 
 		try assertUploadMarkedAsNoSuchItem(itemMetadata)
+	}
+
+	func testRecoverStuckUploads_marksErrorWhenTheCachedFileCannotBeLookedUp() throws {
+		let itemMetadata = try cacheStuckUploadWithLocalFile()
+		cachedFileManagerMock.getLocalCachedFileInfoForThrowableError = MockError.notMocked
+
+		adapter.recoverStuckUploads()
+
+		try assertUploadMarkedAsNoSuchItem(itemMetadata)
+	}
+
+	/// Of the failed uploads, the next recovery retries only those with a connectivity error.
+	func testRecoverStuckUploads_keepsAConnectivityErrorWhenTheRestartFails() throws {
+		let itemMetadata = try cacheStuckUploadWithLocalFile()
+		let serverUnreachableError = NSFileProviderError(.serverUnreachable) as NSError
+		uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = []
+		uploadTaskManagerMock.getRetryableUploadTaskRecordsReturnValue = [UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: Date(), uploadErrorCode: serverUnreachableError.code, uploadErrorDomain: serverUnreachableError.domain, uploadStartedAt: Date())]
+		var restarts = 0
+		uploadTaskManagerMock.restartUploadClosure = { _ in
+			restarts += 1
+			throw MockError.notMocked
+		}
+
+		adapter.recoverStuckUploads()
+
+		XCTAssertEqual(1, restarts)
+		XCTAssertEqual([serverUnreachableError], uploadTaskManagerMock.recordFailureReceivedInvocations.map(\.error), "The upload would never be retried again")
+		try assertPersisted(itemMetadata, statusCode: .uploadError)
+	}
+
+	/// An upload of the adapter from before a lock can finish at any time.
+	func testRecoverStuckUploads_leavesAnItemWhoseUploadFinishedMeanwhile() async throws {
+		let itemMetadata = try cacheStuckUploadWithLocalFile()
+		uploadTaskManagerMock.restartUploadClosure = { _ in
+			itemMetadata.statusCode = .isUploaded
+			return nil
+		}
+
+		adapter.recoverStuckUploads()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([itemID], uploadTaskManagerMock.restartUploadReceivedInvocations.map { $0.taskRecord?.correspondingItem })
+		XCTAssertFalse(uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationCalled, "Uploaded the file again")
+		XCTAssertFalse(uploadTaskManagerMock.recordFailureCalled)
+		XCTAssertEqual(.isUploaded, itemMetadata.statusCode)
 	}
 
 	func testRecoverStuckUploads_marksErrorWhenTheUploadCannotBeCreated() async throws {
@@ -100,7 +139,7 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(.success, recoverStuckUploadsOnBackgroundThreadBlockingMain(adapter), "recoverStuckUploads did not return while the main thread was blocked")
 
 		XCTAssertEqual(1, uploadTaskManagerMock.getActiveUploadTaskRecordsCallsCount)
-		XCTAssertEqual([itemID], uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.id })
+		XCTAssertEqual([itemID], uploadTaskManagerMock.restartUploadReceivedInvocations.map { $0.taskRecord?.correspondingItem })
 		XCTAssertFalse(uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationCalled, "Created the upload workflow off the main actor")
 
 		await adapter.awaitWorkflows()
@@ -126,9 +165,7 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		let adapter = createFullyMockedAdapter()
 		adapter.recoverStuckUploads()
 
-		// Verify the upload was re-registered
-		XCTAssertTrue(uploadTaskManagerMock.createNewTaskRecordForCalled)
-		XCTAssertEqual(itemID, uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.last?.id)
+		XCTAssertEqual([itemID], uploadTaskManagerMock.restartUploadReceivedInvocations.map { $0.taskRecord?.correspondingItem })
 
 		await adapter.awaitWorkflows()
 		XCTAssertEqual([itemID], uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationReceivedInvocations.map { $0.uploadTask.correspondingItem })
@@ -142,7 +179,7 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 
 		XCTAssertEqual(1, uploadTaskManagerMock.getActiveUploadTaskRecordsCallsCount)
 		XCTAssertEqual(1, uploadTaskManagerMock.getRetryableUploadTaskRecordsCallsCount)
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+		XCTAssert(uploadTaskManagerMock.restartUploadReceivedInvocations.isEmpty)
 	}
 
 	func testRecoverStuckUploads_removesOrphanedRetryableTaskRecord() {
@@ -172,11 +209,7 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		adapter.recoverStuckUploads()
 
 		// Verify it was marked as noSuchItem error (not serverUnreachable, to prevent infinite retry)
-		XCTAssertTrue(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
-		let updateArgs = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedArguments
-		XCTAssertEqual(itemID, updateArgs?.id)
-		XCTAssertEqual(NSFileProviderErrorDomain, updateArgs?.uploadErrorDomain)
-		XCTAssertEqual(NSFileProviderError(.noSuchItem).errorCode, updateArgs?.uploadErrorCode)
+		try assertUploadMarkedAsNoSuchItem(itemMetadata)
 	}
 
 	@discardableResult
@@ -193,9 +226,9 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 
 	private func assertUploadMarkedAsNoSuchItem(_ itemMetadata: ItemMetadata, file: StaticString = #filePath, line: UInt = #line) throws {
 		let id = try XCTUnwrap(itemMetadata.id, file: file, line: line)
-		let recordedError = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.last { $0.id == id }
-		XCTAssertEqual(NSFileProviderErrorDomain, recordedError?.uploadErrorDomain, "Left the task record without an error code", file: file, line: line)
-		XCTAssertEqual(NSFileProviderError(.noSuchItem).errorCode, recordedError?.uploadErrorCode, file: file, line: line)
+		let recordedFailure = uploadTaskManagerMock.recordFailureReceivedInvocations.last { $0.id == id }
+		XCTAssertEqual(NSFileProviderError(.noSuchItem) as NSError, recordedFailure?.error, "Left the task record without an error code", file: file, line: line)
+		XCTAssertEqual(id, recordedFailure?.taskRecord?.correspondingItem, "Recorded the failure whatever attempt is current by now", file: file, line: line)
 		try assertPersisted(itemMetadata, statusCode: .uploadError, file: file, line: line)
 	}
 

@@ -11,5 +11,4 @@ import Foundation
 enum DBManagerError: Error {
 	case missingItemMetadata
 	case nonSavedItemMetadata
-	case taskNotFound
 }

@@ -12,9 +12,9 @@ import GRDB
 struct LocalCachedFileInfo: Decodable, FetchableRecord, TableRecord {
 	static let databaseTableName = "cachedFiles"
 
-	let lastModifiedDate: Date?
+	var lastModifiedDate: Date?
 	let correspondingItem: Int64
-	let localLastModifiedDate: Date
+	var localLastModifiedDate: Date
 	let localURL: URL
 
 	enum Columns: String, ColumnExpression {
@@ -32,6 +32,27 @@ extension LocalCachedFileInfo: PersistableRecord {
 }
 
 extension LocalCachedFileInfo {
+	/**
+	 Returns the modification date of the item's file at `url` if the file changed after `localLastModifiedDate` without a save having been reported.
+
+	 A date in the future does not count, because it would make the file look edited again after every caching.
+
+	 Reads the file without coordination, because this also runs inside `startProvidingItem`, where coordinating the item's URL is forbidden.
+	 */
+	func unreportedEditDate(ofFileAt url: URL) throws -> Date? {
+		let attributes: [FileAttributeKey: Any]
+		do {
+			attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+		} catch CocoaError.fileReadNoSuchFile {
+			return nil
+		}
+		// `localLastModifiedDate` went through the database, which rounds it to a millisecond, so the file's date is converted the same way.
+		guard let modificationDate = attributes[.modificationDate] as? Date, modificationDate <= Date(), let comparableDate = Date.fromDatabaseValue(modificationDate.databaseValue), comparableDate > localLastModifiedDate else {
+			return nil
+		}
+		return modificationDate
+	}
+
 	func isCurrentVersion(lastModifiedDateInCloud: Date?) -> Bool {
 		guard let lastModifiedDateInCloud = lastModifiedDateInCloud, let lastModifiedDateLocal = lastModifiedDate else {
 			return false

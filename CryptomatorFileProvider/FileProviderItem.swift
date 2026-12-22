@@ -6,6 +6,7 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Dependencies
@@ -58,6 +59,29 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 				error: uploadTasks[index]?.failedWithError
 			)
 		}
+	}
+
+	/// Leaves out what it cannot read instead of throwing, for a task whose outcome is already saved.
+	/// Carries a failed upload's error, because Files offers Retry on an `.uploadError` item only together with the error.
+	static func item(
+		from metadata: ItemMetadata,
+		domainIdentifier: NSFileProviderDomainIdentifier,
+		uploadTaskManager: UploadTaskManager,
+		cachedFileManager: CachedFileManager
+	) -> FileProviderItem {
+		var localCachedFileInfo: LocalCachedFileInfo?
+		do {
+			localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: metadata)
+		} catch {
+			DDLogError("Getting the cached file info of item \(metadata.id ?? -1) failed with error: \(error)")
+		}
+		var uploadError: Error?
+		do {
+			uploadError = try uploadTaskManager.getTaskRecord(for: metadata)?.failedWithError
+		} catch {
+			DDLogError("Getting the upload task of item \(metadata.id ?? -1) failed with error: \(error)")
+		}
+		return FileProviderItem(metadata: metadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
 	}
 
 	public var itemIdentifier: NSFileProviderItemIdentifier {

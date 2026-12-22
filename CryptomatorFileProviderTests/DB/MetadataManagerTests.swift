@@ -14,14 +14,13 @@ import XCTest
 class MetadataManagerTests: XCTestCase {
 	var manager: ItemMetadataDBManager!
 	var deletionTaskManager: DeletionTaskDBManager!
-	var uploadTaskManager: UploadTaskDBManager!
+	var inMemoryDB: DatabaseQueue!
 
 	override func setUpWithError() throws {
-		let inMemoryDB = try DatabaseQueue()
+		inMemoryDB = try DatabaseQueue()
 		try DatabaseHelper.migrate(inMemoryDB)
 		manager = ItemMetadataDBManager(database: inMemoryDB)
 		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MetadataManagerTests"))
-		uploadTaskManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: manager)
 	}
 
 	func testCacheMetadataForFile() throws {
@@ -224,31 +223,6 @@ class MetadataManagerTests: XCTestCase {
 				return
 			}
 		}
-	}
-
-	func testRemoveAllItemMetadataInsideFolderRemovesTheWholeSubtree() throws {
-		let folder = try cacheItem(named: "Folder", type: .folder)
-		let sibling = try cacheItem(named: "Sibling.txt", type: .file)
-		let folderID = try XCTUnwrap(folder.id)
-		let subFolder = try cacheItem(named: "SubFolder", type: .folder, parentID: folderID)
-		let fileInSubFolder = try cacheItem(named: "File.txt", type: .file, parentID: XCTUnwrap(subFolder.id))
-
-		try manager.removeAllItemMetadata(inside: folder)
-
-		XCTAssertNil(try manager.getCachedMetadata(for: XCTUnwrap(subFolder.id)))
-		XCTAssertNil(try manager.getCachedMetadata(for: XCTUnwrap(fileInSubFolder.id)))
-		XCTAssertNotNil(try manager.getCachedMetadata(for: folderID))
-		XCTAssertNotNil(try manager.getCachedMetadata(for: XCTUnwrap(sibling.id)))
-	}
-
-	func testRemoveAllItemMetadataInsideRootKeepsTheRoot() throws {
-		let folder = try cacheItem(named: "Folder", type: .folder)
-		let root = try XCTUnwrap(manager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
-
-		try manager.removeAllItemMetadata(inside: root)
-
-		XCTAssertNil(try manager.getCachedMetadata(for: XCTUnwrap(folder.id)))
-		XCTAssertNotNil(try manager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
 	}
 
 	func testGetMetadataWithCaseMismatchPath() throws {
@@ -661,7 +635,7 @@ class MetadataManagerTests: XCTestCase {
 		let uploadedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
 		uploadedMetadata.isPlaceholderItem = false
 		uploadedMetadata.statusCode = .isUploaded
-		try manager.updateMetadata(uploadedMetadata)
+		try inMemoryDB.update(uploadedMetadata)
 
 		try manager.setStatusCode(to: .isUploading, forItemWithID: id)
 
@@ -680,6 +654,24 @@ class MetadataManagerTests: XCTestCase {
 		let cachedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
 		XCTAssertEqual(.uploadError, cachedMetadata.statusCode)
 		XCTAssertFalse(cachedMetadata.isPlaceholderItem)
+	}
+
+	func testSettersOfNameAndMaybeOutdatedFlagLeaveOtherColumnsUnchanged() throws {
+		let itemMetadata = try cacheItem(named: "File.txt", type: .file)
+		let id = try XCTUnwrap(itemMetadata.id)
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		try manager.setTagData(to: Data("Tag".utf8), forItemWithID: id)
+
+		try manager.setName(to: "Renamed.txt", forItemWithID: id)
+		let renamedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
+		XCTAssertEqual("Renamed.txt", renamedMetadata.name)
+		XCTAssert(renamedMetadata.isMaybeOutdated)
+
+		try manager.clearMaybeOutdatedFlag(forItemWithID: id)
+		let clearedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
+		XCTAssertFalse(clearedMetadata.isMaybeOutdated)
+		XCTAssertEqual("Renamed.txt", clearedMetadata.name)
+		XCTAssertEqual(Data("Tag".utf8), clearedMetadata.tagData)
 	}
 
 	// MARK: Pending Deletion
@@ -798,7 +790,7 @@ class MetadataManagerTests: XCTestCase {
 		try manager.cacheMetadata(placeholder)
 		let placeholderID = try XCTUnwrap(placeholder.id, file: file, line: line)
 		if type == .file {
-			_ = try uploadTaskManager.createNewTaskRecord(for: placeholder)
+			try inMemoryDB.insertUploadTaskRecord(for: placeholder)
 		}
 		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
 		let listed = ItemMetadata(name: listedName, type: type, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
@@ -812,7 +804,7 @@ class MetadataManagerTests: XCTestCase {
 		// The creation succeeds.
 		placeholder.isPlaceholderItem = false
 		placeholder.statusCode = .isUploaded
-		try manager.updateMetadata(placeholder)
+		try inMemoryDB.update(placeholder)
 		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
 		let relisted = ItemMetadata(name: listedName, type: type, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 
@@ -826,9 +818,7 @@ class MetadataManagerTests: XCTestCase {
 		// The status still says uploading, while the task record already holds the error.
 		let placeholder = ItemMetadata(name: "Report.pdf", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
 		try manager.cacheMetadata(placeholder)
-		_ = try uploadTaskManager.createNewTaskRecord(for: placeholder)
-		let uploadError = NSFileProviderError(.filenameCollision) as NSError
-		try uploadTaskManager.updateTaskRecord(with: XCTUnwrap(placeholder.id), lastFailedUploadDate: Date(), uploadErrorCode: uploadError.code, uploadErrorDomain: uploadError.domain)
+		try inMemoryDB.insertUploadTaskRecord(for: placeholder, error: NSFileProviderError(.filenameCollision) as NSError)
 		let listed = ItemMetadata(name: "Report.pdf", type: .file, size: 42, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 
 		XCTAssert(try manager.cacheMetadata([listed]).isEmpty)
@@ -861,7 +851,7 @@ class MetadataManagerTests: XCTestCase {
 		let failedFolder = ItemMetadata(name: "Failed", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
 		let uploaded = ItemMetadata(name: "Uploaded", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try manager.cacheMetadata([folder, unregisteredFile, uploadingFile, failedFolder, uploaded])
-		_ = try uploadTaskManager.createNewTaskRecord(for: uploadingFile)
+		try inMemoryDB.insertUploadTaskRecord(for: uploadingFile)
 
 		// The root row carries the placeholder flag from the initial migration, and is left out too.
 		XCTAssertEqual([folder.id, unregisteredFile.id], try manager.getUnfinishedPlaceholdersWithoutUploadTask().map(\.id).sorted { $0! < $1! })

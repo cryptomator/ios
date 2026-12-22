@@ -49,8 +49,8 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 
 		try assertPersisted(file.itemMetadata, statusCode: .uploadError)
 		let fileID = try XCTUnwrap(file.itemMetadata.id)
-		let recordedError = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.last { $0.id == fileID }
-		XCTAssertEqual((CancellationError() as NSError).domain, recordedError?.uploadErrorDomain, "Recorded the cancellation as a different error")
+		let recordedError = uploadTaskManagerMock.recordFailureReceivedInvocations.last { $0.id == fileID }
+		XCTAssertEqual((CancellationError() as NSError).domain, recordedError?.error.domain, "Recorded the cancellation as a different error")
 		XCTAssertNotNil(try cachedFileManagerMock.cachedLocalFileInfo[XCTUnwrap(file.itemMetadata.id)], "Retry Upload needs the local copy")
 	}
 
@@ -72,7 +72,7 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		try assertPersisted(deep.itemMetadata, statusCode: .uploadError)
 		try assertPersisted(logo.itemMetadata, statusCode: .uploadError)
 		try assertPersisted(note.itemMetadata, statusCode: .uploadError)
-		let markedFileIDs = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.map { $0.id }
+		let markedFileIDs = uploadTaskManagerMock.recordFailureReceivedInvocations.map { $0.id }
 		XCTAssertEqual(Set([logo.itemMetadata.id, note.itemMetadata.id].compactMap { $0 }), Set(markedFileIDs), "Did not record a failure for every file below the cancelled folder")
 		// The sibling subtree is independent and must be unaffected.
 		XCTAssertNotNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd/TXT.rtf")))

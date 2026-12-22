@@ -52,7 +52,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 			let contentOfCopiedFile = try String(data: Data(contentsOf: expectedFileURL), encoding: .utf8)
 			XCTAssertEqual(fileContent, contentOfCopiedFile)
 			XCTAssert(FileManager.default.contentsEqual(atPath: fileURL.path, andPath: expectedFileURL.path))
-			XCTAssertEqual([itemID], uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.id! })
+			XCTAssertEqual([itemID], uploadTaskManagerMock.registerUploadReceivedInvocations.map(\.id))
 			XCTAssertEqual(1, cachedFileManagerMock.cachedLocalFileInfo.count)
 			guard let localCachedFileInfo = cachedFileManagerMock.cachedLocalFileInfo[itemID] else {
 				XCTFail("LocalCachedFileInfo is nil")
@@ -82,7 +82,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 				return
 			}
 		}
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+		XCTAssertFalse(uploadTaskManagerMock.registerUploadCalled)
 		assertLocalURLProviderCalledWithItemID()
 	}
 
@@ -111,7 +111,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(1, metadataManagerMock.removedMetadataID.count)
 		XCTAssertEqual(itemID, metadataManagerMock.removedMetadataID[0])
 
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+		XCTAssertFalse(uploadTaskManagerMock.registerUploadCalled)
 		assertLocalURLProviderCalledWithItemID()
 	}
 
@@ -125,12 +125,10 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		assertLocalItemImportRolledBack()
 	}
 
-	/// Fails registration after it created the task record, which would otherwise be left counting as a running upload.
 	func testLocalItemImportRollsBackWhenRegisteringTheUploadFails() throws {
 		let fileURL = try createFileToImport()
 		try cacheRootItemMetadata()
-		refuseCachedFileRemovalWhileTaskRecordExists()
-		failCachingLocalFileInfoAfterCreatingTaskRecord()
+		uploadTaskManagerMock.registerUploadThrowableError = MockError.notMocked
 
 		XCTAssertThrowsError(try adapter.localItemImport(fileURL: fileURL, parentIdentifier: .rootContainer))
 
@@ -165,7 +163,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		XCTAssert(FileManager.default.contentsEqual(atPath: fileURL.path, andPath: expectedFileURL.path))
 
 		// Check that the correct uploadTask was created
-		XCTAssertEqual([itemID], uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.id })
+		XCTAssertEqual([itemID], uploadTaskManagerMock.registerUploadReceivedInvocations.map(\.id))
 		assertLocalURLProviderCalledWithItemID()
 	}
 
@@ -193,16 +191,22 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 	}
 
 	private func assertUploadFailureRecorded(forItemWithID id: Int64, file: StaticString = #filePath, line: UInt = #line) {
-		let recordedFailure = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedArguments
+		let recordedFailure = uploadTaskManagerMock.recordFailureReceivedInvocations.last
 		XCTAssertEqual(id, recordedFailure?.id, "No error code was recorded on the task record", file: file, line: line)
-		XCTAssertEqual(NSFileProviderErrorDomain, recordedFailure?.uploadErrorDomain, file: file, line: line)
+		XCTAssertNotNil(recordedFailure?.taskRecord, "Recorded the failure on whatever attempt is current", file: file, line: line)
+		XCTAssertEqual(NSFileProviderErrorDomain, recordedFailure?.error.domain, file: file, line: line)
 	}
 
 	/// The Files app is told the import failed, so an item left behind would upload what the user believes was never imported.
 	func testImportDocumentRollsBackWhenTheUploadCannotBeCreated() async throws {
 		try cacheRootItemMetadata()
 		let fileURL = try createFileToImport()
-		refuseCachedFileRemovalWhileTaskRecordExists()
+		// Like the database, which refuses to remove a cached file while its upload task record exists.
+		let cachedFileManagerMock = try XCTUnwrap(cachedFileManagerMock)
+		uploadTaskManagerMock.removeTaskRecordForClosure = { _ in
+			cachedFileManagerMock.removeCachedFileThrowableError = nil
+		}
+		cachedFileManagerMock.removeCachedFileThrowableError = CachedFileManagerError.fileHasUnsyncedEdits
 		uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationClosure = { _, _ in
 			throw MockError.notMocked
 		}
@@ -268,7 +272,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
 		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
 
-		let registeredTypes = uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.type }
+		let registeredTypes = uploadTaskManagerMock.registerUploadReceivedInvocations.compactMap { metadataManagerMock.cachedMetadata[$0.id]?.type }
 		XCTAssertEqual(packageFileCount, registeredTypes.count, "Did not register every package file")
 		XCTAssert(registeredTypes.allSatisfy { $0 == .file }, "Registered a non-file for upload: \(registeredTypes)")
 	}
@@ -348,7 +352,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		_ = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
 
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+		XCTAssertFalse(uploadTaskManagerMock.registerUploadCalled)
 	}
 
 	func testLocalPackageImportFailsForSymbolicLinkToFile() throws {
@@ -492,7 +496,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 			XCTAssertEqual(NSFileProviderError(.noSuchItem) as NSError, error as NSError)
 		}
 		XCTAssertEqual(cachedMetadataCount, metadataManagerMock.cachedMetadata.count, "Created a placeholder row for a plain directory")
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+		XCTAssertFalse(uploadTaskManagerMock.registerUploadCalled)
 	}
 
 	/**
@@ -617,7 +621,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		// The sibling subtree is independent and must be unaffected.
 		XCTAssertNotNil(provider.virtualCloudFileSystem.getItem(at: CloudPath("/Design Notes.rtfd/TXT.rtf")))
-		let registeredIDs = uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.id! }
+		let registeredIDs = uploadTaskManagerMock.registerUploadReceivedInvocations.map(\.id)
 		XCTAssert(try registeredIDs.contains(XCTUnwrap(sibling.itemMetadata.id)))
 
 		// Failed after the completion handler already reported success, so the local subtree survives and every descendant is marked instead.
@@ -683,7 +687,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
 		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
 
-		let renamedName = result.rootFolder.itemMetadata.name
+		let renamedName = try XCTUnwrap(metadataManagerMock.getCachedMetadata(for: XCTUnwrap(result.rootFolder.itemMetadata.id))).name
 		XCTAssertNotEqual("Design Notes.rtfd", renamedName)
 		XCTAssert(renamedName.hasPrefix("Design Notes ("), "Unexpected collision name: \(renamedName)")
 		XCTAssert(renamedName.hasSuffix(").rtfd"), "Unexpected collision name: \(renamedName)")
@@ -725,12 +729,12 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		let adapter = createPackageAdapter(provider: provider, scheduler: GraphWorkflowSchedulerMock())
 
 		let item = try await adapter.createDirectory(withName: "Reports", inParentItemIdentifier: .rootContainer)
-		let placeholderItem = try XCTUnwrap(item)
+		XCTAssertNotNil(item)
 		// The completion handler fires before the workflow runs, so only the workflow settling marks the rename as done.
 		await adapter.awaitWorkflows()
 		XCTAssertEqual(1, fileProviderItemUpdateDelegateMock.signalUpdateForCallsCount)
 
-		let renamedName = placeholderItem.metadata.name
+		let renamedName = try XCTUnwrap(fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.last).filename
 		XCTAssertNotEqual("Reports", renamedName)
 		XCTAssert(renamedName.hasPrefix("Reports ("), "Unexpected collision name: \(renamedName)")
 	}
@@ -749,10 +753,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
 
 		try assertPersisted(child.itemMetadata, name: "TXT.rtf", statusCode: .uploadError)
-		let recordedError = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.last
-		XCTAssertEqual(NSFileProviderErrorDomain, recordedError?.uploadErrorDomain)
-		XCTAssertEqual(NSFileProviderError.filenameCollision.rawValue, recordedError?.uploadErrorCode)
-		XCTAssertNotEqual(NSFileProviderError.serverUnreachable.rawValue, recordedError?.uploadErrorCode)
+		XCTAssertEqual(NSFileProviderError(.filenameCollision) as NSError, uploadTaskManagerMock.recordFailureReceivedInvocations.last?.error)
 	}
 
 	/// A child that fails before its workflow exists is absorbed by its parent, so without marking it keeps showing as uploading.
@@ -763,15 +764,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		let result = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
 		let child = try XCTUnwrap(result.rootFolder.children.first)
-		// Fails `registerFileInUploadQueue` after it persisted `.isUploading` but before it created a task record.
-		uploadTaskManagerMock.removeTaskRecordForThrowableError = MockError.notMocked
-		// Like the database, which cannot update a task record that was never created.
-		let uploadTaskManagerMock = try XCTUnwrap(uploadTaskManagerMock)
-		uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainClosure = { id, _, _, _ in
-			guard uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.contains(where: { $0.id == id }) else {
-				throw DBManagerError.taskNotFound
-			}
-		}
+		uploadTaskManagerMock.registerUploadThrowableError = MockError.notMocked
 		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
 
 		try assertPackageFileMarkedAsUploadError(child)
@@ -818,27 +811,25 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(fileURL, cachedLocalFileInfo.localURL)
 
 		// Check that the correct uploadTask was created
-		XCTAssertEqual([itemID], uploadTaskManagerMock.createNewTaskRecordForReceivedInvocations.map { $0.id })
+		XCTAssertEqual([itemID], uploadTaskManagerMock.registerUploadReceivedInvocations.map(\.id))
 
 		await adapter.awaitWorkflows()
 		XCTAssertEqual([itemID], uploadTaskManagerMock.getTaskForOnURLSessionTaskCreationReceivedInvocations.map { $0.uploadTask.correspondingItem })
 	}
 
-	/// An editor's save can read the row before an upload finishes and register after it, so registration must write only the status.
-	func testRegistrationKeepsAnUploadThatFinishedSinceTheRowWasRead() throws {
-		let uploadedMetadata = ItemMetadata(id: itemID, name: "Item.txt", type: .file, size: 11, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
-		metadataManagerMock.cachedMetadata[itemID] = uploadedMetadata
-		let staleMetadata = ItemMetadata(id: itemID, name: "Item.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true, isCandidateForCacheCleanup: false)
-		let adapter = createFullyMockedAdapter()
-		let fileURL = tmpDirectory.appendingPathComponent("Item.txt")
+	/// The maintenance mode refuses both writes for an item without an earlier record.
+	func testSaveWhoseFailureCannotBeRecordedKeepsRetry() throws {
+		metadataManagerMock.cachedMetadata[itemID] = ItemMetadata(id: itemID, name: "Item.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
+		let fileURL = tmpDirectory.appendingPathComponent("/\(itemID)/Item.txt")
+		try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: false)
 		try "TestContent".write(to: fileURL, atomically: true, encoding: .utf8)
+		uploadTaskManagerMock.registerUploadThrowableError = MockError.notMocked
+		uploadTaskManagerMock.recordFailureThrowableError = MockError.notMocked
 
-		_ = try adapter.registerFileInUploadQueue(with: fileURL, itemMetadata: staleMetadata)
+		adapter.itemChanged(at: fileURL)
 
-		let persistedMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[itemID])
-		XCTAssertFalse(persistedMetadata.isPlaceholderItem)
-		XCTAssertEqual(11, persistedMetadata.size)
-		XCTAssertEqual(.isUploading, persistedMetadata.statusCode)
+		let item = try XCTUnwrap(adapter.item(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID)) as? FileProviderItem)
+		XCTAssertEqual(true, item.userInfo?["enableRetryWaitingUploadAction"] as? Bool)
 	}
 
 	// MARK: Replace Existing
@@ -954,7 +945,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 	private func assertPackageImportRolledBack(file: StaticString = #filePath, line: UInt = #line) {
 		let remaining = metadataManagerMock.cachedMetadata.values.filter { $0.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue }
 		XCTAssert(remaining.isEmpty, "Left metadata behind: \(remaining.map { $0.name })", file: file, line: line)
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled, file: file, line: line)
+		XCTAssertFalse(uploadTaskManagerMock.registerUploadCalled, file: file, line: line)
 	}
 
 	/// Recording the failure instead would signal an item that the Files app never learns about and that is removed right after.
@@ -962,16 +953,15 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		XCTAssertNil(metadataManagerMock.cachedMetadata[itemID], "Left the placeholder row behind", file: file, line: line)
 		XCTAssert(cachedFileManagerMock.cachedLocalFileInfo.isEmpty, "Left a cached-file row behind", file: file, line: line)
 		XCTAssertFalse(FileManager.default.fileExists(atPath: expectedFileURL.path), "Left the copied cleartext behind", file: file, line: line)
-		XCTAssertFalse(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled, "Recorded a failure for an item it removes", file: file, line: line)
+		XCTAssertFalse(uploadTaskManagerMock.recordFailureCalled, "Recorded a failure for an item it removes", file: file, line: line)
 		XCTAssert(fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.isEmpty, "Signalled an item it removes", file: file, line: line)
 	}
 
 	private func assertPackageFileMarkedAsUploadError(_ node: FileProviderAdapter.ImportedPackageNode, file: StaticString = #filePath, line: UInt = #line) throws {
 		let id = try XCTUnwrap(node.itemMetadata.id, file: file, line: line)
 		try assertPersisted(node.itemMetadata, statusCode: .uploadError, file: file, line: line)
-		let recordedError = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.last { $0.id == id }
-		XCTAssertEqual(NSFileProviderErrorDomain, recordedError?.uploadErrorDomain, file: file, line: line)
-		XCTAssertEqual(NSFileProviderError.noSuchItem.rawValue, recordedError?.uploadErrorCode, file: file, line: line)
+		let recordedFailure = uploadTaskManagerMock.recordFailureReceivedInvocations.last { $0.id == id }
+		XCTAssertEqual(NSFileProviderError(.noSuchItem) as NSError, recordedFailure?.error, file: file, line: line)
 		let itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: id)
 		let signalledItem = fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.last { $0.itemIdentifier == itemIdentifier } as? FileProviderItem
 		XCTAssertNotNil(signalledItem?.uploadingError, "Never signalled the failure", file: file, line: line)

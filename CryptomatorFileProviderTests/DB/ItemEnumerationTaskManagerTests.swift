@@ -38,10 +38,7 @@ class ItemEnumerationTaskManagerTests: XCTestCase {
 
 	private func getTaskRecord(for id: Int64) throws -> ItemEnumerationTaskRecord {
 		try inMemoryDB.read({ db in
-			guard let task = try ItemEnumerationTaskRecord.fetchOne(db, key: id) else {
-				throw DBManagerError.taskNotFound
-			}
-			return task
+			try ItemEnumerationTaskRecord.find(db, key: id)
 		})
 	}
 }

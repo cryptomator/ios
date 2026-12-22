@@ -58,7 +58,7 @@ class MaintenanceManagerTests: XCTestCase {
 
 		// Prevent INSERT
 		try manager.enableMaintenanceMode()
-		try checkThrowsMaintenanceError(uploadTaskManager.createNewTaskRecord(for: itemMetadata))
+		try checkThrowsMaintenanceError(uploadTaskManager.registerUpload(forItemWithID: XCTUnwrap(itemMetadata.id), localURL: URL(fileURLWithPath: "/Test"), lastModifiedDate: nil))
 	}
 
 	func testPreventCreatingReparentTasks() throws {
@@ -102,17 +102,14 @@ class MaintenanceManagerTests: XCTestCase {
 	func testPreventEnablingMaintenanceModeForRunningUploadTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
-		_ = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
+		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
 		try assertOnlyFalseAllowedForInsertOrUpdate()
 	}
 
 	func testAllowMaintenanceModeForFailedUploadTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
-		var task = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
-
-		// Simualte failed upload task
-		try uploadTaskManager.updateTaskRecord(&task, error: NSError(domain: "Test", code: -100, userInfo: nil))
+		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata, error: NSError(domain: "Test", code: -100, userInfo: nil))
 		try manager.enableMaintenanceMode()
 	}
 

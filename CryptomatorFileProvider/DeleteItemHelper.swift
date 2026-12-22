@@ -9,11 +9,9 @@
 import Foundation
 
 final class DeleteItemHelper: Sendable {
-	private let itemMetadataManager: ItemMetadataManager
 	private let cachedFileManager: CachedFileManager
 
-	init(itemMetadataManager: ItemMetadataManager, cachedFileManager: CachedFileManager) {
-		self.itemMetadataManager = itemMetadataManager
+	init(cachedFileManager: CachedFileManager) {
 		self.cachedFileManager = cachedFileManager
 	}
 
@@ -37,12 +35,7 @@ final class DeleteItemHelper: Sendable {
 	 */
 	private func removeFolderFromCache(_ folder: ItemMetadata) throws -> [Int64] {
 		assert(folder.type == .folder)
-		let innerItems = try itemMetadataManager.getAllCachedMetadata(inside: folder)
-		for item in innerItems where item.type == .file {
-			try removeFileFromCache(item)
-		}
-		try itemMetadataManager.removeAllItemMetadata(inside: folder)
-		return innerItems.map({ $0.id! })
+		return try cachedFileManager.removeContents(ofFolderWithID: folder.id!)
 	}
 
 	private func removeFileFromCache(_ file: ItemMetadata) throws {

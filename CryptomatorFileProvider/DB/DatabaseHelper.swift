@@ -33,8 +33,12 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 		return dbPool
 	}
 
-	// swiftlint:disable:next function_body_length
 	static func migrate(_ dbWriter: DatabaseWriter) throws {
+		try makeMigrator().migrate(dbWriter)
+	}
+
+	// swiftlint:disable:next function_body_length
+	static func makeMigrator() -> DatabaseMigrator {
 		var migrator = DatabaseMigrator()
 
 		migrator.registerMigration("v1") { db in
@@ -235,7 +239,12 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			try db.execute(sql: "ALTER TABLE itemMetadata_tmp RENAME TO itemMetadata")
 			try db.execute(sql: "CREATE INDEX itemMetadata_parentID_idx ON itemMetadata(parentID)")
 		}
-		try migrator.migrate(dbWriter)
+		migrator.registerMigration("v6") { db in
+			try db.alter(table: "uploadTasks") { table in
+				table.add(column: "attemptID", .blob)
+			}
+		}
+		return migrator
 	}
 
 	private static func openSharedDatabase(at databaseURL: URL, fileCoordinator: NSFileCoordinator) throws -> DatabasePool {
@@ -244,7 +253,10 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 		var dbError: Error?
 		fileCoordinator.coordinate(writingItemAt: databaseURL, options: .forMerging, error: &coordinatorError, byAccessor: { _ in
 			do {
-				dbPool = try DatabasePool(path: databaseURL.path)
+				// Several pools can be open on the file, and the default is to fail at once while another one writes. Kept short, because the main actor waits too.
+				var configuration = Configuration()
+				configuration.busyMode = .timeout(3)
+				dbPool = try DatabasePool(path: databaseURL.path, configuration: configuration)
 			} catch {
 				dbError = error
 			}
