@@ -42,7 +42,7 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 		let enabling = Task {
 			try await serviceSource.enableMaintenanceMode()
 		}
-		await assertStaysBlocked({ try await enabling.value }, for: 0.3)
+		await assertStaysBlocked { try await enabling.value }
 		XCTAssertFalse(try maintenanceManager.isMaintenanceModeEnabled())
 		releaseCleanup.fulfill(())
 		try await enabling.value

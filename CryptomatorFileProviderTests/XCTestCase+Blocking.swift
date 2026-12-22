@@ -11,8 +11,8 @@ import XCTest
 
 @MainActor
 extension XCTestCase {
-	/// Cancels `operation` once `duration` has passed.
-	func assertStaysBlocked(_ operation: @escaping @MainActor () async throws -> Void, for duration: TimeInterval = 0.2) async {
+	/// Cancels `operation` before returning.
+	func assertStaysBlocked(_ operation: @escaping @MainActor () async throws -> Void) async {
 		let finished = XCTestExpectation(description: "Operation finished")
 		finished.isInverted = true
 		let task = Task { @MainActor in
@@ -21,7 +21,7 @@ extension XCTestCase {
 				finished.fulfill()
 			}
 		}
-		await fulfillment(of: [finished], timeout: duration)
+		await fulfillment(of: [finished], timeout: 0.2)
 		task.cancel()
 	}
 

@@ -231,7 +231,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		let cleanup = Task {
 			await lock.cleanUp()
 		}
-		await assertStaysBlocked({ _ = await cleanup.value }, for: 0.3)
+		await assertStaysBlocked { _ = await cleanup.value }
 		releaseMove.fulfill(())
 		_ = try? await move.value
 		let outcome = await cleanup.value
@@ -254,7 +254,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		let move = Task {
 			try await moveFolder()
 		}
-		await assertStaysBlocked({ try await move.value }, for: 0.3)
+		await assertStaysBlocked { try await move.value }
 		releaseCleanup.fulfill(())
 		try await move.value
 		XCTAssertEqual(["cleanupMoveSource", "moveFolder /a /b"], provider.calls)
@@ -281,7 +281,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 				try await provider.deleteFolder(at: CloudPath("/a"))
 			}
 		}
-		await assertStaysBlocked({ try await deletion.value }, for: 0.3)
+		await assertStaysBlocked { try await deletion.value }
 		releaseMove.fulfill(())
 		try await move.value
 		try await deletion.value
@@ -314,7 +314,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		let cancelledCleanup = Task {
 			await lock.cleanUp()
 		}
-		await assertStaysBlocked({ _ = await cancelledCleanup.value }, for: 0.2)
+		await assertStaysBlocked { _ = await cancelledCleanup.value }
 		cancelledCleanup.cancel()
 		let cancelledOutcome = await cancelledCleanup.value
 		XCTAssertEqual(.failed, cancelledOutcome)

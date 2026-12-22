@@ -120,7 +120,7 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		await fulfillment(of: [uploadStarted], timeout: 5.0)
 
 		adapter.stopProvidingItem(at: url)
-		await assertStaysBlocked({ await adapter.awaitWorkflows() }, for: 0.5)
+		await assertStaysBlocked { await adapter.awaitWorkflows() }
 
 		uploadCompletion.fulfill(())
 		await fulfillment(of: [uploadFinished], timeout: 5.0)

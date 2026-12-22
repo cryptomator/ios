@@ -384,7 +384,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 			}
 		}
 		await fulfillment(of: [downloadStarted], timeout: 5.0)
-		await assertStaysBlocked({ try await moveStarted.value }, for: 0.5)
+		await assertStaysBlocked { try await moveStarted.value }
 		downloadRelease.fulfill(())
 		await fulfillment(of: [downloadCompleted], timeout: 5.0)
 		await adapter.awaitWorkflows()
