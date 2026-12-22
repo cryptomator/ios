@@ -40,7 +40,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Syötä uusi salasana.";
 "addVault.createNewVault.password.confirmPassword.header" = "Vahvista uusi salasana.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Vahvista salasana?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "TÄRKEÄÄ: Jos unohdat salasanasi, tietojasi ei voida palauttaa.";
 "addVault.createNewVault.password.error.emptyPassword" = "Salasana ei voi olla tyhjä.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Salasanat eivät täsmää.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Salasanassa pitää olla vähintää 8 merkkiä.";
@@ -66,6 +65,9 @@
 "hubAuthentication.licenseExceeded" = "Cryptomator Hub:illasi ei ole voimassa olevaa lisenssiä. Ole hyvä ja ilmoita Hubin järjestelmänvalvojalle lisenssin päivittämiseksi tai sen uusimiseksi.";
 "hubAuthentication.deviceRegistration.deviceName.cells.name" = "Laitteen Nimi";
 "purchase.retry.button" = "Yritä uudelleen";
+"recoveryKey.button.show" = "Näytä";
+"recoveryKey.button.copy" = "Kopioi";
+"recoveryKey.button.print" = "Tulosta";
 
 "settings.title" = "Asetukset";
 
@@ -87,3 +89,4 @@
 "vaultDetail.button.moveVault" = "Siirrä";
 "vaultDetail.button.renameVault" = "Nimeä uudelleen";
 "vaultDetail.button.shareVault" = "Jaa holvi";
+"vaultDetail.button.showRecoveryKey" = "Näytä palautusavain";
