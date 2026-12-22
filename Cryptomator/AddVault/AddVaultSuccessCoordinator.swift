@@ -15,17 +15,19 @@ class AddVaultSuccessCoordinator: AddVaultSuccesing, Coordinator {
 	var navigationController: UINavigationController
 	var parentCoordinator: Coordinator?
 
+	private let title: String
 	private let vaultName: String
 	private let vaultUID: String
 
-	init(vaultName: String, vaultUID: String, navigationController: UINavigationController) {
+	init(title: String, vaultName: String, vaultUID: String, navigationController: UINavigationController) {
+		self.title = title
 		self.vaultName = vaultName
 		self.vaultUID = vaultUID
 		self.navigationController = navigationController
 	}
 
 	func start() {
-		let viewModel = AddVaultSuccessViewModel(vaultName: vaultName, vaultUID: vaultUID)
+		let viewModel = AddVaultSuccessViewModel(title: title, vaultName: vaultName, vaultUID: vaultUID)
 		let successVC = AddVaultSuccessViewController(viewModel: viewModel)
 		successVC.coordinator = self
 		// Remove the previous ViewControllers so that the user cannot navigate to the previous screens.

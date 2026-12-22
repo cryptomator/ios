@@ -105,7 +105,7 @@ import SwiftUI
 
 struct AddVaultSuccessVCPreview: PreviewProvider {
 	static var previews: some View {
-		AddVaultSuccessViewController(viewModel: AddVaultSuccessViewModel(vaultName: "Work", vaultUID: "")).toPreview()
+		AddVaultSuccessViewController(viewModel: AddVaultSuccessViewModel(title: "Create New Vault", vaultName: "Work", vaultUID: "")).toPreview()
 	}
 }
 #endif

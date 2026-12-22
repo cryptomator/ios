@@ -230,7 +230,7 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 	// MARK: - VaultInstalling
 
 	func showSuccessfullyAddedVault(withName name: String, vaultUID: String) {
-		let child = AddVaultSuccessCoordinator(vaultName: name, vaultUID: vaultUID, navigationController: navigationController)
+		let child = AddVaultSuccessCoordinator(title: LocalizedString.getValue("addVault.openExistingVault.title"), vaultName: name, vaultUID: vaultUID, navigationController: navigationController)
 		child.parentCoordinator = self
 		childCoordinators.append(child)
 		child.start()

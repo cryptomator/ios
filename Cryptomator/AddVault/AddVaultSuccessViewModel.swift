@@ -13,16 +13,18 @@ class AddVaultSuccessViewModel: SingleSectionTableViewModel {
 	let vaultName: String
 	let vaultUID: String
 	override var title: String? {
-		return LocalizedString.getValue("addVault.openExistingVault.title")
+		return screenTitle
 	}
 
 	override var cells: [TableViewCellViewModel] {
 		return [openInFilesAppButtonViewModel]
 	}
 
+	private let screenTitle: String
 	private lazy var openInFilesAppButtonViewModel = ButtonCellViewModel(action: "OpenInFilesApp", title: LocalizedString.getValue("common.cells.openInFilesApp"))
 
-	init(vaultName: String, vaultUID: String) {
+	init(title: String, vaultName: String, vaultUID: String) {
+		self.screenTitle = title
 		self.vaultName = vaultName
 		self.vaultUID = vaultUID
 	}
