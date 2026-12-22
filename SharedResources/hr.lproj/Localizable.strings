@@ -48,7 +48,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Unesite novu lozinku.";
 "addVault.createNewVault.password.confirmPassword.header" = "Potvrdite novu lozinku.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potvrdi lozinku?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "VAŽNO: Ako zaboravite svoju lozinku, nema načina za povrat Vaših podataka.";
 "addVault.createNewVault.password.error.emptyPassword" = "Lozinka ne može biti prazna.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Lozinke se ne podudaraju.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Lozinka mora sadržavati najmanje 8 znakova.";
@@ -172,6 +171,10 @@
 "purchase.unlockedFullVersion.message" = "Sada možete koristiti punu verziju Cryptomator-a. Sretno šifriranje!";
 "purchase.unlockedFullVersion.title" = "Hvala Vam";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Upravljaj pretplatom";
+"recoveryKey.button.show" = "Prikaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Ispiši";
+"recoveryKey.saveReminder.alert.continue" = "Nastavi";
 
 "settings.title" = "Postavke";
 "settings.aboutCryptomator" = "O Cryptomator-u";
