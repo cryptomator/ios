@@ -170,7 +170,7 @@ class FileProviderCoordinator: Coordinator {
 
 	 The manual unlock screen is shown when the user picks "Enter password" after repeated biometric failures. It is also shown when biometric authentication is unavailable on the device.
 
-	 A canceled or failed biometric authentication ends the request without a message. Every other error, e.g. an expired cloud session, is shown first, because the quick unlock leaves the user with nothing else on screen.
+	 A canceled or failed biometric authentication ends the request without a message. So does a wrong saved password, because Files explains it. Every other error, e.g. an expired cloud session, is shown first, because the quick unlock leaves the user with nothing else on screen.
 	 */
 	func performQuickUnlock(viewModel: UnlockVaultViewModel, domain: NSFileProviderDomain) {
 		Task {
@@ -181,7 +181,7 @@ class FileProviderCoordinator: Coordinator {
 				switch QuickUnlockFailure(error: error) {
 				case .fallBackToPassword:
 					showManualLogin(for: domain, unlockError: .defaultLock)
-				case .dismiss:
+				case .dismiss, .wrongSavedPassword:
 					done()
 				case .report:
 					reportQuickUnlockFailure(error)

@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import FileProvider
 import XCTest
 
@@ -92,6 +93,14 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertTrue(CloudProviderAccountError.credentialMissing.isCredentialMissingError)
 		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(CloudProviderAccountError.credentialMissing)).isCredentialMissingError)
 		XCTAssertFalse(CloudProviderAccountError.accountNotFoundError.isCredentialMissingError)
+	}
+
+	// MARK: - isInvalidPassphraseError
+
+	func testIsInvalidPassphraseError() throws {
+		XCTAssertTrue(MasterkeyFileError.invalidPassphrase.isInvalidPassphraseError)
+		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(MasterkeyFileError.invalidPassphrase)).isInvalidPassphraseError)
+		XCTAssertFalse(MasterkeyFileError.malformedMasterkeyFile("").isInvalidPassphraseError)
 	}
 
 	// MARK: - isTransientConnectivityError

@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCryptoLib
 import FileProvider
 import Foundation
 
@@ -56,6 +57,10 @@ public extension Error {
 
 	var isCredentialMissingError: Bool {
 		return hasSameDomainAndCode(as: CloudProviderAccountError.credentialMissing)
+	}
+
+	var isInvalidPassphraseError: Bool {
+		return hasSameDomainAndCode(as: MasterkeyFileError.invalidPassphrase)
 	}
 
 	/**

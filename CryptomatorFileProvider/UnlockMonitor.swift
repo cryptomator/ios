@@ -32,7 +32,7 @@ protocol UnlockMonitorType {
 
 	 This allows the work passed to `execute(_)` to be carried out.
 	 Each call to `endBiometricalUnlock(forVaultUID:)` should be preceded by a call to `startBiometricalUnlock(forVaultUID)` for the same `vaultUID`.
-	 If neither an `unlockFailed(forVaultUID:)` nor an `unlockSucceeded(forVaultUID:)` for the same `vaultUID`
+	 If neither an `unlockFailed(forVaultUID:error:)` nor an `unlockSucceeded(forVaultUID:)` for the same `vaultUID`
 	 preceded the call to `startBiometricalUnlock(forVaultUID)` and `endBiometricalUnlock(forVaultUID:)`,it is assumed
 	 that the biometric unlock was canceled.
 	 */
@@ -41,12 +41,12 @@ protocol UnlockMonitorType {
 	/**
 	 Signals that unlocking the vault with the `vaultUID` failed.
 
-	 If the vault is in a biometric unlock state, i.e. there was a previous call to `startBiometricalUnlock(forVaultUID)`
-	 and not yet a call to `endBiometricalUnlock(forVaultUID:)`, the password stored for the biometric unlock is incorrect for the vault and will therefore be removed.
+	 If the vault is in a biometric unlock state and the `error` is `MasterkeyFileError.invalidPassphrase`, the password stored for the biometric unlock is incorrect for the vault and will therefore be removed.
+	 The vault is in that state between `startBiometricalUnlock(forVaultUID)` and `endBiometricalUnlock(forVaultUID:)`.
 
-	 Otherwise, the vault is in a manual unlock state and the current unlock state of the vault gets reseted.
+	 Otherwise, the current unlock state of the vault is reset.
 	 */
-	func unlockFailed(forVaultUID vaultUID: String)
+	func unlockFailed(forVaultUID vaultUID: String, error: Error)
 
 	/**
 	 Signals that unlocking the vault with the `vaultUID` succeeded.
@@ -101,18 +101,17 @@ class UnlockMonitor: UnlockMonitorType, @unchecked Sendable {
 		taskExecutor.runningBiometricalUnlock = false
 	}
 
-	func unlockFailed(forVaultUID vaultUID: String) {
+	func unlockFailed(forVaultUID vaultUID: String, error: Error) {
 		queue.sync(flags: .barrier) {
-			switch unlockStates[vaultUID] {
-			case .biometricalUnlockStarted:
-				unlockStates[vaultUID] = .wrongPassword
-				do {
-					try vaultPasswordManager.removePassword(forVaultUID: vaultUID)
-				} catch {
-					DDLogError("Remove password for biometrical unlock failed with: \(error)")
-				}
-			case .biometricalUnlockCanceled, .wrongPassword, .none:
+			guard unlockStates[vaultUID] == .biometricalUnlockStarted, error.isInvalidPassphraseError else {
 				unlockStates[vaultUID] = nil
+				return
+			}
+			unlockStates[vaultUID] = .wrongPassword
+			do {
+				try vaultPasswordManager.removePassword(forVaultUID: vaultUID)
+			} catch {
+				DDLogError("Remove password for biometrical unlock failed with: \(error)")
 			}
 		}
 	}

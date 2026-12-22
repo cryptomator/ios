@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import FileProviderUI
 import LocalAuthentication
 import UIKit
@@ -75,10 +74,12 @@ class UnlockVaultViewController: UITableViewController {
 				coordinator?.completeUnlock()
 			} catch {
 				// This screen stays open, thus a canceled or unavailable biometric authentication needs no message.
-				guard QuickUnlockFailure(error: error) == .report else {
-					return
+				switch QuickUnlockFailure(error: error) {
+				case .fallBackToPassword, .dismiss:
+					break
+				case .wrongSavedPassword, .report:
+					handleError(error)
 				}
-				handleError(error)
 			}
 		}
 	}
@@ -112,7 +113,7 @@ class UnlockVaultViewController: UITableViewController {
 
 	func handleError(_ error: Error) {
 		switch error {
-		case let error as NSError where error.code == (MasterkeyFileError.invalidPassphrase as NSError).code && error.domain == (MasterkeyFileError.invalidPassphrase as NSError).domain:
+		case let error where error.isInvalidPassphraseError:
 			viewModel.showsIncorrectPasswordError = true
 			tableView.showIncorrectPasswordFooter()
 			viewToShake?.shake()

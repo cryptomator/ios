@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import LocalAuthentication
 import XCTest
 
@@ -37,10 +38,16 @@ class QuickUnlockFailureTests: XCTestCase {
 		}
 	}
 
+	// MARK: - Wrong Saved Password
+
+	func testWrongSavedPasswordForErrorBridgedOverXPC() {
+		XCTAssertEqual(.wrongSavedPassword, QuickUnlockFailure(error: XPCErrorHelper.bridgeError(MasterkeyFileError.invalidPassphrase)))
+	}
+
 	// MARK: - Report
 
 	/**
-	 Every error that biometric authentication did not raise is reported, whatever it is.
+	 Every other error that biometric authentication did not raise is reported, whatever it is.
 	 */
 	func testReportForEveryNonBiometricError() {
 		let errors: [Error] = [

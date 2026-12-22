@@ -50,7 +50,7 @@ public class VaultUnlockingServiceSource: ServiceSource, VaultUnlocking, @unchec
 				DDLogInfo("Unlocked vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue))")
 				reply(nil)
 			} catch {
-				FileProviderAdapterManager.shared.unlockMonitor.unlockFailed(forVaultUID: vaultUID)
+				FileProviderAdapterManager.shared.unlockMonitor.unlockFailed(forVaultUID: vaultUID, error: error)
 				DDLogError("Unlocking vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue)) failed with error: \(error)")
 				reply(XPCErrorHelper.bridgeError(error))
 			}
@@ -83,7 +83,7 @@ public class VaultUnlockingServiceSource: ServiceSource, VaultUnlocking, @unchec
 				DDLogInfo("Unlocked vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue))")
 				reply(nil)
 			} catch {
-				FileProviderAdapterManager.shared.unlockMonitor.unlockFailed(forVaultUID: vaultUID)
+				FileProviderAdapterManager.shared.unlockMonitor.unlockFailed(forVaultUID: vaultUID, error: error)
 				DDLogError("Unlocking vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue)) failed with error: \(error)")
 				reply(XPCErrorHelper.bridgeError(error))
 			}

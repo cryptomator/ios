@@ -6,6 +6,8 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCryptoLib
+import GRDB
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
@@ -42,12 +44,20 @@ class UnlockMonitorTests: XCTestCase {
 		let expectedError: UnlockMonitorError = .biometricalUnlockWrongPassword(biometryName: defaultEnrolledBiometricsAuthenticationName)
 		unlockMonitor.startBiometricalUnlock(forVaultUID: vaultUID)
 		XCTAssertEqual(.biometricalUnlockStarted, unlockMonitor.unlockStates[vaultUID])
-		unlockMonitor.unlockFailed(forVaultUID: vaultUID)
+		unlockMonitor.unlockFailed(forVaultUID: vaultUID, error: MasterkeyFileError.invalidPassphrase)
 		XCTAssertEqual(.wrongPassword, unlockMonitor.unlockStates[vaultUID])
 		unlockMonitor.endBiometricalUnlock(forVaultUID: vaultUID)
 		XCTAssertEqual(.wrongPassword, unlockMonitor.unlockStates[vaultUID])
 		XCTAssertEqual(expectedError, unlockMonitor.getUnlockError(forVaultUID: vaultUID))
 		XCTAssert(passwordManagerMock.removePasswordForVaultUIDCalled)
+	}
+
+	func testOtherFailureDuringBiometricalUnlockKeepsPassword() {
+		unlockMonitor.startBiometricalUnlock(forVaultUID: vaultUID)
+		unlockMonitor.unlockFailed(forVaultUID: vaultUID, error: VaultDatabaseError(underlyingError: DatabaseError(resultCode: .SQLITE_BUSY)))
+		unlockMonitor.endBiometricalUnlock(forVaultUID: vaultUID)
+		XCTAssertEqual(.defaultLock, unlockMonitor.getUnlockError(forVaultUID: vaultUID))
+		XCTAssertFalse(passwordManagerMock.removePasswordForVaultUIDCalled)
 	}
 
 	func testBiometricalAuthCanceled() {
