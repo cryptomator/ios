@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "新しいパスワードを入力してください。";
 "addVault.createNewVault.password.confirmPassword.header" = "新しいパスワードを確認します";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "パスワードの確認?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "重要: パスワードを忘れると、データを回復する方法はありません。";
 "addVault.createNewVault.password.error.emptyPassword" = "パスワードは空にできません。";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "パスワードが一致しません。";
 "addVault.createNewVault.password.error.tooShortPassword" = "パスワードは8文字以上にする必要があります。";
@@ -204,6 +203,10 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "永久ライセンスが有効になりました";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "今後のサブスクリプションの課金を停止するには、年間サブスクリプションを解約してください。";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "サブスクリプションの管理";
+"recoveryKey.button.show" = "表示";
+"recoveryKey.button.copy" = "コピー";
+"recoveryKey.button.print" = "印刷";
+"recoveryKey.saveReminder.alert.continue" = "続行";
 
 "settings.title" = "設定";
 "settings.aboutCryptomator" = "Cryptomator について";
@@ -298,6 +301,7 @@
 "vaultDetail.button.removeVault" = "金庫のリストから削除";
 "vaultDetail.button.renameVault" = "名前を変更";
 "vaultDetail.button.shareVault" = "保管庫を共有する";
+"vaultDetail.button.showRecoveryKey" = "回復キーを表示";
 "vaultDetail.changePassword.footer" = "安全な場所に保管しておくための強力なパスワードを選択してください。";
 "vaultDetail.disabledBiometricalUnlock.footer" = "%@ を有効にすると、金庫のパスワードが iOS Keychain に保存されるようになります。";
 "vaultDetail.enabledBiometricalUnlock.footer" = "金庫のパスワードは %@ の認証に失敗したときのみ必要になります。";
