@@ -52,7 +52,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Indtast en ny adgangskode.";
 "addVault.createNewVault.password.confirmPassword.header" = "Gentag den nye adgangskode.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Bekræft Adgangskode?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "VIGTIGT: Hvis du glemmer din adgangskode, er der ingen måde hvorpå dine data kan gendannes.";
 "addVault.createNewVault.password.error.emptyPassword" = "Adgangskoden må ikke være tom.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Adgangskoderne er ikke ens.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Adgangskoden skal indeholde mindst 8 tegn.";
@@ -225,6 +224,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "For at stoppe fremtidige abonnementsafgifter, skal du annullere dit årlige abonnement.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Administrér abonnement";
 
+"recoveryKey.title" = "Gendannelsesnøgle";
+"recoveryKey.button.show" = "Vis";
+"recoveryKey.button.copy" = "Kopiér";
+"recoveryKey.button.print" = "Print";
+"recoveryKey.saveReminder.alert.continue" = "Fortsæt";
+
 "settings.title" = "Indstillinger";
 "settings.aboutCryptomator" = "Om Cryptomator";
 "settings.aboutCryptomator.title" = "Version %@ (%@)";
@@ -331,6 +336,7 @@
 "vaultDetail.button.removeVault" = "Fjern fra listen over bokse";
 "vaultDetail.button.renameVault" = "Omdøb";
 "vaultDetail.button.shareVault" = "Del boks";
+"vaultDetail.button.showRecoveryKey" = "Vis gendannelsesnøgle";
 "vaultDetail.shareVault.footer" = "Samarbejd sikkert med dit team ved hjælp af Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Vælg en stærk adgangskode til din boks, som kun du kender og opbevar den på et sikkert sted.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Hvis du aktiverer %@, vil din boksadgangskode blive gemt i iOS-nøgleringen.";
