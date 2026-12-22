@@ -139,6 +139,19 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
+	func testSaveS3CredentialFailIfServerIsUnreachable() {
+		let recorder = viewModel.$loginState.recordNext(3)
+
+		prepareViewModelWithDefaultValues()
+		credentialVerifierMock.verifyCredentialThrowableError = LocalizedCloudProviderError.noInternetConnection
+
+		viewModel.saveS3Credential()
+
+		wait(for: recorder, timeout: 5.0)
+		let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .verifyingCredentials, .error(S3AuthenticationError.serverUnreachable)]
+		XCTAssertEqual(expectedStateChanges, recorder.getElements())
+	}
+
 	func testSaveS3CredentialFailIfEndpointIsNonValidURL() {
 		let recorder = viewModel.$loginState.recordNext(2)
 

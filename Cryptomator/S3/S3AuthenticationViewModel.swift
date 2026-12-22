@@ -197,7 +197,14 @@ class S3AuthenticationViewModel: ObservableObject {
 	}
 
 	private func handleError(_ error: Error) {
-		let convertedError = error.isUnauthorizedError ? S3AuthenticationError.invalidCredentials : error
+		let convertedError: Error
+		if error.isUnauthorizedError {
+			convertedError = S3AuthenticationError.invalidCredentials
+		} else if error.isNoInternetConnectionError {
+			convertedError = S3AuthenticationError.serverUnreachable
+		} else {
+			convertedError = error
+		}
 		loginState = .error(convertedError)
 	}
 
@@ -294,6 +301,7 @@ enum S3AuthenticationError: Error {
 	case invalidRegion
 	case invalidEndpointName
 	case invalidCredentials
+	case serverUnreachable
 }
 
 extension S3AuthenticationError: LocalizedError {
@@ -313,6 +321,8 @@ extension S3AuthenticationError: LocalizedError {
 			return LocalizedString.getValue("s3Authentication.error.invalidEndpointName")
 		case .invalidCredentials:
 			return LocalizedString.getValue("s3Authentication.error.invalidCredentials")
+		case .serverUnreachable:
+			return LocalizedString.getValue("s3Authentication.error.serverUnreachable")
 		}
 	}
 }

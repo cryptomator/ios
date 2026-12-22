@@ -344,6 +344,7 @@
 "s3Authentication.error.invalidAccountID" = "The account ID is invalid.";
 "s3Authentication.error.invalidRegion" = "The region is invalid.";
 "s3Authentication.error.invalidEndpointName" = "The endpoint name is invalid.";
+"s3Authentication.error.serverUnreachable" = "The server could not be reached. Check the server address and your internet connection.";
 "s3Authentication.hint.akamai" = "You find the endpoint name in the details of your bucket, in front of .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Create an application key and use its keyID as access key and its applicationKey as secret key. The master application key doesn't work.";
 "s3Authentication.hint.cloudflareR2" = "Create an R2 API token to get the access key and secret key. Buckets with a jurisdiction need an S3 connection instead.";
