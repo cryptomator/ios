@@ -18,7 +18,6 @@
 "addVault.createNewVault.title" = "Ново хранилище";
 "addVault.createNewVault.setVaultName.cells.name" = "Наименование";
 "addVault.createNewVault.chooseCloud.header" = "Къде Криптоматор ще държи шифрованите файлове на хранилището?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ВАЖНО: Ако забравите паролата няма начин да възстановите достъпа до данните.";
 "addVault.openExistingVault.title" = "Отваряне на хранилище";
 "addVault.openExistingVault.downloadVault.progress" = "Изтегля се хранилище…";
 "fileProvider.error.unlockButton" = "Отключване";
@@ -34,6 +33,11 @@
 "hubAuthentication.requireAccountInit.alert.actionButton" = "Към профила";
 "purchase.retry.button" = "Повторен опит";
 
+"recoveryKey.title" = "Ключ за възстановяване";
+"recoveryKey.button.show" = "Показване";
+"recoveryKey.button.copy" = "Копиране";
+"recoveryKey.button.print" = "Отпечатване";
+
 "settings.title" = "Настройки";
 
 "s3Authentication.displayName" = "Показвано име";
@@ -48,3 +52,4 @@
 "vaultDetail.button.changeVaultPassword" = "Промяна на парола";
 "vaultDetail.button.moveVault" = "Преместване";
 "vaultDetail.button.renameVault" = "Преименуване";
+"vaultDetail.button.showRecoveryKey" = "Показване на ключ за възстановяване";
