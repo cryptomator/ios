@@ -78,6 +78,10 @@ final class LAContextMock: LAContext, @unchecked Sendable {
 	var evaluatePolicyError: Error?
 	var evaluatedPolicies = [LAPolicy]()
 
+	override var biometryType: LABiometryType {
+		return .faceID
+	}
+
 	override func canEvaluatePolicy(_ policy: LAPolicy, error: NSErrorPointer) -> Bool {
 		return canEvaluatePolicyReturnValue
 	}

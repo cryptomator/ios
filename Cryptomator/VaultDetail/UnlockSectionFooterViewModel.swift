@@ -34,7 +34,12 @@ class UnlockSectionFooterViewModel: HeaderFooterViewModel {
 		}
 	}
 
-	var biometryTypeName: String?
+	var biometryTypeName: String? {
+		didSet {
+			updateTitle()
+		}
+	}
+
 	var vaultInfo: VaultInfo
 
 	init(vaultUnlocked: Bool, biometricalUnlockEnabled: Bool, biometryTypeName: String?, keepUnlockedDuration: KeepUnlockedDuration, vaultInfo: VaultInfo) {

@@ -11,6 +11,7 @@ import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
 import Dependencies
 import GRDB
+import LocalAuthentication
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
@@ -302,6 +303,75 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	func testBiometricsChangeShowsInRowsAndFooterOnlyOnceSectionsChange() throws {
+		let contextMock = LAContextMock()
+		contextMock.canEvaluatePolicyReturnValue = false
+		let lockingSection = 1
+		try withTestDatabase {
+			let viewModel = createViewModel(context: contextMock)
+			var sectionsDidChangeCount = 0
+			let subscriber = viewModel.sectionsDidChange.sink { sectionsDidChangeCount += 1 }
+			XCTAssertEqual(2, viewModel.numberOfRows(in: lockingSection))
+
+			for (isEnrolled, rowCount) in [(true, 3), (false, 2)] {
+				let previousRowCount = viewModel.numberOfRows(in: lockingSection)
+				contextMock.canEvaluatePolicyReturnValue = isEnrolled
+				// A footer update makes the table query the number of rows again, and it crashes if that number changed without a reload.
+				XCTAssertEqual(previousRowCount, viewModel.numberOfRows(in: lockingSection))
+
+				sectionsDidChangeCount = 0
+				NotificationCenter.default.post(name: .accountAccessDidRecover, object: vaultInfo.delegateAccountUID)
+
+				XCTAssertEqual(1, sectionsDidChangeCount)
+				XCTAssertEqual(rowCount, viewModel.numberOfRows(in: lockingSection))
+				XCTAssertEqual(isEnrolled, try footerTitle(viewModel, in: lockingSection)?.contains(LocalizedString.getValue("biometryType.faceID")))
+			}
+			subscriber.cancel()
+		}
+	}
+
+	func testVaultTypeChangeShowsInRowsOnlyOnceSectionsChange() throws {
+		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			let rowCounts = { (0 ..< viewModel.numberOfSections).map { viewModel.numberOfRows(in: $0) } }
+			let previousRowCounts = rowCounts()
+
+			try cacheVault(masterkeyFileData: hubVaultKey, vaultConfigToken: nil)
+			XCTAssertEqual(previousRowCounts, rowCounts())
+
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: vaultInfo.delegateAccountUID)
+			XCTAssertNotEqual(previousRowCounts, rowCounts())
+		}
+	}
+
+	func testLockingFooterFollowsTheStoredPasswordRatherThanTheSwitch() async throws {
+		let fileProviderConnectorMock = FileProviderConnectorMock()
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+		let passwordManagerMock = VaultPasswordManagerMock()
+		passwordManagerMock.hasPasswordForVaultUIDReturnValue = false
+		let lockingSection = 1
+		let enabledText = String(format: LocalizedString.getValue("vaultDetail.enabledBiometricalUnlock.footer"), LocalizedString.getValue("biometryType.faceID"))
+		try await withDependencies {
+			$0.database = database
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			let viewModel = createViewModel(passwordManager: passwordManagerMock)
+			let switchCellViewModel = try XCTUnwrap(viewModel.cellViewModel(for: IndexPath(row: 2, section: lockingSection)) as? SwitchCellViewModel)
+
+			switchCellViewModel.isOn.value = true
+			XCTAssertEqual(false, try footerTitle(viewModel, in: lockingSection)?.contains(enabledText))
+
+			passwordManagerMock.hasPasswordForVaultUIDReturnValue = true
+			try await viewModel.refreshVaultStatus()
+			XCTAssertEqual(true, try footerTitle(viewModel, in: lockingSection)?.contains(enabledText))
+
+			passwordManagerMock.hasPasswordForVaultUIDReturnValue = false
+			switchCellViewModel.isOnButtonPublisher.send(false)
+			XCTAssertEqual(false, try footerTitle(viewModel, in: lockingSection)?.contains(enabledText))
+		}
+	}
+
 	func testLocalVaultWithoutFolderAccessOffersNoChangePassword() throws {
 		vaultInfo = try createVaultInfo(cloudProviderType: .localFileSystem(type: .custom))
 		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
@@ -351,12 +421,12 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
-	private func createViewModel() -> VaultDetailViewModel {
+	private func createViewModel(passwordManager: VaultPasswordManager? = nil, context: LAContext = LAContextMock()) -> VaultDetailViewModel {
 		let passwordManagerMock = VaultPasswordManagerMock()
 		passwordManagerMock.hasPasswordForVaultUIDReturnValue = false
 		let vaultKeepUnlockedSettingsMock = VaultKeepUnlockedSettingsMock()
 		vaultKeepUnlockedSettingsMock.getKeepUnlockedDurationForVaultUIDReturnValue = .auto
-		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, signInStatusManager: signInStatusManagerMock)
+		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManager ?? passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, signInStatusManager: signInStatusManagerMock, context: context)
 	}
 
 	/// The case names of the button actions in a section, without associated values.
@@ -376,6 +446,6 @@ class VaultDetailViewModelTests: XCTestCase {
 	}
 
 	private func footerTitle(_ viewModel: VaultDetailViewModel, in section: Int) throws -> String? {
-		return try XCTUnwrap(viewModel.footerViewModel(for: section) as? BaseHeaderFooterViewModel).title.value
+		return try XCTUnwrap(viewModel.footerViewModel(for: section)).title.value
 	}
 }
