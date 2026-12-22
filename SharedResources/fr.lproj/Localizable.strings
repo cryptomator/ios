@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Entrez un nouveau mot de passe.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirmez le nouveau mot de passe.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmer le mot de passe ?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANT: Si vous oubliez votre mot de passe, il n'y aura aucun moyen de récupérer vos données.";
 "addVault.createNewVault.password.error.emptyPassword" = "Le mot de passe ne peut pas être vide.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Les mots de passe ne sont pas identiques.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Le mot de passe doit contenir au moins 8 caractères.";
@@ -225,6 +224,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Pour arrêter les frais d'abonnement futurs, veuillez annuler votre abonnement annuel.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gérer l'abonnement";
 
+"recoveryKey.title" = "Clé de récupération";
+"recoveryKey.button.show" = "Montrer";
+"recoveryKey.button.copy" = "Copier";
+"recoveryKey.button.print" = "Imprimer";
+"recoveryKey.saveReminder.alert.continue" = "Continuer";
+
 "settings.title" = "Paramètres";
 "settings.aboutCryptomator" = "À propos de Cryptomator";
 "settings.aboutCryptomator.title" = "Version %@ (%@)";
@@ -326,6 +331,7 @@
 "vaultDetail.button.removeVault" = "Retirer de la Liste des Coffres";
 "vaultDetail.button.renameVault" = "Renommer";
 "vaultDetail.button.shareVault" = "Partager le coffre";
+"vaultDetail.button.showRecoveryKey" = "Montrer la clé de récupération";
 "vaultDetail.shareVault.footer" = "Collaborez en toute sécurité avec votre équipe en utilisant Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Sélectionnez un mot de passe fort pour votre coffre que vous seul connaissez et conservez-le dans un endroit sûr.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Si vous activez %@, votre mot de passe de coffre sera stocké dans le trousseau iOS.";
