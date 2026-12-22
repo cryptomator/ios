@@ -634,6 +634,7 @@
           "path": "DB",
           "children": [
             { "path": "CachedFileManagerTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "DatabaseHelperTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "DeletionTaskManagerTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "DownloadTaskManagerTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "ItemEnumerationTaskManagerTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },

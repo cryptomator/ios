@@ -263,10 +263,13 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		let fileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)
 		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper)
 		let uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
-		let reparentTaskManager = try ReparentTaskDBManager(database: database)
 		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper)
-		let itemEnumerationTaskManager = try ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
-		let downloadTaskManager = try DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
+		// These make the first writes, so an already migrated database that is locked fails only here.
+		let (reparentTaskManager, itemEnumerationTaskManager, downloadTaskManager) = try VaultDatabaseError.wrap {
+			try (ReparentTaskDBManager(database: database),
+			     ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),
+			     DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager))
+		}
 		let maintenanceManager = MaintenanceDBManager(database: database)
 
 		let adapter = FileProviderAdapter(domainIdentifier: domainIdentifier,

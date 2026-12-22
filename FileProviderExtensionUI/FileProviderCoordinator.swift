@@ -83,6 +83,9 @@ class FileProviderCoordinator: Coordinator {
 			// Files keeps handing over this error until it relaunches. The check above no longer reports the credential as missing, so the vault needs an unlock instead.
 			DDLogInfo("Stale credential-missing error; credential is present again, starting unlock")
 			startAuthentication(for: domain, unlockError: .defaultLock)
+		case let error as NSError where error.domain == VaultDatabaseError.errorDomain:
+			// The unlock opens the database again.
+			startAuthentication(for: domain, unlockError: .defaultLock)
 		default:
 			showOnboarding()
 		}

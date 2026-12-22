@@ -6,7 +6,9 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 import GRDB
@@ -26,15 +28,28 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 	}
 
 	public func getMigratedDB(at databaseURL: URL, purposeIdentifier: String) throws -> DatabaseWriter {
-		let fileCoordinator = NSFileCoordinator()
-		fileCoordinator.purposeIdentifier = purposeIdentifier
-		let dbPool = try Self.openSharedDatabase(at: databaseURL, fileCoordinator: fileCoordinator)
-		try Self.migrate(dbPool)
-		return dbPool
+		try VaultDatabaseError.wrap {
+			let fileCoordinator = NSFileCoordinator()
+			fileCoordinator.purposeIdentifier = purposeIdentifier
+			let dbPool = try Self.openSharedDatabase(at: databaseURL, fileCoordinator: fileCoordinator)
+			try Self.migrate(dbPool)
+			return dbPool
+		}
 	}
 
+	/**
+	 Two pools that migrate at the same time can both read a migration as missing before either applies it. The slower one then fails, e.g., with "duplicate column name" or because the migration is already recorded. The second run skips what the other pool applied.
+
+	 A locked database isn't tried again, because every try waits for the busy timeout.
+	 */
 	static func migrate(_ dbWriter: DatabaseWriter) throws {
-		try makeMigrator().migrate(dbWriter)
+		let migrator = makeMigrator()
+		do {
+			try migrator.migrate(dbWriter)
+		} catch let error as DatabaseError where error.resultCode != .SQLITE_BUSY {
+			DDLogError("Migrating the vault database failed with error: \(error), trying once more")
+			try migrator.migrate(dbWriter)
+		}
 	}
 
 	// swiftlint:disable:next function_body_length
@@ -265,5 +280,27 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			throw error
 		}
 		return dbPool!
+	}
+}
+
+/// Once bridged to an `NSError`, e.g., over XPC, it is recognized by its `errorDomain` and no longer holds the `underlyingError`.
+public struct VaultDatabaseError: LocalizedError, CustomNSError {
+	let underlyingError: Error
+
+	public var errorDescription: String? {
+		return LocalizedString.getValue("fileProvider.error.vaultDatabase")
+	}
+
+	public var recoverySuggestion: String? {
+		return LocalizedString.getValue("fileProvider.error.unlockButton")
+	}
+
+	static func wrap<T>(_ body: () throws -> T) throws -> T {
+		do {
+			return try body()
+		} catch {
+			DDLogError("Opening the vault database failed with error: \(error)")
+			throw VaultDatabaseError(underlyingError: error)
+		}
 	}
 }

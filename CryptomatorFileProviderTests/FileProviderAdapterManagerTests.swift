@@ -243,6 +243,18 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertFalse(try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID)).hasActiveProvider)
 	}
 
+	func testUnlockWithLockedDatabaseFails() throws {
+		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
+		let otherPool = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		try otherPool.write { _ in
+			XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
+				let databaseError = (error as? VaultDatabaseError)?.underlyingError as? DatabaseError
+				XCTAssertEqual(.SQLITE_BUSY, databaseError?.resultCode, "\(error)")
+			}
+		}
+		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
+	}
+
 	func testUnlockOfBoundVaultWithoutVaultProviderFails() {
 		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = CustomCloudProviderMock()
 		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
