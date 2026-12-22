@@ -11,6 +11,9 @@
 "fileProvider.error.unlockButton" = "قۇلۇپنى ئاچ";
 "hubAuthentication.licenseExceeded" = "سىزنىڭ Cryptomator Hub نۇسخىڭىزنىڭ ئىناۋەتسىز ئىجازەتنامىسى بار. Hub باشقۇرغۇچىسىغا ئىجازەتنامىنى يۇقىرى دەرىجىگە كۆتۈر.";
 "hubAuthentication.deviceRegistration.deviceName.cells.name" = "ئۈسكۈنە ئىسمى";
+"recoveryKey.button.show" = "كۆرسەت";
+"recoveryKey.button.copy" = "كۆچۈر";
+"recoveryKey.button.print" = "پىرىنتلاش";
 
 "shareVault.title" = "ئامبارنى ھەمبەھىرلەش";
 "shareVault.normal.header.title" = "گۇرۇپپىا بىلەن بىخەتەر ھالدا ھەمكارلىشىش";
@@ -23,3 +26,4 @@
 
 "vaultDetail.button.changeVaultPassword" = "پارولنى ئۆزگەرتىش";
 "vaultDetail.button.shareVault" = "ئامبارنى ھەمبەھىرلەش";
+"vaultDetail.button.showRecoveryKey" = "ئەسلىگە كەلتۈرۈش ئاچقۇچىنى كۆرۈش";
