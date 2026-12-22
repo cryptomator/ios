@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "输入新密码";
 "addVault.createNewVault.password.confirmPassword.header" = "确认新密码。";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "确认密码？";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "重要提示：一旦您忘记密码，将永远无法恢复您的数据。";
 "addVault.createNewVault.password.error.emptyPassword" = "密码不能为空。";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "密码不匹配。";
 "addVault.createNewVault.password.error.tooShortPassword" = "密码必须至少包含 8 个字符。";
@@ -202,6 +201,10 @@
 "purchase.unlockedFullVersion.title" = "谢谢";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "已激活终身许可证";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "管理订阅";
+"recoveryKey.button.show" = "显示";
+"recoveryKey.button.copy" = "复制";
+"recoveryKey.button.print" = "打印";
+"recoveryKey.saveReminder.alert.continue" = "继续";
 
 "settings.title" = "设置";
 "settings.aboutCryptomator" = "关于";
@@ -298,6 +301,7 @@
 "vaultDetail.button.removeVault" = "从保险库列表中移除";
 "vaultDetail.button.renameVault" = "重命名";
 "vaultDetail.button.shareVault" = "共享保险库";
+"vaultDetail.button.showRecoveryKey" = "显示恢复密钥";
 "vaultDetail.shareVault.footer" = "使用 Cryptomator Hub 安全地与您的团队合作。";
 "vaultDetail.changePassword.footer" = "为您的保险库选择一个强壮的密码，确保只有您知道并做妥善保管。";
 "vaultDetail.disabledBiometricalUnlock.footer" = "如果启用 %@，您的保险库密码将存储在 iOS 密钥链中。";
