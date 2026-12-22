@@ -110,6 +110,8 @@ private extension WebDAVType {
 			return "webdav-one-and-one"
 		case .disroot:
 			return "webdav-disroot"
+		case .fastmail:
+			return "webdav-fastmail"
 		case .freenetcloud:
 			return "webdav-freenetcloud"
 		case .gmx:

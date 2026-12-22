@@ -62,6 +62,8 @@ nonisolated extension WebDAVType {
 			return "1&1 Online-Speicher"
 		case .disroot:
 			return "Disroot"
+		case .fastmail:
+			return "Fastmail"
 		case .freenetcloud:
 			return "freenetcloud"
 		case .gmx:
@@ -113,6 +115,8 @@ nonisolated extension WebDAVType {
 			return Self.variantPlaceholder
 		case .disroot:
 			return "https://cloud.disroot.org/remote.php/webdav"
+		case .fastmail:
+			return "https://myfiles.fastmail.com"
 		case .freenetcloud:
 			return "https://webmail.freenet.de/webdav"
 		case .gmx:
@@ -170,6 +174,8 @@ nonisolated extension WebDAVType {
 			return "webDAVAuthentication.hint.appPasswordWith2FA"
 		case .disroot:
 			return "webDAVAuthentication.hint.disroot"
+		case .fastmail:
+			return "webDAVAuthentication.hint.fastmail"
 		case .hiDriveIONOS:
 			return "webDAVAuthentication.hint.hiDriveIONOS"
 		case .hiDriveStrato:

@@ -45,8 +45,7 @@ class WebDAVTypePresetTests: XCTestCase {
 	]
 
 	func testPresetsMatchAndroid() {
-		XCTAssertEqual(22, WebDAVType.presets.count)
-		XCTAssertEqual(Set(androidPresets.keys), Set(WebDAVType.presets))
+		XCTAssertEqual(Set(androidPresets.keys), Set(WebDAVType.presets).subtracting([.fastmail]))
 		for (type, androidPreset) in androidPresets {
 			XCTAssertEqual(androidPreset.displayName, type.displayName, "\(type)")
 			XCTAssertEqual(androidPreset.urlTemplate, type.urlTemplate, "\(type)")
@@ -62,8 +61,14 @@ class WebDAVTypePresetTests: XCTestCase {
 		XCTAssertEqual("https://webdav.office.1und1.de", WebDAVVariant.oneAndOneWebhosting.url)
 	}
 
+	func testFastmailPreset() {
+		XCTAssertEqual("https://myfiles.fastmail.com", WebDAVType.fastmail.urlTemplate)
+		XCTAssertEqual("webDAVAuthentication.hint.fastmail", WebDAVType.fastmail.hintKey)
+		XCTAssertNotEqual("webDAVAuthentication.hint.fastmail", LocalizedString.getValue("webDAVAuthentication.hint.fastmail"))
+	}
+
 	func testPresetsAreSortedByDisplayName() {
-		XCTAssertEqual(["1&1 Online-Speicher", "Disroot", "freenetcloud", "GMX MediaCenter", "HiDrive IONOS", "HiDrive Strato", "Icedrive", "kDrive", "Koofr", "MagentaCLOUD", "Mail.Ru", "mailbox.org", "Nextcloud", "OpenCloud", "ownCloud", "Seafile", "STACK", "SWITCHdrive", "Syncwerk", "WEB.DE Online-Speicher", "wölkli", "Yandex Disk"], WebDAVType.presets.map(\.displayName))
+		XCTAssertEqual(["1&1 Online-Speicher", "Disroot", "Fastmail", "freenetcloud", "GMX MediaCenter", "HiDrive IONOS", "HiDrive Strato", "Icedrive", "kDrive", "Koofr", "MagentaCLOUD", "Mail.Ru", "mailbox.org", "Nextcloud", "OpenCloud", "ownCloud", "Seafile", "STACK", "SWITCHdrive", "Syncwerk", "WEB.DE Online-Speicher", "wölkli", "Yandex Disk"], WebDAVType.presets.map(\.displayName))
 	}
 
 	// MARK: - URL composition

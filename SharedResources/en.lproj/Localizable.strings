@@ -434,6 +434,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "This address is not a WebDAV folder. Check the address, or choose your provider from the WebDAV services in the list of cloud services.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "If two-factor authentication is enabled, create an app password and use it instead of your account password.";
 "webDAVAuthentication.hint.disroot" = "Use your Disroot username, or your email address if you use your own domain. If two-factor authentication is enabled, create an app password and use it instead of your account password.";
+"webDAVAuthentication.hint.fastmail" = "Use the email address you signed up with. Create an app password with access to Files (WebDAV) in your Fastmail account and use it instead of your account password.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "If two-factor authentication is enabled, append a colon and the current one-time code to your password, e.g. password:123456. The code is valid for 30 minutes.";
 "webDAVAuthentication.hint.hiDriveStrato" = "If two-factor authentication is enabled, append a colon and the current one-time code to your password, e.g. password:123456. The code expires after 60 minutes of inactivity.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive no longer offers WebDAV to new users. If your account still has WebDAV access, use the WebDAV access key from your Icedrive account as password.";

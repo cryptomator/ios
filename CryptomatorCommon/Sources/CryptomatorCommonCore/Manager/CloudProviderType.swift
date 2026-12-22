@@ -31,6 +31,7 @@ public enum WebDAVType: Codable, CaseIterable, Sendable {
 	case custom
 	case oneAndOne
 	case disroot
+	case fastmail
 	case freenetcloud
 	case gmx
 	case hiDriveIONOS
