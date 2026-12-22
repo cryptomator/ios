@@ -12,6 +12,10 @@ import XCTest
 class Snapshots: XCTestCase {
 	var app: XCUIApplication!
 	var filesApp: XCUIApplication!
+	private var cryptomatorCell: XCUIElement {
+		filesApp.collectionViews["Browse View"].cells["DOC.sidebar.item.Cryptomator"]
+	}
+
 	override func setUp() async throws {
 		try await super.setUp()
 		app = XCUIApplication()
@@ -111,7 +115,9 @@ class Snapshots: XCTestCase {
 			app.navigationBars.buttons.element(boundBy: 0).tap()
 		}
 		// Tap on the + symbol
-		app.navigationBars.buttons.element(boundBy: 1).tap()
+		let addVaultButton = app.buttons["Snapshot_AddVaultButton"]
+		XCTAssert(addVaultButton.waitForIsHittable(timeout: 3.0))
+		addVaultButton.tap()
 
 		// Open Existing Vault
 		let openExistingVaultButton = tablesQuery["Snapshot_AddVaultViewController"].buttons.element(boundBy: 1)
@@ -175,25 +181,28 @@ class Snapshots: XCTestCase {
 			return
 		}
 		// Tap on Browse
-		filesApp.tabBars["DOC.browsingModeTabBar"].buttons.element(boundBy: 2).tap(withNumberOfTaps: 2, numberOfTouches: 1)
+		let browseButton = filesApp.tabBars["DOC.browsingModeTabBar"].buttons.element(boundBy: 2)
+		browseButton.tap(withNumberOfTaps: 2, numberOfTouches: 1)
+		// On its first launch, Files can still open "On My iPhone" after the second tap
+		if !cryptomatorCell.waitForIsHittable(timeout: 5.0) {
+			browseButton.tap()
+		}
 	}
 
 	private func snapshotFilesOverview() {
-		let browseCollectionView = filesApp.collectionViews["Browse View"]
-		let cryptomatorCell = browseCollectionView.cells["DOC.sidebar.item.Cryptomator"]
 		XCTAssert(cryptomatorCell.waitForIsHittable(timeout: 3.0))
 		snapshot("05-Files-Overview")
 	}
 
 	private func showFilesAppUnlock() {
-		let browseCollectionView = filesApp.collectionViews["Browse View"]
-		let cryptomatorCell = browseCollectionView.cells["DOC.sidebar.item.Cryptomator"]
 		// Start Cryptomator FileProvider
 		cryptomatorCell.tap()
 
-		// Enable Cryptomator as FileProvider
+		// Enable Cryptomator as FileProvider, unless it is already enabled
 		let activateButton = filesApp.alerts.element(boundBy: 0).buttons.element(boundBy: 1)
-		activateButton.tap()
+		if activateButton.waitForExistence(timeout: 5.0) {
+			activateButton.tap()
+		}
 
 		// Unlock Screen
 		let vaultUnlockTableView = filesApp.tables["Snapshot_UnlockVaultViewController"]

@@ -27,6 +27,8 @@ class SnapshotCoordinator: MainCoordinator {
 		}
 		let vaultListViewController = VaultListViewController(with: SnapshotCoordinator.vaultListViewModel)
 		vaultListViewController.coordinator = self
+		vaultListViewController.loadViewIfNeeded()
+		vaultListViewController.navigationItem.rightBarButtonItem?.accessibilityIdentifier = "Snapshot_AddVaultButton"
 		navigationController.viewControllers = [vaultListViewController]
 	}
 
