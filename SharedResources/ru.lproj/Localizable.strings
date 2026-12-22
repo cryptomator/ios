@@ -128,6 +128,7 @@
 "fileProvider.error.moveLeftoverLock" = "\"%@\" удалить невозможно, поскольку при более раннем перемещении в этом хранилище файлы могли остаться в облаке. Удаление папок может привести к удалению файлов из перемещённой папки. Отройте хранилище в Cryptomator, чтобы посмотреть дальнейшие действия.";
 "fileProvider.error.moveLeftoverLock.move" = "\"%@\" удалить невозможно, поскольку при более раннем перемещении в этом хранилище файлы могли остаться в облаке. Удаление папок может привести к удалению файлов из перемещённой папки. Отройте хранилище в Cryptomator, чтобы посмотреть дальнейшие действия.";
 "fileProvider.error.unlockButton" = "Разблокировать";
+"fileProvider.error.vaultDatabase" = "Не удалось открыть данные этого хранилища. Попробуйте ещё раз.";
 "fileProvider.clearFileFromCache.title" = "Удалить файл из кэша";
 "fileProvider.clearFileFromCache.message" = "Эта операция удаляет только локальный файл с вашего устройства, но не из облака.";
 "fileProvider.fileImporting.error.missingPremium" = "Разблокируйте полную версию в приложении Cryptomator, чтобы получить возможность записи в хранилища.";
@@ -344,6 +345,7 @@
 "s3Authentication.error.invalidAccountID" = "Некорректный ID аккаунта.";
 "s3Authentication.error.invalidRegion" = "Некорректный регион.";
 "s3Authentication.error.invalidEndpointName" = "Некорректное имя конечной точки.";
+"s3Authentication.error.serverUnreachable" = "Не удалось подключиться к серверу. Проверьте адрес сервера и соединение с Интернетом.";
 "s3Authentication.hint.akamai" = "Имя конечной точки см. в сведениях о вашем сегменте, перед .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Создайте ключ приложения и используйте его keyID как ключ доступа, а ApplicationKey - как секретный ключ. Мастер-ключ приложения не работает.";
 "s3Authentication.hint.cloudflareR2" = "Создайте токен API R2, чтобы получить ключ доступа и секретный ключ. Для групп с юрисдикцией требуется подключение S3.";
