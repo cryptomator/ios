@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "أدخل كلمة مرور جديدة.";
 "addVault.createNewVault.password.confirmPassword.header" = "تأكيد كلمة المرور الجديدة.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "تأكيد كلمة المرور؟";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "هام: إذا نسيت كلمة المرور الخاصة بك، لا توجد طريقة لاستعادة بياناتك.";
 "addVault.createNewVault.password.error.emptyPassword" = "كلمة المرور لا يمكن أن تكون فارغة.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "كلمتا المرور غير متطابقتين.";
 "addVault.createNewVault.password.error.tooShortPassword" = "يجب أن تحتوي كلمة المرور على 8 محارف في الأقل.";
@@ -215,6 +214,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "لإيقاف رسوم الاشتراك المستقبلية، يرجى إلغاء اشتراكك السنوي.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "إدارة الاشتراك";
 
+"recoveryKey.title" = "مفتاح الاستعادة";
+"recoveryKey.button.show" = "عرض";
+"recoveryKey.button.copy" = "نسخ";
+"recoveryKey.button.print" = "طباعة";
+"recoveryKey.saveReminder.alert.continue" = "استمرار";
+
 "settings.title" = "الإعدادات";
 "settings.aboutCryptomator" = "حول Cryptomator";
 "settings.aboutCryptomator.title" = "الإصدار %@ (%@)";
@@ -320,6 +325,7 @@
 "vaultDetail.button.removeVault" = "إزالة من قائمة المخازن";
 "vaultDetail.button.renameVault" = "إعادة تسمية";
 "vaultDetail.button.shareVault" = "مشاركة الخزانة";
+"vaultDetail.button.showRecoveryKey" = "إظهار مفتاح الاسترداد";
 "vaultDetail.shareVault.footer" = "تعاون بأمان مع فريقك باستخدام Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "اختر كلمة مرور قوية لخزانتك يعرفها فقط أنت واحفظها في مكان آمن.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "إذا مكّنت %@، سيتم تخزين كلمة المرور الخاصة بك في سلسلة مفاتيح iOS.";
