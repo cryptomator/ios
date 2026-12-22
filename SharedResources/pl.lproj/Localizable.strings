@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Wprowadź nowe hasło.";
 "addVault.createNewVault.password.confirmPassword.header" = "Potwierdź nowe hasło.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potwierdzić hasło?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "WAŻNE: Jeśli zapomnisz hasła, nie ma możliwości odzyskania danych.";
 "addVault.createNewVault.password.error.emptyPassword" = "Hasło nie może być puste.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Hasła nie są identyczne.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Hasło musi zawierać co najmniej 8 znaków.";
@@ -192,6 +191,12 @@
 "purchase.unlockedFullVersion.title" = "Dziękujemy";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Zarządzaj subskrypcją";
 
+"recoveryKey.title" = "Klucz odzyskiwania";
+"recoveryKey.button.show" = "Wyświetl";
+"recoveryKey.button.copy" = "Skopiuj";
+"recoveryKey.button.print" = "Drukuj";
+"recoveryKey.saveReminder.alert.continue" = "Kontynuuj";
+
 "settings.title" = "Ustawienia";
 "settings.aboutCryptomator" = "O Cryptomator";
 "settings.aboutCryptomator.title" = "Wersja %@ (%@)";
@@ -282,6 +287,7 @@
 "vaultDetail.button.removeVault" = "Usuń z listy sejfów";
 "vaultDetail.button.renameVault" = "Zmień nazwę";
 "vaultDetail.button.shareVault" = "Udostępnij sejf";
+"vaultDetail.button.showRecoveryKey" = "Wyświetl kod odzyskiwania";
 "vaultDetail.changePassword.footer" = "Wybierz silne hasło dla swojego sejfu, nikomu go nie podawaj i trzymaj je w bezpiecznym miejscu.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Jeśli włączysz %@, hasło sejfu będzie przechowywane w pęku kluczy iOS.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Twoje hasło do sejfu będzie wymagane tylko gdy uwierzytelnienie %@ nie powiedzie się.";
