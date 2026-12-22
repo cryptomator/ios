@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "ਨਵਾਂ ਪਾਸਵਰਡ ਦਿਓ।";
 "addVault.createNewVault.password.confirmPassword.header" = "ਨਵੇਂ ਪਾਸਵਰਡ ਨੂੰ ਤਸਦੀਕ ਕਰੋ।";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "ਪਾਸਵਰਡ ਤਸਦੀਕ ਕਰਨਾ ਹੈ?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ਜ਼ਰੂਰੀ: ਜੇ ਤੁਸੀਂ ਆਪਣਾ ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ ਤਾਂ ਤੁਹਾਡੇ ਡਾਟੇ ਨੂੰ ਬਹਾਲ ਕਰਨ ਦਾ ਕੋਈ ਵੀ ਢੰਗ ਨਹੀਂ ਹੈ।";
 "addVault.createNewVault.password.error.emptyPassword" = "ਪਾਸਵਰਡ ਖਾਲੀ ਨਹੀਂ ਹੋ ਸਕਦਾ ਹੈ।";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "ਪਾਸਵਰਡ ਮਿਲਦਾ ਨਹੀਂ ਹੈ।";
 "addVault.createNewVault.password.error.tooShortPassword" = "ਪਾਸਵਰਡ ਘੱਟੋ-ਘੱਟ 8 ਅੱਖਰਾਂ ਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।";
@@ -152,6 +151,12 @@
 "purchase.unlockedFullVersion.title" = "ਤੁਹਾਡਾ ਧੰਨਵਾਦ";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "ਮੈਂਬਰੀ ਦਾ ਇੰਤਜ਼ਾਮ ਕਰੋ";
 
+"recoveryKey.title" = "ਰਿਕਵਰੀ ਕੁੰਜੀ";
+"recoveryKey.button.show" = "ਵੇਖਾਓ";
+"recoveryKey.button.copy" = "ਕਾਪੀ ਕਰੋ";
+"recoveryKey.button.print" = "ਪਰਿੰਟ ਕਰੋ";
+"recoveryKey.saveReminder.alert.continue" = "ਜਾਰੀ ਰੱਖੋ";
+
 "settings.title" = "ਸੈਟਿੰਗਾਂ";
 "settings.aboutCryptomator" = "Cryptomator ਖੋਲ੍ਹੋ";
 "settings.aboutCryptomator.title" = "ਵਰਜ਼ਨ %@ (%@)";
@@ -205,6 +210,7 @@
 "vaultDetail.button.removeVault" = "ਵਾਲਟ ਸੂਚੀ ਵਿੱਚੋਂ ਹਟਾਓ";
 "vaultDetail.button.renameVault" = "ਨਾਂ ਬਦਲੋ";
 "vaultDetail.button.shareVault" = "ਵਾਲਟ ਨੂੰ ਸਾਂਝਾ ਕਰੋ";
+"vaultDetail.button.showRecoveryKey" = "ਰਿਕਵਰੀ ਕੁੰਜੀ ਨੂੰ ਵੇਖਾਓ";
 "vaultDetail.info.footer.accountInfo" = "%@ ਰਾਹੀਂ %@ ਵਜੋਂ ਲਾਗਇਨ ਕੀਤਾ।";
 "vaultDetail.keepUnlocked.title" = "ਅਣ-ਲਾਕ ਦਾ ਅੰਤਰਾਲ";
 "vaultDetail.locked.footer" = "ਤੁਹਾਡਾ ਵਾਲਟ ਇਸ ਵੇਲੇ ਅਣ-ਲਾਕ ਹੈ।";
