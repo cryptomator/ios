@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Maglagay ng bagong password.";
 "addVault.createNewVault.password.confirmPassword.header" = "Kumpirmahin ang bagong password.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Kumpirmahin ang Password?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANTE: Walang paraan para maisalba ang iyong datos kapag nakalimutan ang iyong password.";
 "addVault.createNewVault.password.error.emptyPassword" = "Hindi maaaring walang laman ang password.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Hindi tugma ang mga password.";
 "addVault.createNewVault.password.error.tooShortPassword" = "8 o higit pang karakter ang kailangan sa password.";
@@ -185,6 +184,10 @@
 "purchase.unlockedFullVersion.message" = "Magagamit mo na ngayon ang buong bersyon ng Cryptomator. Maligayang pag-crypting!";
 "purchase.unlockedFullVersion.title" = "Salamat";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Pamahalaan ang Subscription";
+"recoveryKey.button.show" = "Ipakita";
+"recoveryKey.button.copy" = "Kopyahin";
+"recoveryKey.button.print" = "I-print";
+"recoveryKey.saveReminder.alert.continue" = "Magpatuloy";
 
 "settings.title" = "Settings";
 "settings.aboutCryptomator" = "Tungkol sa Cryptomator";
@@ -267,6 +270,7 @@
 "vaultDetail.button.removeVault" = "Alisin sa Listahan ng Vault";
 "vaultDetail.button.renameVault" = "Baguhin ang pangalan";
 "vaultDetail.button.shareVault" = "Ibahagi ang Vault";
+"vaultDetail.button.showRecoveryKey" = "Ipakita ang Recovery Key";
 "vaultDetail.changePassword.footer" = "Pumili ng malakas na password para sa iyong vault na ikaw lang ang nakakaalam at itago ito sa isang ligtas na lugar.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Kung pinagana mo ang %@, maiimbak ang iyong password sa vault sa iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Kakailanganin lang ang iyong password sa vault kung nabigo ang %@ authentication.";
