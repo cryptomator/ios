@@ -48,7 +48,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "नया कूट शब्द भरें";
 "addVault.createNewVault.password.confirmPassword.header" = "नए कूट शब्द की पुष्टि करें";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "क्या कूट शब्द की पुष्टि करें?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "महत्वपूर्ण: अगर आप अपना कूट शब्द भूल जाते हैं, तो डेटा किसी भी हाल में बहाल नहीं कर पाएँगे।";
 "addVault.createNewVault.password.error.emptyPassword" = "कूट शब्द ख़ाली नहीं रख सकते।";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "कूट शब्द मेल नहीं खाते।";
 "addVault.createNewVault.password.error.tooShortPassword" = "कूट शब्द में कम से कम 8 अक्षर होने चाहिए।";
@@ -96,6 +95,10 @@
 "onboarding.button.continue" = "जारी रखें";
 "purchase.retry.button" = "पुन: प्रयास करें";
 "purchase.unlockedFullVersion.title" = "धन्यवाद";
+"recoveryKey.button.show" = "दिखाएँ";
+"recoveryKey.button.copy" = "कॉपी करें";
+"recoveryKey.button.print" = "प्रिंट करें";
+"recoveryKey.saveReminder.alert.continue" = "जारी रखें";
 
 "settings.title" = "सेटिंग्स";
 "settings.aboutCryptomator" = "क्रिप्टोमेटर के विषय में";
