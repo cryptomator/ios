@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Insira uma palavra-passe nova.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirma a nova palavra-passe.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmar Palavra-passe?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANTE: Se você se esquecer da sua senha, não há como recuperar os seus dados.";
 "addVault.createNewVault.password.error.emptyPassword" = "Palavra-passe não pode estar vazia.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Palavras-passe não coincidem.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Palavra-passe tem que conter pelo menos 8 caracteres.";
@@ -215,6 +214,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Para interromper futuras cobranças, por favor cancele sua assinatura anual.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gerir subscrição";
 
+"recoveryKey.title" = "Chave de recuperação";
+"recoveryKey.button.show" = "Mostrar";
+"recoveryKey.button.copy" = "Copiar";
+"recoveryKey.button.print" = "Imprimir";
+"recoveryKey.saveReminder.alert.continue" = "Continuar";
+
 "settings.title" = "Definições";
 "settings.aboutCryptomator" = "Sobre o Cryptomator";
 "settings.aboutCryptomator.title" = "Versão %@ (%@)";
@@ -321,6 +326,7 @@ https://{…}.sharepoint.com/{sites|teams}/{…}";
 "vaultDetail.button.removeVault" = "Remover da Lista de Cofres";
 "vaultDetail.button.renameVault" = "Renomear";
 "vaultDetail.button.shareVault" = "Partilhar cofre";
+"vaultDetail.button.showRecoveryKey" = "Mostrar chave de recuperação";
 "vaultDetail.shareVault.footer" = "Colabore com a sua equipa de forma segura utilizando o Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Selecione uma senha forte para o seu cofre que só você conheça e mantenha-a em um local seguro.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Se você ativar o %@, a palavra-passe do seu cofre será armazenada no Porta-chaves do iOS.";
