@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "輸入新密碼.";
 "addVault.createNewVault.password.confirmPassword.header" = "確認新密碼.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "確認密碼？";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "重要提示： 如果您忘記了密碼，將無法復原資料。";
 "addVault.createNewVault.password.error.emptyPassword" = "密碼不可留空。";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "密碼不符.";
 "addVault.createNewVault.password.error.tooShortPassword" = "密碼必須包含至少8個字符。";
@@ -211,6 +210,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "停止未來再次扣款，請取消您的年度訂閱。";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "管理訂閱";
 
+"recoveryKey.title" = "復原金鑰";
+"recoveryKey.button.show" = "顯示";
+"recoveryKey.button.copy" = "複製";
+"recoveryKey.button.print" = "列印";
+"recoveryKey.saveReminder.alert.continue" = "繼續";
+
 "settings.title" = "設定";
 "settings.aboutCryptomator" = "關於 Cryptomator";
 "settings.aboutCryptomator.title" = "版本號%@（%@）";
@@ -311,6 +316,7 @@
 "vaultDetail.button.removeVault" = "從加密檔案庫列表中移除";
 "vaultDetail.button.renameVault" = "重新命名";
 "vaultDetail.button.shareVault" = "與其他人共用加密檔案庫";
+"vaultDetail.button.showRecoveryKey" = "顯示恢復金鑰";
 "vaultDetail.shareVault.footer" = "透過 Cryptomator Hub 與您的團隊安全協作。";
 "vaultDetail.changePassword.footer" = "為您的加密檔案庫選擇一個只有您知道的強密碼，並將其保管在安全的地方。";
 "vaultDetail.disabledBiometricalUnlock.footer" = "如果您啟用 %@，您的加密檔案庫密碼便會儲存在 iOS 鑰匙圈中。";
