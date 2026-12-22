@@ -6,40 +6,18 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import Combine
 import CryptomatorCommonCore
 import CryptomatorCryptoLib
 import Foundation
 
-class VaultDetailUnlockVaultViewModel: SingleSectionTableViewModel, ReturnButtonSupport {
-	var lastReturnButtonPressed: AnyPublisher<Void, Never> {
-		return setupReturnButtonSupport(for: [passwordCellViewModel], subscribers: &subscribers)
-	}
-
+class VaultDetailUnlockVaultViewModel: SinglePasswordViewModel {
 	override var title: String? {
 		return vault.vaultName
-	}
-
-	override var cells: [TableViewCellViewModel] {
-		return [passwordCellViewModel]
-	}
-
-	var enableVerifyButton: AnyPublisher<Bool, Never> {
-		return passwordCellViewModel.input.$value.map { input in
-			return !input.isEmpty
-		}.eraseToAnyPublisher()
-	}
-
-	let passwordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
-	var showsIncorrectPasswordError = false
-	private var password: String {
-		return passwordCellViewModel.input.value
 	}
 
 	private let vault: VaultInfo
 	private let biometryTypeName: String
 	private let passwordManager: VaultPasswordManager
-	private lazy var subscribers = Set<AnyCancellable>()
 
 	init(vault: VaultInfo, biometryTypeName: String, passwordManager: VaultPasswordManager) {
 		self.vault = vault
@@ -54,7 +32,7 @@ class VaultDetailUnlockVaultViewModel: SingleSectionTableViewModel, ReturnButton
 		try passwordManager.setPassword(password, forVaultUID: vault.vaultUID)
 	}
 
-	var passwordFooterHint: String {
+	override var passwordFooterHint: String {
 		return String(format: LocalizedString.getValue("vaultDetail.unlockVault.footer"), vault.vaultName, biometryTypeName)
 	}
 }

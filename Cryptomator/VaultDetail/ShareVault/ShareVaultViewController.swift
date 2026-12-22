@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCommonCore
-import SwiftUI
 import UIKit
 
 /**
@@ -33,15 +32,6 @@ class ShareVaultViewController: UIViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		title = viewModel.title
-		setupSwiftUIView()
-	}
-
-	private func setupSwiftUIView() {
-		let child = UIHostingController(rootView: ShareVaultView(viewModel: viewModel))
-		addChild(child)
-		view.addSubview(child.view)
-		child.didMove(toParent: self)
-		child.view.translatesAutoresizingMaskIntoConstraints = false
-		NSLayoutConstraint.activate(child.view.constraints(equalTo: view))
+		embedSwiftUIView(ShareVaultView(viewModel: viewModel))
 	}
 }

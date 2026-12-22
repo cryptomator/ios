@@ -64,7 +64,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 	func testCorrectPasswordReplacesPasswordScreenWithRecoveryKey() async throws {
 		let viewController = showPasswordScreen()
 		viewModel.passwordCellViewModel.input.value = "PW"
-		viewController.showRecoveryKeyWithEnteredPassword()
+		viewController.confirm()
 		// Both screens are on the stack until the transition ends.
 		try await waitUntil { navigationController.viewControllers.count == 1 && navigationController.topViewController is RecoveryKeyViewController }
 	}
@@ -72,7 +72,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 	func testWrongPasswordKeepsPasswordScreenWithoutAlert() async throws {
 		let viewController = showPasswordScreen()
 		viewModel.passwordCellViewModel.input.value = "wrong"
-		viewController.showRecoveryKeyWithEnteredPassword()
+		viewController.confirm()
 		try await waitUntil { viewModel.showsIncorrectPasswordError }
 		XCTAssertEqual([viewController], navigationController.viewControllers)
 		XCTAssertNil(navigationController.presentedViewController)
@@ -87,7 +87,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 	func testExpiredLoginAfterWrongPasswordOnlyAsksToSignInAgain() async throws {
 		let viewController = showPasswordScreen()
 		viewModel.passwordCellViewModel.input.value = "new"
-		viewController.showRecoveryKeyWithEnteredPassword()
+		viewController.confirm()
 		try await waitUntil { viewModel.showsIncorrectPasswordError && navigationController.presentedViewController == nil }
 		XCTAssertEqual(LocalizedString.getValue("unlockVault.error.incorrectPassword"), footerText(of: viewController))
 
@@ -97,7 +97,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 			subscriber.cancel()
 		}
 		providerMock.downloadFileFromToThrowableError = CloudProviderError.unauthorized
-		viewController.showRecoveryKeyWithEnteredPassword()
+		viewController.confirm()
 		try await waitUntil { navigationController.presentedViewController is UIAlertController }
 		let alertController = try XCTUnwrap(navigationController.presentedViewController as? UIAlertController)
 		XCTAssertEqual(viewModel.accountAccessDeniedAlert.title, alertController.title)

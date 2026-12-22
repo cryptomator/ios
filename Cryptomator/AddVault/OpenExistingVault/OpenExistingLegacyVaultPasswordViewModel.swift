@@ -6,28 +6,13 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import Combine
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
 
-class OpenExistingLegacyVaultPasswordViewModel: SingleSectionTableViewModel, OpenExistingVaultPasswordViewModelProtocol {
-	var lastReturnButtonPressed: AnyPublisher<Void, Never> {
-		return setupReturnButtonSupport(for: [passwordCellViewModel], subscribers: &subscribers)
-	}
-
+class OpenExistingLegacyVaultPasswordViewModel: SinglePasswordViewModel, OpenExistingVaultPasswordViewModelProtocol {
 	override var title: String? {
 		return LocalizedString.getValue("addVault.openExistingVault.title")
-	}
-
-	override var cells: [TableViewCellViewModel] {
-		return [passwordCellViewModel]
-	}
-
-	var enableVerifyButton: AnyPublisher<Bool, Never> {
-		return passwordCellViewModel.input.$value.map { input in
-			return !input.isEmpty
-		}.eraseToAnyPublisher()
 	}
 
 	let provider: CloudProvider
@@ -39,16 +24,8 @@ class OpenExistingLegacyVaultPasswordViewModel: SingleSectionTableViewModel, Ope
 	}
 
 	let vaultUID: String
-	let passwordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
-	var password: String {
-		return passwordCellViewModel.input.value
-	}
-
-	var showsIncorrectPasswordError = false
 
 	let downloadedMasterkeyFile: DownloadedMasterkeyFile
-
-	private lazy var subscribers = Set<AnyCancellable>()
 
 	init(provider: CloudProvider, account: CloudProviderAccount, vault: VaultItem, vaultUID: String, downloadedMasterkeyFile: DownloadedMasterkeyFile) {
 		self.provider = provider
@@ -62,7 +39,7 @@ class OpenExistingLegacyVaultPasswordViewModel: SingleSectionTableViewModel, Ope
 		try await VaultDBManager.shared.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultItem: vault, password: password, storePasswordInKeychain: false)
 	}
 
-	var passwordFooterHint: String {
+	override var passwordFooterHint: String {
 		return String(format: LocalizedString.getValue("addVault.openExistingVault.password.footer"), vaultName)
 	}
 }

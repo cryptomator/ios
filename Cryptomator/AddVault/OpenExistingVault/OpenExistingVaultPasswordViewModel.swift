@@ -6,17 +6,13 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import Combine
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
 
-protocol OpenExistingVaultPasswordViewModelProtocol: SingleSectionTableViewModel, ReturnButtonSupport {
+protocol OpenExistingVaultPasswordViewModelProtocol: SinglePasswordViewModel {
 	var vaultName: String { get }
 	var vaultUID: String { get }
-	var enableVerifyButton: AnyPublisher<Bool, Never> { get }
-	var showsIncorrectPasswordError: Bool { get set }
-	var passwordFooterHint: String { get }
 	func addVault() async throws
 }
 

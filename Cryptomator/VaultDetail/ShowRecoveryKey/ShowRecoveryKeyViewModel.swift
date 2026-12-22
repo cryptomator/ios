@@ -7,35 +7,16 @@
 //
 
 import CocoaLumberjackSwift
-import Combine
 import CryptomatorCommonCore
 import Foundation
 import LocalAuthentication
 
-class ShowRecoveryKeyViewModel: SingleSectionTableViewModel, ReturnButtonSupport {
-	var lastReturnButtonPressed: AnyPublisher<Void, Never> {
-		return setupReturnButtonSupport(for: [passwordCellViewModel], subscribers: &subscribers)
-	}
-
+class ShowRecoveryKeyViewModel: SinglePasswordViewModel {
 	override var title: String? {
 		return LocalizedString.getValue("recoveryKey.title")
 	}
 
-	override var cells: [TableViewCellViewModel] {
-		return [passwordCellViewModel]
-	}
-
-	var enableShowButton: AnyPublisher<Bool, Never> {
-		return passwordCellViewModel.input.$value.map { input in
-			return !input.isEmpty
-		}.eraseToAnyPublisher()
-	}
-
-	var password: String {
-		return passwordCellViewModel.input.value
-	}
-
-	var passwordFooterHint: String {
+	override var passwordFooterHint: String {
 		return String(format: LocalizedString.getValue("recoveryKey.password.footer"), vault.vaultName)
 	}
 
@@ -49,15 +30,11 @@ class ShowRecoveryKeyViewModel: SingleSectionTableViewModel, ReturnButtonSupport
 		}
 	}
 
-	let passwordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
-	var showsIncorrectPasswordError = false
-
 	private let vault: VaultInfo
 	private let passwordManager: VaultPasswordManager
 	private let recoveryKeyLoader: RecoveryKeyLoader
 	private let signInStatusManager: CloudAccountSignInStatusManager
 	private let context: LAContext
-	private lazy var subscribers = Set<AnyCancellable>()
 
 	init(vault: VaultInfo, passwordManager: VaultPasswordManager = VaultPasswordKeychainManager(), recoveryKeyLoader: RecoveryKeyLoader = RecoveryKeyLoader(), signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(), context: LAContext = LAContext()) {
 		self.vault = vault
@@ -89,9 +66,5 @@ class ShowRecoveryKeyViewModel: SingleSectionTableViewModel, ReturnButtonSupport
 			NotificationCenter.default.post(name: .accountAccessWasDenied, object: vault.delegateAccountUID)
 			throw error
 		}
-	}
-
-	func focusPassword() {
-		passwordCellViewModel.becomeFirstResponder()
 	}
 }

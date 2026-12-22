@@ -9,7 +9,6 @@
 import Combine
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
-import SwiftUI
 import UIKit
 
 class WebDAVAuthenticationViewController: UIViewController {
@@ -30,7 +29,7 @@ class WebDAVAuthenticationViewController: UIViewController {
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		setupSwiftUIView()
+		embedSwiftUIView(WebDAVAuthentication(viewModel: viewModel))
 
 		title = viewModel.title
 		let cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
@@ -136,15 +135,6 @@ class WebDAVAuthenticationViewController: UIViewController {
 
 	@objc func cancel() {
 		coordinator?.cancel()
-	}
-
-	private func setupSwiftUIView() {
-		let child = UIHostingController(rootView: WebDAVAuthentication(viewModel: viewModel))
-		addChild(child)
-		view.addSubview(child.view)
-		child.didMove(toParent: self)
-		child.view.translatesAutoresizingMaskIntoConstraints = false
-		NSLayoutConstraint.activate(child.view.constraints(equalTo: view))
 	}
 }
 

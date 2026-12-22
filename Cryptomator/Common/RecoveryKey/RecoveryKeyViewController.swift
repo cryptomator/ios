@@ -8,7 +8,6 @@
 
 import Combine
 import CryptomatorCommonCore
-import SwiftUI
 import UIKit
 
 class RecoveryKeyViewController: UIViewController {
@@ -41,7 +40,7 @@ class RecoveryKeyViewController: UIViewController {
 		navigationItem.rightBarButtonItem = UIBarButtonItem(title: viewModel.doneButtonTitle, style: .done, target: self, action: #selector(done))
 		// Swiping the sheet down would skip the reminder.
 		isModalInPresentation = viewModel.remindsToSave
-		setupSwiftUIView()
+		embedSwiftUIView(RecoveryKeyView(viewModel: viewModel))
 		NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification).sink { [weak self] _ in
 			self?.coverWindow()
 		}.store(in: &subscribers)
@@ -92,14 +91,5 @@ class RecoveryKeyViewController: UIViewController {
 		alertController.addAction(continueAction)
 		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
 		present(alertController, animated: true)
-	}
-
-	private func setupSwiftUIView() {
-		let child = UIHostingController(rootView: RecoveryKeyView(viewModel: viewModel))
-		addChild(child)
-		view.addSubview(child.view)
-		child.didMove(toParent: self)
-		child.view.translatesAutoresizingMaskIntoConstraints = false
-		NSLayoutConstraint.activate(child.view.constraints(equalTo: view))
 	}
 }

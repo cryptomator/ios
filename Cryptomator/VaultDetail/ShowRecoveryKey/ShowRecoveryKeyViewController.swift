@@ -6,38 +6,24 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
-import Combine
 import CryptomatorCommonCore
 import CryptomatorCryptoLib
 import UIKit
 
-class ShowRecoveryKeyViewController: SingleSectionStaticUITableViewController {
+class ShowRecoveryKeyViewController: SinglePasswordViewController {
 	weak var coordinator: ShowRecoveryKeyCoordinator?
-	lazy var showButton: UIBarButtonItem = {
-		let button = UIBarButtonItem(title: LocalizedString.getValue("recoveryKey.button.show"), style: .done, target: self, action: #selector(showRecoveryKeyWithEnteredPassword))
-		button.isEnabled = false
-		return button
-	}()
 
 	private let viewModel: ShowRecoveryKeyViewModel
 	private var hasRequestedSavedPassword = false
-	private lazy var subscribers = Set<AnyCancellable>()
 
 	init(viewModel: ShowRecoveryKeyViewModel) {
 		self.viewModel = viewModel
-		super.init(viewModel: viewModel)
+		super.init(viewModel: viewModel, confirmButtonTitle: LocalizedString.getValue("recoveryKey.button.show"))
 	}
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
-		navigationItem.rightBarButtonItem = showButton
-		viewModel.enableShowButton.sink { [weak self] isEnabled in
-			self?.showButton.isEnabled = isEnabled
-		}.store(in: &subscribers)
-		viewModel.lastReturnButtonPressed.sink { [weak self] in
-			self?.showRecoveryKeyWithEnteredPassword()
-		}.store(in: &subscribers)
 	}
 
 	override func viewDidAppear(_ animated: Bool) {
@@ -57,15 +43,14 @@ class ShowRecoveryKeyViewController: SingleSectionStaticUITableViewController {
 		coordinator?.close()
 	}
 
-	@objc func showRecoveryKeyWithEnteredPassword() {
+	override func confirm() {
 		Task {
 			await showRecoveryKey(password: viewModel.password)
 		}
 	}
 
 	private func showRecoveryKey(password: String) async {
-		viewModel.showsIncorrectPasswordError = false
-		tableView.hideIncorrectPasswordFooter()
+		hideIncorrectPasswordError()
 		let hud = ProgressHUD()
 		hud.showLoadingIndicator(text: nil, presentingViewController: self)
 		do {
@@ -74,9 +59,7 @@ class ShowRecoveryKeyViewController: SingleSectionStaticUITableViewController {
 			coordinator?.showRecoveryKey(recoveryKey)
 		} catch MasterkeyFileError.invalidPassphrase {
 			await hud.dismiss(animated: true)
-			viewModel.showsIncorrectPasswordError = true
-			tableView.showIncorrectPasswordFooter()
-			viewModel.focusPassword()
+			showIncorrectPasswordError()
 		} catch where error.isUnauthorizedError {
 			await hud.dismiss(animated: true)
 			let alert = viewModel.accountAccessDeniedAlert
@@ -84,9 +67,5 @@ class ShowRecoveryKeyViewController: SingleSectionStaticUITableViewController {
 		} catch {
 			await handleError(error, coordinator: coordinator, progressHUD: hud)
 		}
-	}
-
-	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-		return tableView.dequeuePasswordFooterView(hint: viewModel.passwordFooterHint, showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 }

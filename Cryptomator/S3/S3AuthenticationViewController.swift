@@ -8,7 +8,6 @@
 
 import Combine
 import CryptomatorCommonCore
-import SwiftUI
 import UIKit
 
 class S3AuthenticationViewController: UIViewController {
@@ -28,7 +27,7 @@ class S3AuthenticationViewController: UIViewController {
 
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		setupSwiftUIView()
+		embedSwiftUIView(S3AuthenticationView(viewModel: viewModel))
 
 		let doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
 		navigationItem.rightBarButtonItem = doneButton
@@ -68,14 +67,5 @@ class S3AuthenticationViewController: UIViewController {
 
 	@objc func cancel() {
 		coordinator?.cancel()
-	}
-
-	private func setupSwiftUIView() {
-		let child = UIHostingController(rootView: S3AuthenticationView(viewModel: viewModel))
-		addChild(child)
-		view.addSubview(child.view)
-		child.didMove(toParent: self)
-		child.view.translatesAutoresizingMaskIntoConstraints = false
-		NSLayoutConstraint.activate(child.view.constraints(equalTo: view))
 	}
 }
