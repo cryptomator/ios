@@ -130,6 +130,10 @@
 "purchase.title" = "ปลดล็อกเวอร์ชั่นเต็ม";
 "purchase.unlockedFullVersion.title" = "ขอบคุณ";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "จัดการการสมัครสมาชิก";
+"recoveryKey.button.show" = "แสดง";
+"recoveryKey.button.copy" = "คัดลอก";
+"recoveryKey.button.print" = "พิมพ์";
+"recoveryKey.saveReminder.alert.continue" = "ดำเนินการต่อ";
 
 "settings.title" = "การตั้งค่า";
 "settings.aboutCryptomator" = "เกี่ยวกับ Cryptomator";
@@ -187,6 +191,7 @@
 "vaultDetail.button.removeVault" = "ลบออกจากรายชื่อ Vault";
 "vaultDetail.button.renameVault" = "เปลี่ยนชื่อ";
 "vaultDetail.button.shareVault" = "แชร์ Vault";
+"vaultDetail.button.showRecoveryKey" = "แสดงรหัสกู้คืน";
 "vaultDetail.disabledBiometricalUnlock.footer" = "หากคุณเปิดใช้งาน %@ รหัสผ่าน vault ของคุณจะถูกเก็บไว้ในพวงกุญแจ iOS";
 "vaultDetail.info.footer.accountInfo" = "เข้าสู่ระบบในฐานะ %@ ผ่าน %@";
 "vaultDetail.keepUnlocked.title" = "ระยะเวลาในการปลดล็อก";
