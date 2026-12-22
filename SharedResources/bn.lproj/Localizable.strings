@@ -49,7 +49,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "একটি নতুন পাসওয়ার্ড লিখুন.";
 "addVault.createNewVault.password.confirmPassword.header" = "নতুন পাসওয়ার্ডটি নিশ্চিত করুন.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "পাসওয়ার্ডটি নিশ্চিত করবেন?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "সতর্কতা: আপনি যদি আপনার পাসওয়ার্ড ভুলে যান, তাহলে পাসওয়ার্ডটি পুনরুদ্ধার করার কোনো উপায় থাকবে না.";
 "addVault.createNewVault.password.error.emptyPassword" = "পাসওয়ার্ড খালি থাকতে পারবেনা.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "পাসওয়ার্ড মিলছে না.";
 "addVault.createNewVault.password.error.tooShortPassword" = "পাসওয়ার্ডে কমপক্ষে ৮টি অক্ষর থাকতে হবে.";
@@ -113,6 +112,9 @@
 "purchase.footer.privacyPolicy" = "গোপনীয়তার নীতি";
 "purchase.footer.termsOfUse" = "ব্যবহারের শর্তাবলী";
 "purchase.retry.button" = "পুনরায় চেষ্টা করুন";
+"recoveryKey.button.show" = "দেখান";
+"recoveryKey.button.copy" = "কপি";
+"recoveryKey.button.print" = "প্রিন্ট";
 
 "settings.title" = "সেটিংস";
 
