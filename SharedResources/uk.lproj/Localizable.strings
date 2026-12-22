@@ -52,7 +52,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Введіть новий пароль.";
 "addVault.createNewVault.password.confirmPassword.header" = "Підтвердіть новий пароль.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Підтвердити пароль?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ВАЖЛИВО: Якщо ви забудете свій пароль, відновити дані буде неможливо.";
 "addVault.createNewVault.password.error.emptyPassword" = "Поле «Пароль» не може бути порожнім.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Паролі не збігаються.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Пароль повинен містити принаймні 8 символів.";
@@ -249,6 +248,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Щоб припинити подальше списання коштів, будь ласка, скасуйте свою річну підписку.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Керувати підпискою";
 
+"recoveryKey.title" = "Ключ відновлення";
+"recoveryKey.button.show" = "Показати";
+"recoveryKey.button.copy" = "Копіювати";
+"recoveryKey.button.print" = "Друкувати";
+"recoveryKey.saveReminder.alert.continue" = "Продовжити";
+
 "relinkVault.detectedVault.relink" = "Прив’язати цю папку";
 "relinkVault.detectedVault.text" = "Cryptomator виявив сховище «%@».\nБажаєте прив’язати сховище до цієї папки?";
 "relinkVault.error.differentVault" = "Вибрана папка містить інше сховище. Якщо ви хочете використовувати сховище в цій папці, видаліть це сховище зі списку та додайте його знову.";
@@ -382,6 +387,7 @@
 "vaultDetail.button.renameVault" = "Перейменувати";
 "vaultDetail.button.shareVault" = "Поділитися сховищем";
 "vaultDetail.button.signInAgain" = "Увійти знову";
+"vaultDetail.button.showRecoveryKey" = "Показати ключ відновлення";
 "vaultDetail.shareVault.footer" = "Співпрацюйте безпечно зі своєю командою, використовуючи Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Виберіть надійний пароль для свого сховища, який знатимете лише ви, і зберігайте його в безпечному місці.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Якщо ви ввімкнете «%@», пароль вашого сховища буде збережено у зв’язці ключів iOS.";
