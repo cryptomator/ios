@@ -52,7 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Zadajte nové heslo.";
 "addVault.createNewVault.password.confirmPassword.header" = "Porvrďte nové heslo.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potvrdiť heslo?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "Dôležité: Ak zabudnete Vaše heslo, neexistuje spôsob na obnovu dát.";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "DÔLEŽITÉ: Ak zabudnete heslo, dáta môžete obnoviť iba pomocou obnovovacieho kľúča.";
 "addVault.createNewVault.password.error.emptyPassword" = "Heslo nemôže byť prázdne.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Heslá sa nezhodujú.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Heslo musí obsahovať aspoň 8 znakov.";
@@ -241,6 +241,22 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Celoživotné predplatné je aktivované";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Spravovať predplatné";
 
+"recoveryKey.title" = "Kľúč pre obnovenie";
+"recoveryKey.description" = "Na obnovenie prístupu k „%@“ je možné použiť nasledujúci kľúč na obnovenie:";
+"recoveryKey.footer" = "Uschovajte si ho na veľmi bezpečnom mieste, napr. v správcovi hesiel alebo vytlačené na papieri. Ak zabudnete heslo, použite tento kľúč v Cryptomator pre počítače na nastavenie nového.";
+"recoveryKey.password.footer" = "Zadajte heslo pre „%@“, aby sa zobrazil jeho obnovovací kľúč.";
+"recoveryKey.evaluatePolicy.reason" = "Zobraziť kľúč na obnovenie";
+"recoveryKey.button.show" = "Zobraziť";
+"recoveryKey.button.copy" = "Kopírovať";
+"recoveryKey.button.copied" = "Skopírované";
+"recoveryKey.button.print" = "Tlač";
+"recoveryKey.copied.footer" = "Skopírovaný kľúč na obnovenie bude po 5 minútach odstránený zo schránky.";
+"recoveryKey.saveReminder.alert.title" = "Bol uložený kľúč na obnovenie?";
+"recoveryKey.saveReminder.alert.message" = "Neskopírovali ste ani nevytlačili svoj obnovovací kľúč. Ak zabudnete heslo, bez neho nebudete môcť znovu získať prístup k svojmu trezoru.";
+"recoveryKey.saveReminder.alert.continue" = "Pokračovať";
+"recoveryKey.error.keyNotVerified" = "Cryptomator nedokázal overiť, či obnovovací kľúč patrí tomuto trezoru. Súbory trezoru môžu byť poškodené alebo patria inému trezoru.";
+"recoveryKey.printout.heading" = "Obnovovací kľúč Cryptomator\n\"%@\"";
+
 "relinkVault.detectedVault.relink" = "Prepojiť tento priečinok";
 "relinkVault.detectedVault.text" = "Cryptomator zistil trezor „%@“.\nChcete prepojiť svoj trezor s týmto priečinkom?";
 "relinkVault.error.differentVault" = "Vybratý priečinok obsahuje iný trezor. Ak chcete použiť trezor v tomto priečinku, odstráňte tento trezor zo zoznamu trezorov a znova ho pridajte.";
@@ -360,6 +376,7 @@
 "vaultDetail.button.renameVault" = "Premenovať";
 "vaultDetail.button.shareVault" = "Zdielať trezor";
 "vaultDetail.button.signInAgain" = "Prihlásiť sa znova";
+"vaultDetail.button.showRecoveryKey" = "Ukázať kľúč obnovenia";
 "vaultDetail.changePassword.footer" = "Zvoľte silné heslo pre Váš trezor, také ktoré viete len Vy a uchovajte ho na bezpečnom mieste.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ak povolíte %@, Vaše heslo trezorova bude uchované v iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Vaše trezorové heslo bude požadované iba ak %@ autentikácia zlyhá.";
@@ -378,6 +395,7 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "Úložisko bolo presunuté, ale niektoré z jeho súborov sa nepodarilo odstrániť z priečinka „%@“. Tento priečinok môžete odstrániť vo svojom cloudovom úložisku.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator zdetekoval existujúci trezor na tejto lokalite.\n V prípade vytvorenia nového trezoru sa prosím vráťte späť a zvoľte iný adresár.";
 "vaultDetail.moveVault.progress" = "Presúvanie…";
+"vaultDetail.recoveryKey.footer" = "Ak zabudnete heslo, obnovovací kľúč je jediný spôsob, ako znovu získať prístup k trezoru.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Vyhľadajte priečinok trezoru, aby ste k nemu znova získali prístup.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Vyhľadajte priečinok trezoru, aby ste k nemu znova získali prístup.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Priečinok úložiska sa nenašiel. Možno bol presunutý alebo premenovaný. Ak chcete k tomuto úložisku Hubu znova získať prístup, odstráňte ho zo zoznamu úložiska a znova ho pridajte z nového umiestnenia.";
