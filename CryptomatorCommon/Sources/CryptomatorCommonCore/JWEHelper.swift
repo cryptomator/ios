@@ -18,15 +18,7 @@ public enum JWEHelperError: Error {
 
 public enum JWEHelper {
 	public static func decryptVaultKey(jwe: JWE, with privateKey: P384.KeyAgreement.PrivateKey) throws -> Masterkey {
-		// see https://developer.apple.com/forums/thread/680554
-		let x = privateKey.x963Representation[1 ..< 49]
-		let y = privateKey.x963Representation[49 ..< 97]
-		let k = privateKey.x963Representation[97 ..< 145]
-		let decryptionKey = try ECPrivateKey(crv: "P-384", x: x.base64UrlEncodedString(), y: y.base64UrlEncodedString(), privateKey: k.base64UrlEncodedString())
-
-		guard let decrypter = Decrypter(keyManagementAlgorithm: .ECDH_ES, contentEncryptionAlgorithm: .A256GCM, decryptionKey: decryptionKey) else {
-			throw JWEHelperError.invalidDecrypter
-		}
+		let decrypter = try makeDecrypter(for: jwe, privateKey: privateKey)
 		let payload = try jwe.decrypt(using: decrypter)
 		let payloadMasterkey = try JSONDecoder().decode(PayloadMasterkey.self, from: payload.data())
 
@@ -37,18 +29,7 @@ public enum JWEHelper {
 	}
 
 	public static func decryptUserKey(jwe: JWE, privateKey: P384.KeyAgreement.PrivateKey) throws -> P384.KeyAgreement.PrivateKey {
-		let x = privateKey.x963Representation[1 ..< 49]
-		let y = privateKey.x963Representation[49 ..< 97]
-		let k = privateKey.x963Representation[97 ..< 145]
-		let decryptionKey = try ECPrivateKey(crv: "P-384",
-		                                     x: x.base64UrlEncodedString(),
-		                                     y: y.base64UrlEncodedString(),
-		                                     privateKey: k.base64UrlEncodedString())
-		guard let decrypter = Decrypter(keyManagementAlgorithm: .ECDH_ES,
-		                                contentEncryptionAlgorithm: .A256GCM,
-		                                decryptionKey: decryptionKey) else {
-			throw JWEHelperError.invalidDecrypter
-		}
+		let decrypter = try makeDecrypter(for: jwe, privateKey: privateKey)
 		let payload = try jwe.decrypt(using: decrypter)
 		return try decodeUserKey(payload: payload)
 	}
@@ -78,6 +59,18 @@ public enum JWEHelper {
 		let payloadKey = try PayloadMasterkey(key: userKey.derPkcs8().base64EncodedString())
 		let payload = try Payload(JSONEncoder().encode(payloadKey))
 		return try JWE(header: header, payload: payload, encrypter: encrypter)
+	}
+
+	private static func makeDecrypter(for jwe: JWE, privateKey: P384.KeyAgreement.PrivateKey) throws -> Decrypter {
+		let decryptionKey = try ECPrivateKey(privateKey: privateKey.x963Representation)
+		// Hub's web app writes ECDH-ES+A256KW since Hub 2.1.3. Older web apps and the other clients write ECDH-ES. The decrypter refuses any other algorithm.
+		let keyManagementAlgorithm: KeyManagementAlgorithm = jwe.header.keyManagementAlgorithm == .ECDH_ES_A256KW ? .ECDH_ES_A256KW : .ECDH_ES
+		guard let decrypter = Decrypter(keyManagementAlgorithm: keyManagementAlgorithm,
+		                                contentEncryptionAlgorithm: .A256GCM,
+		                                decryptionKey: decryptionKey) else {
+			throw JWEHelperError.invalidDecrypter
+		}
+		return decrypter
 	}
 
 	private static func decodeUserKey(payload: Payload) throws -> P384.KeyAgreement.PrivateKey {

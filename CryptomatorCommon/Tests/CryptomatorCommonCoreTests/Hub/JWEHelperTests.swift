@@ -23,6 +23,18 @@ final class JWEHelperTests: XCTestCase {
 	/// Shared because SwiftECC imports this key, which is slow in debug builds.
 	private static let importedPrivKey = Result { try P384.KeyAgreement.PrivateKey(pkcs8DerRepresentation: XCTUnwrap(Data(base64Encoded: privKey))) }
 
+	/// Vault key for userPrivKey in the format of Hub's web app (`Recipient.ecdhEs` in jwe.ts)
+	private static let vaultKeyECDHESA256KW = """
+	eyJlbmMiOiJBMjU2R0NNIiwia2lkIjoib3JnLmNyeXB0b21hdG9yLmh1Yi51c2Vya2V5IiwiYWxnIjo\
+	iRUNESC1FUytBMjU2S1ciLCJlcGsiOnsia2V5X29wcyI6W10sImV4dCI6dHJ1ZSwia3R5IjoiRUMiLC\
+	J4IjoiWk92b2JHUXQxbkcwdklUY1pxWnJoN0dONk8yV295czhiMWNGUENtTllzWjJYYnUtV2ZkenNJb\
+	TV3SVcyUEpIQiIsInkiOiJPQ0pLcmFQS1BzVzBrODlxNXVpR2h4TnNpSlcyRTFReV9iSlBnSTdZX29n\
+	ZlRxaVV3WTNEWm9kQ2tacjJEbk9pIiwiY3J2IjoiUC0zODQifSwiYXB1IjoiIiwiYXB2IjoiIn0.1Z2\
+	-smz4wLP1d2_ikpBmgRPJC8hkLX4rglVz0InnjtnsIVhYpRci3g.562SGgcDx-6gOhqR.LH6wIBKZ_V\
+	ziDnE0EC1yI6F9ZfggRZjV8JWSGu64VwcsThzOWDy6oLf9OjQEw5jPBsDkGSa5Nr6yIqEj_Dw56qZFI\
+	tEByTwiArUjOEbkW17h-s5kWDhX2iOOiE_jdkFrUEE.G4XkLzr_AYW4pFGjghbJCQ
+	"""
+
 	func testImportPKCS8Key() throws {
 		let webKey = try XCTUnwrap(Data(base64Encoded: userPrivKey))
 		let privateNumber = webKey[35 ..< 83]
@@ -175,6 +187,33 @@ final class JWEHelperTests: XCTestCase {
 		let expectedMacKey = [UInt8](repeating: 0x77, count: 32)
 
 		XCTAssertEqual(masterkey.rawKey, expectedEncKey + expectedMacKey)
+	}
+
+	func testDecryptVaultKeyECDHESA256KW() throws {
+		let jwe = try JWE(compactSerialization: Self.vaultKeyECDHESA256KW)
+
+		let data = try XCTUnwrap(Data(base64Encoded: userPrivKey))
+		let privateKey = try P384.KeyAgreement.PrivateKey(pkcs8DerRepresentation: data)
+		let masterkey = try JWEHelper.decryptVaultKey(jwe: jwe, with: privateKey)
+
+		let expectedEncKey = [UInt8](repeating: 0x55, count: 32)
+		let expectedMacKey = [UInt8](repeating: 0x77, count: 32)
+
+		XCTAssertEqual(masterkey.rawKey, expectedEncKey + expectedMacKey)
+	}
+
+	func testDecryptVaultKeyECDHESA256KWWrongKey() throws {
+		let jwe = try JWE(compactSerialization: Self.vaultKeyECDHESA256KW)
+
+		let data = try XCTUnwrap(Data(base64Encoded: devicePrivKey))
+		let privateKey = try P384.KeyAgreement.PrivateKey(pkcs8DerRepresentation: data)
+
+		XCTAssertThrowsError(try JWEHelper.decryptVaultKey(jwe: jwe, with: privateKey)) { error in
+			guard case JOSESwiftError.decryptingFailed = error else {
+				XCTFail("Unexpected error: \(error)")
+				return
+			}
+		}
 	}
 
 	func testDecryptInvalidVaultKey_wrongKey() throws {
