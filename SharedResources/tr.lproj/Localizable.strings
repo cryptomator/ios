@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Yeni bir parola girin.";
 "addVault.createNewVault.password.confirmPassword.header" = "Yeni parolayı onaylayın.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Parolayı onaylıyor musunuz?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ÖNEMLİ UYARI: Parolanızı unutursanız, verilerinizi kurtarmanın herhangi bir yolu yoktur.";
 "addVault.createNewVault.password.error.emptyPassword" = "Parola boş bırakılamaz.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Parolalar eşleşmiyor.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Parola en az 8 karakter içermelidir.";
@@ -198,6 +197,12 @@
 "purchase.unlockedFullVersion.title" = "Teşekkürler";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Aboneliği Yönet";
 
+"recoveryKey.title" = "Kurtarma anahtarı";
+"recoveryKey.button.show" = "Göster";
+"recoveryKey.button.copy" = "Kopyala";
+"recoveryKey.button.print" = "Yazdır";
+"recoveryKey.saveReminder.alert.continue" = "Devam et";
+
 "settings.title" = "Ayarlar";
 "settings.aboutCryptomator" = "Cryptomator Hakkında";
 "settings.aboutCryptomator.title" = "Sürüm %@ (%@)";
@@ -289,6 +294,7 @@
 "vaultDetail.button.removeVault" = "Kasa Listesinden Kaldır";
 "vaultDetail.button.renameVault" = "Yeniden Adlandır";
 "vaultDetail.button.shareVault" = "Kasayı Paylaş";
+"vaultDetail.button.showRecoveryKey" = "Kurtarma Anahtarını Göster";
 "vaultDetail.shareVault.footer" = "Cryptomator Hub ile ekibinizle güven içinde ortaklaşa çalışın.";
 "vaultDetail.changePassword.footer" = "Kasanız için sadece sizi bildiğiniz ve güvenli bir yerde sakladığınız güçlü bir parola seçin.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "%@'yi etkinleştirirseniz kasa parolanız iOS anahtar zincirinde saklanır.";
