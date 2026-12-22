@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Introduïu una nova contrasenya.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirma la nova contrasenya.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmeu la contrasenya?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ALERTA: Si oblideu la contrasenya no hi haurà manera de recuperar les dades.";
 "addVault.createNewVault.password.error.emptyPassword" = "La contrasenya no es pot deixar en blanc.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Les contrasenyes no coincideixen.";
 "addVault.createNewVault.password.error.tooShortPassword" = "La contrasenya ha de tenir, si més no, 8 caràcters.";
@@ -187,6 +186,10 @@
 "purchase.unlockedFullVersion.message" = "Ja podeu fer servir la versió completa de Cryptomator. Feliç encriptació!";
 "purchase.unlockedFullVersion.title" = "Gràcies";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gestionar Subscripcions";
+"recoveryKey.button.show" = "Mostra";
+"recoveryKey.button.copy" = "Copia";
+"recoveryKey.button.print" = "Imprimeix";
+"recoveryKey.saveReminder.alert.continue" = "Continua";
 
 "settings.title" = "Configuració";
 "settings.aboutCryptomator" = "Quant a Cryptomator";
@@ -278,6 +281,7 @@
 "vaultDetail.button.removeVault" = "Elimina de la llista de caixes fortes";
 "vaultDetail.button.renameVault" = "Canvia el nom";
 "vaultDetail.button.shareVault" = "Comparteix la caixa forta";
+"vaultDetail.button.showRecoveryKey" = "Veure clau de recuperació";
 "vaultDetail.changePassword.footer" = "Trieu una contrasenya forta per a la caixa forta que no conegui ningú més i deseu-la en un lloc segur.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Si activeu %@, la contrasenya de la caixa forta serà desada al clauer de iOS.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Només es demanarà la contrasenya de la caixa forta is l'autenticació %@ falla.";
