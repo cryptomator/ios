@@ -83,6 +83,12 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 
 		private var failures = [CloudPath: Error]()
 		private let lock = NSLock()
+		/// Holds every folder creation until it is fulfilled.
+		private let folderCreationRelease: OneShotSignal<Void>?
+
+		init(folderCreationRelease: OneShotSignal<Void>? = nil) {
+			self.folderCreationRelease = folderCreationRelease
+		}
 
 		private func getItem(at cloudPath: CloudPath) -> CloudFileGraphNode? {
 			return lock.withLock { virtualCloudFileSystem.getItem(at: cloudPath) }
@@ -115,7 +121,6 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 			if let error = failureByCloudPath[cloudPath] {
 				throw error
 			}
-			try await Task.sleep(for: .seconds(1))
 			let data = try Data(contentsOf: localURL)
 			let metadata = CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: data.count)
 			try createItem(at: cloudPath, metadata: metadata)
@@ -127,8 +132,16 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 			if let error = failureByCloudPath[cloudPath] {
 				throw error
 			}
+			guard getItem(at: cloudPath.deletingLastPathComponent()) != nil else {
+				throw CloudProviderError.parentFolderDoesNotExist
+			}
 			let metadata = CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
-			try await Task.sleep(for: .seconds(0.5))
+			if let folderCreationRelease {
+				try await folderCreationRelease.value
+			} else {
+				// Long enough that a request which didn't wait for this folder still finds it missing.
+				try await Task.sleep(for: .milliseconds(50))
+			}
 			try createItem(at: cloudPath, metadata: metadata)
 		}
 

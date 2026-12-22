@@ -45,6 +45,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 		// UIKit refuses to present the progress HUD outside a window.
 		window = try UIWindow(windowScene: XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
 		window.rootViewController = navigationController
+		skipPresentationDelays(in: window)
 		window.makeKeyAndVisible()
 	}
 

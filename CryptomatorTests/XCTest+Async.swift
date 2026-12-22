@@ -6,8 +6,9 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
-import Foundation
+import UIKit
 import XCTest
+@testable import CryptomatorCommonCore
 
 @MainActor
 extension XCTest {
@@ -33,5 +34,18 @@ extension XCTest {
 			try await Task.sleep(for: .milliseconds(50))
 		}
 		XCTAssert(condition(), "Timed out", file: file, line: line)
+	}
+}
+
+@MainActor
+extension XCTestCase {
+	/// Speeds up the animations in `window` and lets a progress HUD disappear at once.
+	func skipPresentationDelays(in window: UIWindow) {
+		window.layer.speed = 100
+		let minimumDisplayTime = ProgressHUD.minimumDisplayTime
+		ProgressHUD.minimumDisplayTime = 0
+		addTeardownBlock { @MainActor in
+			ProgressHUD.minimumDisplayTime = minimumDisplayTime
+		}
 	}
 }

@@ -28,6 +28,7 @@ class RelinkVaultCoordinatorTests: XCTestCase {
 		// UIKit refuses to present the progress HUD and the error alert outside a window.
 		window = UIWindow(windowScene: windowScene)
 		window.rootViewController = navigationController
+		skipPresentationDelays(in: window)
 		window.makeKeyAndVisible()
 		viewModelMock = RelinkVaultViewModelMock()
 		parentCoordinator = ParentCoordinatorStub()

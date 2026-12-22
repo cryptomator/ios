@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import XCTest
 @testable import CryptomatorFileProvider
 
@@ -24,13 +25,15 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 			return tmpDirectory!.appendingPathComponent($0.rawValue)
 		}
 		metadataManagerMock.cachedMetadata[1] = ItemMetadata(item: .init(name: "/", cloudPath: CloudPath("/"), itemType: .folder, lastModifiedDate: nil, size: nil), withParentID: 1)
-		let adapter = createPackageAdapter(provider: CloudProviderGraphMock(), scheduler: GraphWorkflowSchedulerMock())
+		let folderCreationRelease = OneShotSignal<Void>()
+		let adapter = createPackageAdapter(provider: CloudProviderGraphMock(folderCreationRelease: folderCreationRelease), scheduler: GraphWorkflowSchedulerMock())
 		let directoryCount = 5
 		var parentIdentifier: NSFileProviderItemIdentifier = .rootContainer
 
 		for _ in 0 ..< directoryCount {
 			parentIdentifier = try await createDirectoryWithFiles(adapter: adapter, parentIdentifier: parentIdentifier).itemIdentifier
 		}
+		folderCreationRelease.fulfill(())
 		// The completion handlers fire before the workflows run, so only the workflows settling marks their end.
 		await adapter.awaitWorkflows()
 		XCTAssertEqual(directoryCount * 2, fileProviderItemUpdateDelegateMock.signalUpdateForCallsCount)

@@ -65,7 +65,6 @@ class PurchaseViewModelTests: IAPViewModelTestCase {
 
 	func testCellsAfterFetchProductsFailed() async {
 		iapStoreMock.fetchProductsWithThrowableError = SKError(.unknown)
-		let viewModel = PurchaseViewModel(storeManager: iapStoreMock, iapManager: iapManagerMock, cryptomatorSettings: cryptomatorSettingsMock)
 		await viewModel.fetchProducts()
 		XCTAssertEqual([retryCell], viewModel.cells)
 	}

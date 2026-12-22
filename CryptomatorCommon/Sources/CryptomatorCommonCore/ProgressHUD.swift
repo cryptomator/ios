@@ -10,7 +10,8 @@ import UIKit
 
 @MainActor
 public class ProgressHUD {
-	public var minimumDisplayTime: TimeInterval
+	static var minimumDisplayTime: TimeInterval = 1.0
+
 	public var text: String? {
 		get {
 			return hud.text
@@ -29,9 +30,7 @@ public class ProgressHUD {
 
 	private var displayTimestamp: CFAbsoluteTime = 0.0
 
-	public init(minimumDisplayTime: TimeInterval = 1.0) {
-		self.minimumDisplayTime = minimumDisplayTime
-	}
+	public init() {}
 
 	public func show(presentingViewController: UIViewController, animated: Bool = true) {
 		displayTimestamp = CFAbsoluteTimeGetCurrent()
@@ -73,7 +72,7 @@ public class ProgressHUD {
 
 	private func getDelay() -> TimeInterval {
 		if displayTimestamp > 0 {
-			return displayTimestamp - CFAbsoluteTimeGetCurrent() + minimumDisplayTime
+			return displayTimestamp - CFAbsoluteTimeGetCurrent() + Self.minimumDisplayTime
 		} else {
 			return 0
 		}

@@ -613,6 +613,7 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		metadataManagerMock.getCloudPathForReceivedInvocations.removeAll()
 		try await adapter.schedulePackageFolder(result.rootFolder, isRoot: true)
+		await adapter.awaitWorkflows()
 
 		let constructedFor = Set(metadataManagerMock.getCloudPathForReceivedInvocations)
 		XCTAssertFalse(try constructedFor.contains(XCTUnwrap(deep.itemMetadata.id)), "Constructed a task for a folder below a failed folder")

@@ -35,6 +35,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 		// UIKit refuses to present the progress HUD and the alerts outside a window.
 		window = try UIWindow(windowScene: XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
 		window.rootViewController = UINavigationController(rootViewController: viewController)
+		skipPresentationDelays(in: window)
 		window.makeKeyAndVisible()
 	}
 
