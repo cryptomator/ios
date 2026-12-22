@@ -32,6 +32,9 @@
 "hubAuthentication.trustHost.alert.trustButton" = "Povjerenje";
 
 "onboarding.title" = "Dobrodošli,";
+"recoveryKey.button.show" = "Pokaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Ispis";
 
 "settings.title" = "Postavke";
 
