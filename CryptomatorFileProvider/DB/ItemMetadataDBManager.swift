@@ -13,7 +13,6 @@ import GRDB
 
 protocol ItemMetadataManager: Sendable {
 	func cacheMetadata(_ metadata: ItemMetadata) throws
-	func updateMetadata(_ metadata: ItemMetadata) throws
 	/// Returns the ids of the placeholders whose creation runs and whose name a listed item shares, also by case alone. That item is left uncached with a `nil` id, because until the creation ends it can be the placeholder's own item.
 	@discardableResult
 	func cacheMetadata(_ metadataList: [ItemMetadata]) throws -> Set<Int64>
@@ -37,8 +36,6 @@ protocol ItemMetadataManager: Sendable {
 	func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws
 	func getMaybeOutdatedItems(withParentID parentID: Int64) throws -> [ItemMetadata]
 	func removeItemMetadata(with id: Int64) throws
-	/// Remove the subtree's cached files first, because `cachedFiles` has no cascade and refuses the removal of a row it references.
-	func removeAllItemMetadata(inside parent: ItemMetadata) throws
 	func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata]
 	/**
 	 Returns every descendant of the given folder, walking the `parentID` chain downward (deep, not just direct children).
@@ -49,6 +46,8 @@ protocol ItemMetadataManager: Sendable {
 	func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws
 	func setTagData(to tagData: Data?, forItemWithID id: Int64) throws
 	func setLastEnumeratedAt(_ date: Date, forItemWithID id: Int64) throws
+	func setName(to name: String, forItemWithID id: Int64) throws
+	func clearMaybeOutdatedFlag(forItemWithID id: Int64) throws
 	/// Leaves the other columns as they are in the database, because a caller's copy of the row can predate a write that finished meanwhile.
 	@discardableResult
 	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata
@@ -70,12 +69,6 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	func cacheMetadata(_ metadata: ItemMetadata) throws {
 		try cacheMetadata([metadata])
-	}
-
-	func updateMetadata(_ metadata: ItemMetadata) throws {
-		try database.write { db in
-			try metadata.update(db)
-		}
 	}
 
 	@discardableResult
@@ -166,19 +159,6 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func removeAllItemMetadata(inside parent: ItemMetadata) throws {
-		precondition(parent.type == .folder)
-		guard let parentID = parent.id else {
-			throw DBManagerError.nonSavedItemMetadata
-		}
-		_ = try database.write { db in
-			// Matches only the direct children, because the `parentID` cascade takes the deeper levels.
-			try ItemMetadata
-				.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-				.deleteAll(db)
-		}
-	}
-
 	func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata] {
 		try database.read { db in
 			return try ItemMetadata.fetchAll(db, keys: ids)
@@ -241,16 +221,31 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
+	func setName(to name: String, forItemWithID id: Int64) throws {
+		try updateRow(withID: id) { $0.name = name }
+	}
+
+	func clearMaybeOutdatedFlag(forItemWithID id: Int64) throws {
+		try updateRow(withID: id) { $0.isMaybeOutdated = false }
+	}
+
 	@discardableResult
 	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64, clearingPlaceholderFlag: Bool) throws -> ItemMetadata {
-		try database.write { db in
-			guard let cachedMetadata = try getCachedMetadata(for: id, database: db) else {
-				throw DBManagerError.missingItemMetadata
-			}
+		try updateRow(withID: id) { cachedMetadata in
 			cachedMetadata.statusCode = statusCode
 			if clearingPlaceholderFlag {
 				cachedMetadata.isPlaceholderItem = false
 			}
+		}
+	}
+
+	@discardableResult
+	private func updateRow(withID id: Int64, _ update: (ItemMetadata) -> Void) throws -> ItemMetadata {
+		try database.write { db in
+			guard let cachedMetadata = try getCachedMetadata(for: id, database: db) else {
+				throw DBManagerError.missingItemMetadata
+			}
+			update(cachedMetadata)
 			try cachedMetadata.update(db)
 			return cachedMetadata
 		}

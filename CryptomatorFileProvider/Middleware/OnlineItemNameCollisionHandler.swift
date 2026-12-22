@@ -56,8 +56,10 @@ class OnlineItemNameCollisionHandler<T>: WorkflowMiddleware {
 		default:
 			throw FileProviderAdapterError.unsupportedItemType
 		}
-		task.itemMetadata.name = collisionFreeCloudPath.lastPathComponent
-		try itemMetadataManager.updateMetadata(task.itemMetadata)
+		guard let itemID = task.itemMetadata.id else {
+			throw DBManagerError.nonSavedItemMetadata
+		}
+		try itemMetadataManager.setName(to: collisionFreeCloudPath.lastPathComponent, forItemWithID: itemID)
 		return refreshedTask
 	}
 }

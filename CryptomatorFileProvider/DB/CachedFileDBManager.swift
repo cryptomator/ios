@@ -15,6 +15,14 @@ protocol CachedFileManager: Sendable {
 	func getLocalCachedFileInfo(forIds ids: [Int64]) throws -> [LocalCachedFileInfo?]
 	func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws
 	func removeCachedFile(for id: Int64) throws
+	/**
+	 Removes everything below the folder together with the cached files, but leaves the folder's own row in place.
+
+	 Throws `fileHasUnsyncedEdits` and removes nothing when any item below the folder has an upload task record.
+
+	 - Returns: The ids of the removed rows.
+	 */
+	func removeContents(ofFolderWithID id: Int64) throws -> [Int64]
 	func clearCache() throws
 	func getLocalCacheSizeInBytes() throws -> Int
 }
@@ -134,8 +142,13 @@ final class CachedFileDBManager: CachedFileManager {
 
 	func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws {
 		try database.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: localURL).save(db)
+			try Self.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate, in: db)
 		}
+	}
+
+	/// The current date becomes the one that a later change of the file is measured against.
+	static func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?, in db: Database) throws {
+		try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: localURL).save(db)
 	}
 
 	func removeCachedFile(for id: Int64) throws {
@@ -147,11 +160,40 @@ final class CachedFileDBManager: CachedFileManager {
 				return
 			}
 			try entry.delete(db)
-			do {
-				try fileManagerHelper.removeItem(at: entry.localURL)
-			} catch CocoaError.fileNoSuchFile {
-				// no-op the local cached file is already removed and therefore it is okay to remove the entry from the DB
+			try removeFile(of: entry)
+		}
+	}
+
+	/// The files go last, so that a refused row removal costs none of them. When a file cannot be removed, the rows stay, and the next call skips the files that are already gone.
+	func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
+		return try database.write { db in
+			let hasUnsyncedEdits = try Bool.fetchOne(db, sql: """
+			\(ItemMetadata.withSubtree)
+			SELECT EXISTS (SELECT 1 FROM uploadTasks WHERE correspondingItem IN (SELECT id FROM subtree))
+			""", arguments: [id]) ?? false
+			guard !hasUnsyncedEdits else {
+				throw CachedFileManagerError.fileHasUnsyncedEdits
 			}
+			let removedIDs = try Int64.fetchAll(db, sql: """
+			\(ItemMetadata.withSubtree)
+			SELECT id FROM subtree WHERE id != ?
+			""", arguments: [id, id])
+			let entries = try LocalCachedFileInfo.fetchAll(db, sql: """
+			\(ItemMetadata.withSubtree)
+			SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree WHERE id != ?)
+			""", arguments: [id, id])
+			// Before the item rows, because `cachedFiles` has no cascade and refuses the removal of a row it references.
+			for entry in entries {
+				try entry.delete(db)
+			}
+			// Matches only the direct children, because the `parentID` cascade takes the deeper levels. The root is its own parent.
+			try ItemMetadata
+				.filter(ItemMetadata.Columns.parentID == id && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+				.deleteAll(db)
+			for entry in entries {
+				try removeFile(of: entry)
+			}
+			return removedIDs
 		}
 	}
 
@@ -161,12 +203,7 @@ final class CachedFileDBManager: CachedFileManager {
 			for entry in entries {
 				try? db.inSavepoint({
 					try entry.delete(db)
-					do {
-						try fileManagerHelper.removeItem(at: entry.localURL)
-					} catch CocoaError.fileNoSuchFile {
-						// the local cached file is already removed and therefore it is okay to remove the entry from the DB
-						return .commit
-					}
+					try removeFile(of: entry)
 					return .commit
 				})
 			}
@@ -186,6 +223,14 @@ final class CachedFileDBManager: CachedFileManager {
 				}
 			}
 		})
+	}
+
+	private func removeFile(of entry: LocalCachedFileInfo) throws {
+		do {
+			try fileManagerHelper.removeItem(at: entry.localURL)
+		} catch CocoaError.fileNoSuchFile, CocoaError.fileReadNoSuchFile {
+			// Already gone, which counts as removed.
+		}
 	}
 
 	/// Skips items that never reached the cloud as well as pending uploads, because a package file gets no upload task until its folder exists in the cloud, and its cached bytes can be the only copy the user has left.

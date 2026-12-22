@@ -94,6 +94,15 @@ public class ItemMetadata: Record, Codable {
 	/// The depth shared by the queries that decide what a pending deletion hides, so that they agree. `DeletionTaskDBManager.finishDeletion` has no limit, because it has to match the `parentID` cascade.
 	static let maxSubtreeDepth = 1025
 
+	/// Defines `subtree(id)`, the item whose id is bound as the first argument with everything below it. Unbounded and deduplicated by `UNION`, like the `parentID` cascade it has to match.
+	static let withSubtree = """
+	WITH RECURSIVE subtree(id) AS (
+		SELECT ?
+		UNION
+		SELECT m.id FROM itemMetadata m JOIN subtree s ON m.parentID = s.id WHERE m.id != m.parentID
+	)
+	"""
+
 	/// Leaves out every item whose deletion is pending on it or on an ancestor up to `maxSubtreeDepth` levels above it.
 	static func filterWorkingSet() -> QueryInterfaceRequest<ItemMetadata> {
 		return ItemMetadata

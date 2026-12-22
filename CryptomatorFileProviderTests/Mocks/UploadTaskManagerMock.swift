@@ -6,33 +6,148 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
+import FileProvider
 import Foundation
 @testable import CryptomatorFileProvider
 
 // swiftlint:disable all
 /// @unchecked Sendable: test double, never touched concurrently
 final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
-	// MARK: - createNewTaskRecord
+	/// Hold the rows and cached files that the default implementations change, as the real manager does in the same write.
+	weak var metadataManager: CloudTaskExecutorTestCase.MetadataManagerMock?
+	weak var cachedFileManager: CloudTaskExecutorTestCase.CachedFileManagerMock?
+	/// The failures recorded by the default implementations, which `getTaskRecord(for:)` hands back unless it is stubbed.
+	private var failedTaskRecords = [Int64: UploadTaskRecord]()
 
-	var createNewTaskRecordForThrowableError: Error?
-	var createNewTaskRecordForCallsCount = 0
-	var createNewTaskRecordForCalled: Bool {
-		createNewTaskRecordForCallsCount > 0
+	// MARK: - registerUpload
+
+	var registerUploadThrowableError: Error?
+	var registerUploadCallsCount = 0
+	var registerUploadCalled: Bool {
+		registerUploadCallsCount > 0
 	}
 
-	var createNewTaskRecordForReceivedItemMetadata: ItemMetadata?
-	var createNewTaskRecordForReceivedInvocations: [ItemMetadata] = []
-	var createNewTaskRecordForReturnValue: UploadTaskRecord!
-	var createNewTaskRecordForClosure: ((ItemMetadata) throws -> UploadTaskRecord)?
+	var registerUploadReceivedInvocations: [(id: Int64, localURL: URL, lastModifiedDate: Date?)] = []
 
-	func createNewTaskRecord(for itemMetadata: ItemMetadata) throws -> UploadTaskRecord {
-		if let error = createNewTaskRecordForThrowableError {
+	func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?) throws -> RegisteredUpload {
+		if let error = registerUploadThrowableError {
 			throw error
 		}
-		createNewTaskRecordForCallsCount += 1
-		createNewTaskRecordForReceivedItemMetadata = itemMetadata
-		createNewTaskRecordForReceivedInvocations.append(itemMetadata)
-		return try createNewTaskRecordForClosure.map({ try $0(itemMetadata) }) ?? createNewTaskRecordForReturnValue
+		registerUploadCallsCount += 1
+		registerUploadReceivedInvocations.append((id: id, localURL: localURL, lastModifiedDate: lastModifiedDate))
+		guard let metadataManager = metadataManager else {
+			throw DBManagerError.missingItemMetadata
+		}
+		let itemMetadata = try metadataManager.setStatusCode(to: .isUploading, forItemWithID: id, clearingPlaceholderFlag: false)
+		try cachedFileManager?.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate)
+		failedTaskRecords[id] = nil
+		return RegisteredUpload(taskRecord: UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: UUID()), itemMetadata: itemMetadata)
+	}
+
+	// MARK: - restartUpload
+
+	var restartUploadThrowableError: Error?
+	/// The restarts of both `restartUpload` functions. `taskRecord` is `nil` for a restart of whatever attempt is current.
+	var restartUploadReceivedInvocations: [(id: Int64, taskRecord: UploadTaskRecord?)] = []
+	var restartUploadClosure: ((Int64) throws -> RegisteredUpload?)?
+
+	func restartUpload(forItemWithID id: Int64) throws -> RegisteredUpload? {
+		return try restartUpload(forItemWithID: id, taskRecord: nil)
+	}
+
+	func restartUpload(of taskRecord: UploadTaskRecord) throws -> RegisteredUpload? {
+		return try restartUpload(forItemWithID: taskRecord.correspondingItem, taskRecord: taskRecord)
+	}
+
+	/// Restarts successfully for every item that has a row.
+	private func restartUpload(forItemWithID id: Int64, taskRecord: UploadTaskRecord?) throws -> RegisteredUpload? {
+		if let error = restartUploadThrowableError {
+			throw error
+		}
+		restartUploadReceivedInvocations.append((id: id, taskRecord: taskRecord))
+		if let restartUploadClosure = restartUploadClosure {
+			return try restartUploadClosure(id)
+		}
+		failedTaskRecords[id] = nil
+		guard let itemMetadata = try metadataManager?.setStatusCode(to: .isUploading, forItemWithID: id, clearingPlaceholderFlag: false) else {
+			return nil
+		}
+		return RegisteredUpload(taskRecord: UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: UUID()), itemMetadata: itemMetadata)
+	}
+
+	// MARK: - claimUpload
+
+	var claimUploadThrowableError: Error?
+	var claimUploadReceivedInvocations: [Int64] = []
+	var claimUploadClosure: ((Int64) throws -> RegisteredUpload?)?
+
+	/// Claims successfully for every item that has a row.
+	func claimUpload(for taskRecord: UploadTaskRecord) throws -> RegisteredUpload? {
+		if let error = claimUploadThrowableError {
+			throw error
+		}
+		let id = taskRecord.correspondingItem
+		claimUploadReceivedInvocations.append(id)
+		if let claimUploadClosure = claimUploadClosure {
+			return try claimUploadClosure(id)
+		}
+		failedTaskRecords[id] = nil
+		return try metadataManager?.getCachedMetadata(for: id).map {
+			RegisteredUpload(taskRecord: UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: UUID()), itemMetadata: $0)
+		}
+	}
+
+	// MARK: - finishUpload
+
+	var finishUploadThrowableError: Error?
+	var finishUploadReceivedInvocations: [(taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, uploadedSize: Int?)] = []
+
+	func finishUpload(of taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, uploadedSize: Int?) throws -> ItemMetadata? {
+		if let error = finishUploadThrowableError {
+			throw error
+		}
+		finishUploadReceivedInvocations.append((taskRecord: taskRecord, cloudItemMetadata: cloudItemMetadata, uploadedSize: uploadedSize))
+		let id = taskRecord.correspondingItem
+		guard let metadataManager = metadataManager, metadataManager.cachedMetadata[id] != nil else {
+			return nil
+		}
+		let itemMetadata = try metadataManager.setStatusCode(to: .isUploaded, forItemWithID: id, clearingPlaceholderFlag: true)
+		itemMetadata.size = cloudItemMetadata.size
+		itemMetadata.lastModifiedDate = cloudItemMetadata.lastModifiedDate
+		if let localURL = cachedFileManager?.cachedLocalFileInfo[id]?.localURL {
+			try cachedFileManager?.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: uploadedSize == cloudItemMetadata.size ? cloudItemMetadata.lastModifiedDate : nil)
+		}
+		return itemMetadata
+	}
+
+	// MARK: - recordFailure
+
+	var recordFailureThrowableError: Error?
+	/// The failures of both `recordFailure` functions. `taskRecord` is `nil` for a failure that belongs to no attempt.
+	var recordFailureReceivedInvocations: [(id: Int64, taskRecord: UploadTaskRecord?, error: NSError, cloudItemMetadata: CloudItemMetadata?)] = []
+	var recordFailureCalled: Bool {
+		!recordFailureReceivedInvocations.isEmpty
+	}
+
+	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, cloudItemMetadata: CloudItemMetadata?) throws -> ItemMetadata? {
+		return try recordFailure(forItemWithID: taskRecord.correspondingItem, taskRecord: taskRecord, error: error, cloudItemMetadata: cloudItemMetadata)
+	}
+
+	func recordFailure(forItemWithID id: Int64, error: NSError) throws -> ItemMetadata? {
+		return try recordFailure(forItemWithID: id, taskRecord: nil, error: error, cloudItemMetadata: nil)
+	}
+
+	private func recordFailure(forItemWithID id: Int64, taskRecord: UploadTaskRecord?, error: NSError, cloudItemMetadata: CloudItemMetadata?) throws -> ItemMetadata? {
+		if let error = recordFailureThrowableError {
+			throw error
+		}
+		recordFailureReceivedInvocations.append((id: id, taskRecord: taskRecord, error: error, cloudItemMetadata: cloudItemMetadata))
+		guard let metadataManager = metadataManager, metadataManager.cachedMetadata[id] != nil else {
+			return nil
+		}
+		failedTaskRecords[id] = UploadTaskRecord(correspondingItem: id, lastFailedUploadDate: Date(), uploadErrorCode: error.code, uploadErrorDomain: error.domain, uploadStartedAt: nil, attemptID: taskRecord?.attemptID ?? UUID())
+		return try metadataManager.setStatusCode(to: .uploadError, forItemWithID: id, clearingPlaceholderFlag: cloudItemMetadata != nil)
 	}
 
 	// MARK: - getTaskRecord
@@ -55,51 +170,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		getTaskRecordForCallsCount += 1
 		getTaskRecordForReceivedId = id
 		getTaskRecordForReceivedInvocations.append(id)
-		return try getTaskRecordForClosure.map({ try $0(id) }) ?? getTaskRecordForReturnValue
-	}
-
-	// MARK: - updateTaskRecord
-
-	var updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainThrowableError: Error?
-	var updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCallsCount = 0
-	var updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled: Bool {
-		updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCallsCount > 0
-	}
-
-	var updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedArguments: (id: Int64, lastFailedUploadDate: Date, uploadErrorCode: Int, uploadErrorDomain: String)?
-	var updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations: [(id: Int64, lastFailedUploadDate: Date, uploadErrorCode: Int, uploadErrorDomain: String)] = []
-	var updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainClosure: ((Int64, Date, Int, String) throws -> Void)?
-
-	func updateTaskRecord(with id: Int64, lastFailedUploadDate: Date, uploadErrorCode: Int, uploadErrorDomain: String) throws {
-		if let error = updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainThrowableError {
-			throw error
-		}
-		updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCallsCount += 1
-		updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedArguments = (id: id, lastFailedUploadDate: lastFailedUploadDate, uploadErrorCode: uploadErrorCode, uploadErrorDomain: uploadErrorDomain)
-		updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations.append((id: id, lastFailedUploadDate: lastFailedUploadDate, uploadErrorCode: uploadErrorCode, uploadErrorDomain: uploadErrorDomain))
-		try updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainClosure?(id, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain)
-	}
-
-	// MARK: - updateTaskRecord
-
-	var updateTaskRecordErrorThrowableError: Error?
-	var updateTaskRecordErrorCallsCount = 0
-	var updateTaskRecordErrorCalled: Bool {
-		updateTaskRecordErrorCallsCount > 0
-	}
-
-	var updateTaskRecordErrorReceivedArguments: (task: UploadTaskRecord, error: NSError)?
-	var updateTaskRecordErrorReceivedInvocations: [(task: UploadTaskRecord, error: NSError)] = []
-	var updateTaskRecordErrorClosure: ((inout UploadTaskRecord, NSError) throws -> Void)?
-
-	func updateTaskRecord(_ task: inout UploadTaskRecord, error: NSError) throws {
-		if let error = updateTaskRecordErrorThrowableError {
-			throw error
-		}
-		updateTaskRecordErrorCallsCount += 1
-		updateTaskRecordErrorReceivedArguments = (task: task, error: error)
-		updateTaskRecordErrorReceivedInvocations.append((task: task, error: error))
-		try updateTaskRecordErrorClosure?(&task, error)
+		return try getTaskRecordForClosure.map({ try $0(id) }) ?? getTaskRecordForReturnValue ?? failedTaskRecords[id]
 	}
 
 	// MARK: - getCorrespondingTaskRecords
@@ -144,6 +215,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		removeTaskRecordForCallsCount += 1
 		removeTaskRecordForReceivedId = id
 		removeTaskRecordForReceivedInvocations.append(id)
+		failedTaskRecords[id] = nil
 		try removeTaskRecordForClosure?(id)
 	}
 

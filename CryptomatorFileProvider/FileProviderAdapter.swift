@@ -104,7 +104,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		self.deletionTaskManager = deletionTaskManager
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.downloadTaskManager = downloadTaskManager
-		self.deleteItemHelper = DeleteItemHelper(itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager)
+		self.deleteItemHelper = DeleteItemHelper(cachedFileManager: cachedFileManager)
 		// Keeps a reader at an older anchor from bringing back an item that is gone, so every removal of an item that Files may know of calls it.
 		let forgetItems: @Sendable ([Int64]) -> Void = { itemIDs in
 			notificator?.forgetItems(withIdentifiers: itemIDs.map { NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0) })
@@ -119,6 +119,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       reparentTaskManager: reparentTaskManager,
 		                                       deletionTaskManager: deletionTaskManager,
 		                                       itemEnumerationTaskManager: itemEnumerationTaskManager,
+		                                       downloadTaskManager: downloadTaskManager,
 		                                       maxParallelUploads: maxParallelUploads,
 		                                       maxParallelDownloads: maxParallelDownloads,
 		                                       domainIdentifier: domainIdentifier,
@@ -205,12 +206,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				} catch let error as NSError {
 					return self.reportLocalImportFailure(error, importing: fileURL, completionHandler: completionHandler)
 				}
-				let item = localItemImportResult.item
-				let itemID = item.metadata.id!
-				completionHandler(item, nil)
-				self.startWorkflow(localItemImportResult.uploadWorkflow, for: item.itemIdentifier, onFailure: { _ in
-					self.recordUploadFailure(ofItemWithID: itemID)
-				})
+				completionHandler(localItemImportResult.item, nil)
+				self.startUpload(of: localItemImportResult)
 			}
 		}
 	}
@@ -257,11 +254,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			let uploadTaskRecord = try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: placeholderMetadata)
 			let uploadWorkflow = try createUploadWorkflow(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
 			let item = FileProviderItem(metadata: placeholderMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
-			return LocalItemImportResult(item: item, uploadWorkflow: uploadWorkflow)
+			return LocalItemImportResult(item: item, uploadTaskRecord: uploadTaskRecord, uploadWorkflow: uploadWorkflow)
 		} catch {
 			rollBackLocalImport(of: placeholderMetadata)
 			throw error
 		}
+	}
+
+	private func startUpload(of localItemImportResult: LocalItemImportResult) {
+		startUpload(localItemImportResult.uploadWorkflow, taskRecord: localItemImportResult.uploadTaskRecord, itemIdentifier: localItemImportResult.item.itemIdentifier)
 	}
 
 	func copyItem(from sourceURL: URL, to targetURL: URL, itemMetadata: ItemMetadata) throws {
@@ -354,8 +355,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			let rootIdentifier = convertIDToItemIdentifier(rootItem.metadata.id!)
 			let children = try coordinatedPackageContents(of: fileURL, into: rootIdentifier)
-			// A fresh instance, because the folder creation mutates it while fileproviderd may still read the returned item.
-			let rootFolder = try ImportedPackageFolder(itemMetadata: getCachedMetadata(for: rootIdentifier), children: children)
+			let rootFolder = ImportedPackageFolder(itemMetadata: rootItem.metadata, children: children)
 			return LocalPackageImportResult(item: rootItem, rootFolder: rootFolder)
 		} catch {
 			rollBackLocalImport(of: rootItem.metadata)
@@ -545,7 +545,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	/// Marks the descendants too, because nothing schedules them once their folder failed.
 	private func markPackageSubtreeAsUploadError(_ folder: ImportedPackageFolder, error: Error) {
-		markFolderAsUploadError(folder.itemMetadata, error: error)
+		markFolderAsUploadError(folderWithID: folder.itemMetadata.id!, error: error)
 		markPackageChildrenAsUploadError(of: folder, error: error)
 	}
 
@@ -560,15 +560,16 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// `markUploadAsError` cannot be used, because it creates an `UploadTaskRecord`, which only a file may have.
-	private func markFolderAsUploadError(_ itemMetadata: ItemMetadata, error: Error) {
+	/// `recordUploadFailure(ofItemWithID:)` cannot be used, because it creates an `UploadTaskRecord`, which only a file may have.
+	private func markFolderAsUploadError(folderWithID id: Int64, error: Error) {
 		do {
-			itemMetadata.statusCode = .uploadError
-			try itemMetadataManager.updateMetadata(itemMetadata)
+			let itemMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: id)
 			let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, error: error)
 			signalUpdateUnlessDeletionIsPending(for: item)
+		} catch DBManagerError.missingItemMetadata {
+			// A folder whose deletion already finished has no row left to mark.
 		} catch {
-			DDLogError("Marking folder \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
+			DDLogError("Marking folder \(id) as failed itself failed with error: \(error)")
 		}
 	}
 
@@ -586,11 +587,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			item = try await run(createUploadWorkflow(taskRecord: taskRecord, itemIdentifier: itemIdentifier), for: itemIdentifier)
 		} catch {
-			// The upload executor records every failure it catches and returns an error-bearing item instead, so a thrown error is one nothing has recorded.
+			// The upload executor returns an item for every failure it handled, so a thrown error is one nothing has recorded.
 			// Domain and code only, because a `FileManager` error names the path it failed on.
 			let error = error as NSError
 			DDLogError("Package import: uploading item \(itemMetadata.id ?? -1) failed with \(error.domain) \(error.code)")
-			recordUploadFailure(of: itemMetadata)
+			recordUploadFailure(of: taskRecord)
 			return
 		}
 		signalUpdateUnlessDeletionIsPending(for: item)
@@ -622,25 +623,23 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	public nonisolated func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier) {
-		let itemMetadata: ItemMetadata
-		let localCachedFileInfo: LocalCachedFileInfo
-		let uploadTaskRecord: UploadTaskRecord
+		let upload: RegisteredUpload
 		do {
-			itemMetadata = try getCachedMetadata(for: itemIdentifier)
-			guard let cachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata) else {
-				DDLogError("retryUpload - no local cached file info for identifier: \(itemIdentifier)")
+			guard let restartedUpload = try uploadTaskManager.restartUpload(forItemWithID: getCachedMetadata(for: itemIdentifier).id!) else {
+				DDLogInfo("retryUpload - nothing to upload for identifier: \(itemIdentifier)")
 				return
 			}
-			localCachedFileInfo = cachedFileInfo
-			uploadTaskRecord = try registerFileInUploadQueue(with: localCachedFileInfo.localURL, itemMetadata: itemMetadata)
-		} catch {
-			DDLogError("retryUpload - failed for identifier: \(itemIdentifier) with error: \(error)")
+			upload = restartedUpload
+		} catch let error as NSError {
+			// Records nothing, because a failed restart leaves the item as it was, with its Retry.
+			// Domain and code only, because a `FileManager` error names the path it failed on.
+			DDLogError("retryUpload - failed for identifier: \(itemIdentifier) with \(error.domain) \(error.code)")
 			return
 		}
-		let item = FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
+		let item = FileProviderItem.item(from: upload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 		submit {
 			self.signalUpdateUnlessDeletionIsPending(for: item)
-			self.uploadFile(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
+			self.uploadFile(taskRecord: upload.taskRecord, itemIdentifier: itemIdentifier)
 		}
 	}
 
@@ -673,10 +672,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			if itemMetadata.type == .folder {
 				let folderID = itemMetadata.id!
 				submit {
-					self.markFolderCreationAsFailed(ofFolderWithID: folderID, error: NSFileProviderError(.noSuchItem))
+					self.markFolderAsUploadError(folderWithID: folderID, error: NSFileProviderError(.noSuchItem))
 				}
 			} else {
-				recordUploadFailure(of: itemMetadata)
+				recordUploadFailure(ofItemWithID: itemMetadata.id!)
 			}
 		}
 	}
@@ -716,77 +715,86 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
+	/// Changes nothing when the record is no longer the item's current one, because another adapter's upload can finish, or a save can replace it, at any time.
 	private nonisolated func rescheduleUpload(for taskRecord: UploadTaskRecord) {
 		let itemID = taskRecord.correspondingItem
 		do {
-			guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: itemID) else {
+			guard try itemMetadataManager.getCachedMetadata(for: itemID) != nil else {
 				DDLogInfo("rescheduleUpload - no metadata for item \(itemID), removing orphaned task record")
 				try uploadTaskManager.removeTaskRecord(for: itemID)
 				return
 			}
 			guard let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemID) else {
 				DDLogInfo("rescheduleUpload - no local cached file for item \(itemID), marking as error")
-				try markUploadAsError(itemMetadata)
+				recordUploadFailure(of: taskRecord)
 				return
 			}
 			guard FileManager.default.fileExists(atPath: localCachedFileInfo.localURL.path) else {
 				DDLogInfo("rescheduleUpload - local file missing for item \(itemID), marking as error")
-				try markUploadAsError(itemMetadata)
+				recordUploadFailure(of: taskRecord)
+				return
+			}
+			guard let newTaskRecord = try uploadTaskManager.restartUpload(of: taskRecord)?.taskRecord else {
+				DDLogInfo("rescheduleUpload - the upload of item \(itemID) finished or was replaced")
 				return
 			}
 			DDLogInfo("rescheduleUpload - re-scheduling upload for item \(itemID)")
-			let newTaskRecord = try registerFileInUploadQueue(with: localCachedFileInfo.localURL, itemMetadata: itemMetadata)
 			let itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: itemID)
 			submit {
 				self.uploadFile(taskRecord: newTaskRecord, itemIdentifier: itemIdentifier)
 			}
-		} catch {
-			DDLogError("rescheduleUpload - failed for item \(itemID): \(error)")
+		} catch let error as NSError {
+			// Domain and code only, because a `FileManager` error names the path it failed on.
+			DDLogError("rescheduleUpload - failed for item \(itemID) with \(error.domain) \(error.code)")
+			// A record with an error keeps it, because a connectivity error is what the next recovery looks for.
+			recordUploadFailure(of: taskRecord, error: taskRecord.failedWithError ?? NSFileProviderError(.noSuchItem))
 		}
 	}
 
-	/// Creates the task record if the upload failed before it existed, because re-enumeration rebuilds the error from the record alone.
-	private nonisolated func markUploadAsError(_ itemMetadata: ItemMetadata) throws {
-		let error = NSFileProviderError(.noSuchItem) as NSError
-		if try uploadTaskManager.getTaskRecord(for: itemMetadata) == nil {
-			_ = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
-		}
-		try uploadTaskManager.updateTaskRecord(for: itemMetadata, with: error)
-		itemMetadata.statusCode = .uploadError
-		let currentMetadata = try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: itemMetadata.id!)
-		let item = FileProviderItem(metadata: currentMetadata, domainIdentifier: domainIdentifier, error: error)
-		submit {
-			self.signalUpdateUnlessDeletionIsPending(for: item)
-		}
-	}
+	/**
+	 For a failure that belongs to no attempt. Creates the task record if the upload failed before it existed, because re-enumeration rebuilds the error from the record alone.
 
-	/// Without an error code, a task record counts as a running upload, which blocks maintenance mode until the next unlock.
-	private nonisolated func recordUploadFailure(of itemMetadata: ItemMetadata) {
+	 Without an error code, a task record counts as a running upload, which blocks maintenance mode until the next unlock.
+
+	 - Returns: `false` if the failure could not be recorded.
+	 */
+	@discardableResult
+	private nonisolated func recordUploadFailure(ofItemWithID id: Int64) -> Bool {
 		do {
-			try markUploadAsError(itemMetadata)
-		} catch {
-			DDLogError("Marking the upload of item \(itemMetadata.id ?? -1) as failed itself failed with error: \(error)")
-		}
-	}
-
-	private func recordUploadFailure(ofItemWithID id: Int64) {
-		let itemMetadata: ItemMetadata?
-		do {
-			itemMetadata = try itemMetadataManager.getCachedMetadata(for: id)
+			// Without metadata there is no task record left to mark, because deleting the item cascades to it.
+			if let itemMetadata = try uploadTaskManager.recordFailure(forItemWithID: id, error: NSFileProviderError(.noSuchItem) as NSError) {
+				signalUploadFailure(of: itemMetadata)
+			}
+			return true
 		} catch {
 			DDLogError("Marking the upload of item \(id) as failed itself failed with error: \(error)")
-			return
+			return false
 		}
-		// Without metadata there is no task record left to mark, because deleting the item cascades to it.
-		if let itemMetadata = itemMetadata {
-			recordUploadFailure(of: itemMetadata)
+	}
+
+	/// Leaves the record of a later attempt alone, because this failure says nothing about that attempt.
+	private nonisolated func recordUploadFailure(of taskRecord: UploadTaskRecord, error: Error = NSFileProviderError(.noSuchItem)) {
+		do {
+			guard let itemMetadata = try uploadTaskManager.recordFailure(of: taskRecord, error: error as NSError, cloudItemMetadata: nil) else {
+				return
+			}
+			signalUploadFailure(of: itemMetadata)
+		} catch {
+			DDLogError("Marking the upload of item \(taskRecord.correspondingItem) as failed itself failed with error: \(error)")
+		}
+	}
+
+	private nonisolated func signalUploadFailure(of itemMetadata: ItemMetadata) {
+		let item = FileProviderItem.item(from: itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
+		submit {
+			self.signalUpdateUnlessDeletionIsPending(for: item)
 		}
 	}
 
 	/// Runs on the main actor in order with the admission of a deletion, so an upload of an item that a deletion hides by now is recorded as failed instead. A refused deletion then shows the item with Retry.
 	func uploadFile(taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) {
 		guard mayScheduleWork(onItemWithID: taskRecord.correspondingItem) else {
-			recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
+			recordUploadFailure(of: taskRecord)
 			return
 		}
 		let workflow: Workflow<FileProviderItem>
@@ -794,11 +802,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			workflow = try createUploadWorkflow(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 		} catch {
 			DDLogError("Creating the upload for item \(taskRecord.correspondingItem) failed with error: \(error)")
-			recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
+			recordUploadFailure(of: taskRecord)
 			return
 		}
+		startUpload(workflow, taskRecord: taskRecord, itemIdentifier: itemIdentifier)
+	}
+
+	private func startUpload(_ workflow: Workflow<FileProviderItem>, taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) {
 		startWorkflow(workflow, for: itemIdentifier, onFailure: { _ in
-			self.recordUploadFailure(ofItemWithID: taskRecord.correspondingItem)
+			self.recordUploadFailure(of: taskRecord)
 		})
 	}
 
@@ -811,30 +823,39 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			return try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: itemMetadata)
 		} catch {
-			recordUploadFailure(of: itemMetadata)
+			keepRetry(ofItemWithID: itemMetadata.id!)
 			throw error
 		}
 	}
 
-	/// A failure keeps whatever was already written, possibly a task record without an error code, so the caller has to record it or remove the item.
+	/// For an item without a record, the maintenance mode refuses both the registration and the record of its failure. Such an item is marked as uploading instead, which offers Retry as well. An item with a record keeps the status that belongs to it.
+	private nonisolated func keepRetry(ofItemWithID id: Int64) {
+		guard !recordUploadFailure(ofItemWithID: id) else {
+			return
+		}
+		do {
+			guard try uploadTaskManager.getTaskRecord(for: id) == nil else {
+				return
+			}
+			try itemMetadataManager.setStatusCode(to: .isUploading, forItemWithID: id)
+		} catch {
+			DDLogError("Marking item \(id) as uploading failed with error: \(error)")
+		}
+	}
+
+	/// A failure leaves the item's record and status as they were, so the caller has to record it or remove the item.
 	private nonisolated func registerFileInUploadQueueWithoutRecordingFailure(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord {
 		precondition(localURL.isFileURL)
 		precondition(itemMetadata.type == .file)
 
-		itemMetadata.statusCode = ItemStatus.isUploading
-		let uploadTaskRecord: UploadTaskRecord
 		do {
 			let lastModifiedDate = try lastModifiedDateOfItem(at: localURL)
-			try itemMetadataManager.setStatusCode(to: .isUploading, forItemWithID: itemMetadata.id!)
-			try uploadTaskManager.removeTaskRecord(for: itemMetadata)
-			uploadTaskRecord = try uploadTaskManager.createNewTaskRecord(for: itemMetadata)
-			try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate)
+			return try uploadTaskManager.registerUpload(forItemWithID: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate).taskRecord
 		} catch let error as NSError {
 			// Domain and code only, because a `FileManager` error names the path it failed on.
 			DDLogError("Register file in upload queue for item \(itemMetadata.id ?? -1) failed with \(error.domain) \(error.code)")
 			throw NSFileProviderError(.noSuchItem)
 		}
-		return uploadTaskRecord
 	}
 
 	private nonisolated func lastModifiedDateOfItem(at url: URL) throws -> Date? {
@@ -870,8 +891,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			let task: FolderCreationTask
 			do {
 				let cloudPath = try self.itemMetadataManager.getCloudPath(for: placeholderItem.metadata.id!)
-				// A fresh instance, because the folder creation mutates it while fileproviderd may still read the placeholder item.
-				task = try FolderCreationTask(itemMetadata: self.getCachedMetadata(for: placeholderItem.itemIdentifier), cloudPath: cloudPath)
+				task = FolderCreationTask(itemMetadata: placeholderItem.metadata, cloudPath: cloudPath)
 			} catch {
 				DDLogError("Create directory: getCloudPath failed with error: \(error)")
 				self.rollBackLocalImport(of: placeholderItem.metadata)
@@ -881,23 +901,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			completionHandler(placeholderItem, nil)
 			let folderID = placeholderItem.metadata.id!
 			self.startWorkflow(workflow, for: placeholderItem.itemIdentifier, onFailure: { error in
-				self.markFolderCreationAsFailed(ofFolderWithID: folderID, error: error)
+				self.markFolderAsUploadError(folderWithID: folderID, error: error)
 			})
-		}
-	}
-
-	/// Reads the row back instead of marking the placeholder, because a failed folder creation can have saved a collision rename before it failed. Files learns that name only from the signalled item.
-	private func markFolderCreationAsFailed(ofFolderWithID id: Int64, error: Error) {
-		let itemMetadata: ItemMetadata?
-		do {
-			itemMetadata = try itemMetadataManager.getCachedMetadata(for: id)
-		} catch let lookupError {
-			DDLogError("Marking the creation of folder \(id) as failed itself failed with error: \(lookupError)")
-			return
-		}
-		// A folder whose deletion already finished has no row left to mark.
-		if let itemMetadata = itemMetadata {
-			markFolderAsUploadError(itemMetadata, error: error)
 		}
 	}
 
@@ -935,7 +940,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/**
-	 A move across folders also tells the source, because a download that finished during the move can have republished the item there. When the item is back at its source, the target is listed again instead.
+	 A move across folders also tells the source, because a download that finished right before the move was admitted can still signal the item there. When the item is back at its source, the target is listed again instead.
 
 	 While a deletion of the item or an ancestor is pending or has finished, the item itself is not signalled, because the deletion already removed it from Files. The source is still listed again. When a refused move put the item back there, the deletion fails and shows it again.
 	 */
@@ -1085,8 +1090,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				notificator?.requestRelist(of: [itemIdentifier])
 			}
 			// A listing during the deletion flagged the row as maybe outdated, so its cleanup would remove the restored item.
-			itemMetadata.isMaybeOutdated = false
-			try itemMetadataManager.updateMetadata(itemMetadata)
+			try itemMetadataManager.clearMaybeOutdatedFlag(forItemWithID: taskRecord.correspondingItem)
 			try notificator?.signalUpdate(for: item(for: itemIdentifier))
 		} catch {
 			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
@@ -1308,63 +1312,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	func startProvidingItemWithOutdatedLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		let hasVersioningConflict = try hasPossibleVersioningConflictForItem(withIdentifier: identifier)
 		try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
 		do {
-			if hasVersioningConflict {
-				try await startProvidingItemWithVersioningConflict(identifier: identifier, url: url)
-			} else {
-				try await downloadFile(with: identifier, to: url, replaceExisting: true)
-			}
+			try await downloadFile(with: identifier, to: url, replaceExisting: true)
 		} catch {
 			try? FileManager.default.setAttributes([.immutable: !fullVersionChecker.isFullVersion], ofItemAtPath: url.path)
 			throw error
 		}
-	}
-
-	func startProvidingItemWithVersioningConflict(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		try await importLocalVersionAsConflictCopy(at: url, identifier: identifier)
-		try FileManager.default.removeItem(at: url)
-		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
-		try uploadTaskManager.removeTaskRecord(for: itemID)
-		try await downloadFile(with: identifier, to: url, replaceExisting: false)
-	}
-
-	/// Imports a copy, so that the local changes stay at `url` if the import fails.
-	private func importLocalVersionAsConflictCopy(at url: URL, identifier: NSFileProviderItemIdentifier) async throws {
-		let tmpDirectory = try AppTemporaryDirectory.makeScratchFolder()
-		defer {
-			try? FileManager.default.removeItem(at: tmpDirectory)
-		}
-		let tmpFileURL = tmpDirectory.appendingPathComponent(url.lastPathComponent).createCollisionURL()
-		try FileManager.default.copyItem(at: url, to: tmpFileURL)
-		let parentItemIdentifier = try item(for: identifier).parentItemIdentifier
-		_ = try await importDocument(at: tmpFileURL, toParentItemIdentifier: parentItemIdentifier)
-	}
-
-	/**
-	 Checks if an item has a possible versioning conflict.
-
-	 A possible version conflict between the local file and the file in the cloud can occur if the changes to the local file have not yet been synchronized to the cloud due to an upload error and the file in the cloud has also been changed.
-
-	 A possible conflict can also occur if the file is being uploaded and could be overwritten due to an immediate download.
-
-	 - Precondition: `itemIdentifier.rawValue` can be cast to a positive `Int64` value.
-	 - Precondition: The metadata associated with the `itemIdentifier` is stored in the database.
-	 */
-	func hasPossibleVersioningConflictForItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws -> Bool {
-		let id = try convertFileProviderItemIdentifierToInt64(itemIdentifier)
-		guard let uploadTask = try uploadTaskManager.getTaskRecord(for: id) else {
-			return false
-		}
-		let cachedLocalFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: id)
-		guard let localLastModifiedDate = cachedLocalFileInfo?.localLastModifiedDate else {
-			return false
-		}
-		guard let lastFailedUploadDate = uploadTask.lastFailedUploadDate else {
-			return true
-		}
-		return lastFailedUploadDate > localLastModifiedDate
 	}
 
 	/**
@@ -1377,8 +1331,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 If a cloud shows inconsistency here (e.g., change of the file without change of the `lastModifiedDate`), this is not taken into account, although it might be possible with an additional comparison of the file size.
 
 	 - Returns:
-	   - `true` if the local file is still guaranteed to be the current one or we have no internet connection.
-	   - `false` if the file in the cloud is a newer version or the cloud did not return a `lastModifiedDate` or there is no `localCachedFileInfo` for the passed `identifier`.
+	   - `true` if the cloud still holds the version that the item's cached file info describes, if the item's status says that an upload or a move is pending or that an upload failed, or if we have no internet connection.
+	   - `false` if the file in the cloud is a newer version, the cloud did not return a `lastModifiedDate`, there is no `localCachedFileInfo` for the passed `identifier`, or it is marked as outdated after an upload.
 	 */
 	func localFileIsCurrent(with identifier: NSFileProviderItemIdentifier) async throws -> Bool {
 		let itemMetadata = try getCachedMetadata(for: identifier)
@@ -1395,6 +1349,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return false
 			}
 			let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
+			// After a rename, this can describe a file under another name than the opened one. That is no reason to download, because the opened file can hold an edit that was never uploaded.
 			return localCachedFileInfo?.isCurrentVersion(lastModifiedDateInCloud: lastModifiedDateInCloud) ?? false
 		} catch {
 			guard error.isNoInternetConnectionError else {
@@ -1413,7 +1368,38 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private func createDownload(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
 		let itemMetadata = try getCachedMetadata(for: identifier)
 		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		return (workflowFactory.createWorkflow(for: task), task.taskRecord)
+		return (workflowFactory.createWorkflow(for: task, onEditKept: importDownloadedVersion), task.taskRecord)
+	}
+
+	/// Keeps both versions after a download found an edit that is not in the cloud: the edit goes on under its name, and the downloaded version becomes a sibling. A failed import does not hold back the upload that the download registered for the edit.
+	private func importDownloadedVersion(of finishedDownload: FinishedDownload, at downloadedFileURL: URL) {
+		let itemMetadata = finishedDownload.itemMetadata
+		let itemID = itemMetadata.id!
+		do {
+			let result = try localItemImport(ofDownloadedVersionAt: downloadedFileURL, besides: itemMetadata)
+			signalUpdateUnlessDeletionIsPending(for: result.item)
+			startUpload(of: result)
+		} catch let error as NSError {
+			// Domain and code only, because a `FileManager` error names the path it failed on.
+			DDLogError("Importing the downloaded version of item \(itemID) next to its edit failed with \(error.domain) \(error.code)")
+		}
+		if case let .keptEdit(registeredUpload?) = finishedDownload.outcome {
+			uploadFile(taskRecord: registeredUpload, itemIdentifier: convertIDToItemIdentifier(itemID))
+		}
+	}
+
+	private func localItemImport(ofDownloadedVersionAt downloadedFileURL: URL, besides itemMetadata: ItemMetadata) throws -> LocalItemImportResult {
+		defer {
+			// Still there when creating the scratch folder or the move failed.
+			try? FileManager.default.removeItem(at: downloadedFileURL)
+		}
+		let scratchFolder = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: scratchFolder)
+		}
+		let scratchFileURL = scratchFolder.appendingPathComponent(itemMetadata.name).createCollisionURL()
+		try FileManager.default.moveItem(at: downloadedFileURL, to: scratchFileURL)
+		return try localItemImport(fileURL: scratchFileURL, parentIdentifier: convertIDToItemIdentifier(itemMetadata.parentID))
 	}
 
 	private func runDownload(_ download: Download, for identifier: NSFileProviderItemIdentifier) async throws {
@@ -1797,6 +1783,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	struct LocalItemImportResult {
 		let item: FileProviderItem
+		let uploadTaskRecord: UploadTaskRecord
 		let uploadWorkflow: Workflow<FileProviderItem>
 	}
 

@@ -18,6 +18,8 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	var uploadErrorCode: Int?
 	var uploadErrorDomain: String?
 	var uploadStartedAt: Date?
+	/// `nil` only for an attempt that an app version without attempt IDs started.
+	var attemptID: UUID?
 	var failedWithError: Error? {
 		guard let errorCode = uploadErrorCode, let errorDomain = uploadErrorDomain else {
 			return nil
@@ -35,12 +37,20 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 		}
 	}
 
+	var itemStatus: ItemStatus {
+		return uploadErrorCode == nil ? .isUploading : .uploadError
+	}
+
 	func failed(with code: NSFileProviderError.Code) -> Bool {
 		return uploadErrorDomain == NSFileProviderErrorDomain && uploadErrorCode == code.rawValue
 	}
 
+	func isSameAttempt(as other: UploadTaskRecord) -> Bool {
+		return correspondingItem == other.correspondingItem && attemptID == other.attemptID
+	}
+
 	enum Columns: String, ColumnExpression {
-		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt
+		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt, attemptID
 	}
 }
 
@@ -51,6 +61,7 @@ extension UploadTaskRecord: PersistableRecord {
 		container[Columns.uploadErrorCode] = uploadErrorCode
 		container[Columns.uploadErrorDomain] = uploadErrorDomain
 		container[Columns.uploadStartedAt] = uploadStartedAt
+		container[Columns.attemptID] = attemptID
 	}
 }
 

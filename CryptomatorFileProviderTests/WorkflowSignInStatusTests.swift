@@ -32,6 +32,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		                                  reparentTaskManager: reparentTaskManagerMock,
 		                                  deletionTaskManager: deletionTaskManagerMock,
 		                                  itemEnumerationTaskManager: itemEnumerationTaskManagerMock,
+		                                  downloadTaskManager: downloadTaskManagerMock,
 		                                  maxParallelUploads: 1,
 		                                  maxParallelDownloads: 1,
 		                                  domainIdentifier: .test,
@@ -75,7 +76,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		let itemMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: tmpDirectory.appendingPathComponent("File", isDirectory: false))
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil))))
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), onEditKept: { _, _ in })))
 		assertMarked()
 	}
 
@@ -123,6 +124,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		try Data().write(to: localURL)
 		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
 		let itemMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		let taskRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil)))

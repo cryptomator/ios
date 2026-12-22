@@ -115,10 +115,9 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 
 		try assertPersisted(XCTUnwrap(metadataManagerMock.cachedMetadata[placeholderID]), statusCode: .uploadError)
-		let recordedFailures = uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainReceivedInvocations
+		let recordedFailures = uploadTaskManagerMock.recordFailureReceivedInvocations
 		XCTAssertEqual([placeholderID], recordedFailures.map(\.id))
-		XCTAssertEqual([NSFileProviderError.noSuchItem.rawValue], recordedFailures.map(\.uploadErrorCode))
-		XCTAssertEqual([NSFileProviderErrorDomain], recordedFailures.map(\.uploadErrorDomain))
+		XCTAssertEqual([NSFileProviderError(.noSuchItem) as NSError], recordedFailures.map(\.error))
 		assertSignalledFailedCreation(ofItemWithID: placeholderID)
 		let listing = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
 		XCTAssertEqual(2, Set(listing.items.map(\.metadata.id)).count, "A file creation that nothing resumes kept the cloud item of its name out of Files")
@@ -132,7 +131,7 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 
 		XCTAssertEqual(.isUploading, metadataManagerMock.persistedSnapshots[placeholderID]?.statusCode, "Marked an item whose deletion is pending")
-		XCTAssertFalse(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+		XCTAssertFalse(uploadTaskManagerMock.recordFailureCalled)
 	}
 
 	func testRecoveryLeavesAPlaceholderWithARunningUploadToTheUpload() throws {
@@ -144,7 +143,7 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 		adapter.recoverStuckUploads()
 
 		XCTAssertEqual(.isUploading, metadataManagerMock.cachedMetadata[placeholderID]?.statusCode)
-		XCTAssertFalse(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+		XCTAssertFalse(uploadTaskManagerMock.recordFailureCalled)
 	}
 
 	private func assertSignalledFailedCreation(ofItemWithID id: Int64, file: StaticString = #filePath, line: UInt = #line) {

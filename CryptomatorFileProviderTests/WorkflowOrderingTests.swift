@@ -32,6 +32,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		                       reparentTaskManager: reparentTaskManagerMock,
 		                       deletionTaskManager: deletionTaskManagerMock,
 		                       itemEnumerationTaskManager: itemEnumerationTaskManagerMock,
+		                       downloadTaskManager: downloadTaskManagerMock,
 		                       maxParallelUploads: 1,
 		                       maxParallelDownloads: 1,
 		                       domainIdentifier: .test,
@@ -88,8 +89,8 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		}
 
 		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
-		let blockedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/x/f"))))
-		let unrelatedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 4, at: CloudPath("/y/g"))))
+		let blockedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/x/f")), onEditKept: { _, _ in }))
+		let unrelatedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 4, at: CloudPath("/y/g")), onEditKept: { _, _ in }))
 
 		await fulfillment(of: [unrelatedDownloadReached], timeout: 2.0)
 		events.append("release deletion")
@@ -143,8 +144,8 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.noInternetConnection
 		}
 
-		let firstDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 2, at: CloudPath("/x"))))
-		let secondDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y"))))
+		let firstDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 2, at: CloudPath("/x")), onEditKept: { _, _ in }))
+		let secondDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _, _ in }))
 
 		await fulfillment(of: [firstDownloadReached], timeout: 2.0)
 		await assertStaysBlocked { try await secondDownloadReached.value }
@@ -170,7 +171,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 
 		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 2, at: CloudPath("/x"))))
 		await fulfillment(of: [uploadReached], timeout: 2.0)
-		let download = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y"))))
+		let download = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _, _ in }))
 
 		await fulfillment(of: [downloadReached], timeout: 2.0)
 		release.fulfill(())
@@ -179,7 +180,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		_ = await download.result
 	}
 
-	func testQueuedUploadKeepsItsCacheWhenItsFileChangesWhileWaitingForAPermit() async throws {
+	func testQueuedUploadReadsItsFileSizeOnceItHoldsItsPermit() async throws {
 		let release = OneShotSignal<Void>()
 		let permitHolderReached = XCTestExpectation(description: "Permit-holding upload reached the provider")
 		let queuedUploadReached = OneShotSignal<Void>()
@@ -205,7 +206,8 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		_ = try await permitHolder.value
 		let item = try await queuedUpload.value
 		XCTAssertNil(item.uploadingError)
-		XCTAssertFalse(cachedFileManagerMock.removeCachedFile.contains(3), "Removed the cache of the version that was uploaded")
+		let uploadedSize = uploadTaskManagerMock.finishUploadReceivedInvocations.first { $0.taskRecord.correspondingItem == 3 }?.uploadedSize
+		XCTAssertEqual("changed while queued".utf8.count, uploadedSize, "Read the file's size before the upload held its permit")
 		XCTAssertEqual(localURL, cachedFileManagerMock.cachedLocalFileInfo[3]?.localURL)
 		XCTAssertTrue(FileManager.default.fileExists(atPath: localURL.path))
 	}
@@ -277,6 +279,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		try Data().write(to: localURL)
 		cachedFileManagerMock.cachedLocalFileInfo[id] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: id, localLastModifiedDate: Date(), localURL: localURL)
 		let itemMetadata = ItemMetadata(id: id, name: cloudPath.lastPathComponent, type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		metadataManagerMock.cachedMetadata[id] = itemMetadata
 		let taskRecord = UploadTaskRecord(correspondingItem: id, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		return UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
 	}

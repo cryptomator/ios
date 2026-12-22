@@ -150,7 +150,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		XCTAssert(metadataManagerMock.cachedMetadata.isEmpty, "Unexpected change of cached metadata.")
-		XCTAssert(metadataManagerMock.updatedMetadata.isEmpty, "Unexpected change of cached metadata.")
+		XCTAssert(metadataManagerMock.persistedSnapshots.isEmpty, "Unexpected change of cached metadata.")
 		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected change of cached metadata.")
 
 		XCTAssert(deletionTaskManagerMock.deletionTasks.isEmpty, "Unexpected creation of a deletion task.")
@@ -347,7 +347,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 
 		XCTAssert(uploads.withLock { $0 }.isEmpty)
-		XCTAssertTrue(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled)
+		XCTAssertTrue(uploadTaskManagerMock.recordFailureCalled)
 		XCTAssertEqual(.uploadError, metadataManagerMock.cachedMetadata[2]?.statusCode)
 	}
 
@@ -376,8 +376,8 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 
 		adapter.itemChanged(at: url)
 		await drainMainQueue()
-		XCTAssertTrue(uploadTaskManagerMock.createNewTaskRecordForCalled, "The edit was not registered")
-		XCTAssertTrue(uploadTaskManagerMock.updateTaskRecordWithLastFailedUploadDateUploadErrorCodeUploadErrorDomainCalled, "The upload was not recorded as failed")
+		XCTAssertTrue(uploadTaskManagerMock.registerUploadCalled, "The edit was not registered")
+		XCTAssertTrue(uploadTaskManagerMock.recordFailureCalled, "The upload was not recorded as failed")
 		deleteRelease.fulfill(())
 		await adapter.awaitWorkflows()
 
@@ -608,7 +608,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual([2], deletionTaskManagerMock.removedTaskRecords.map(\.correspondingItem))
 		XCTAssertEqual(.uploadError, metadataManagerMock.persistedSnapshots[3]?.statusCode)
 		XCTAssertEqual(.isUploading, metadataManagerMock.persistedSnapshots[4]?.statusCode, "Failed a creation outside the restored item")
-		XCTAssertFalse(uploadTaskManagerMock.createNewTaskRecordForCalled)
+		XCTAssertFalse(uploadTaskManagerMock.registerUploadCalled)
 	}
 
 	/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`, so that a record hides every item below it.

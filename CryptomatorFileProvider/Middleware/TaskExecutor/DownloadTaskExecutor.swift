@@ -12,6 +12,9 @@ import FileProvider
 import Foundation
 import os
 
+/// Receives the download that kept an edit and the URL of its downloaded file, which the handler has to move away.
+typealias KeptEditHandler = @MainActor (_ finishedDownload: FinishedDownload, _ downloadedFileURL: URL) -> Void
+
 class DownloadTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<FileProviderItem>?
 
@@ -26,23 +29,29 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		return nextMiddleware
 	}
 
-	private let itemMetadataManager: ItemMetadataManager
+	private let downloadTaskManager: DownloadTaskManager
 	private let cachedFileManager: CachedFileManager
+	private let uploadTaskManager: UploadTaskManager
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let limiter: ConcurrencyLimiter
+	private let onEditKept: KeptEditHandler
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
-	     itemMetadataManager: ItemMetadataManager,
+	     downloadTaskManager: DownloadTaskManager,
 	     cachedFileManager: CachedFileManager,
-	     limiter: ConcurrencyLimiter) {
+	     uploadTaskManager: UploadTaskManager,
+	     limiter: ConcurrencyLimiter,
+	     onEditKept: @escaping KeptEditHandler) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
-		self.itemMetadataManager = itemMetadataManager
+		self.downloadTaskManager = downloadTaskManager
 		self.cachedFileManager = cachedFileManager
+		self.uploadTaskManager = uploadTaskManager
 		self.limiter = limiter
+		self.onEditKept = onEditKept
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItem {
@@ -51,7 +60,6 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		}
 		let taskRecord = downloadTask.taskRecord
 		let downloadDestination = taskRecord.replaceExisting ? taskRecord.localURL.createCollisionURL() : taskRecord.localURL
-		let itemMetadata = task.itemMetadata
 		let cloudPath = task.cloudPath
 		let onURLSessionTaskCreation = downloadTask.onURLSessionTaskCreation
 		let createdURLSessionTask = OSAllocatedUnfairLock<URLSessionDownloadTask?>(initialState: nil)
@@ -66,7 +74,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 				createdURLSessionTask.withLock { $0 }?.cancel()
 			}
 		}
-		return try downloadPostProcessing(for: itemMetadata, lastModifiedDate: cloudItemMetadata.lastModifiedDate, localURL: taskRecord.localURL, downloadDestination: downloadDestination)
+		return try downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudItemMetadata.lastModifiedDate, downloadDestination: downloadDestination)
 	}
 
 	/**
@@ -74,26 +82,31 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 
 	 Provides a uniform way of post-processing for overwriting and non-overwriting downloads.
 
-	 In the case of a non-overwriting download, the `localURL` and the `downloadDestination`, can be the same `URL`.
+	 In the case of a non-overwriting download, the `downloadDestination` is the `localURL` of the `taskRecord`.
 
-	 - Parameter itemMetadata: The metadata of the item for which post-processing is performed.
 	 - Parameter lastModifiedDate: (Optional) The date the downloaded version was last modified in the cloud, as reported by the download.
-	 - Parameter localURL: The local URL where the downloaded file is located at the end.
 	 - Parameter downloadDestination: The local URL to which the file was downloaded.
-	 - Precondition: The passed `itemMetadata` has already been stored in the database, i.e. it has an `id`.
-	 - Postcondition: The downloaded file is located at `localURL`.
-	 - Postcondition: If `downloadDestination != localURL`, there is no file left at `downloadDestination`.
-	 - Postcondition: The passed `itemMetadata` has the `statusCode == .isUploaded` in the database
-	 - Postcondition: The `LocalCachedFileInfo` entry associated with the `metadata.id` has the passed `lastModifiedDate` and the passed `localURL` stored in the database.
-	 - Returns: A `FileProviderItem` for the passed `metadata` with `statusCode == .isUploaded` and the flag `newestVersionLocallyCached` and the passed `localURL`.
+	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless an overwriting download found that it can hold an edit that is not in the cloud. The file then stays, and `onEditKept` received the downloaded one.
+	 - Postcondition: If an overwriting download fails, the file at `downloadDestination` is removed, unless removing it fails too.
+	 - Returns: A `FileProviderItem` for the item's current row with its cached file info and the error of its upload, if there is one.
 	 */
-	func downloadPostProcessing(for itemMetadata: ItemMetadata, lastModifiedDate: Date?, localURL: URL, downloadDestination: URL) throws -> FileProviderItem {
-		if localURL != downloadDestination {
-			_ = try FileManager.default.replaceItemAt(localURL, withItemAt: downloadDestination, options: .usingNewMetadataOnly)
+	func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, downloadDestination: URL) throws -> FileProviderItem {
+		let finishedDownload: FinishedDownload
+		do {
+			guard let result = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate) else {
+				throw NSFileProviderError(.noSuchItem)
+			}
+			finishedDownload = result
+		} catch {
+			if taskRecord.replaceExisting {
+				try? FileManager.default.removeItem(at: downloadDestination)
+			}
+			throw error
 		}
-		itemMetadata.statusCode = .isUploaded
-		try itemMetadataManager.updateMetadata(itemMetadata)
-		try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate)
-		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
+		if case .keptEdit = finishedDownload.outcome {
+			// Before returning, because only this download's path lock holds back an upload already queued for the edit. That upload overwrites the cloud's version, so the downloaded one has to be imported before it.
+			onEditKept(finishedDownload, downloadDestination)
+		}
+		return FileProviderItem.item(from: finishedDownload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 	}
 }

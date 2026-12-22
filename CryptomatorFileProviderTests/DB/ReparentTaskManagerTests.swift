@@ -67,7 +67,7 @@ class ReparentTaskManagerTests: XCTestCase {
 		let itemMetadata = try cacheItem(id: 2, name: "A", parentID: rootID)
 		let taskRecord = try moveLocally(itemMetadata, to: "B", in: targetFolderID)
 		itemMetadata.isMaybeOutdated = true
-		try itemMetadataManager.updateMetadata(itemMetadata)
+		try inMemoryDB.update(itemMetadata)
 
 		let finishedMetadata = try XCTUnwrap(manager.finishMove(taskRecord))
 		let cachedMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: 2))
@@ -76,12 +76,7 @@ class ReparentTaskManagerTests: XCTestCase {
 		XCTAssertEqual(targetFolderID, cachedMetadata.parentID)
 		XCTAssertEqual(.isUploaded, cachedMetadata.statusCode)
 		XCTAssertFalse(cachedMetadata.isMaybeOutdated)
-		XCTAssertThrowsError(try getTaskRecord(for: 2)) { error in
-			guard case DBManagerError.taskNotFound = error else {
-				XCTFail("Throws the wrong error: \(error)")
-				return
-			}
-		}
+		XCTAssertThrowsError(try getTaskRecord(for: 2)) { XCTAssert($0 is RecordError, "Throws the wrong error: \($0)") }
 	}
 
 	func testFinishMoveKeepsTagAndFavoriteRankWrittenDuringTheMove() throws {
@@ -96,11 +91,11 @@ class ReparentTaskManagerTests: XCTestCase {
 		XCTAssertEqual(7, cachedMetadata.favoriteRank)
 	}
 
-	func testFinishMovePutsBackTheTargetOverADownloadsWriteBack() throws {
+	func testFinishMoveWritesTheTargetOverARowThatLeftIt() throws {
 		let itemMetadata = try cacheItem(id: 2, name: "A", parentID: rootID)
-		let capturedByDownload = ItemMetadata(id: 2, name: "A", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let rowAtTheSource = ItemMetadata(id: 2, name: "A", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let taskRecord = try moveLocally(itemMetadata, to: "B", in: targetFolderID)
-		try itemMetadataManager.updateMetadata(capturedByDownload)
+		try inMemoryDB.update(rowAtTheSource)
 
 		_ = try manager.finishMove(taskRecord)
 		let cachedMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: 2))
@@ -112,8 +107,8 @@ class ReparentTaskManagerTests: XCTestCase {
 		let withoutRecord = try cacheItem(id: 2, name: "A", parentID: rootID)
 		let withActiveRecord = try cacheItem(id: 3, name: "B", parentID: rootID)
 		let withErroredRecord = try cacheItem(id: 4, name: "C", parentID: rootID)
-		try saveUploadRecord(for: 3, errorCode: nil)
-		try saveUploadRecord(for: 4, errorCode: NSFileProviderError.serverUnreachable.rawValue)
+		try inMemoryDB.insertUploadTaskRecord(for: withActiveRecord)
+		try inMemoryDB.insertUploadTaskRecord(for: withErroredRecord, error: NSFileProviderError(.serverUnreachable) as NSError)
 		let taskRecords = try [withoutRecord, withActiveRecord, withErroredRecord].map { try moveLocally($0, to: "Moved \($0.name)", in: targetFolderID) }
 
 		let statusCodes = try taskRecords.map { try XCTUnwrap(manager.finishMove($0)).statusCode }
@@ -124,8 +119,8 @@ class ReparentTaskManagerTests: XCTestCase {
 		let withoutRecord = try cacheItem(id: 2, name: "A", parentID: rootID)
 		let withActiveRecord = try cacheItem(id: 3, name: "B", parentID: rootID)
 		let withErroredRecord = try cacheItem(id: 4, name: "C", parentID: rootID)
-		try saveUploadRecord(for: 3, errorCode: nil)
-		try saveUploadRecord(for: 4, errorCode: NSFileProviderError.serverUnreachable.rawValue)
+		try inMemoryDB.insertUploadTaskRecord(for: withActiveRecord)
+		try inMemoryDB.insertUploadTaskRecord(for: withErroredRecord, error: NSFileProviderError(.serverUnreachable) as NSError)
 		let taskRecords = try [withoutRecord, withActiveRecord, withErroredRecord].map { try moveLocally($0, to: "Moved \($0.name)", in: targetFolderID) }
 
 		let statusCodes = try taskRecords.map { try XCTUnwrap(manager.restoreItem(afterRejectedMove: $0)).statusCode }
@@ -148,8 +143,8 @@ class ReparentTaskManagerTests: XCTestCase {
 		let withoutRecord = try cacheItem(id: 2, name: "A", parentID: rootID)
 		let withActiveRecord = try cacheItem(id: 3, name: "B", parentID: rootID)
 		let withErroredRecord = try cacheItem(id: 4, name: "C", parentID: rootID)
-		try saveUploadRecord(for: 3, errorCode: nil)
-		try saveUploadRecord(for: 4, errorCode: NSFileProviderError.serverUnreachable.rawValue)
+		try inMemoryDB.insertUploadTaskRecord(for: withActiveRecord)
+		try inMemoryDB.insertUploadTaskRecord(for: withErroredRecord, error: NSFileProviderError(.serverUnreachable) as NSError)
 		for itemMetadata in [withoutRecord, withActiveRecord, withErroredRecord] {
 			_ = try moveLocally(itemMetadata, to: "Moved \(itemMetadata.name)", in: targetFolderID)
 		}
@@ -326,9 +321,9 @@ class ReparentTaskManagerTests: XCTestCase {
 		try itemMetadataManager.cacheMetadata([parentMetadata, itemMetadata])
 		let taskRecord = try createTaskRecord(for: itemMetadata, sourceCloudPath: CloudPath("/P/A"), targetCloudPath: CloudPath("/A"), newParentID: rootID)
 		itemMetadata.parentID = rootID
-		try itemMetadataManager.updateMetadata(itemMetadata)
+		try inMemoryDB.update(itemMetadata)
 		parentMetadata.parentID = 3
-		try itemMetadataManager.updateMetadata(parentMetadata)
+		try inMemoryDB.update(parentMetadata)
 
 		XCTAssertNil(try manager.restoreItem(afterRejectedMove: taskRecord))
 		XCTAssertEqual(rootID, try itemMetadataManager.getCachedMetadata(for: 3)?.parentID)
@@ -342,10 +337,10 @@ class ReparentTaskManagerTests: XCTestCase {
 		let itemMetadata = ItemMetadata(id: 4, name: "A", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata([firstMetadata, secondMetadata, itemMetadata])
 		firstMetadata.parentID = 3
-		try itemMetadataManager.updateMetadata(firstMetadata)
+		try inMemoryDB.update(firstMetadata)
 		let taskRecord = try createTaskRecord(for: itemMetadata, sourceCloudPath: CloudPath("/X/A"), targetCloudPath: CloudPath("/A"), newParentID: rootID)
 		itemMetadata.parentID = rootID
-		try itemMetadataManager.updateMetadata(itemMetadata)
+		try inMemoryDB.update(itemMetadata)
 
 		XCTAssertNil(try manager.restoreItem(afterRejectedMove: taskRecord))
 		XCTAssertEqual(rootID, try itemMetadataManager.getCachedMetadata(for: 4)?.parentID)
@@ -371,21 +366,15 @@ class ReparentTaskManagerTests: XCTestCase {
 		itemMetadata.name = name
 		itemMetadata.parentID = parentID
 		itemMetadata.statusCode = .isUploading
-		try itemMetadataManager.updateMetadata(itemMetadata)
+		try inMemoryDB.update(itemMetadata)
 		return taskRecord
-	}
-
-	private func saveUploadRecord(for itemID: Int64, errorCode: Int?) throws {
-		try inMemoryDB.write { db in
-			try UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: errorCode.map { _ in Date() }, uploadErrorCode: errorCode, uploadErrorDomain: errorCode.map { _ in NSFileProviderErrorDomain }, uploadStartedAt: Date()).insert(db)
-		}
 	}
 
 	private func moveLocally(_ itemMetadata: ItemMetadata, to name: String, sourceCloudPath: CloudPath, targetCloudPath: CloudPath) throws -> ReparentTaskRecord {
 		let taskRecord = try createTaskRecord(for: itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: itemMetadata.parentID)
 		itemMetadata.name = name
 		itemMetadata.statusCode = .isUploading
-		try itemMetadataManager.updateMetadata(itemMetadata)
+		try inMemoryDB.update(itemMetadata)
 		return taskRecord
 	}
 
@@ -399,10 +388,7 @@ class ReparentTaskManagerTests: XCTestCase {
 
 	private func getTaskRecord(for id: Int64) throws -> ReparentTaskRecord {
 		try inMemoryDB.read { db in
-			guard let task = try ReparentTaskRecord.fetchOne(db, key: id) else {
-				throw DBManagerError.taskNotFound
-			}
-			return task
+			try ReparentTaskRecord.find(db, key: id)
 		}
 	}
 }

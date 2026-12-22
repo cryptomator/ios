@@ -69,8 +69,34 @@ class OnlineItemNameCollisionHandlerTests: XCTestCase {
 		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, cachedItemMetadata.parentID)
 		XCTAssertEqual(ItemStatus.isUploading, cachedItemMetadata.statusCode)
 		XCTAssertTrue(cachedItemMetadata.isPlaceholderItem)
+	}
 
-		XCTAssertEqual(itemMetadata, cachedItemMetadata)
+	func testRenameKeepsChangesMadeSinceTheTaskWasCreatedAndMatchesTheRetriedPath() async throws {
+		let originalCloudPath = CloudPath("/foo")
+		let itemMetadata = ItemMetadata(name: "foo", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		let itemID = try XCTUnwrap(itemMetadata.id)
+		var retriedCloudPath: CloudPath?
+		let workflowMock = WorkflowMiddlewareMock<Void> { [itemMetadataManager] task in
+			if task.cloudPath == originalCloudPath {
+				try itemMetadataManager!.setTagData(to: Data("Tag".utf8), forItemWithID: itemID)
+				try itemMetadataManager!.setFavoriteRank(to: 7, forItemWithID: itemID)
+				try itemMetadataManager!.setLastEnumeratedAt(Date(timeIntervalSince1970: 3), forItemWithID: itemID)
+				throw CloudProviderError.itemAlreadyExists
+			}
+			retriedCloudPath = task.cloudPath
+		}
+		middleware.setNext(AnyWorkflowMiddleware(workflowMock))
+
+		try await middleware.execute(task: FolderCreationTask(itemMetadata: itemMetadata, cloudPath: originalCloudPath))
+
+		let cachedItemMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: itemID))
+		XCTAssertEqual(retriedCloudPath, try itemMetadataManager.getCloudPath(for: itemID))
+		XCTAssertNotEqual("foo", cachedItemMetadata.name)
+		XCTAssertEqual("foo", itemMetadata.name, "Changed the instance that Files already holds")
+		XCTAssertEqual(Data("Tag".utf8), cachedItemMetadata.tagData)
+		XCTAssertEqual(7, cachedItemMetadata.favoriteRank)
+		XCTAssertEqual(Date(timeIntervalSince1970: 3), cachedItemMetadata.lastEnumeratedAt)
 	}
 
 	func testRetryOnlyOnce() async throws {

@@ -102,6 +102,29 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		try removeCachedFileForClosure?(id)
 	}
 
+	// MARK: - removeContents
+
+	var removeContentsOfFolderWithIDThrowableError: Error?
+	var removeContentsOfFolderWithIDCallsCount = 0
+	var removeContentsOfFolderWithIDCalled: Bool {
+		removeContentsOfFolderWithIDCallsCount > 0
+	}
+
+	var removeContentsOfFolderWithIDReceivedId: Int64?
+	var removeContentsOfFolderWithIDReceivedInvocations: [Int64] = []
+	var removeContentsOfFolderWithIDReturnValue: [Int64]!
+	var removeContentsOfFolderWithIDClosure: ((Int64) throws -> [Int64])?
+
+	func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
+		if let error = removeContentsOfFolderWithIDThrowableError {
+			throw error
+		}
+		removeContentsOfFolderWithIDCallsCount += 1
+		removeContentsOfFolderWithIDReceivedId = id
+		removeContentsOfFolderWithIDReceivedInvocations.append(id)
+		return try removeContentsOfFolderWithIDClosure.map({ try $0(id) }) ?? removeContentsOfFolderWithIDReturnValue
+	}
+
 	// MARK: - clearCache
 
 	var clearCacheThrowableError: Error?

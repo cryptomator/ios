@@ -83,22 +83,8 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return makeItem(for: itemMetadata)
 	}
 
-	/// Leaves out what it cannot read instead of throwing, because the move's outcome is already saved.
-	/// Carries a failed upload's error, because Files offers Retry on an `.uploadError` item only together with the error.
 	private func makeItem(for itemMetadata: ItemMetadata) -> FileProviderItem {
-		var localCachedFileInfo: LocalCachedFileInfo?
-		do {
-			localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
-		} catch {
-			DDLogError("Getting the cached file info of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
-		}
-		var uploadError: Error?
-		do {
-			uploadError = try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failedWithError
-		} catch {
-			DDLogError("Getting the upload task of moved item \(itemMetadata.id ?? -1) failed with error: \(error)")
-		}
-		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
+		return FileProviderItem.item(from: itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 	}
 
 	/// A provider throws `invalidPath` before sending any request, and a bound folder move rethrows `itemAlreadyExists` unwrapped only before its commit point, so the move copied nothing.

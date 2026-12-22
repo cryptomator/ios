@@ -57,7 +57,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 	/**
 	 Leaves the item at its target and releases the record, after the move succeeded or failed.
 
-	 Writes only the target name and parent, the status and a cleared `isMaybeOutdated` onto the current row, so that edits made since survive. A row that a download wrote back with the source name and parent is put at the target again.
+	 Writes only the target name and parent, the status and a cleared `isMaybeOutdated` onto the current row, so that edits made since survive.
 
 	 Returns `nil` and changes nothing when a later move of the item replaced the record or the item is gone.
 	 */
@@ -78,10 +78,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 
 	/// A move marks its item as uploading, so the status after it has to come from the file's own upload record: running, failed or none.
 	private static func statusAfterMove(ofItemWithID itemID: Int64, _ db: Database) throws -> ItemStatus {
-		guard let uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: itemID) else {
-			return .isUploaded
-		}
-		return uploadTaskRecord.uploadErrorCode == nil ? .isUploading : .uploadError
+		return try UploadTaskRecord.fetchOne(db, key: itemID)?.itemStatus ?? .isUploaded
 	}
 
 	/**

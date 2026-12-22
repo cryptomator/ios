@@ -48,15 +48,9 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 	}
 
 	func testCloudPathFailureRemovesPlaceholder() async throws {
+		metadataManagerMock = UnresolvablePathMetadataManagerMock()
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
-		// Fails only the lookup of the new placeholder, after it was written.
-		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { id in
-			if id != rootID {
-				throw CloudTaskTestError.correctPassthrough
-			}
-			return false
-		}
 		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
 
 		await XCTAssertThrowsAsyncError(try await adapter.createDirectory(withName: "Folder", inParentItemIdentifier: .rootContainer))
@@ -156,9 +150,28 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 	}
 
-	/// Hands out copies, as the database decodes a fresh row for every read, so that a rename saved through one instance doesn't show through another.
+	/// Resolves only the root's path, so the lookup fails for a new placeholder after it was written.
+	/// @unchecked Sendable: test double, never touched concurrently
+	private final class UnresolvablePathMetadataManagerMock: MetadataManagerMock, @unchecked Sendable {
+		override func getCloudPath(for id: Int64) throws -> CloudPath {
+			guard id == NSFileProviderItemIdentifier.rootContainerDatabaseValue else {
+				throw CloudTaskTestError.correctPassthrough
+			}
+			return try super.getCloudPath(for: id)
+		}
+	}
+
+	/// Stores and hands out copies, as the database decodes a fresh row for every read, so that a rename saved through one instance doesn't show through another.
 	/// @unchecked Sendable: test double, never touched concurrently
 	private final class CopyingMetadataManagerMock: MetadataManagerMock, @unchecked Sendable {
+		override func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws -> Set<Int64> {
+			let deferringPlaceholderIDs = try super.cacheMetadata(itemMetadataList)
+			for id in itemMetadataList.compactMap(\.id) {
+				cachedMetadata[id] = try getCachedMetadata(for: id)
+			}
+			return deferringPlaceholderIDs
+		}
+
 		override func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
 			return try super.getCachedMetadata(for: identifier).map { ItemMetadata(id: $0.id, name: $0.name, type: $0.type, size: $0.size, parentID: $0.parentID, lastModifiedDate: $0.lastModifiedDate, statusCode: $0.statusCode, isPlaceholderItem: $0.isPlaceholderItem, isCandidateForCacheCleanup: $0.isMaybeOutdated, favoriteRank: $0.favoriteRank, tagData: $0.tagData, lastEnumeratedAt: $0.lastEnumeratedAt) }
 		}
@@ -174,7 +187,7 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 			}
 		}
 		XCTAssert(metadataManagerMock.cachedMetadata.isEmpty, "Unexpected change of cached metadata.")
-		XCTAssert(metadataManagerMock.updatedMetadata.isEmpty, "Unexpected change of cached metadata.")
+		XCTAssert(metadataManagerMock.persistedSnapshots.isEmpty, "Unexpected change of cached metadata.")
 		XCTAssert(metadataManagerMock.removedMetadataID.isEmpty, "Unexpected change of cached metadata.")
 	}
 
@@ -204,7 +217,7 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 				return
 			}
 			XCTAssert(self.metadataManagerMock.cachedMetadata.isEmpty, "Unexpected change of cached metadata.")
-			XCTAssert(self.metadataManagerMock.updatedMetadata.isEmpty, "Unexpected change of cached metadata.")
+			XCTAssert(self.metadataManagerMock.persistedSnapshots.isEmpty, "Unexpected change of cached metadata.")
 			XCTAssert(self.metadataManagerMock.removedMetadataID.isEmpty, "Unexpected change of cached metadata.")
 		}
 	}
