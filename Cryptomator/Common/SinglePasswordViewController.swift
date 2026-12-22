@@ -64,7 +64,7 @@ class SinglePasswordViewController: SingleSectionStaticUITableViewController {
 		tableView.hideIncorrectPasswordFooter()
 	}
 
-	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+	override func tableView(_ tableView: UITableView, viewForFooterInSection _: Int) -> UIView? {
 		return tableView.dequeuePasswordFooterView(hint: viewModel.passwordFooterHint, showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 }

@@ -45,7 +45,7 @@ class ShowRecoveryKeyCoordinator: NSObject, Coordinator, UIAdaptivePresentationC
 
 	// MARK: - UIAdaptivePresentationControllerDelegate
 
-	func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+	func presentationControllerDidDismiss(_: UIPresentationController) {
 		parentCoordinator?.childDidFinish(self)
 	}
 }
