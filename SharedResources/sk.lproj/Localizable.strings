@@ -128,6 +128,7 @@
 "fileProvider.error.moveLeftoverLock" = "Súbor „%@“ nie je možné odstrániť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Odstránenie priečinkov by mohlo vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.moveLeftoverLock.move" = "Súbor „%@“ nie je možné premenovať ani presunúť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Zmena priečinkov by mohla vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.unlockButton" = "Odomknúť";
+"fileProvider.error.vaultDatabase" = "Dáta z tohto trezoru na tomto zariadení sa nepodarilo otvoriť. Skúste to znova.";
 "fileProvider.clearFileFromCache.title" = "Vymazať súbor z Cache";
 "fileProvider.clearFileFromCache.message" = "Toto odstráni lokálny súbor iba z Vašeho zariadenia a neodstráni súbor v cloude.";
 "fileProvider.fileImporting.error.missingPremium" = "Odomknite plnú verziu aplikácie Cryptomator pre získanie prístupu zápisu do Vašich trezorov.";
@@ -326,6 +327,7 @@
 "s3Authentication.error.invalidAccountID" = "ID účtu je neplatné.";
 "s3Authentication.error.invalidRegion" = "Región je neplatný.";
 "s3Authentication.error.invalidEndpointName" = "Názov koncového bodu je neplatný.";
+"s3Authentication.error.serverUnreachable" = "Server sa nepodarilo spojiť. Skontrolujte adresu servera a internetové pripojenie.";
 "s3Authentication.hint.akamai" = "Názov koncového bodu nájdete v detailoch vášho kontajnera, pred doménou .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Vytvorte aplikačný kľúč a použite jeho ID kľúča ako prístupový kľúč a jeho applicationKey ako tajný kľúč. Hlavný aplikačný kľúč nefunguje.";
 "s3Authentication.hint.cloudflareR2" = "Vytvorte token rozhrania R2 API na získanie prístupového kľúča a tajného kľúča. Kontajnery s jurisdikciou potrebujú namiesto toho pripojenie S3.";
