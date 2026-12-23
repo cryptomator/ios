@@ -337,6 +337,7 @@
 "s3Authentication.error.invalidRegion" = "De regio is ongeldig.";
 "s3Authentication.error.invalidEndpointName" = "De eindpunt naam is ongeldig.";
 "s3Authentication.error.serverUnreachable" = "De server kon niet worden bereikt. Controleer het serveradres en je internetverbinding.";
+"s3Authentication.error.bucketNotFound" = "De bucket \"%@\" kon niet worden gevonden. Controleer de bucketnaam en het serveradres.";
 "s3Authentication.hint.akamai" = "Je vindt de eindpuntnaam in de details van je bucket, vóór .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Maak een applicatiesleutel aan en gebruik de keyID als toegangssleutel en de applicationKey als geheime sleutel. De masterapplicatiesleutel werkt niet.";
 "s3Authentication.hint.cloudflareR2" = "Maak een R2 API-token aan om de toegangssleutel en geheime sleutel te krijgen. Buckets met een jurisdictie hebben in plaats daarvan een S3-verbinding nodig.";
