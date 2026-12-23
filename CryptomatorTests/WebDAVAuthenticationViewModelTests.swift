@@ -200,17 +200,23 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual("http://example.com", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString)
 	}
 
-	func testAddingAccountDropsURLFragment() {
+	func testAddingAccountDropsURLQueryAndFragment() {
+		for suffix in ["?x=/", "#/", "?x=1#/"] {
+			assertAddingAccountDrops(suffix)
+		}
+	}
+
+	private func assertAddingAccountDrops(_ urlSuffix: String) {
 		let viewModel = makePresetViewModel(type: .custom)
 		viewModel.username = "user"
 		viewModel.password = "pass"
-		viewModel.url = "https://example.com/dav/user#/"
+		viewModel.url = "https://example.com/dav/user" + urlSuffix
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.saveAccount()
 		wait(for: stateRecorder)
 
-		XCTAssertEqual("https://example.com/dav/user", verifiedCredentials.withLock { $0.first?.baseURL.absoluteString })
-		XCTAssertEqual("https://example.com/dav/user", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString)
+		XCTAssertEqual("https://example.com/dav/user", verifiedCredentials.withLock { $0.last?.baseURL.absoluteString }, urlSuffix)
+		XCTAssertEqual("https://example.com/dav/user", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString, urlSuffix)
 	}
 
 	func testEditingAccountKeepsStoredURLFragment() throws {

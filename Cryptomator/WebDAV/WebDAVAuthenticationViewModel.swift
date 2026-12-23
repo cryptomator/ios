@@ -322,8 +322,9 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 			}
 			var components = URLComponents(url: enteredURL, resolvingAgainstBaseURL: false)
 			components?.lowercaseScheme()
-			// A new login drops a fragment, because a base URL ending in `#/` resolves vault paths under its parent folder. An edit keeps the stored URL as is, because cloud-access-swift resolves the account's existing vault paths against it.
+			// Adding and repairing drop the query and the fragment, because a base URL ending in `?x=/` or `#/` resolves vault paths under its parent folder. Editing keeps them, because cloud-access-swift resolves the account's existing vault paths against the stored URL.
 			if !mode.isEditing {
+				components?.query = nil
 				components?.fragment = nil
 			}
 			baseURL = components?.url ?? enteredURL
