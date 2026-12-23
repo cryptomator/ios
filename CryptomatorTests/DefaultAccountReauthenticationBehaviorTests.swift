@@ -27,12 +27,8 @@ class DefaultAccountReauthenticationBehaviorTests: XCTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
-		let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
 		navigationController = UINavigationController(rootViewController: UIViewController())
-		// UIKit refuses to present the alerts outside a window.
-		window = UIWindow(windowScene: windowScene)
-		window.rootViewController = navigationController
-		window.makeKeyAndVisible()
+		window = try showInWindow(navigationController)
 		coordinator = ReauthenticatingCoordinatorMock(navigationController: navigationController)
 		viewController = UIViewController()
 	}

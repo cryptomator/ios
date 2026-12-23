@@ -53,7 +53,7 @@ public struct VaultRelinkTarget: Sendable {
 
 public protocol VaultManager: Sendable {
 	/// - Returns: The recovery key of the new vault.
-	@discardableResult func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws -> String
+	@discardableResult func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, vaultConfig: VaultConfig, password: String) async throws -> String
 	func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws
 	func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws
 	func manualUnlockVault(withUID vaultUID: String, kek: [UInt8]) throws -> CloudProvider
@@ -129,12 +129,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 - Precondition: A `CloudProviderAccount` with the `delegateAccountUID` exists in the database.
 	 - Postcondition: The root path was created in the cloud and the masterkey file was uploaded.
 	 - Postcondition: The masterkey file and vault config token are cached under the corresponding `vaultUID`.
-	 - Postcondition: `storePasswordInKeychain` <=> the password for the masterkey is stored in the keychain.
 	 - Postcondition: The passed `vaultUID`, `delegateAccountUID`, and `vaultPath` are stored as `VaultAccount` in the database.
 	 */
-	@discardableResult public func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws -> String {
-		let cipherCombo = CryptorScheme.sivGcm
-		let vaultConfig = VaultConfig.createNew(format: 8, cipherCombo: cipherCombo, shorteningThreshold: 220)
+	@discardableResult public func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, vaultConfig: VaultConfig, password: String) async throws -> String {
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
 			try? FileManager.default.removeItem(at: tmpDirURL)
@@ -144,7 +141,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
 		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: VaultDBManager.fakeVaultVersion, password: password)
 		var cachedVault = CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
-		let cryptor = Cryptor(masterkey: masterkey, scheme: cipherCombo)
+		let cryptor = Cryptor(masterkey: masterkey, scheme: vaultConfig.cipherCombo)
 		do {
 			try await provider.createFolder(at: vaultPath)
 			if try isOnS3(accountUID: delegateAccountUID) {
@@ -161,7 +158,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try await addFileProviderDomain(forVaultUID: vaultUID, displayName: vaultPath.lastPathComponent)
 			let account = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultPath.lastPathComponent)
 			try vaultAccountManager.saveNewAccount(account)
-			try postProcessVaultCreation(cachedVault: cachedVault, password: password, storePasswordInKeychain: storePasswordInKeychain)
+			try postProcessVaultCreation(cachedVault: cachedVault, password: nil)
 			DDLogInfo("Created new vault \"\(vaultPath.lastPathComponent)\" (\(vaultUID))")
 			return await RecoveryKeyEncoder.encode(rawKey: masterkey.rawKey)
 		} catch {
@@ -183,6 +180,21 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		}
 		let masterkeyCloudPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
 		return try await provider.uploadFile(from: localMasterkeyURL, to: masterkeyCloudPath, replaceExisting: replaceExisting)
+	}
+
+	/// An upload can fail after the file has reached the cloud, e.g. when the connection breaks before the response arrives.
+	private func replaceMasterkeyFile(of vaultAccount: VaultAccount, with data: Data, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
+		do {
+			return try await uploadMasterkeyFileData(data, vaultPath: vaultAccount.vaultPath, replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
+		} catch {
+			// Every masterkey file is written with a new salt, so only the uploaded one has the same content.
+			let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
+			guard let metadata = try? await provider.downloadFile(from: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), to: localMasterkeyURL), (try? Data(contentsOf: localMasterkeyURL)) == data else {
+				throw error
+			}
+			DDLogInfo("The masterkey file of vault \(vaultAccount.vaultUID) has reached the cloud although its upload failed with error: \(error.domainAndCode)")
+			return metadata
+		}
 	}
 
 	private func uploadVaultConfigToken(_ token: Data, vaultPath: CloudPath, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
@@ -952,8 +964,13 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: vaultAccount.delegateAccountUID))
-		let metadata = try await uploadMasterkeyFileData(masterkeyFileData, vaultPath: vaultAccount.vaultPath, replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
-		try postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, masterkeyFileDataLastModifiedDate: metadata.lastModifiedDate, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+		let metadata = try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, provider: provider, tmpDirURL: tmpDirURL)
+		do {
+			try postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, masterkeyFileDataLastModifiedDate: metadata.lastModifiedDate, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+		} catch {
+			// The uploaded masterkey file already makes the new password the valid one.
+			DDLogError("Updating the local copies after changing the password of vault \(vaultUID) failed with error: \(error)")
+		}
 	}
 
 	public func recoverMissingFileProviderDomains() async throws {
@@ -1039,6 +1056,12 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 				DDLogError("Recover FileProvider domain for vault: \(vault.vaultName) - \(vault.vaultUID) failed with error: \(error)")
 			}
 		}
+	}
+}
+
+public extension VaultConfig {
+	static func createForNewVault() -> VaultConfig {
+		return createNew(format: 8, cipherCombo: .sivGcm, shorteningThreshold: 220)
 	}
 }
 

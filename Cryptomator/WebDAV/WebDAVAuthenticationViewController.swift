@@ -16,6 +16,7 @@ class WebDAVAuthenticationViewController: UIViewController {
 	let viewModel: WebDAVAuthenticationViewModel
 	private var cancellables = Set<AnyCancellable>()
 	private var hud: ProgressHUD?
+	private var hiddenPassword: String?
 
 	init(viewModel: WebDAVAuthenticationViewModel) {
 		self.viewModel = viewModel
@@ -42,6 +43,21 @@ class WebDAVAuthenticationViewController: UIViewController {
 		viewModel.saveButtonIsEnabled.sink { saveButtonIsEnabled in
 			doneButton.isEnabled = saveButtonIsEnabled
 		}.store(in: &cancellables)
+	}
+
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		if let hiddenPassword {
+			viewModel.password = hiddenPassword
+			self.hiddenPassword = nil
+		}
+	}
+
+	/// iOS offers to save whatever login the form holds when it goes away. A cancelled swipe brings the form back.
+	override func viewWillDisappear(_ animated: Bool) {
+		super.viewWillDisappear(animated)
+		hiddenPassword = viewModel.password
+		viewModel.password = ""
 	}
 
 	@objc func done() {

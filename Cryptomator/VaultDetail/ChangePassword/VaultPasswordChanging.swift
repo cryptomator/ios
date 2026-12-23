@@ -9,5 +9,7 @@
 import Foundation
 
 protocol VaultPasswordChanging {
+	func verifiedCurrentPassword(_ currentPassword: String)
+	func rejectedCurrentPassword()
 	func changedPassword()
 }

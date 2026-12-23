@@ -17,28 +17,28 @@ import Foundation
 final class VaultManagerMock: VaultManager, @unchecked Sendable {
 	// MARK: - createNewVault
 
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainThrowableError: Error?
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCallsCount = 0
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled: Bool {
-		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCallsCount > 0
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordThrowableError: Error?
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordCallsCount = 0
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordCalled: Bool {
+		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordCallsCount > 0
 	}
 
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReceivedArguments: (vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool)?
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReceivedInvocations: [(vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool)] = []
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReturnValue: String!
-	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainClosure: ((String, String, CloudPath, String, Bool) async throws -> String)?
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedArguments: (vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, vaultConfig: VaultConfig, password: String)?
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedInvocations: [(vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, vaultConfig: VaultConfig, password: String)] = []
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReturnValue: String!
+	var createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordClosure: ((String, String, CloudPath, VaultConfig, String) async throws -> String)?
 
-	func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, password: String, storePasswordInKeychain: Bool) async throws -> String {
-		if let error = createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainThrowableError {
+	func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, vaultConfig: VaultConfig, password: String) async throws -> String {
+		if let error = createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordThrowableError {
 			throw error
 		}
-		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCallsCount += 1
-		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReceivedArguments = (vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, password: password, storePasswordInKeychain: storePasswordInKeychain)
-		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReceivedInvocations.append((vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, password: password, storePasswordInKeychain: storePasswordInKeychain))
-		if let closure = createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainClosure {
-			return try await closure(vaultUID, delegateAccountUID, vaultPath, password, storePasswordInKeychain)
+		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordCallsCount += 1
+		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedArguments = (vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultConfig: vaultConfig, password: password)
+		createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedInvocations.append((vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultConfig: vaultConfig, password: password))
+		if let closure = createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordClosure {
+			return try await closure(vaultUID, delegateAccountUID, vaultPath, vaultConfig, password)
 		}
-		return createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReturnValue
+		return createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReturnValue
 	}
 
 	// MARK: - createFromExisting

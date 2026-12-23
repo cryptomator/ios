@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import Dependencies
 import UIKit
 import XCTest
 @testable import Cryptomator
@@ -19,24 +20,24 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 	private var viewModel: CreateNewVaultPasswordViewModel!
 	private var viewController: CreateNewVaultPasswordViewController!
 	private var coordinator: VaultCreatingCoordinatorStub!
+	private var passwordSaverMock: PasswordSaverMock!
 
 	override func setUp() async throws {
 		try await super.setUp()
 		vaultManagerMock = CryptomatorCommonCore.VaultManagerMock()
-		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReturnValue = "ad at assume"
+		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReturnValue = "ad at assume"
 		viewModel = CreateNewVaultPasswordViewModel(vaultPath: CloudPath("/Vault"), account: CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox), vaultUID: "12345", vaultManager: vaultManagerMock)
-		for section in viewModel.sections {
-			let passwordCellViewModel = try XCTUnwrap(section.elements.first as? TextFieldCellViewModel)
-			passwordCellViewModel.input.value = "TestPassword"
-		}
+		viewModel.newPasswordForm.passwordCellViewModel.input.value = "TestPassword"
+		viewModel.newPasswordForm.confirmationCellViewModel.input.value = "TestPassword"
 		coordinator = VaultCreatingCoordinatorStub()
-		viewController = CreateNewVaultPasswordViewController(viewModel: viewModel)
+		passwordSaverMock = PasswordSaverMock()
+		viewController = withDependencies {
+			$0.passwordSaver = passwordSaverMock
+		} operation: {
+			CreateNewVaultPasswordViewController(viewModel: viewModel)
+		}
 		viewController.coordinator = coordinator
-		// UIKit refuses to present the progress HUD and the alerts outside a window.
-		window = try UIWindow(windowScene: XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-		window.rootViewController = UINavigationController(rootViewController: viewController)
-		skipPresentationDelays(in: window)
-		window.makeKeyAndVisible()
+		window = try showInWindow(UINavigationController(rootViewController: viewController))
 	}
 
 	override func tearDown() async throws {
@@ -46,6 +47,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 		viewModel = nil
 		viewController = nil
 		coordinator = nil
+		passwordSaverMock = nil
 		try await super.tearDown()
 	}
 
@@ -56,13 +58,87 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 		XCTAssertEqual(["ad at assume"], coordinator.shownRecoveryKeys)
 	}
 
+	func testCreatedPasswordIsSavedUnderIDOfCreatedVaultBeforeRecoveryKeyIsShown() async throws {
+		passwordSaverMock.saveClosure = { [unowned self] in
+			XCTAssert(coordinator.shownRecoveryKeys.isEmpty)
+			XCTAssertEqual("TestPassword", viewModel.newPasswordForm.password)
+		}
+
+		viewController.createNewVault()
+
+		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
+		let createdVault = try XCTUnwrap(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedArguments)
+		XCTAssertEqual(["TestPassword"], passwordSaverMock.saveReceivedInvocations.map(\.password))
+		XCTAssertEqual([.password(vaultName: "Vault", vaultID: createdVault.vaultConfig.id)], passwordSaverMock.saveReceivedInvocations.map(\.entry))
+		XCTAssert(viewModel.newPasswordForm.password.isEmpty)
+	}
+
+	func testFailedSaveStillShowsRecoveryKey() async {
+		passwordSaverMock.saveThrowableError = CocoaError(.featureUnsupported)
+
+		viewController.createNewVault()
+
+		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
+	}
+
+	func testScreenTakesNoInputUntilSaveReturns() async throws {
+		let pendingSave = OneShotSignal<Void>()
+		passwordSaverMock.saveClosure = { try await pendingSave.value }
+
+		viewController.createNewVault()
+
+		try await waitUntil { !passwordSaverMock.saveReceivedInvocations.isEmpty }
+		let navigationController = try XCTUnwrap(viewController.navigationController)
+		XCTAssertFalse(navigationController.view.isUserInteractionEnabled)
+		XCTAssert(navigationController.isModalInPresentation)
+		XCTAssert(coordinator.shownRecoveryKeys.isEmpty)
+
+		pendingSave.fulfill(())
+		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
+		XCTAssert(navigationController.view.isUserInteractionEnabled)
+		XCTAssertFalse(navigationController.isModalInPresentation)
+	}
+
+	func testGeneratedPasswordStaysInFormAfterCreation() async {
+		viewModel.newPasswordForm.fillWithGeneratedPassword()
+
+		viewController.createNewVault()
+		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
+		leaveScreen()
+
+		XCTAssertEqual("generated", viewModel.newPasswordForm.password)
+		XCTAssertEqual("generated", viewModel.newPasswordForm.confirmation)
+	}
+
+	func testFormHoldsUserNameForGeneratedPassword() {
+		window.layoutIfNeeded()
+		let userNameField = viewModel.newPasswordForm.userNameField
+		XCTAssertIdentical(window, userNameField.window)
+		XCTAssertFalse(userNameField.isHidden)
+		XCTAssertFalse(userNameField.frame.isEmpty)
+	}
+
+	func testLeavingScreenEmptiesPasswords() {
+		window.layoutIfNeeded()
+		leaveScreen()
+
+		XCTAssert(viewModel.newPasswordForm.password.isEmpty)
+		XCTAssert(viewModel.newPasswordForm.confirmation.isEmpty)
+	}
+
 	func testFailedVaultCreationStaysOnPasswordScreen() async throws {
-		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainThrowableError = CloudProviderError.noInternetConnection
+		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordThrowableError = CloudProviderError.noInternetConnection
 
 		viewController.createNewVault()
 
 		try await waitUntil { viewController.presentedViewController is UIAlertController }
 		XCTAssert(coordinator.shownRecoveryKeys.isEmpty)
+		XCTAssert(passwordSaverMock.saveReceivedInvocations.isEmpty)
+	}
+
+	private func leaveScreen() {
+		viewController.navigationController?.setViewControllers([UIViewController()], animated: false)
+		window.layoutIfNeeded()
 	}
 }
 

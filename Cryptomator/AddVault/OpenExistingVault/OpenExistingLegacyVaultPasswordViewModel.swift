@@ -25,6 +25,10 @@ class OpenExistingLegacyVaultPasswordViewModel: SinglePasswordViewModel, OpenExi
 
 	let vaultUID: String
 
+	var passwordManagerEntry: PasswordManagerEntry {
+		return .password(vaultName: vaultName, vaultUID: vaultUID)
+	}
+
 	let downloadedMasterkeyFile: DownloadedMasterkeyFile
 
 	init(provider: CloudProvider, account: CloudProviderAccount, vault: VaultItem, vaultUID: String, downloadedMasterkeyFile: DownloadedMasterkeyFile) {

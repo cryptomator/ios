@@ -30,7 +30,8 @@ class ShowRecoveryKeyCoordinator: NSObject, Coordinator, UIAdaptivePresentationC
 	}
 
 	func showRecoveryKey(_ recoveryKey: String) {
-		let viewModel = RecoveryKeyViewModel(vaultName: vault.vaultName, recoveryKey: recoveryKey, doneButtonTitle: LocalizedString.getValue("common.button.done"), remindsToSave: false)
+		let passwordManagerEntry = PasswordManagerEntry.recoveryKey(vaultName: vault.vaultName, vaultUID: vault.vaultUID)
+		let viewModel = RecoveryKeyViewModel(vaultName: vault.vaultName, recoveryKey: recoveryKey, passwordManagerEntry: passwordManagerEntry, doneButtonTitle: LocalizedString.getValue("common.button.done"), remindsToSave: false)
 		let recoveryKeyViewController = RecoveryKeyViewController(viewModel: viewModel) { [weak self] in
 			self?.close()
 		}

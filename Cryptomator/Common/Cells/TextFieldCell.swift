@@ -57,15 +57,24 @@ class TextFieldCell: TableViewCell, UITextFieldDelegate {
 		NotificationCenter.default
 			.publisher(for: UITextField.textDidChangeNotification, object: textField)
 			.map { ($0.object as? UITextField)?.text ?? "" }
+			.handleEvents(receiveOutput: { viewModel.textDidChange(to: $0) })
 			.receive(on: RunLoop.main)
 			.assign(to: \.input.value, on: viewModel)
 			.store(in: &subscribers)
 		viewModel.input.$value.sink { [weak self] inputValue in
-			self?.textField.text = inputValue
+			// The value also changes in response to the field, and a field that iOS has just filled must not be written again.
+			if self?.textField.text != inputValue {
+				self?.textField.text = inputValue
+			}
 		}.store(in: &subscribers)
 	}
 
 	// MARK: - UITextFieldDelegate
+
+	func textField(_: UITextField, shouldChangeCharactersIn _: NSRange, replacementString string: String) -> Bool {
+		viewModel?.textWillBeInserted(string)
+		return true
+	}
 
 	func textFieldShouldReturn(_ textField: UITextField) -> Bool {
 		viewModel?.returnButtonPressed()

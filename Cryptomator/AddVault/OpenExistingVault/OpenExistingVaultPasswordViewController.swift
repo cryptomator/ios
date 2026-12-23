@@ -8,12 +8,14 @@
 
 import CryptomatorCommonCore
 import CryptomatorCryptoLib
+import Dependencies
 import UIKit
 
 class OpenExistingVaultPasswordViewController: SinglePasswordViewController {
 	weak var coordinator: (Coordinator & VaultInstalling)?
 
 	private let viewModel: OpenExistingVaultPasswordViewModelProtocol
+	@Dependency(\.passwordSaver) private var passwordSaver
 
 	init(viewModel: OpenExistingVaultPasswordViewModelProtocol) {
 		self.viewModel = viewModel
@@ -25,8 +27,10 @@ class OpenExistingVaultPasswordViewController: SinglePasswordViewController {
 		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.openExistingVault.progress"), presentingViewController: self)
 		Task {
 			do {
+				let password = viewModel.password
 				try await viewModel.addVault()
 				await hud.transformToSelfDismissingSuccess()
+				await offerToSavePassword(password, as: viewModel.passwordManagerEntry, in: view.window, with: passwordSaver)
 				coordinator?.showSuccessfullyAddedVault(withName: viewModel.vaultName, vaultUID: viewModel.vaultUID)
 			} catch {
 				await hud.dismiss(animated: true)
@@ -51,6 +55,7 @@ import SwiftUI
 
 private class OpenExistingVaultMasterkeyProcessingViewModelMock: SinglePasswordViewModel, OpenExistingVaultPasswordViewModelProtocol {
 	let vaultUID = ""
+	let passwordManagerEntry = PasswordManagerEntry.password(vaultName: "Work", vaultID: "3F2A")
 
 	override var passwordFooterHint: String {
 		"Enter password for \"\(vaultName)\""

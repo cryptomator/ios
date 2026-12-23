@@ -39,13 +39,19 @@ extension XCTest {
 
 @MainActor
 extension XCTestCase {
-	/// Speeds up the animations in `window` and lets a progress HUD disappear at once.
-	func skipPresentationDelays(in window: UIWindow) {
+	/// UIKit refuses to present a progress HUD or an alert outside a window. The returned window speeds up its animations, and progress HUDs have no minimum display time.
+	func showInWindow(_ rootViewController: UIViewController) throws -> UIWindow {
+		let window = try UIWindow(windowScene: XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+		window.rootViewController = rootViewController
 		window.layer.speed = 100
 		let minimumDisplayTime = ProgressHUD.minimumDisplayTime
 		ProgressHUD.minimumDisplayTime = 0
 		addTeardownBlock { @MainActor in
 			ProgressHUD.minimumDisplayTime = minimumDisplayTime
 		}
+		window.makeKeyAndVisible()
+		// Only the layout moves the view of a navigation controller's screen into the window.
+		window.layoutIfNeeded()
+		return window
 	}
 }

@@ -11,7 +11,7 @@ import CryptomatorCommonCore
 import CryptomatorCryptoLib
 import UIKit
 
-class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSection> {
+class ChangePasswordViewController: NewPasswordViewController<ChangePasswordSection> {
 	private let viewModel: ChangePasswordViewModelProtocol
 	private lazy var subscriber = Set<AnyCancellable>()
 	private lazy var changePasswordButton = UIBarButtonItem(title: LocalizedString.getValue("common.button.change"), style: .done, target: self, action: #selector(changePassword))
@@ -19,7 +19,7 @@ class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSe
 
 	init(viewModel: ChangePasswordViewModelProtocol) {
 		self.viewModel = viewModel
-		super.init(viewModel: viewModel)
+		super.init(viewModel: viewModel, newPasswordForm: viewModel.newPasswordForm)
 	}
 
 	override func viewDidLoad() {
@@ -32,7 +32,7 @@ class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSe
 
 	@objc func changePassword() {
 		do {
-			try viewModel.validatePasswords()
+			try viewModel.newPasswordForm.validate()
 		} catch {
 			coordinator?.handleError(error, for: self)
 			return
@@ -53,23 +53,16 @@ class ChangePasswordViewController: StaticUITableViewController<ChangePasswordSe
 		hud.showLoadingIndicator(text: LocalizedString.getValue("changePassword.progress"), presentingViewController: self)
 
 		do {
-			try await viewModel.changePassword()
-			await hud.transformToSelfDismissingSuccess()
+			try await usePassword(progressHUD: hud) {
+				try await viewModel.changePassword()
+			}
 			coordinator?.changedPassword()
 		} catch MasterkeyFileError.invalidPassphrase {
+			// Files can replace the cached masterkey file after the current password was verified.
 			await hud.dismiss(animated: true)
-			viewModel.showsIncorrectPasswordError = true
-			tableView.showIncorrectPasswordFooter()
-			viewModel.focusOldPassword()
+			coordinator?.rejectedCurrentPassword()
 		} catch {
 			await handleError(error, coordinator: coordinator, progressHUD: hud)
 		}
-	}
-
-	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-		guard ChangePasswordSection(rawValue: section) == .oldPassword else {
-			return nil
-		}
-		return tableView.dequeuePasswordFooterView(hint: "", showsIncorrectPasswordError: viewModel.showsIncorrectPasswordError)
 	}
 }

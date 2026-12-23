@@ -22,7 +22,7 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 	override func setUp() async throws {
 		try await super.setUp()
 		vaultManagerMock = CryptomatorCommonCore.VaultManagerMock()
-		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReturnValue = "ad at assume"
+		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReturnValue = "ad at assume"
 		viewModel = CreateNewVaultPasswordViewModel(vaultPath: vaultPath, account: account, vaultUID: vaultUID, vaultManager: vaultManagerMock)
 	}
 
@@ -33,101 +33,44 @@ class CreateNewVaultPasswordViewModelTests: XCTestCase {
 		setConfirmPassword(password)
 		let recoveryKey = try await viewModel.createNewVault()
 		XCTAssertEqual("ad at assume", recoveryKey)
-		XCTAssertEqual(1, vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCallsCount)
-		let createdVault = try XCTUnwrap(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainReceivedArguments)
+		XCTAssertEqual(1, vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordCallsCount)
+		let createdVault = try XCTUnwrap(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedArguments)
 		XCTAssertEqual(vaultUID, createdVault.vaultUID)
 		XCTAssertEqual("1", createdVault.delegateAccountUID)
 		XCTAssertEqual(vaultPath, createdVault.vaultPath)
 		XCTAssertEqual(password, createdVault.password)
-		XCTAssertFalse(createdVault.storePasswordInKeychain)
+	}
+
+	func testRetriedCreationKeepsVaultConfig() async throws {
+		setPassword("TestPassword")
+		setConfirmPassword("TestPassword")
+		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordClosure = { _, _, _, _, _ in throw CloudProviderError.noInternetConnection }
+		await XCTAssertThrowsAsyncError(try await viewModel.createNewVault())
+		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordClosure = nil
+		_ = try await viewModel.createNewVault()
+
+		let vaultIDs = vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedInvocations.map(\.vaultConfig.id)
+		XCTAssertEqual(2, vaultIDs.count)
+		XCTAssertEqual(1, Set(vaultIDs).count)
+		XCTAssertEqual(viewModel.newPasswordForm.entry, .password(vaultName: "Vault", vaultID: vaultIDs[0]))
 	}
 
 	func testCreateNewVaultWithEmptyPassword() async {
-		guard let passwordCellViewModel = viewModel.sections[0].elements.first as? TextFieldCellViewModel else {
-			XCTFail("No passwordCellViewModel")
-			return
-		}
-		XCTAssert(passwordCellViewModel.input.value.isEmpty)
+		XCTAssert(viewModel.newPasswordForm.password.isEmpty)
 		await XCTAssertThrowsAsyncError(try await viewModel.createNewVault()) { error in
-			guard case CreateNewVaultPasswordViewModelError.emptyPassword = error else {
+			guard case NewPasswordError.emptyPassword = error else {
 				XCTFail("Threw wrong error: \(error)")
 				return
 			}
 		}
-		XCTAssertFalse(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
-	}
-
-	// MARK: - validatePassword
-
-	func testValidatePassword() throws {
-		let password = "TestPassword"
-
-		setPassword(password)
-		setConfirmPassword(password)
-		try viewModel.validatePassword()
-	}
-
-	func testValidatePasswordWithEmptyConfirmingPassword() throws {
-		let password = "TestPassword"
-
-		setPassword(password)
-		guard let confirmPasswordCellViewModel = viewModel.sections[1].elements.first as? TextFieldCellViewModel else {
-			XCTFail("No confirmPasswordCellViewModel")
-			return
-		}
-		XCTAssert(confirmPasswordCellViewModel.input.value.isEmpty)
-		XCTAssertThrowsError(try viewModel.validatePassword()) { error in
-			guard case CreateNewVaultPasswordViewModelError.nonMatchingPasswords = error else {
-				XCTFail("Throws the wrong error: \(error)")
-				return
-			}
-			XCTAssertFalse(self.vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
-		}
-	}
-
-	func testCreateNewVaultWithNonMatchingNonEmptyPasswords() throws {
-		let password = "TestPassword"
-
-		setPassword(password)
-		setConfirmPassword("\(password)a")
-		XCTAssertThrowsError(try viewModel.validatePassword()) { error in
-			guard case CreateNewVaultPasswordViewModelError.nonMatchingPasswords = error else {
-				XCTFail("Throws the wrong error: \(error)")
-				return
-			}
-			XCTAssertFalse(self.vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
-		}
-	}
-
-	// MARK: Password Length
-
-	func testCreateNewVaultWithTooShortPassword() throws {
-		let password = "1234567"
-
-		setPassword(password)
-		setConfirmPassword(password)
-		XCTAssertThrowsError(try viewModel.validatePassword()) { error in
-			guard case CreateNewVaultPasswordViewModelError.tooShortPassword = error else {
-				XCTFail("Throws the wrong error: \(error)")
-				return
-			}
-			XCTAssertFalse(self.vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathPasswordStorePasswordInKeychainCalled)
-		}
+		XCTAssertFalse(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordCalled)
 	}
 
 	private func setPassword(_ password: String) {
-		guard let passwordCellViewModel = viewModel.sections[0].elements.first as? TextFieldCellViewModel else {
-			XCTFail("No passwordCellViewModel")
-			return
-		}
-		passwordCellViewModel.input.value = password
+		viewModel.newPasswordForm.passwordCellViewModel.input.value = password
 	}
 
 	private func setConfirmPassword(_ password: String) {
-		guard let confirmPasswordCellViewModel = viewModel.sections[1].elements.first as? TextFieldCellViewModel else {
-			XCTFail("No confirmPasswordCellViewModel")
-			return
-		}
-		confirmPasswordCellViewModel.input.value = password
+		viewModel.newPasswordForm.confirmationCellViewModel.input.value = password
 	}
 }

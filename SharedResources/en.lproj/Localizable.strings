@@ -256,12 +256,16 @@
 "recoveryKey.password.footer" = "Enter the password for \"%@\" to show its recovery key.";
 "recoveryKey.evaluatePolicy.reason" = "Show your recovery key";
 "recoveryKey.button.show" = "Show";
+"recoveryKey.button.save" = "Save in Password Manager";
 "recoveryKey.button.copy" = "Copy";
 "recoveryKey.button.copied" = "Copied";
 "recoveryKey.button.print" = "Print";
+"recoveryKey.saved.footer" = "The recovery key is in your password manager, unless you declined to save it.";
 "recoveryKey.copied.footer" = "The copied recovery key will be removed from the clipboard after 5 minutes.";
+"recoveryKey.saveFailed.alert.title" = "Recovery Key Not Saved";
+"recoveryKey.saveFailed.alert.message" = "The recovery key couldn't be saved in your password manager. Copy or print it instead.";
 "recoveryKey.saveReminder.alert.title" = "Recovery Key Saved?";
-"recoveryKey.saveReminder.alert.message" = "You haven't copied or printed your recovery key. If you forget your password, you can't regain access to your vault without it.";
+"recoveryKey.saveReminder.alert.message" = "You haven't saved, copied, or printed your recovery key. If you forget your password, you can't regain access to your vault without it.";
 "recoveryKey.saveReminder.alert.continue" = "Continue";
 "recoveryKey.error.keyNotVerified" = "Cryptomator couldn't verify that the recovery key belongs to this vault. The vault's files may be damaged or belong to another vault.";
 "recoveryKey.printout.heading" = "Cryptomator Recovery Key\n\"%@\"";
