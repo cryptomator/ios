@@ -227,8 +227,13 @@
 
 "recoveryKey.title" = "Clé de récupération";
 "recoveryKey.button.show" = "Montrer";
+"recoveryKey.button.save" = "Enregistrer dans le Gestionnaire de mots de passe";
 "recoveryKey.button.copy" = "Copier";
 "recoveryKey.button.print" = "Imprimer";
+"recoveryKey.saved.footer" = "La clé de récupération est dans votre gestionnaire de mots de passe, à moins que vous ayez refusé de l'enregistrer.";
+"recoveryKey.saveFailed.alert.title" = "Clé de récupération non sauvegardée";
+"recoveryKey.saveFailed.alert.message" = "La clé de récupération n'a pas pu être enregistrée dans votre gestionnaire de mots de passe. Copiez ou imprimez-la à la place.";
+"recoveryKey.saveReminder.alert.message" = "Vous n'avez pas enregistré, copié ou imprimé votre clé de récupération. Si vous oubliez votre mot de passe, vous ne pourrez pas récupérer l'accès à votre coffre sans lui.";
 "recoveryKey.saveReminder.alert.continue" = "Continuer";
 
 "settings.title" = "Paramètres";
