@@ -243,12 +243,16 @@
 "recoveryKey.password.footer" = "Voer het wachtwoord voor \"%@\" in om de herstelsleutel weer te geven.";
 "recoveryKey.evaluatePolicy.reason" = "Toon je herstelsleutel";
 "recoveryKey.button.show" = "Toon";
+"recoveryKey.button.save" = "Opslaan in Wachtwoordbeheerder";
 "recoveryKey.button.copy" = "Kopieer";
 "recoveryKey.button.copied" = "Gekopieerd";
 "recoveryKey.button.print" = "Afdrukken";
+"recoveryKey.saved.footer" = "De herstelsleutel staat in je wachtwoordmanager, tenzij je hebt geweigerd deze op te slaan.";
 "recoveryKey.copied.footer" = "De gekopieerde herstelsleutel wordt na 5 minuten uit het klembord verwijderd.";
+"recoveryKey.saveFailed.alert.title" = "Herstelsleutel niet opgeslagen";
+"recoveryKey.saveFailed.alert.message" = "De herstelsleutel kon niet worden opgeslagen in uw wachtwoordmanager. Kopieer of print deze in plaats daarvan.";
 "recoveryKey.saveReminder.alert.title" = "Herstelsleutel opgeslagen?";
-"recoveryKey.saveReminder.alert.message" = "Je hebt je herstelsleutel niet gekopieerd of uitgeprint. Als je je wachtwoord vergeet, kun je zonder dat wachtwoord geen toegang meer krijgen tot je kluis.";
+"recoveryKey.saveReminder.alert.message" = "Je hebt je herstelsleutel niet opgeslagen, gekopieerd of geprint. Als je je wachtwoord vergeet, kun je zonder dat wachtwoord geen toegang meer krijgen tot je kluis.";
 "recoveryKey.saveReminder.alert.continue" = "Doorgaan";
 "recoveryKey.error.keyNotVerified" = "Cryptomator kon niet verifiëren of de herstelsleutel tot deze kluis behoort. De bestanden van de kluis kunnen beschadigd zijn of tot een andere kluis behoren.";
 "recoveryKey.printout.heading" = "Cryptomator Herstelsleutel\n\"%@\"";
