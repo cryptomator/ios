@@ -1260,6 +1260,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 Ensures that the actual file is at the position specified by `URLForItemWithPersistentIdentifier:`.
 
 	 The file is immutable unless the full version of Cryptomator has been unlocked. Otherwise, it would still be possible to edit the file locally with a third-party app.
+
+	 A folder succeeds without anything being created there.
 	 */
 	public nonisolated func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
 		submit {
@@ -1270,8 +1272,17 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 					throw NSFileProviderError(.noSuchItem)
 				}
 				identifier = persistentIdentifier
+				let itemMetadata = try self.getCachedMetadata(for: identifier)
+				if itemMetadata.type == .folder {
+					if identifier != .rootContainer {
+						self.removeFromWorkingSetUnlessMarked(itemMetadata, with: identifier)
+					}
+					// Files lists the folder's contents instead, and an empty directory at the URL could pass for an empty folder in another app.
+					completionHandler(nil)
+					return
+				}
 				// Created before the run starts, so the download captures the cloud path and registers its dependencies ahead of anything submitted after it.
-				download = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownload(with: identifier, to: url)
+				download = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownload(of: itemMetadata, with: identifier, to: url)
 			} catch {
 				completionHandler(error)
 				return
@@ -1288,10 +1299,19 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				} catch is CancellationError {
 					completionHandler(CocoaError(.userCancelled))
 				} catch {
+					self.requestRelistOfParent(ofItemWith: identifier, ifRefusedWith: error)
 					completionHandler(error)
 				}
 			}
 		}
+	}
+
+	/// Files offers no way to authenticate when providing an item fails. If the cloud refuses the folder's listing too, Files offers it there. The refused check of a local file fails with `fileReadNoPermission`.
+	private func requestRelistOfParent(ofItemWith identifier: NSFileProviderItemIdentifier, ifRefusedWith error: Error) {
+		guard (error as? NSFileProviderError)?.code == .notAuthenticated || (error as? CocoaError)?.code == .fileReadNoPermission, let itemMetadata = try? getCachedMetadata(for: identifier) else {
+			return
+		}
+		notificator?.requestRelist(of: [convertIDToItemIdentifier(itemMetadata.parentID)])
 	}
 
 	func startProvidingItemWithLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
@@ -1350,13 +1370,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) async throws {
-		try await runDownload(createDownload(with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
+		try await runDownload(createDownload(of: getCachedMetadata(for: identifier), with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
 	}
 
 	private typealias Download = (workflow: Workflow<FileProviderItem>, taskRecord: DownloadTaskRecord)
 
-	private func createDownload(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
-		let itemMetadata = try getCachedMetadata(for: identifier)
+	private func createDownload(of itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
 		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
 		return (workflowFactory.createWorkflow(for: task, onEditKept: importDownloadedVersion), task.taskRecord)
 	}
@@ -1405,20 +1424,21 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/**
-	 Post-processing `startProvidingitem(at:)` calls.
+	 Post-processes a `startProvidingItem(at:)` call for a file.
 
 	 The file located at `url` is immutable unless the full version of Cryptomator has been unlocked. Otherwise, it would still be possible to edit the file locally with a third-party app.
-
-	 The `NSFileProviderItemIdentifier` associated with the URL, gets registered for removal from the working set, which is necessary because the Files app adds it to the working set when calling `startProvidingitem(at:)`.
-	 `NSFileProviderItemIdentifier` associated with an item, which should be in the working set (marked as favorite or has associated tag data), are excluded from the removal.
 	 */
 	func postProcessStartProvidingItem(at url: URL) throws {
 		try FileManager.default.setAttributes([.immutable: !fullVersionChecker.isFullVersion], ofItemAtPath: url.path)
 		guard let identifier = localURLProvider.persistentIdentifierForItem(at: url) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
-		let metadata = try getCachedMetadata(for: identifier)
-		if metadata.favoriteRank == nil, metadata.tagData == nil {
+		try removeFromWorkingSetUnlessMarked(getCachedMetadata(for: identifier), with: identifier)
+	}
+
+	/// Files adds an item to the working set when it calls `startProvidingItem(at:)`. An item that is marked as favorite or has tag data belongs there and stays.
+	private func removeFromWorkingSetUnlessMarked(_ itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier) {
+		if itemMetadata.favoriteRank == nil, itemMetadata.tagData == nil {
 			notificator?.removeItemFromWorkingSet(with: identifier)
 		}
 	}

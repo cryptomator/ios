@@ -16,6 +16,7 @@ import XCTest
 
 class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 	private let itemID: Int64 = 2
+	private let folderID: Int64 = 3
 	private let cloudPath = CloudPath("/File 1")
 	private lazy var itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 	private lazy var itemDirectory = tmpDirectory.appendingPathComponent("/\(itemID)")
@@ -82,6 +83,89 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.removeItemFromWorkingSetWithCalled)
 	}
 
+	// MARK: - Folders
+
+	func testStartProvidingItemWithFolderCreatesNothing() async throws {
+		let folderURL = try cacheFolder()
+		try await adapter.startProvidingItem(at: folderURL)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: folderURL.path))
+		assertItemRemovedFromWorkingSet(itemID: folderID)
+
+		try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+		try await adapter.startProvidingItem(at: folderURL)
+		XCTAssertNil(downloadTaskManagerMock.lastOnURLSessionTaskCreation, "Created a download")
+	}
+
+	func testStartProvidingItemWithRootContainerKeepsTheWorkingSet() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: true))
+		try await adapter.startProvidingItem(at: tmpDirectory.appendingPathComponent(NSFileProviderDomainIdentifier.test.rawValue))
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.removeItemFromWorkingSetWithCalled)
+	}
+
+	// MARK: - Refused Sign-In
+
+	func testRefusedDownloadRequestsRelistOfTheParent() async {
+		let provider = CloudProviderErrorMock()
+		provider.downloadFileResponse = { _, _ in throw CloudProviderError.unauthorized }
+		await assertStartProvidingItemFails(with: .notAuthenticated, adapter: createAdapter(provider: provider))
+		XCTAssertEqual([[.rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+	}
+
+	func testRefusedDownloadOfAnOutdatedFileRequestsRelistOfTheParent() async throws {
+		_ = try cacheFolder()
+		itemMetadata.parentID = folderID
+		metadataManagerMock.store(itemMetadata)
+		let localContent = Data("Outdated".utf8)
+		try localContent.write(to: url)
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { CloudItemMetadata(name: $0.lastPathComponent, cloudPath: $0, itemType: .file, lastModifiedDate: Date(timeIntervalSince1970: 10), size: 14) }
+		provider.downloadFileResponse = { _, _ in throw CloudProviderError.unauthorized }
+		await assertStartProvidingItemFails(with: .notAuthenticated, adapter: createAdapter(provider: provider))
+		XCTAssertEqual([[NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+		assertLocalFileKept(at: url, content: localContent)
+	}
+
+	func testRefusedCheckOfALocalFileRequestsRelistOfTheParent() async throws {
+		try Data("Local".utf8).write(to: url)
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { _ in throw CloudProviderError.unauthorized }
+		await XCTAssertThrowsAsyncError(try await createAdapter(provider: provider).startProvidingItem(at: url)) { error in
+			XCTAssertEqual(CocoaError(.fileReadNoPermission) as NSError, error as NSError)
+		}
+		XCTAssertEqual([[.rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+	}
+
+	func testDownloadOfAMissingFileRequestsNoRelist() async {
+		downloadTaskManagerMock.stubCloudPath = CloudPath("/Missing File")
+		await assertStartProvidingItemFails(with: .noSuchItem, adapter: adapter)
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+	}
+
+	func testRefusedDownloadOfAMeanwhileDeletedItemKeepsItsError() async throws {
+		let provider = CloudProviderErrorMock()
+		let metadataManagerMock = try XCTUnwrap(metadataManagerMock)
+		provider.downloadFileResponse = { [itemID] _, _ in
+			try metadataManagerMock.removeItemMetadata(with: itemID)
+			throw CloudProviderError.unauthorized
+		}
+		await assertStartProvidingItemFails(with: .notAuthenticated, adapter: createAdapter(provider: provider))
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+	}
+
+	// MARK: - Helpers
+
+	private func cacheFolder() throws -> URL {
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: folderID, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		return tmpDirectory.appendingPathComponent("\(folderID)/Folder")
+	}
+
+	private func assertStartProvidingItemFails(with code: NSFileProviderError.Code, adapter: FileProviderAdapter) async {
+		await XCTAssertThrowsAsyncError(try await adapter.startProvidingItem(at: url)) { error in
+			XCTAssertEqual(NSFileProviderError(code) as NSError, error as NSError)
+		}
+	}
+
 	func assertNewestVersionDownloaded(localURL: URL, cloudPath: CloudPath, itemID: Int64) {
 		XCTAssert(FileManager.default.fileExists(atPath: localURL.path))
 
@@ -99,7 +183,7 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(content, try? Data(contentsOf: localURL))
 	}
 
-	private func assertItemRemovedFromWorkingSet() {
+	private func assertItemRemovedFromWorkingSet(itemID: Int64 = 2) {
 		XCTAssertEqual(["\(NSFileProviderDomainIdentifier.test.rawValue):\(itemID)"], fileProviderItemUpdateDelegateMock.removeItemFromWorkingSetWithReceivedInvocations.map { $0.rawValue })
 	}
 
