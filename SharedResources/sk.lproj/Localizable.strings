@@ -248,12 +248,16 @@
 "recoveryKey.password.footer" = "Zadajte heslo pre „%@“, aby sa zobrazil jeho obnovovací kľúč.";
 "recoveryKey.evaluatePolicy.reason" = "Zobraziť kľúč na obnovenie";
 "recoveryKey.button.show" = "Zobraziť";
+"recoveryKey.button.save" = "Uložiť v Správcovi hesiel";
 "recoveryKey.button.copy" = "Kopírovať";
 "recoveryKey.button.copied" = "Skopírované";
 "recoveryKey.button.print" = "Tlač";
+"recoveryKey.saved.footer" = "Kľúč na obnovenie sa nachádza vo vašom správcovi hesiel, pokiaľ ste ho neodmietli uložiť.";
 "recoveryKey.copied.footer" = "Skopírovaný kľúč na obnovenie bude po 5 minútach odstránený zo schránky.";
+"recoveryKey.saveFailed.alert.title" = "Obnovovací kľúč nebol uložený";
+"recoveryKey.saveFailed.alert.message" = "Obnovovací kľúč sa nepodarilo uložiť do vášho správcu hesiel. Namiesto toho si ho skopírujte alebo vytlačte.";
 "recoveryKey.saveReminder.alert.title" = "Bol uložený kľúč na obnovenie?";
-"recoveryKey.saveReminder.alert.message" = "Neskopírovali ste ani nevytlačili svoj obnovovací kľúč. Ak zabudnete heslo, bez neho nebudete môcť znovu získať prístup k svojmu trezoru.";
+"recoveryKey.saveReminder.alert.message" = "Svoj obnovovací kľúč ste si neuložili, neskopírovali ani nevytlačili. Ak zabudnete heslo, bez neho nebudete môcť získať späť prístup k svojmu trezoru.";
 "recoveryKey.saveReminder.alert.continue" = "Pokračovať";
 "recoveryKey.error.keyNotVerified" = "Cryptomator nedokázal overiť, či obnovovací kľúč patrí tomuto trezoru. Súbory trezoru môžu byť poškodené alebo patria inému trezoru.";
 "recoveryKey.printout.heading" = "Obnovovací kľúč Cryptomator\n\"%@\"";
