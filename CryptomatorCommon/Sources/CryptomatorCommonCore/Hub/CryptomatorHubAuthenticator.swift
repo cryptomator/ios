@@ -371,7 +371,7 @@ public extension HubConfig {
 		if let apiBaseUrl {
 			return URL(string: apiBaseUrl)
 		}
-		guard let deviceResourceURL = URL(string: devicesResourceUrl) else {
+		guard let devicesResourceUrl, let deviceResourceURL = URL(string: devicesResourceUrl) else {
 			return nil
 		}
 		return deviceResourceURL.deletingLastPathComponent()
