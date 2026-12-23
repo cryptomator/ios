@@ -261,7 +261,6 @@
 "recoveryKey.button.print" = "Печать";
 "recoveryKey.copied.footer" = "Скопированный ключ восстановления будет удалён из буфера обмена через 5 минут.";
 "recoveryKey.saveReminder.alert.title" = "Ключ восстановления сохранён?";
-"recoveryKey.saveReminder.alert.message" = "Вы не скопировали или не распечатали ключ восстановления. Если вы забудете пароль, то не сможете восстановить доступ к хранилищу.";
 "recoveryKey.saveReminder.alert.continue" = "Далее";
 "recoveryKey.error.keyNotVerified" = "Не удалось проверить, принадлежит ли ключ восстановления этому хранилищу. Возможно, файлы хранилища повреждены или принадлежат другому хранилищу.";
 "recoveryKey.printout.heading" = "Ключ восстановления Cryptomator\n\"%@\"";
