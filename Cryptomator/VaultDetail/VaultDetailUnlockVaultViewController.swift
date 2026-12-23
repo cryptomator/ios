@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import UIKit
 
 class VaultDetailUnlockVaultViewController: SinglePasswordViewController {
@@ -30,13 +29,12 @@ class VaultDetailUnlockVaultViewController: SinglePasswordViewController {
 	}
 
 	override func confirm() {
-		do {
-			try viewModel.unlockVault()
-			coordinator?.verifiedVaultPassword()
-		} catch MasterkeyFileError.invalidPassphrase {
-			showIncorrectPasswordError()
-		} catch {
-			coordinator?.handleError(error, for: self)
+		Task {
+			await checkPassword(accountAccess: viewModel.accountAccess, coordinator: coordinator, operation: {
+				try await viewModel.unlockVault()
+			}, onSuccess: {
+				coordinator?.verifiedVaultPassword()
+			})
 		}
 	}
 }

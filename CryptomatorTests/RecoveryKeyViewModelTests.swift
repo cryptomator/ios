@@ -113,13 +113,18 @@ class RecoveryKeyViewModelTests: XCTestCase {
 		XCTAssertFalse(viewModel.needsSaveReminder)
 	}
 
+	func testFooterMentionsResetOnlyIfPossible() {
+		XCTAssertEqual(LocalizedString.getValue("recoveryKey.footer"), createViewModel(remindsToSave: false, canResetPassword: true, pasteboard: .general).footer)
+		XCTAssertEqual(LocalizedString.getValue("recoveryKey.footer.notResettable"), createViewModel(remindsToSave: false, canResetPassword: false, pasteboard: .general).footer)
+	}
+
 	private let entry = PasswordManagerEntry.recoveryKey(vaultName: "Vault", vaultID: "3F2A")
 
-	private func createViewModel(remindsToSave: Bool, pasteboard: UIPasteboard, printController: UIPrintInteractionController = .shared, passwordSaver: PasswordSaving = PasswordSaverMock()) -> RecoveryKeyViewModel {
+	private func createViewModel(remindsToSave: Bool, canResetPassword: Bool = true, pasteboard: UIPasteboard, printController: UIPrintInteractionController = .shared, passwordSaver: PasswordSaving = PasswordSaverMock()) -> RecoveryKeyViewModel {
 		return withDependencies {
 			$0.passwordSaver = passwordSaver
 		} operation: {
-			RecoveryKeyViewModel(vaultName: "Vault", recoveryKey: "ad at assume", passwordManagerEntry: entry, doneButtonTitle: "Next", remindsToSave: remindsToSave, pasteboard: pasteboard, printController: printController)
+			RecoveryKeyViewModel(vaultName: "Vault", recoveryKey: "ad at assume", passwordManagerEntry: entry, doneButtonTitle: "Next", remindsToSave: remindsToSave, canResetPassword: canResetPassword, pasteboard: pasteboard, printController: printController)
 		}
 	}
 }

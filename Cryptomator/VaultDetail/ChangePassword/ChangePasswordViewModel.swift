@@ -9,13 +9,20 @@
 import CocoaLumberjackSwift
 import Combine
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import Dependencies
 import FileProvider
 import Foundation
 
 protocol ChangePasswordViewModelProtocol: TableViewModel<ChangePasswordSection>, ReturnButtonSupport {
 	var newPasswordForm: NewPasswordForm { get }
+	var accountAccess: VaultAccountAccess { get }
 	func changePassword() async throws
+}
+
+enum ChangePasswordAuthorization {
+	case currentPassword(String)
+	case recoveryKey(Masterkey)
 }
 
 nonisolated enum ChangePasswordSection: Int {
@@ -25,7 +32,7 @@ nonisolated enum ChangePasswordSection: Int {
 
 class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePasswordViewModelProtocol {
 	override var title: String? {
-		return vaultAccount.vaultName
+		return vault.vaultName
 	}
 
 	var lastReturnButtonPressed: AnyPublisher<Void, Never> {
@@ -42,21 +49,23 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 	]
 
 	let newPasswordForm: NewPasswordForm
+	let accountAccess: VaultAccountAccess
 
-	private let vaultAccount: VaultAccount
+	private let vault: VaultInfo
 	private let domain: NSFileProviderDomain
-	private let currentPassword: String
+	private let authorization: ChangePasswordAuthorization
 	private let vaultManager: VaultManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 
 	private lazy var subscribers = Set<AnyCancellable>()
 
-	init(vaultAccount: VaultAccount, domain: NSFileProviderDomain, currentPassword: String, passwordManagerEntry: PasswordManagerEntry, vaultManager: VaultManager = VaultDBManager.shared) {
-		self.vaultAccount = vaultAccount
+	init(vault: VaultInfo, domain: NSFileProviderDomain, authorization: ChangePasswordAuthorization, passwordManagerEntry: PasswordManagerEntry, vaultManager: VaultManager = VaultDBManager.shared, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
+		self.vault = vault
 		self.domain = domain
-		self.currentPassword = currentPassword
+		self.authorization = authorization
 		self.newPasswordForm = NewPasswordForm(entry: passwordManagerEntry)
 		self.vaultManager = vaultManager
+		self.accountAccess = VaultAccountAccess(vault: vault, signInStatusManager: signInStatusManager)
 		super.init()
 	}
 
@@ -93,6 +102,13 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 	}
 
 	private func changePassphrase(newPassword: String) async throws {
-		try await vaultManager.changePassphrase(oldPassphrase: currentPassword, newPassphrase: newPassword, forVaultUID: vaultAccount.vaultUID)
+		try await accountAccess.perform {
+			switch authorization {
+			case let .currentPassword(currentPassword):
+				try await vaultManager.changePassphrase(oldPassphrase: currentPassword, newPassphrase: newPassword, forVaultUID: vault.vaultUID)
+			case let .recoveryKey(masterkey):
+				try await vaultManager.resetPassphrase(masterkey: masterkey, newPassphrase: newPassword, forVaultUID: vault.vaultUID)
+			}
+		}
 	}
 }

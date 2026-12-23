@@ -58,9 +58,11 @@ class ChangePasswordViewController: NewPasswordViewController<ChangePasswordSect
 			}
 			coordinator?.changedPassword()
 		} catch MasterkeyFileError.invalidPassphrase {
-			// Files can replace the cached masterkey file after the current password was verified.
+			// The current password may have been verified with an outdated cached masterkey file, or another device has changed it since.
 			await hud.dismiss(animated: true)
 			coordinator?.rejectedCurrentPassword()
+		} catch where error.isUnauthorizedError {
+			await presentDeniedAlert(of: viewModel.accountAccess, progressHUD: hud)
 		} catch {
 			await handleError(error, coordinator: coordinator, progressHUD: hud)
 		}

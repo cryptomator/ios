@@ -158,7 +158,7 @@ class RecoveryKeyViewControllerTests: XCTestCase {
 		let viewModel = withDependencies {
 			$0.passwordSaver = passwordSaver
 		} operation: {
-			RecoveryKeyViewModel(vaultName: "Vault", recoveryKey: "ad at assume", passwordManagerEntry: .recoveryKey(vaultName: "Vault", vaultID: "3F2A"), doneButtonTitle: "Next", remindsToSave: remindsToSave)
+			RecoveryKeyViewModel(vaultName: "Vault", recoveryKey: "ad at assume", passwordManagerEntry: .recoveryKey(vaultName: "Vault", vaultID: "3F2A"), doneButtonTitle: "Next", remindsToSave: remindsToSave, canResetPassword: true)
 		}
 		return RecoveryKeyViewController(viewModel: viewModel, onDone: onDone)
 	}

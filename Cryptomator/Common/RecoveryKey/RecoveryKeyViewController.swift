@@ -7,22 +7,13 @@
 //
 
 import CocoaLumberjackSwift
-import Combine
 import CryptomatorCommonCore
 import UIKit
 
 class RecoveryKeyViewController: UIViewController {
-	private let viewModel: RecoveryKeyViewModel
+	let viewModel: RecoveryKeyViewModel
 	private let onDone: () -> Void
-	private weak var coveredWindow: UIWindow?
-	private lazy var cover: UIView = {
-		let cover = UIView()
-		cover.backgroundColor = .cryptomatorBackground
-		cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-		return cover
-	}()
-
-	private lazy var subscribers = Set<AnyCancellable>()
+	private let windowCover = WindowCover()
 
 	init(viewModel: RecoveryKeyViewModel, onDone: @escaping () -> Void) {
 		self.viewModel = viewModel
@@ -44,42 +35,18 @@ class RecoveryKeyViewController: UIViewController {
 		embedSwiftUIView(RecoveryKeyView(viewModel: viewModel, onSave: { [weak self] in
 			self?.save()
 		}))
-		NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification).sink { [weak self] _ in
-			self?.coverWindow()
-		}.store(in: &subscribers)
-		NotificationCenter.default.publisher(for: UIScene.didActivateNotification).sink { [weak self] _ in
-			self?.uncoverWindow()
-		}.store(in: &subscribers)
 	}
 
 	override func viewIsAppearing(_ animated: Bool) {
 		super.viewIsAppearing(animated)
-		coveredWindow = view.window
-		// The scene may have left the foreground before this screen appeared.
-		if coveredWindow?.windowScene?.activationState != .foregroundActive {
-			coverWindow()
-		}
+		windowCover.screenIsAppearing(in: view.window)
 	}
 
 	override func viewDidDisappear(_ animated: Bool) {
 		super.viewDidDisappear(animated)
 		if presentedViewController == nil {
-			coveredWindow = nil
-			uncoverWindow()
+			windowCover.screenDidDisappear()
 		}
-	}
-
-	/// Keeps the key out of the app switcher. The whole window is covered, because the preview in the system's print sheet shows the key as well.
-	private func coverWindow() {
-		guard let coveredWindow else {
-			return
-		}
-		cover.frame = coveredWindow.bounds
-		coveredWindow.addSubview(cover)
-	}
-
-	private func uncoverWindow() {
-		cover.removeFromSuperview()
 	}
 
 	func save() {

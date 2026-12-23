@@ -11,19 +11,24 @@ import Foundation
 
 class CurrentPasswordViewModel: SinglePasswordViewModel {
 	override var title: String? {
-		return vaultAccount.vaultName
+		return vault.vaultName
 	}
 
-	private let vaultAccount: VaultAccount
-	private let vaultCache: VaultCache
+	let accountAccess: VaultAccountAccess
 
-	init(vaultAccount: VaultAccount, vaultCache: VaultCache = VaultDBCache()) {
-		self.vaultAccount = vaultAccount
-		self.vaultCache = vaultCache
+	private let vault: VaultInfo
+	private let vaultManager: VaultManager
+
+	init(vault: VaultInfo, vaultManager: VaultManager = VaultDBManager.shared, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
+		self.vault = vault
+		self.vaultManager = vaultManager
+		self.accountAccess = VaultAccountAccess(vault: vault, signInStatusManager: signInStatusManager)
 	}
 
-	func verifyPassword() throws {
-		try vaultCache.verifyPassword(password, forVaultUID: vaultAccount.vaultUID)
+	func verifyPassword(_ password: String) async throws {
+		try await accountAccess.perform {
+			try await vaultManager.verifyPassword(password, forVaultUID: vault.vaultUID)
+		}
 	}
 
 	override func getHeaderTitle(for _: Int) -> String? {

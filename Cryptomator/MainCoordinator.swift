@@ -21,6 +21,10 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	}()
 
 	private weak var lastVaultInfo: VaultInfo?
+	private var vaultDetailCoordinators: [VaultDetailCoordinator] {
+		return childCoordinators.compactMap { $0 as? VaultDetailCoordinator }
+	}
+
 	private var purchaseAlertChain: Task<Void, Never>?
 
 	func start() {
@@ -76,6 +80,7 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 		child.start()
 		child.removedVaultDelegate = self
 		rootViewController.showDetailViewController(detailNavigationController, sender: nil)
+		vaultDetailCoordinators.forEach(closeScreensWithSecrets)
 	}
 
 	/// Temporarily added for December 2026 Sale
@@ -106,6 +111,15 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	private func hideVaultDetail() {
 		rootViewController.showDetailViewController(EmptyDetailViewController(), sender: nil)
 	}
+
+	/**
+	 The screens that a vault's details lead to can hold its password or recovery key. The details themselves have to keep working, because the split view can show them again when it expands.
+
+	 If the details are being replaced, this has to run afterwards. Otherwise, the closed screens don't get `viewWillDisappear`, which empties the password form.
+	 */
+	private func closeScreensWithSecrets(of coordinator: VaultDetailCoordinator) {
+		coordinator.navigationController.popToRootViewController(animated: false)
+	}
 }
 
 extension MainCoordinator: RemoveVaultDelegate {
@@ -115,6 +129,7 @@ extension MainCoordinator: RemoveVaultDelegate {
 		} else if let navigationController = rootViewController.viewControllers.first as? UINavigationController {
 			navigationController.popToRootViewController(animated: true)
 		}
+		vaultDetailCoordinators.filter { $0.vaultInfo.vaultUID == vault.vaultUID }.forEach(closeScreensWithSecrets)
 		lastVaultInfo = nil
 	}
 }

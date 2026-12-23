@@ -252,7 +252,8 @@
 
 "recoveryKey.title" = "Recovery Key";
 "recoveryKey.description" = "The following recovery key can be used to restore access to \"%@\":";
-"recoveryKey.footer" = "Keep it somewhere very secure, e.g. in a password manager or printed on paper. If you forget your password, use this key in Cryptomator for desktop to set a new one.";
+"recoveryKey.footer" = "Keep it somewhere very secure, e.g. in a password manager or printed on paper. If you forget your password, you can use this key to set a new one.";
+"recoveryKey.footer.notResettable" = "Keep it somewhere very secure, e.g. in a password manager or printed on paper.";
 "recoveryKey.password.footer" = "Enter the password for \"%@\" to show its recovery key.";
 "recoveryKey.evaluatePolicy.reason" = "Show your recovery key";
 "recoveryKey.button.show" = "Show";
@@ -268,12 +269,17 @@
 "recoveryKey.saveReminder.alert.message" = "You haven't saved, copied, or printed your recovery key. If you forget your password, you can't regain access to your vault without it.";
 "recoveryKey.saveReminder.alert.continue" = "Continue";
 "recoveryKey.error.keyNotVerified" = "Cryptomator couldn't verify that the recovery key belongs to this vault. The vault's files may be damaged or belong to another vault.";
+"recoveryKey.error.unknownWord" = "\"%@\" isn't a recovery key word. Check the spelling.";
+"recoveryKey.error.invalid" = "This recovery key isn't valid. Check that all 44 words are there and in the right order.";
+"recoveryKey.error.wrongVault" = "This recovery key doesn't match this vault.";
 "recoveryKey.printout.heading" = "Cryptomator Recovery Key\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "Link This Folder";
 "relinkVault.detectedVault.text" = "Cryptomator detected the vault \"%@\".\nWould you like to link your vault to this folder?";
 "relinkVault.error.differentVault" = "The selected folder contains a different vault. If you want to use the vault in this folder, remove this vault from the vault list and add it again.";
 "relinkVault.progress" = "Linking…";
+
+"resetPassword.header.recoveryKey.title" = "Enter the recovery key.";
 
 "settings.title" = "Settings";
 "settings.aboutCryptomator" = "About Cryptomator";
@@ -403,6 +409,7 @@
 "vaultDetail.button.relinkVault" = "Locate Vault Folder";
 "vaultDetail.button.removeVault" = "Remove from Vault List";
 "vaultDetail.button.renameVault" = "Rename";
+"vaultDetail.button.resetPassword" = "Reset Password";
 "vaultDetail.button.shareVault" = "Share Vault";
 "vaultDetail.button.signInAgain" = "Sign In Again";
 "vaultDetail.button.showRecoveryKey" = "Show Recovery Key";
@@ -448,6 +455,7 @@
 
 "vaultManager.error.vaultFolderNotFound" = "The vault folder could not be found. It may have been moved or renamed. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
 "vaultManager.error.hubVaultFolderNotFound" = "The vault folder could not be found. It may have been moved or renamed. Open Cryptomator, remove the vault from the vault list, and add it again from its new location.";
+"vaultManager.error.filesMismatch" = "The password can't be changed, because the vault's files don't belong together. They may be damaged or belong to another vault.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Vault configuration is unsupported. Please make sure that you are running the latest version of Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault version %ld is unsupported. This vault has been created with an older or newer version of Cryptomator.";

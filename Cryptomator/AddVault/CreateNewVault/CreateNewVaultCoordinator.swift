@@ -162,7 +162,7 @@ private class AuthenticatedCreateNewVaultCoordinator: FolderChoosing, VaultCreat
 
 	func showRecoveryKey(_ recoveryKey: String, forVaultWithName name: String, vaultUID: String) {
 		let passwordManagerEntry = PasswordManagerEntry.recoveryKey(vaultName: name, vaultUID: vaultUID)
-		let viewModel = RecoveryKeyViewModel(vaultName: name, recoveryKey: recoveryKey, passwordManagerEntry: passwordManagerEntry, doneButtonTitle: LocalizedString.getValue("common.button.next"), remindsToSave: true)
+		let viewModel = RecoveryKeyViewModel(vaultName: name, recoveryKey: recoveryKey, passwordManagerEntry: passwordManagerEntry, doneButtonTitle: LocalizedString.getValue("common.button.next"), remindsToSave: true, canResetPassword: true)
 		let recoveryKeyViewController = RecoveryKeyViewController(viewModel: viewModel) { [weak self] in
 			self?.showSuccessfullyAddedVault(withName: name, vaultUID: vaultUID)
 		}

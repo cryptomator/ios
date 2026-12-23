@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import UIKit
 
 class CurrentPasswordViewController: SinglePasswordViewController {
@@ -21,14 +20,13 @@ class CurrentPasswordViewController: SinglePasswordViewController {
 	}
 
 	override func confirm() {
-		do {
-			try viewModel.verifyPassword()
-			hideIncorrectPasswordError()
-			coordinator?.verifiedCurrentPassword(viewModel.password)
-		} catch MasterkeyFileError.invalidPassphrase {
-			showIncorrectPasswordError()
-		} catch {
-			coordinator?.handleError(error, for: self)
+		let password = viewModel.password
+		Task {
+			await checkPassword(accountAccess: viewModel.accountAccess, coordinator: coordinator, operation: {
+				try await viewModel.verifyPassword(password)
+			}, onSuccess: {
+				coordinator?.verifiedCurrentPassword(password)
+			})
 		}
 	}
 }

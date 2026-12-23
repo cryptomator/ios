@@ -69,6 +69,7 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssertFalse(offeredActions.contains("showMoveVault"))
 			XCTAssertFalse(offeredActions.contains("shareVault"))
 			XCTAssertFalse(offeredActions.contains("showRecoveryKey"))
+			XCTAssertFalse(offeredActions.contains("showResetPassword"))
 		}
 	}
 
@@ -82,6 +83,7 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssert(offeredActions.contains("shareVault"))
 			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
 			XCTAssert(offeredActions.contains("showRecoveryKey"))
+			XCTAssertFalse(offeredActions.contains("showResetPassword"))
 		}
 	}
 
@@ -94,6 +96,7 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssert(offeredActions.contains("showMoveVault"))
 			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
 			XCTAssert(offeredActions.contains("showRecoveryKey"))
+			XCTAssertFalse(offeredActions.contains("showResetPassword"))
 		}
 	}
 
@@ -109,6 +112,7 @@ class VaultDetailViewModelTests: XCTestCase {
 			XCTAssert(offeredActions.contains("shareVault"))
 			XCTAssert(offeredActions.contains("showChangeVaultPassword"))
 			XCTAssert(offeredActions.contains("showRecoveryKey"))
+			XCTAssert(offeredActions.contains("showResetPassword"))
 		}
 	}
 
@@ -372,16 +376,20 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
-	func testLocalVaultWithoutFolderAccessOffersNoChangePassword() throws {
+	func testLocalVaultWithoutFolderAccessOffersNoChangeOrResetPassword() throws {
 		vaultInfo = try createVaultInfo(cloudProviderType: .localFileSystem(type: .custom))
 		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
 		vaultInfo.relinkNeed.value = .folderAccessLost
 		try withTestDatabase {
-			XCTAssertFalse(allActions(createViewModel()).contains("showChangeVaultPassword"))
+			let offeredActions = allActions(createViewModel())
+			XCTAssertFalse(offeredActions.contains("showChangeVaultPassword"))
+			XCTAssertFalse(offeredActions.contains("showResetPassword"))
 		}
 		vaultInfo.relinkNeed.value = .folderNotFound
 		try withTestDatabase {
-			XCTAssert(allActions(createViewModel()).contains("showChangeVaultPassword"))
+			let offeredActions = allActions(createViewModel())
+			XCTAssert(offeredActions.contains("showChangeVaultPassword"))
+			XCTAssert(offeredActions.contains("showResetPassword"))
 		}
 	}
 

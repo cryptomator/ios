@@ -20,6 +20,14 @@ public protocol CloudProviderUpdating {
 	func providerShouldUpdate(with accountUID: String)
 }
 
+extension CloudProviderManager where Self: CloudProviderUpdating {
+	/// A provider that has read a file before can keep downloading that version after another device has replaced the file.
+	func getUpdatedProvider(with accountUID: String) throws -> CloudProvider {
+		providerShouldUpdate(with: accountUID)
+		return try LocalizedCloudProviderDecorator(delegate: getProvider(with: accountUID))
+	}
+}
+
 struct CachedProvider {
 	let accountUID: String
 	let provider: CloudProvider

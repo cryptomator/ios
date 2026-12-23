@@ -15,6 +15,7 @@ class RecoveryKeyViewModel: ObservableObject {
 	let recoveryKey: String
 	let doneButtonTitle: String
 	let remindsToSave: Bool
+	let footer: String
 	let canPrint = UIPrintInteractionController.isPrintingAvailable
 	var description: String {
 		return String(format: LocalizedString.getValue("recoveryKey.description"), vaultName)
@@ -37,12 +38,13 @@ class RecoveryKeyViewModel: ObservableObject {
 	private var isPrinted = false
 	@Dependency(\.passwordSaver) private var passwordSaver
 
-	init(vaultName: String, recoveryKey: String, passwordManagerEntry: PasswordManagerEntry, doneButtonTitle: String, remindsToSave: Bool, pasteboard: UIPasteboard = .general, printController: UIPrintInteractionController = .shared) {
+	init(vaultName: String, recoveryKey: String, passwordManagerEntry: PasswordManagerEntry, doneButtonTitle: String, remindsToSave: Bool, canResetPassword: Bool, pasteboard: UIPasteboard = .general, printController: UIPrintInteractionController = .shared) {
 		self.vaultName = vaultName
 		self.recoveryKey = recoveryKey
 		self.passwordManagerEntry = passwordManagerEntry
 		self.doneButtonTitle = doneButtonTitle
 		self.remindsToSave = remindsToSave
+		self.footer = LocalizedString.getValue(canResetPassword ? "recoveryKey.footer" : "recoveryKey.footer.notResettable")
 		self.pasteboard = pasteboard
 		self.printController = printController
 	}

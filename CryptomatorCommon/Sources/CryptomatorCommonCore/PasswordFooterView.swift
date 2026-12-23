@@ -14,9 +14,9 @@ final class PasswordFooterView: UITableViewHeaderFooterView {
 	static let incorrectPasswordText = LocalizedString.getValue("unlockVault.error.incorrectPassword")
 
 	private var hint = ""
-	private var showsIncorrectPasswordError = false
+	private var errorText: String?
 	private var text: String {
-		return showsIncorrectPasswordError ? PasswordFooterView.incorrectPasswordText : hint
+		return errorText ?? hint
 	}
 
 	override init(reuseIdentifier: String?) {
@@ -31,15 +31,15 @@ final class PasswordFooterView: UITableViewHeaderFooterView {
 		fatalError("init(coder:) has not been implemented")
 	}
 
-	func configure(hint: String, showsIncorrectPasswordError: Bool) {
+	func configure(hint: String, errorText: String?) {
 		self.hint = hint
-		self.showsIncorrectPasswordError = showsIncorrectPasswordError
+		self.errorText = errorText
 		accessibilityLabel = text
 		applyConfiguration(for: configurationState)
 	}
 
-	func setShowsIncorrectPasswordError(_ showsIncorrectPasswordError: Bool) {
-		configure(hint: hint, showsIncorrectPasswordError: showsIncorrectPasswordError)
+	func setErrorText(_ errorText: String?) {
+		configure(hint: hint, errorText: errorText)
 	}
 
 	override func updateConfiguration(using state: UIViewConfigurationState) {
@@ -55,7 +55,7 @@ final class PasswordFooterView: UITableViewHeaderFooterView {
 		}
 		configuration = configuration.updated(for: state)
 		configuration.text = text
-		if showsIncorrectPasswordError {
+		if errorText != nil {
 			configuration.textProperties.color = .systemRed
 		}
 		contentConfiguration = configuration
@@ -64,27 +64,33 @@ final class PasswordFooterView: UITableViewHeaderFooterView {
 
 public extension UITableView {
 	func dequeuePasswordFooterView(hint: String, showsIncorrectPasswordError: Bool) -> UITableViewHeaderFooterView {
+		return dequeuePasswordFooterView(hint: hint, errorText: showsIncorrectPasswordError ? PasswordFooterView.incorrectPasswordText : nil)
+	}
+
+	func dequeuePasswordFooterView(hint: String, errorText: String?) -> UITableViewHeaderFooterView {
 		let footerView = dequeueReusableHeaderFooterView(withIdentifier: PasswordFooterView.reuseIdentifier) as? PasswordFooterView ?? PasswordFooterView(reuseIdentifier: PasswordFooterView.reuseIdentifier)
-		footerView.configure(hint: hint, showsIncorrectPasswordError: showsIncorrectPasswordError)
+		footerView.configure(hint: hint, errorText: errorText)
 		return footerView
 	}
 
 	func showIncorrectPasswordFooter() {
-		updatePasswordFooter(showsIncorrectPasswordError: true)
-		UIAccessibility.post(notification: .announcement, argument: PasswordFooterView.incorrectPasswordText)
+		updatePasswordFooter(errorText: PasswordFooterView.incorrectPasswordText)
 	}
 
 	func hideIncorrectPasswordFooter() {
-		updatePasswordFooter(showsIncorrectPasswordError: false)
+		updatePasswordFooter(errorText: nil)
 	}
 
 	/// Updates the visible password footer in place, because reloading the section would recreate its cells and dismiss the keyboard.
-	private func updatePasswordFooter(showsIncorrectPasswordError: Bool) {
+	func updatePasswordFooter(errorText: String?) {
 		for section in 0 ..< numberOfSections {
-			(footerView(forSection: section) as? PasswordFooterView)?.setShowsIncorrectPasswordError(showsIncorrectPasswordError)
+			(footerView(forSection: section) as? PasswordFooterView)?.setErrorText(errorText)
 		}
 		UIView.performWithoutAnimation {
 			performBatchUpdates(nil)
+		}
+		if let errorText {
+			UIAccessibility.post(notification: .announcement, argument: errorText)
 		}
 	}
 }

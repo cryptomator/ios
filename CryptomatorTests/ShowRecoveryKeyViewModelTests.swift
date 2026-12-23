@@ -59,7 +59,7 @@ class ShowRecoveryKeyViewModelTests: XCTestCase {
 	/// Signing in again mints a new account for S3 and WebDAV, so the alert must not ask for it.
 	func testAccountAccessDeniedAlertNamesRecoveryPerProvider() {
 		for (cloudProviderType, titleKey, messageKey) in [(CloudProviderType.dropbox, "cloudProvider.error.unauthorized.reauth.title", "cloudProvider.error.unauthorized.reauth.message"), (.s3(type: .custom), "vaultList.cell.accountAccessDenied", "vaultDetail.signIn.editAccount.footer"), (.webDAV(type: .custom), "vaultList.cell.accountAccessDenied", "vaultDetail.signIn.editAccount.footer")] {
-			let alert = createViewModel(cloudProviderType: cloudProviderType).accountAccessDeniedAlert
+			let alert = createViewModel(cloudProviderType: cloudProviderType).accountAccess.deniedAlert
 			XCTAssertEqual(LocalizedString.getValue(titleKey), alert.title, "\(cloudProviderType)")
 			XCTAssertEqual(String(format: LocalizedString.getValue(messageKey), cloudProviderType.localizedString()), alert.message, "\(cloudProviderType)")
 		}

@@ -58,6 +58,17 @@ class RecoveryKeyLoaderTests: XCTestCase {
 		assertCacheIsUntouched()
 	}
 
+	func testLoadRecoveryKeyWithProviderThatStillServesReplacedMasterkeyFile() async throws {
+		let staleProviderMock = CloudProviderMock()
+		staleProviderMock.filesToDownload[masterkeyPath.path] = try createMasterkeyFile(password: "old")
+		try uploadMasterkeyFile(createMasterkeyFile(password: "new"))
+		loader = RecoveryKeyLoader(vaultCache: vaultCacheMock, vaultAccountManager: vaultAccountManager, providerManager: StaleCloudProviderManagerMock(staleProvider: staleProviderMock, provider: cloudProviderMock, accountManager: providerAccountManager))
+
+		let recoveryKey = try await loader.loadRecoveryKey(forVaultUID: vaultUID, password: "new")
+
+		XCTAssertEqual(expectedRecoveryKey, recoveryKey)
+	}
+
 	/// The desktop app always writes version 999 when it resets a password with the recovery key.
 	func testLoadRecoveryKeyWithPasswordAndVersionChangedOnAnotherDevice() async throws {
 		vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = try createCachedVault(masterkeyFileData: createMasterkeyFile(password: "old", vaultVersion: 7))
@@ -160,7 +171,9 @@ class RecoveryKeyLoaderTests: XCTestCase {
 	}
 
 	func testLoadRecoveryKeyWithMissingCredential() async {
-		loader = RecoveryKeyLoader(vaultCache: vaultCacheMock, vaultAccountManager: vaultAccountManager, providerManager: CredentialMissingProviderManager(provider: cloudProviderMock, accountManager: providerAccountManager))
+		let providerManagerMock = CloudProviderManagerMock(provider: cloudProviderMock, accountManager: providerAccountManager)
+		providerManagerMock.getProviderError = CloudProviderAccountError.credentialMissing
+		loader = RecoveryKeyLoader(vaultCache: vaultCacheMock, vaultAccountManager: vaultAccountManager, providerManager: providerManagerMock)
 		await XCTAssertThrowsAsyncError(try await loader.loadRecoveryKey(forVaultUID: vaultUID, password: "new")) { error in
 			XCTAssert(error.isCredentialMissingError)
 		}
@@ -213,12 +226,5 @@ class RecoveryKeyLoaderTests: XCTestCase {
 
 	private func createCachedVault(masterkeyFileData: Data, vaultConfigToken: Data? = nil) -> CachedVault {
 		return CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
-	}
-}
-
-/// @unchecked Sendable: test double, never touched concurrently
-private final class CredentialMissingProviderManager: CloudProviderManagerMock, @unchecked Sendable {
-	override func getProvider(with accountUID: String) throws -> CloudProvider {
-		throw CloudProviderAccountError.credentialMissing
 	}
 }

@@ -47,6 +47,7 @@ enum VaultDetailButtonAction {
 	case showMoveVault
 	case showChangeVaultPassword
 	case showRecoveryKey
+	case showResetPassword
 	case showKeepUnlockedScreen(currentKeepUnlockedDuration: Bindable<KeepUnlockedDuration>)
 	case shareVault
 }
@@ -136,7 +137,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 				moveVaultCellViewModel
 			],
 			.changeVaultPasswordSection: [ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showChangeVaultPassword, title: LocalizedString.getValue("vaultDetail.button.changeVaultPassword"))],
-			.recoveryKeySection: [ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showRecoveryKey, title: LocalizedString.getValue("vaultDetail.button.showRecoveryKey"))],
+			.recoveryKeySection: makeRecoveryKeySectionCells(),
 			.removeVaultSection: [ButtonCellViewModel<VaultDetailButtonAction>(action: .removeVault, title: LocalizedString.getValue("vaultDetail.button.removeVault"), titleTextColor: .systemRed)]
 		]
 	}
@@ -156,6 +157,19 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			cells.append(getSwitchCellViewModel(biometryTypeName: biometryTypeName))
 		}
 		return cells
+	}
+
+	private func makeRecoveryKeySectionCells() -> [BindableTableViewCellViewModel] {
+		var cells: [BindableTableViewCellViewModel] = [ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showRecoveryKey, title: LocalizedString.getValue("vaultDetail.button.showRecoveryKey"))]
+		if canReplaceMasterkeyFile {
+			cells.append(ButtonCellViewModel.createDisclosureButton(action: VaultDetailButtonAction.showResetPassword, title: LocalizedString.getValue("vaultDetail.button.resetPassword")))
+		}
+		return cells
+	}
+
+	/// A vault without folder access can't reach its masterkey file.
+	private var canReplaceMasterkeyFile: Bool {
+		return vaultInfo.vaultConfigType == .masterkeyFile && vaultInfo.relinkNeed.value != .folderAccessLost
 	}
 
 	/// The extension runs the check only for an unlocked vault, so it's offered only while the vault is unlocked.
@@ -474,12 +488,10 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		if vaultIsEligibleToMove() {
 			sections.append(.moveVaultSection)
 		}
-		let vaultConfigType = vaultInfo.vaultConfigType
-		// Changing the password rewrites the masterkey file, which a vault without folder access can't reach.
-		if vaultConfigType == .masterkeyFile, vaultInfo.relinkNeed.value != .folderAccessLost {
+		if canReplaceMasterkeyFile {
 			sections.append(.changeVaultPasswordSection)
 		}
-		if vaultConfigType != .hub {
+		if vaultInfo.vaultConfigType != .hub {
 			sections.append(.recoveryKeySection)
 		}
 		sections.append(.removeVaultSection)

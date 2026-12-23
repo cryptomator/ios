@@ -24,7 +24,7 @@ struct RecoveryKeyView: View {
 					.textCase(nil)
 					.padding(.top)
 			} footer: {
-				Text(LocalizedString.getValue("recoveryKey.footer"))
+				Text(viewModel.footer)
 			}
 			SwiftUI.Section {
 				Button(LocalizedString.getValue("recoveryKey.button.save"), action: onSave)
@@ -52,6 +52,6 @@ struct RecoveryKeyView: View {
 
 struct RecoveryKeyView_Previews: PreviewProvider {
 	static var previews: some View {
-		RecoveryKeyView(viewModel: RecoveryKeyViewModel(vaultName: "Work", recoveryKey: "pathway lift abuse plenty export texture gentleman landscape beyond ceiling around leaf", passwordManagerEntry: .recoveryKey(vaultName: "Work", vaultID: "3F2A"), doneButtonTitle: "Done", remindsToSave: false), onSave: {})
+		RecoveryKeyView(viewModel: RecoveryKeyViewModel(vaultName: "Work", recoveryKey: "pathway lift abuse plenty export texture gentleman landscape beyond ceiling around leaf", passwordManagerEntry: .recoveryKey(vaultName: "Work", vaultID: "3F2A"), doneButtonTitle: "Done", remindsToSave: false, canResetPassword: true), onSave: {})
 	}
 }

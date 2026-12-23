@@ -7,7 +7,9 @@
 //
 
 import Combine
+import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
+import CryptomatorFileProvider
 import Dependencies
 import UIKit
 import XCTest
@@ -25,7 +27,7 @@ class ChangePasswordViewControllerTests: XCTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
-		viewModel = ChangePasswordViewModelStub(passwordManagerEntry: entry)
+		viewModel = ChangePasswordViewModelStub(vault: createDropboxVault(), passwordManagerEntry: entry)
 		enterNewPassword()
 		coordinator = VaultPasswordChangingCoordinatorStub()
 		passwordSaverMock = PasswordSaverMock()
@@ -121,6 +123,43 @@ class ChangePasswordViewControllerTests: XCTestCase {
 		try await waitUntil { coordinator.rejectedCurrentPasswordCallsCount == 1 }
 		XCTAssertNil(viewController.presentedViewController)
 		XCTAssert(passwordSaverMock.saveReceivedInvocations.isEmpty)
+	}
+
+	func testRefusedLoginAsksToSignInAgainAndStaysOnScreen() async throws {
+		let vaultManagerMock = VaultManagerMock()
+		vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDThrowableError = CloudProviderError.unauthorized
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		replaceScreenWithProductionViewModel(authorization: .currentPassword("PW"), vaultManager: vaultManagerMock, signInStatusManager: signInStatusManagerMock)
+
+		try await assertSignInIsRequested(for: createDropboxVault(), by: viewController, signInStatusManagerMock: signInStatusManagerMock) {
+			try await changePassword()
+		}
+
+		XCTAssert(passwordSaverMock.saveReceivedInvocations.isEmpty)
+		XCTAssertEqual(0, coordinator.changedPasswordCallsCount)
+	}
+
+	func testResetPasswordIsOffered() async throws {
+		let vaultManagerMock = VaultManagerMock()
+		try replaceScreenWithProductionViewModel(authorization: .recoveryKey(Masterkey.createNew()), vaultManager: vaultManagerMock)
+
+		try await changePassword()
+
+		try await waitUntil { coordinator.changedPasswordCallsCount == 1 }
+		XCTAssertEqual("NewPassword", vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDReceivedArguments?.newPassphrase)
+		XCTAssertEqual(["NewPassword"], passwordSaverMock.saveReceivedInvocations.map(\.password))
+	}
+
+	func testFailedResetOffersNothing() async throws {
+		let vaultManagerMock = VaultManagerMock()
+		vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDThrowableError = RecoveryKeyError.wrongVault
+		try replaceScreenWithProductionViewModel(authorization: .recoveryKey(Masterkey.createNew()), vaultManager: vaultManagerMock)
+
+		try await changePassword()
+
+		try await waitUntil { (viewController.presentedViewController as? UIAlertController)?.message == RecoveryKeyError.wrongVault.errorDescription }
+		XCTAssert(passwordSaverMock.saveReceivedInvocations.isEmpty)
+		XCTAssertEqual(0, coordinator.changedPasswordCallsCount)
 	}
 
 	func testGeneratedPasswordStaysInFormAfterChange() async throws {
@@ -228,8 +267,35 @@ class ChangePasswordViewControllerTests: XCTestCase {
 	}
 
 	private func enterNewPassword() {
-		viewModel.newPasswordForm.passwordCellViewModel.input.value = "NewPassword"
-		viewModel.newPasswordForm.confirmationCellViewModel.input.value = "NewPassword"
+		enterNewPassword(in: viewModel.newPasswordForm)
+	}
+
+	private func enterNewPassword(in newPasswordForm: NewPasswordForm) {
+		newPasswordForm.passwordCellViewModel.input.value = "NewPassword"
+		newPasswordForm.confirmationCellViewModel.input.value = "NewPassword"
+	}
+
+	private func replaceScreenWithProductionViewModel(authorization: ChangePasswordAuthorization, vaultManager: VaultManager, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusManagerMock()) {
+		let maintenanceHelperMock = MaintenanceModeHelperMock()
+		maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(nil) }
+		maintenanceHelperMock.disableMaintenanceModeReplyClosure = { $0(nil) }
+		let vaultLockingMock = VaultLockingMock()
+		let fileProviderConnectorMock = CryptomatorCommonCore.FileProviderConnectorMock()
+		fileProviderConnectorMock.getXPCServiceNameDomainClosure = { serviceName, _ in
+			return serviceName == .maintenanceModeHelper ? maintenanceHelperMock as Any : vaultLockingMock
+		}
+		let vault = createDropboxVault()
+		withDependencies {
+			$0.passwordSaver = passwordSaverMock
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			let viewModel = ChangePasswordViewModel(vault: vault, domain: NSFileProviderDomain(vaultUID: vault.vaultUID, displayName: vault.vaultName), authorization: authorization, passwordManagerEntry: entry, vaultManager: vaultManager, signInStatusManager: signInStatusManager)
+			viewController = ChangePasswordViewController(viewModel: viewModel)
+			viewController.coordinator = coordinator
+			window.rootViewController = UINavigationController(rootViewController: viewController)
+			window.layoutIfNeeded()
+			enterNewPassword(in: viewModel.newPasswordForm)
+		}
 	}
 
 	private func changePassword() async throws {
@@ -261,10 +327,12 @@ extension NewPasswordForm {
 private class ChangePasswordViewModelStub: TableViewModel<ChangePasswordSection>, ChangePasswordViewModelProtocol {
 	let lastReturnButtonPressed = Empty<Void, Never>().eraseToAnyPublisher()
 	let newPasswordForm: NewPasswordForm
+	let accountAccess: VaultAccountAccess
 	var changePasswordClosure: (() async throws -> Void)?
 
-	init(passwordManagerEntry: PasswordManagerEntry) {
+	init(vault: VaultInfo, passwordManagerEntry: PasswordManagerEntry) {
 		self.newPasswordForm = NewPasswordForm(entry: passwordManagerEntry)
+		self.accountAccess = VaultAccountAccess(vault: vault, signInStatusManager: CloudAccountSignInStatusManagerMock())
 	}
 
 	func changePassword() async throws {
@@ -278,6 +346,7 @@ class VaultPasswordChangingCoordinatorStub: Coordinator, VaultPasswordChanging {
 	var childCoordinators = [Coordinator]()
 	private(set) var verifiedPasswords = [String]()
 	private(set) var rejectedCurrentPasswordCallsCount = 0
+	private(set) var verifiedMasterkeys = [Masterkey]()
 	private(set) var changedPasswordCallsCount = 0
 
 	func start() {}
@@ -288,6 +357,10 @@ class VaultPasswordChangingCoordinatorStub: Coordinator, VaultPasswordChanging {
 
 	func rejectedCurrentPassword() {
 		rejectedCurrentPasswordCallsCount += 1
+	}
+
+	func verifiedRecoveryKey(_ masterkey: Masterkey) {
+		verifiedMasterkeys.append(masterkey)
 	}
 
 	func changedPassword() {

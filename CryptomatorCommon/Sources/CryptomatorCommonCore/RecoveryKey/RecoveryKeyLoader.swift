@@ -7,7 +7,6 @@
 //
 
 import CocoaLumberjackSwift
-import CryptoKit
 import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
 import Foundation
@@ -26,13 +25,13 @@ public enum RecoveryKeyLoaderError: LocalizedError {
 public struct RecoveryKeyLoader {
 	private let vaultCache: VaultCache
 	private let vaultAccountManager: VaultAccountManager
-	private let providerManager: CloudProviderManager
+	private let providerManager: CloudProviderManager & CloudProviderUpdating
 
 	public init() {
 		self.init(vaultCache: VaultDBCache(), vaultAccountManager: VaultAccountDBManager.shared, providerManager: CloudProviderDBManager.shared)
 	}
 
-	init(vaultCache: VaultCache, vaultAccountManager: VaultAccountManager, providerManager: CloudProviderManager) {
+	init(vaultCache: VaultCache, vaultAccountManager: VaultAccountManager, providerManager: CloudProviderManager & CloudProviderUpdating) {
 		self.vaultCache = vaultCache
 		self.vaultAccountManager = vaultAccountManager
 		self.providerManager = providerManager
@@ -63,7 +62,7 @@ public struct RecoveryKeyLoader {
 	private func loadRecoveryKeyFromCloud(of cachedVault: CachedVault, password: String, cacheError: Error) async throws -> String {
 		do {
 			let vaultAccount = try vaultAccountManager.getAccount(with: cachedVault.vaultUID)
-			let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: vaultAccount.delegateAccountUID))
+			let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
 			guard let masterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider) else {
 				throw CloudProviderError.itemNotFound
 			}
@@ -95,12 +94,7 @@ public struct RecoveryKeyLoader {
 
 	/// Checks the key against both cached files. The cache refreshes the config before the masterkey file, so the config can already belong to another vault.
 	private static func isMasterkey(_ masterkey: Masterkey, of cachedVault: CachedVault) -> Bool {
-		guard case let .masterkeyFile(version, versionMac) = VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData), let version = UInt32(exactly: version) else {
-			return false
-		}
-		// The version can differ between two masterkey files of the same vault, so the MAC of the cached version is recalculated instead of comparing the files.
-		let versionData = withUnsafeBytes(of: version.bigEndian) { Data($0) }
-		guard HMAC<SHA256>.isValidAuthenticationCode(versionMac, authenticating: versionData, using: SymmetricKey(data: masterkey.rawKey.suffix(32))) else {
+		guard case let .masterkeyFile(version, versionMac) = VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData), let version = UInt32(exactly: version), masterkey.isValidVersionMac(versionMac, for: version) else {
 			return false
 		}
 		// The version MAC only depends on the second half of the key, whereas the vault config is signed with the whole key. A missing or unreadable config proves nothing and is ignored.
