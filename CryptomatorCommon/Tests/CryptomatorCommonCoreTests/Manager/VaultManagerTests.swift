@@ -98,7 +98,8 @@ class VaultManagerTests: XCTestCase {
 		let account = CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox)
 		try providerAccountManager.saveNewAccount(account)
 
-		let recoveryKey = try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)
+		let vaultConfig = VaultConfig.createForNewVault()
+		let recoveryKey = try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, vaultConfig: vaultConfig, password: "pw")
 		XCTAssertEqual(vaultPath.path, cloudProviderMock.createdFolders[0])
 		XCTAssertEqual(CloudPath("/Vault/d").path, cloudProviderMock.createdFolders[1])
 		XCTAssertTrue(cloudProviderMock.createdFolders[2].hasPrefix(CloudPath("/Vault/d/").path) && cloudProviderMock.createdFolders[2].count == 11)
@@ -109,6 +110,7 @@ class VaultManagerTests: XCTestCase {
 		let uploadedMasterkey = try uploadedMasterkeyFile.unlock(passphrase: "pw")
 		let expectedRecoveryKey = await RecoveryKeyEncoder.encode(rawKey: uploadedMasterkey.rawKey)
 		XCTAssertEqual(expectedRecoveryKey, recoveryKey)
+		XCTAssert(passwordManagerMock.savedPasswords.isEmpty)
 
 		let vaultAccount = try accountManager.getAccount(with: vaultUID)
 		XCTAssertEqual(vaultUID, vaultAccount.vaultUID)
@@ -132,9 +134,11 @@ class VaultManagerTests: XCTestCase {
 			return
 		}
 		XCTAssertEqual(uploadedVaultConfigToken, savedVaultConfigToken)
-		let vaultConfig = try UnverifiedVaultConfig(token: savedVaultConfigToken)
-		XCTAssertEqual("SIV_GCM", vaultConfig.allegedCipherCombo)
-		XCTAssertEqual(8, vaultConfig.allegedFormat)
+		let savedVaultConfig = try VaultConfig.load(token: savedVaultConfigToken, rawKey: uploadedMasterkey.rawKey)
+		XCTAssertEqual(vaultConfig.id, savedVaultConfig.id)
+		XCTAssertEqual(.sivGcm, savedVaultConfig.cipherCombo)
+		XCTAssertEqual(8, savedVaultConfig.format)
+		XCTAssertEqual(220, savedVaultConfig.shorteningThreshold)
 
 		let uploadedRootDirIdFile = try getUploadedData(at: CloudPath(cloudProviderMock.createdFolders[3]).appendingPathComponent("dirid.c9r"))
 		XCTAssertEqual(68, uploadedRootDirIdFile.count)
@@ -146,7 +150,7 @@ class VaultManagerTests: XCTestCase {
 		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .s3(type: .custom)))
 		_ = try moveLeftoverLockManager.addEntry(accountUID: delegateAccountUID, vaultPath: vaultPath, receipt: Data("receipt".utf8))
 
-		try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)
+		try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultConfig: .createForNewVault(), password: "pw")
 		XCTAssert(try moveLeftoverLockManager.entries(accountUID: delegateAccountUID, vaultPath: vaultPath).isEmpty)
 	}
 
@@ -341,9 +345,9 @@ class VaultManagerTests: XCTestCase {
 		try providerAccountManager.saveNewAccount(account)
 
 		let vaultPath = CloudPath("/Vault/")
-		try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)
+		try await manager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, vaultConfig: .createForNewVault(), password: "pw")
 
-		await XCTAssertThrowsAsyncError(try await manager.createNewVault(withVaultUID: UUID().uuidString, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: "pw", storePasswordInKeychain: false)) { error in
+		await XCTAssertThrowsAsyncError(try await manager.createNewVault(withVaultUID: UUID().uuidString, delegateAccountUID: account.accountUID, vaultPath: vaultPath, vaultConfig: .createForNewVault(), password: "pw")) { error in
 			guard case LocalizedCloudProviderError.itemAlreadyExists = error else {
 				XCTFail("Throws the wrong error: \(error)")
 				return
@@ -700,6 +704,73 @@ class VaultManagerTests: XCTestCase {
 		try assertChangedPassphrase(from: oldPassphrase, to: newPassphrase)
 		XCTAssertEqual(1, passwordManagerMock.savedPasswords.count)
 		XCTAssertEqual(newPassphrase, passwordManagerMock.savedPasswords[vaultUID])
+	}
+
+	func testChangePassphraseSucceedsWithFailedCacheWrite() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
+		passwordManagerMock.savedPasswords[vaultUID] = passphrase
+		vaultCacheMock.setMasterkeyFileDataForVaultUIDLastModifiedDateThrowableError = CocoaError(.fileWriteUnknown)
+
+		try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		XCTAssertNoThrow(try MasterkeyFile.withContentFromData(data: getUploadedMasterkeyFileData()).unlock(passphrase: "NewPassword"))
+		XCTAssertEqual(passphrase, passwordManagerMock.savedPasswords[vaultUID])
+	}
+
+	func testChangePassphraseSucceedsWithFailedPasswordManager() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
+		passwordManagerMock.savedPasswords[vaultUID] = passphrase
+		passwordManagerMock.setPasswordError = CocoaError(.fileWriteUnknown)
+
+		try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		let cachedMasterkeyFileData = try XCTUnwrap(vaultCacheMock.setMasterkeyFileDataForVaultUIDLastModifiedDateReceivedArguments).data
+		XCTAssertNoThrow(try MasterkeyFile.withContentFromData(data: cachedMasterkeyFileData).unlock(passphrase: "NewPassword"))
+	}
+
+	func testChangePassphraseSucceedsWithUploadThatFailedAfterReachingCloud() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
+		passwordManagerMock.savedPasswords[vaultUID] = passphrase
+		let masterkeyPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
+		cloudProviderMock.cloudMetadata[masterkeyPath.path] = CloudItemMetadata(name: "masterkey.cryptomator", cloudPath: masterkeyPath, itemType: .file, lastModifiedDate: masterkeyFileLastModifiedDate, size: nil)
+		cloudProviderMock.uploadFileFromToReplaceExistingClosure = { [cloudProviderMock] localURL, cloudPath, _ in
+			cloudProviderMock?.filesToDownload[cloudPath.path] = try Data(contentsOf: localURL)
+			throw CloudProviderError.noInternetConnection
+		}
+
+		try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		let cachedMasterkeyFile = try XCTUnwrap(vaultCacheMock.setMasterkeyFileDataForVaultUIDLastModifiedDateReceivedArguments)
+		XCTAssertEqual(cloudProviderMock.filesToDownload[masterkeyPath.path], cachedMasterkeyFile.data)
+		XCTAssertEqual(masterkeyFileLastModifiedDate, cachedMasterkeyFile.lastModifiedDate)
+		XCTAssertEqual("NewPassword", passwordManagerMock.savedPasswords[vaultUID])
+		assertLocalFilesInRemovedScratchFolders()
+	}
+
+	func testChangePassphraseFailsWithFailedUpload() async throws {
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: nil)
+		passwordManagerMock.savedPasswords[vaultUID] = passphrase
+		cloudProviderMock.uploadFileFromToReplaceExistingThrowableError = CloudProviderError.quotaInsufficient
+
+		// The cloud holds either no masterkey file, so that the check for the uploaded one fails too, or still the old one.
+		for cloudMasterkeyFileData in [nil, masterkeyFileData] {
+			cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = cloudMasterkeyFileData
+			await XCTAssertThrowsAsyncError(try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)) { error in
+				guard case LocalizedCloudProviderError.quotaInsufficient = error else {
+					XCTFail("Threw the wrong error: \(error)")
+					return
+				}
+			}
+		}
+
+		XCTAssertEqual(2, cloudProviderMock.downloadFileFromToCallsCount)
+		XCTAssertNil(vaultCacheMock.setMasterkeyFileDataForVaultUIDLastModifiedDateReceivedArguments)
+		XCTAssertEqual(passphrase, passwordManagerMock.savedPasswords[vaultUID])
 	}
 
 	// MARK: - Moved Vault Backstop
@@ -1359,8 +1430,12 @@ extension Masterkey: Equatable {
 class VaultPasswordManagerMock: VaultPasswordManager {
 	var savedPasswords = [String: String]()
 	var removedPasswords = [String]()
+	var setPasswordError: Error?
 
 	func setPassword(_ password: String, forVaultUID vaultUID: String) throws {
+		if let setPasswordError {
+			throw setPasswordError
+		}
 		savedPasswords[vaultUID] = password
 	}
 

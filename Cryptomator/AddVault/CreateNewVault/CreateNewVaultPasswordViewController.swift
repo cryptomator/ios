@@ -10,14 +10,14 @@ import Combine
 import CryptomatorCommonCore
 import UIKit
 
-class CreateNewVaultPasswordViewController: StaticUITableViewController<CreateNewVaultPasswordSection> {
+class CreateNewVaultPasswordViewController: NewPasswordViewController<CreateNewVaultPasswordSection> {
 	weak var coordinator: (Coordinator & VaultCreating)?
 	private let viewModel: CreateNewVaultPasswordViewModelProtocol
 	private var lastReturnButtonPressedSubscriber: AnyCancellable?
 
 	init(viewModel: CreateNewVaultPasswordViewModelProtocol) {
 		self.viewModel = viewModel
-		super.init(viewModel: viewModel)
+		super.init(viewModel: viewModel, newPasswordForm: viewModel.newPasswordForm)
 	}
 
 	override func viewDidLoad() {
@@ -31,7 +31,7 @@ class CreateNewVaultPasswordViewController: StaticUITableViewController<CreateNe
 
 	@objc func createNewVault() {
 		do {
-			try viewModel.validatePassword()
+			try viewModel.newPasswordForm.validate()
 		} catch {
 			coordinator?.handleError(error, for: self)
 			return
@@ -40,8 +40,9 @@ class CreateNewVaultPasswordViewController: StaticUITableViewController<CreateNe
 		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.createNewVault.progress"), presentingViewController: self)
 		Task {
 			do {
-				let recoveryKey = try await viewModel.createNewVault()
-				await hud.transformToSelfDismissingSuccess()
+				let recoveryKey = try await usePassword(progressHUD: hud) {
+					try await viewModel.createNewVault()
+				}
 				coordinator?.showRecoveryKey(recoveryKey, forVaultWithName: viewModel.vaultName, vaultUID: viewModel.vaultUID)
 			} catch {
 				await handleError(error, coordinator: coordinator, progressHUD: hud)

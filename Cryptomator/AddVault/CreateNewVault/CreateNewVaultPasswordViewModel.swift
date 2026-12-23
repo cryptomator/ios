@@ -14,7 +14,7 @@ import Foundation
 protocol CreateNewVaultPasswordViewModelProtocol: TableViewModel<CreateNewVaultPasswordSection>, ReturnButtonSupport {
 	var vaultUID: String { get }
 	var vaultName: String { get }
-	func validatePassword() throws
+	var newPasswordForm: NewPasswordForm { get }
 	func createNewVault() async throws -> String
 }
 
@@ -25,7 +25,7 @@ nonisolated enum CreateNewVaultPasswordSection: Int {
 
 class CreateNewVaultPasswordViewModel: TableViewModel<CreateNewVaultPasswordSection>, CreateNewVaultPasswordViewModelProtocol {
 	var lastReturnButtonPressed: AnyPublisher<Void, Never> {
-		return setupReturnButtonSupport(for: [passwordCellViewModel, confirmPasswordCellViewModel], subscribers: &subscribers)
+		return setupReturnButtonSupport(for: [newPasswordForm.passwordCellViewModel, newPasswordForm.confirmationCellViewModel], subscribers: &subscribers)
 	}
 
 	var vaultName: String {
@@ -38,51 +38,31 @@ class CreateNewVaultPasswordViewModel: TableViewModel<CreateNewVaultPasswordSect
 
 	override var sections: [Section<CreateNewVaultPasswordSection>] {
 		return [
-			Section(id: .password, elements: [passwordCellViewModel]),
-			Section(id: .confirmPassword, elements: [confirmPasswordCellViewModel])
+			Section(id: .password, elements: [newPasswordForm.passwordCellViewModel]),
+			Section(id: .confirmPassword, elements: [newPasswordForm.confirmationCellViewModel])
 		]
 	}
 
 	let vaultUID: String
+	let newPasswordForm: NewPasswordForm
 
 	private let vaultPath: CloudPath
 	private let account: CloudProviderAccount
 	private let vaultManager: VaultManager
-	private static let minimumPasswordLength = 8
-	private lazy var passwordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
-	private lazy var confirmPasswordCellViewModel = TextFieldCellViewModel(type: .password)
+	private let vaultConfig = VaultConfig.createForNewVault()
 	private lazy var subscribers = Set<AnyCancellable>()
-
-	private var password: String {
-		return passwordCellViewModel.input.value
-	}
-
-	private var confirmingPassword: String {
-		return confirmPasswordCellViewModel.input.value
-	}
 
 	init(vaultPath: CloudPath, account: CloudProviderAccount, vaultUID: String, vaultManager: VaultManager = VaultDBManager.shared) {
 		self.vaultPath = vaultPath
 		self.account = account
 		self.vaultUID = vaultUID
 		self.vaultManager = vaultManager
-	}
-
-	func validatePassword() throws {
-		guard !password.isEmpty else {
-			throw CreateNewVaultPasswordViewModelError.emptyPassword
-		}
-		guard password == confirmingPassword else {
-			throw CreateNewVaultPasswordViewModelError.nonMatchingPasswords
-		}
-		guard password.count >= CreateNewVaultPasswordViewModel.minimumPasswordLength else {
-			throw CreateNewVaultPasswordViewModelError.tooShortPassword
-		}
+		self.newPasswordForm = NewPasswordForm(entry: .password(vaultName: vaultPath.lastPathComponent, vaultID: vaultConfig.id))
 	}
 
 	func createNewVault() async throws -> String {
-		try validatePassword()
-		return try await vaultManager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, password: password, storePasswordInKeychain: false)
+		try newPasswordForm.validate()
+		return try await vaultManager.createNewVault(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: vaultPath, vaultConfig: vaultConfig, password: newPasswordForm.password)
 	}
 
 	override func getHeaderTitle(for section: Int) -> String? {
@@ -93,23 +73,6 @@ class CreateNewVaultPasswordViewModel: TableViewModel<CreateNewVaultPasswordSect
 			return LocalizedString.getValue("addVault.createNewVault.password.confirmPassword.header")
 		case .none:
 			return nil
-		}
-	}
-}
-
-enum CreateNewVaultPasswordViewModelError: LocalizedError {
-	case emptyPassword
-	case nonMatchingPasswords
-	case tooShortPassword
-
-	var errorDescription: String? {
-		switch self {
-		case .emptyPassword:
-			return LocalizedString.getValue("addVault.createNewVault.password.error.emptyPassword")
-		case .nonMatchingPasswords:
-			return LocalizedString.getValue("addVault.createNewVault.password.error.nonMatchingPasswords")
-		case .tooShortPassword:
-			return LocalizedString.getValue("addVault.createNewVault.password.error.tooShortPassword")
 		}
 	}
 }

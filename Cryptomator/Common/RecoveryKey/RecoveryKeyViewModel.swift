@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCommonCore
+import Dependencies
 import UIKit
 
 class RecoveryKeyViewModel: ObservableObject {
@@ -20,24 +21,41 @@ class RecoveryKeyViewModel: ObservableObject {
 	}
 
 	var needsSaveReminder: Bool {
-		return remindsToSave && !isCopied && !isPrinted
+		return remindsToSave && !isSaved && !isCopied && !isPrinted
 	}
 
+	@Published private(set) var isSaving = false
+	/// Also true when the person declined, because iOS doesn't report the choice.
+	@Published private(set) var isSaved = false
 	@Published private(set) var isCopied = false
 
 	private static let pasteboardLifetime: TimeInterval = 5 * 60
 	private let vaultName: String
+	private let passwordManagerEntry: PasswordManagerEntry
 	private let pasteboard: UIPasteboard
 	private let printController: UIPrintInteractionController
 	private var isPrinted = false
+	@Dependency(\.passwordSaver) private var passwordSaver
 
-	init(vaultName: String, recoveryKey: String, doneButtonTitle: String, remindsToSave: Bool, pasteboard: UIPasteboard = .general, printController: UIPrintInteractionController = .shared) {
+	init(vaultName: String, recoveryKey: String, passwordManagerEntry: PasswordManagerEntry, doneButtonTitle: String, remindsToSave: Bool, pasteboard: UIPasteboard = .general, printController: UIPrintInteractionController = .shared) {
 		self.vaultName = vaultName
 		self.recoveryKey = recoveryKey
+		self.passwordManagerEntry = passwordManagerEntry
 		self.doneButtonTitle = doneButtonTitle
 		self.remindsToSave = remindsToSave
 		self.pasteboard = pasteboard
 		self.printController = printController
+	}
+
+	func save(in window: UIWindow) async throws {
+		isSaving = true
+		isSaved = false
+		defer {
+			isSaving = false
+		}
+		try await passwordSaver.save(password: recoveryKey, as: passwordManagerEntry, in: window)
+		isSaved = true
+		UIAccessibility.post(notification: .announcement, argument: LocalizedString.getValue("recoveryKey.saved.footer"))
 	}
 
 	func copy() {

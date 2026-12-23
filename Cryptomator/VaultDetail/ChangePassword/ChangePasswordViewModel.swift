@@ -14,34 +14,12 @@ import FileProvider
 import Foundation
 
 protocol ChangePasswordViewModelProtocol: TableViewModel<ChangePasswordSection>, ReturnButtonSupport {
-	var showsIncorrectPasswordError: Bool { get set }
+	var newPasswordForm: NewPasswordForm { get }
 	func changePassword() async throws
-	func validatePasswords() throws
-	func focusOldPassword()
-}
-
-enum ChangePasswordViewModelError: Error {
-	case emptyPassword
-	case newPasswordsDoNotMatch
-	case tooShortPassword
-}
-
-extension ChangePasswordViewModelError: LocalizedError {
-	var errorDescription: String? {
-		switch self {
-		case .emptyPassword:
-			return LocalizedString.getValue("addVault.createNewVault.password.error.emptyPassword")
-		case .newPasswordsDoNotMatch:
-			return LocalizedString.getValue("addVault.createNewVault.password.error.nonMatchingPasswords")
-		case .tooShortPassword:
-			return LocalizedString.getValue("addVault.createNewVault.password.error.tooShortPassword")
-		}
-	}
 }
 
 nonisolated enum ChangePasswordSection: Int {
-	case oldPassword = 0
-	case newPassword
+	case newPassword = 0
 	case newPasswordConfirmation
 }
 
@@ -51,59 +29,40 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 	}
 
 	var lastReturnButtonPressed: AnyPublisher<Void, Never> {
-		return setupReturnButtonSupport(for: [oldPasswordCellViewModel, newPasswordCellViewModel, newPasswordConfirmationCellViewModel], subscribers: &subscribers)
+		return setupReturnButtonSupport(for: [newPasswordForm.passwordCellViewModel, newPasswordForm.confirmationCellViewModel], subscribers: &subscribers)
 	}
 
 	override var sections: [Section<ChangePasswordSection>] {
 		return _sections
 	}
 
-	lazy var cells: [ChangePasswordSection: [BindableTableViewCellViewModel]] = [
-		.oldPassword: [oldPasswordCellViewModel],
-		.newPassword: [newPasswordCellViewModel],
-		.newPasswordConfirmation: [newPasswordConfirmationCellViewModel]
-	]
-
 	private lazy var _sections: [Section<ChangePasswordSection>] = [
-		Section(id: .oldPassword, elements: [oldPasswordCellViewModel]),
-		Section(id: .newPassword, elements: [newPasswordCellViewModel]),
-		Section(id: .newPasswordConfirmation, elements: [newPasswordConfirmationCellViewModel])
+		Section(id: .newPassword, elements: [newPasswordForm.passwordCellViewModel]),
+		Section(id: .newPasswordConfirmation, elements: [newPasswordForm.confirmationCellViewModel])
 	]
 
-	private static let minimumPasswordLength = 8
+	let newPasswordForm: NewPasswordForm
+
 	private let vaultAccount: VaultAccount
 	private let domain: NSFileProviderDomain
+	private let currentPassword: String
 	private let vaultManager: VaultManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 
-	private let oldPasswordCellViewModel = TextFieldCellViewModel(type: .password, isInitialFirstResponder: true)
-	private let newPasswordCellViewModel = TextFieldCellViewModel(type: .password)
-	private let newPasswordConfirmationCellViewModel = TextFieldCellViewModel(type: .password)
-	var showsIncorrectPasswordError = false
-
-	private var oldPassword: String {
-		return oldPasswordCellViewModel.input.value
-	}
-
-	private var newPassword: String {
-		return newPasswordCellViewModel.input.value
-	}
-
-	private var newPasswordConfirmation: String {
-		return newPasswordConfirmationCellViewModel.input.value
-	}
-
 	private lazy var subscribers = Set<AnyCancellable>()
 
-	init(vaultAccount: VaultAccount, domain: NSFileProviderDomain, vaultManager: VaultManager = VaultDBManager.shared) {
+	init(vaultAccount: VaultAccount, domain: NSFileProviderDomain, currentPassword: String, passwordManagerEntry: PasswordManagerEntry, vaultManager: VaultManager = VaultDBManager.shared) {
 		self.vaultAccount = vaultAccount
 		self.domain = domain
+		self.currentPassword = currentPassword
+		self.newPasswordForm = NewPasswordForm(entry: passwordManagerEntry)
 		self.vaultManager = vaultManager
 		super.init()
 	}
 
 	func changePassword() async throws {
-		let validatedPasswords = try getValidatedPasswords()
+		try newPasswordForm.validate()
+		let newPassword = newPasswordForm.password
 		let xpc: XPC<MaintenanceModeHelper> = try await fileProviderConnector.getXPC(serviceName: .maintenanceModeHelper,
 		                                                                             domain: domain)
 		defer {
@@ -111,22 +70,12 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 		}
 		try await xpc.proxy.executeExclusiveOperation { @MainActor in
 			try await self.lockVault()
-			try await self.changePassphrase(validatedPasswords: validatedPasswords)
+			try await self.changePassphrase(newPassword: newPassword)
 		}
-	}
-
-	func validatePasswords() throws {
-		_ = try getValidatedPasswords()
-	}
-
-	func focusOldPassword() {
-		oldPasswordCellViewModel.becomeFirstResponder()
 	}
 
 	override func getHeaderTitle(for section: Int) -> String? {
 		switch ChangePasswordSection(rawValue: section) {
-		case .oldPassword:
-			return LocalizedString.getValue("changePassword.header.currentPassword.title")
 		case .newPassword:
 			return LocalizedString.getValue("changePassword.header.newPassword.title")
 		case .newPasswordConfirmation:
@@ -136,23 +85,6 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 		}
 	}
 
-	private func getValidatedPasswords() throws -> ValidatedPasswords {
-		return try getValidatedPasswords(oldPassword: oldPassword, newPassword: newPassword, newPasswordConfirmation: newPasswordConfirmation)
-	}
-
-	private func getValidatedPasswords(oldPassword: String, newPassword: String, newPasswordConfirmation: String) throws -> ValidatedPasswords {
-		guard !oldPassword.isEmpty, !newPassword.isEmpty, !newPasswordConfirmation.isEmpty else {
-			throw ChangePasswordViewModelError.emptyPassword
-		}
-		guard newPassword.count >= ChangePasswordViewModel.minimumPasswordLength else {
-			throw ChangePasswordViewModelError.tooShortPassword
-		}
-		guard newPassword == newPasswordConfirmation else {
-			throw ChangePasswordViewModelError.newPasswordsDoNotMatch
-		}
-		return ValidatedPasswords(oldPassword: oldPassword, newPassword: newPassword)
-	}
-
 	private func lockVault() async throws {
 		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking,
 		                                                                    domain: domain)
@@ -160,12 +92,7 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 		fileProviderConnector.invalidateXPC(xpc)
 	}
 
-	private func changePassphrase(validatedPasswords: ValidatedPasswords) async throws {
-		try await vaultManager.changePassphrase(oldPassphrase: validatedPasswords.oldPassword, newPassphrase: validatedPasswords.newPassword, forVaultUID: vaultAccount.vaultUID)
+	private func changePassphrase(newPassword: String) async throws {
+		try await vaultManager.changePassphrase(oldPassphrase: currentPassword, newPassphrase: newPassword, forVaultUID: vaultAccount.vaultUID)
 	}
-}
-
-private struct ValidatedPasswords {
-	let oldPassword: String
-	let newPassword: String
 }

@@ -19,6 +19,14 @@ public protocol VaultCache: Sendable {
 	func setMasterkeyFileData(_ data: Data, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws
 }
 
+public extension VaultCache {
+	func verifyPassword(_ password: String, forVaultUID vaultUID: String) throws {
+		let cachedVault = try getCachedVault(withVaultUID: vaultUID)
+		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
+		_ = try masterkeyFile.unlock(passphrase: password)
+	}
+}
+
 public struct CachedVault: Codable, Equatable, Sendable {
 	let vaultUID: String
 	public let masterkeyFileData: Data

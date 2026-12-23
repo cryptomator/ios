@@ -49,10 +49,11 @@ class FileProviderCoordinator: Coordinator {
 	func startWith(error: Error) {
 		let error = error as NSError
 		let userInfo = error.userInfo
-		guard let internalError = userInfo[NSUnderlyingErrorKey] as? Error, let vaultName = userInfo[VaultNameErrorKey] as? String, let pathRelativeToDocumentStorage = userInfo[PathRelativeToDocumentStorageErrorKey] as? String, let domainIdentifier = userInfo[DomainIdentifierErrorKey] as? NSFileProviderDomainIdentifier else {
+		guard let internalError = userInfo[NSUnderlyingErrorKey] as? Error, let domainName = userInfo[VaultNameErrorKey] as? String, let pathRelativeToDocumentStorage = userInfo[PathRelativeToDocumentStorageErrorKey] as? String, let domainIdentifier = userInfo[DomainIdentifierErrorKey] as? NSFileProviderDomainIdentifier else {
 			showOnboarding()
 			return
 		}
+		let vaultName = VaultAccountDBManager.shared.currentVaultName(forVaultUID: domainIdentifier.rawValue, domainName: domainName)
 		let domain = NSFileProviderDomain(identifier: domainIdentifier, displayName: vaultName, pathRelativeToDocumentStorage: pathRelativeToDocumentStorage)
 
 		if VaultDBManager.shared.credentialMissing(forVaultUID: domainIdentifier.rawValue) {

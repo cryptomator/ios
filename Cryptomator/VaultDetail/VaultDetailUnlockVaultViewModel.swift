@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import Foundation
 
 class VaultDetailUnlockVaultViewModel: SinglePasswordViewModel {
@@ -26,9 +25,7 @@ class VaultDetailUnlockVaultViewModel: SinglePasswordViewModel {
 	}
 
 	func unlockVault() throws {
-		let cachedVault = try VaultDBCache().getCachedVault(withVaultUID: vault.vaultUID)
-		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
-		_ = try masterkeyFile.unlock(passphrase: password)
+		try VaultDBCache().verifyPassword(password, forVaultUID: vault.vaultUID)
 		try passwordManager.setPassword(password, forVaultUID: vault.vaultUID)
 	}
 

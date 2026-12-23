@@ -22,14 +22,9 @@ class RelinkVaultCoordinatorTests: XCTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
-		let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
 		rootViewController = UIViewController()
 		navigationController = UINavigationController(rootViewController: rootViewController)
-		// UIKit refuses to present the progress HUD and the error alert outside a window.
-		window = UIWindow(windowScene: windowScene)
-		window.rootViewController = navigationController
-		skipPresentationDelays(in: window)
-		window.makeKeyAndVisible()
+		window = try showInWindow(navigationController)
 		viewModelMock = RelinkVaultViewModelMock()
 		parentCoordinator = ParentCoordinatorStub()
 	}

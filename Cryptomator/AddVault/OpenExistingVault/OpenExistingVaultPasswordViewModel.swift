@@ -13,6 +13,8 @@ import Foundation
 protocol OpenExistingVaultPasswordViewModelProtocol: SinglePasswordViewModel {
 	var vaultName: String { get }
 	var vaultUID: String { get }
+	/// Correct only after `addVault()`, because the ID of the vault is not cached before.
+	var passwordManagerEntry: PasswordManagerEntry { get }
 	func addVault() async throws
 }
 

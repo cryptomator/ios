@@ -115,11 +115,10 @@ class VaultDetailCoordinator: Coordinator {
 	}
 
 	func changeVaultPassword() {
-		let domain = NSFileProviderDomain(vaultUID: vaultInfo.vaultUID, displayName: vaultInfo.vaultName)
-		let viewModel = ChangePasswordViewModel(vaultAccount: vaultInfo.vaultAccount, domain: domain)
-		let changePasswordViewController = ChangePasswordViewController(viewModel: viewModel)
-		changePasswordViewController.coordinator = self
-		navigationController.pushViewController(changePasswordViewController, animated: true)
+		let viewModel = CurrentPasswordViewModel(vaultAccount: vaultInfo.vaultAccount)
+		let currentPasswordViewController = CurrentPasswordViewController(viewModel: viewModel)
+		currentPasswordViewController.coordinator = self
+		navigationController.pushViewController(currentPasswordViewController, animated: true)
 	}
 
 	func showRecoveryKey() {
@@ -151,11 +150,32 @@ extension VaultDetailCoordinator: VaultNaming {
 }
 
 extension VaultDetailCoordinator: VaultPasswordChanging {
-	func changedPassword() {
-		guard let topViewController = navigationController.topViewController, topViewController is ChangePasswordViewController else {
+	func verifiedCurrentPassword(_ currentPassword: String) {
+		guard let topViewController = navigationController.topViewController, topViewController is CurrentPasswordViewController else {
 			return
 		}
-		navigationController.popViewController(animated: true)
+		let passwordManagerEntry = PasswordManagerEntry.password(vaultName: vaultInfo.vaultName, vaultUID: vaultInfo.vaultUID)
+		let viewModel = ChangePasswordViewModel(vaultAccount: vaultInfo.vaultAccount, domain: domain, currentPassword: currentPassword, passwordManagerEntry: passwordManagerEntry)
+		let changePasswordViewController = ChangePasswordViewController(viewModel: viewModel)
+		changePasswordViewController.coordinator = self
+		navigationController.pushViewController(changePasswordViewController, animated: true)
+	}
+
+	func rejectedCurrentPassword() {
+		guard let topViewController = navigationController.topViewController, topViewController is ChangePasswordViewController,
+		      let currentPasswordViewController = navigationController.viewControllers.lazy.compactMap({ $0 as? CurrentPasswordViewController }).last else {
+			return
+		}
+		navigationController.popToViewController(currentPasswordViewController, animated: true)
+		currentPasswordViewController.showIncorrectPasswordError()
+	}
+
+	func changedPassword() {
+		guard let topViewController = navigationController.topViewController, topViewController is ChangePasswordViewController,
+		      let vaultDetailViewController = navigationController.viewControllers.last(where: { $0 is VaultDetailViewController }) else {
+			return
+		}
+		navigationController.popToViewController(vaultDetailViewController, animated: true)
 	}
 }
 

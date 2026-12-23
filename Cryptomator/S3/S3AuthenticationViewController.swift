@@ -14,6 +14,7 @@ class S3AuthenticationViewController: UIViewController {
 	weak var coordinator: (Coordinator & S3Authenticating)?
 	let viewModel: S3AuthenticationViewModel
 	private var subscriptions = Set<AnyCancellable>()
+	private var hiddenSecretKey: String?
 
 	init(viewModel: S3AuthenticationViewModel) {
 		self.viewModel = viewModel
@@ -59,6 +60,21 @@ class S3AuthenticationViewController: UIViewController {
 				break
 			}
 		}.store(in: &subscriptions)
+	}
+
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		if let hiddenSecretKey {
+			viewModel.secretKey = hiddenSecretKey
+			self.hiddenSecretKey = nil
+		}
+	}
+
+	/// iOS offers to save whatever login the form holds when it goes away. A cancelled swipe brings the form back.
+	override func viewWillDisappear(_ animated: Bool) {
+		super.viewWillDisappear(animated)
+		hiddenSecretKey = viewModel.secretKey
+		viewModel.secretKey = ""
 	}
 
 	@objc func done() {

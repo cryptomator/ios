@@ -6,12 +6,51 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import Dependencies
 import PDFKit
 import XCTest
 @testable import Cryptomator
+@testable import CryptomatorCommonCore
 
 @MainActor
 class RecoveryKeyViewModelTests: XCTestCase {
+	func testReturnedSaveEndsSaveReminder() async throws {
+		let passwordSaverMock = PasswordSaverMock()
+		let viewModel = createViewModel(remindsToSave: true, pasteboard: .general, passwordSaver: passwordSaverMock)
+
+		try await viewModel.save(in: UIWindow())
+
+		XCTAssertFalse(viewModel.needsSaveReminder)
+		XCTAssert(viewModel.isSaved)
+		XCTAssertFalse(viewModel.isSaving)
+		XCTAssertEqual(["ad at assume"], passwordSaverMock.saveReceivedInvocations.map(\.password))
+		XCTAssertEqual([entry], passwordSaverMock.saveReceivedInvocations.map(\.entry))
+	}
+
+	func testFailedSaveKeepsSaveReminder() async {
+		let passwordSaverMock = PasswordSaverMock()
+		passwordSaverMock.saveThrowableError = CocoaError(.featureUnsupported)
+		let viewModel = createViewModel(remindsToSave: true, pasteboard: .general, passwordSaver: passwordSaverMock)
+
+		await XCTAssertThrowsAsyncError(try await viewModel.save(in: UIWindow()))
+
+		XCTAssert(viewModel.needsSaveReminder)
+		XCTAssertFalse(viewModel.isSaved)
+		XCTAssertFalse(viewModel.isSaving)
+	}
+
+	func testFailedSecondSaveRestoresSaveReminder() async throws {
+		let passwordSaverMock = PasswordSaverMock()
+		let viewModel = createViewModel(remindsToSave: true, pasteboard: .general, passwordSaver: passwordSaverMock)
+		try await viewModel.save(in: UIWindow())
+		passwordSaverMock.saveThrowableError = CocoaError(.featureUnsupported)
+
+		await XCTAssertThrowsAsyncError(try await viewModel.save(in: UIWindow()))
+
+		XCTAssert(viewModel.needsSaveReminder)
+		XCTAssertFalse(viewModel.isSaved)
+	}
+
 	func testCopyingEndsSaveReminder() {
 		let pasteboard = UIPasteboard.withUniqueName()
 		defer {
@@ -74,8 +113,14 @@ class RecoveryKeyViewModelTests: XCTestCase {
 		XCTAssertFalse(viewModel.needsSaveReminder)
 	}
 
-	private func createViewModel(remindsToSave: Bool, pasteboard: UIPasteboard, printController: UIPrintInteractionController = .shared) -> RecoveryKeyViewModel {
-		return RecoveryKeyViewModel(vaultName: "Vault", recoveryKey: "ad at assume", doneButtonTitle: "Next", remindsToSave: remindsToSave, pasteboard: pasteboard, printController: printController)
+	private let entry = PasswordManagerEntry.recoveryKey(vaultName: "Vault", vaultID: "3F2A")
+
+	private func createViewModel(remindsToSave: Bool, pasteboard: UIPasteboard, printController: UIPrintInteractionController = .shared, passwordSaver: PasswordSaving = PasswordSaverMock()) -> RecoveryKeyViewModel {
+		return withDependencies {
+			$0.passwordSaver = passwordSaver
+		} operation: {
+			RecoveryKeyViewModel(vaultName: "Vault", recoveryKey: "ad at assume", passwordManagerEntry: entry, doneButtonTitle: "Next", remindsToSave: remindsToSave, pasteboard: pasteboard, printController: printController)
+		}
 	}
 }
 

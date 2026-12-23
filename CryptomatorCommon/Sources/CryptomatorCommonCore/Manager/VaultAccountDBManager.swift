@@ -53,6 +53,18 @@ public protocol VaultAccountManager {
 	func updateAccount(_ account: VaultAccount) throws
 }
 
+public extension VaultAccountManager {
+	/// A File Provider domain can keep the previous name of a renamed vault.
+	func currentVaultName(forVaultUID vaultUID: String, domainName: String) -> String {
+		do {
+			return try getAccount(with: vaultUID).vaultName
+		} catch {
+			DDLogError("Getting the name of vault \(vaultUID) failed with error: \(error)")
+			return domainName
+		}
+	}
+}
+
 public enum VaultAccountManagerError: Error {
 	case vaultAccountAlreadyExists
 }
