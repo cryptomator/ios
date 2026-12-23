@@ -188,7 +188,9 @@ class VaultManagerTests: XCTestCase {
 		cloudProviderMock.cloudMetadata[vaultConfigPath.path] = CloudItemMetadata(name: vaultConfigPath.lastPathComponent, cloudPath: vaultConfigPath, itemType: .file, lastModifiedDate: vaultConfigLastModifiedDate, size: nil)
 
 		let vaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
-		try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails, password: "pw", storePasswordInKeychain: true)
+		let downloadedVaultConfig = try await manager.getUnverifiedVaultConfig(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+		let downloadedMasterkey = try await manager.downloadMasterkeyFile(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+		try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkey: downloadedMasterkey, vaultItem: vaultDetails, password: "pw")
 		let vaultAccount = try accountManager.getAccount(with: vaultUID)
 		XCTAssertEqual(vaultUID, vaultAccount.vaultUID)
 		XCTAssertEqual(delegateAccountUID, vaultAccount.delegateAccountUID)
@@ -214,22 +216,7 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(220, savedVaultConfig.shorteningThreshold)
 		XCTAssertEqual(.sivCtrMac, savedVaultConfig.cipherCombo)
 		XCTAssertEqual(8, savedVaultConfig.format)
-		assertLocalFilesInRemovedScratchFolders(expectedFolderCount: 1)
-	}
-
-	func testCreateFromExistingWithWrongPasswordRemovesDownloads() async throws {
-		let delegateAccountUID = UUID().uuidString
-		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
-		let vaultPath = CloudPath("/ExistingVault/")
-		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "pw")
-		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("vault.cryptomator").path] = try createVaultConfigToken()
-
-		let vaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
-		await XCTAssertThrowsAsyncError(try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails, password: "wrong", storePasswordInKeychain: false)) { error in
-			XCTAssertEqual(.invalidPassphrase, error as? MasterkeyFileError)
-		}
-		XCTAssertEqual(2, cloudProviderMock.downloadFileFromToCallsCount)
-		assertLocalFilesInRemovedScratchFolders()
+		XCTAssert(passwordManagerMock.savedPasswords.isEmpty)
 	}
 
 	func testGetUnverifiedVaultConfig() async throws {
@@ -271,7 +258,7 @@ class VaultManagerTests: XCTestCase {
 		cloudProviderMock.cloudMetadata[masterkeyPath.path] = CloudItemMetadata(name: masterkeyPath.lastPathComponent, cloudPath: masterkeyPath, itemType: .file, lastModifiedDate: masterkeyFileLastModifiedDate, size: nil)
 
 		let legacyVaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
-		try await manager.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: legacyVaultDetails, password: "pw", storePasswordInKeychain: true)
+		try await manager.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: legacyVaultDetails, password: "pw")
 		let vaultAccount = try accountManager.getAccount(with: vaultUID)
 		XCTAssertEqual(vaultUID, vaultAccount.vaultUID)
 		XCTAssertEqual(delegateAccountUID, vaultAccount.delegateAccountUID)
@@ -291,6 +278,20 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(masterkey, savedMasterkey)
 		XCTAssertEqual(1, managerMock.addedFileProviderDomainDisplayName.count)
 		XCTAssertEqual(vaultPath.lastPathComponent, managerMock.addedFileProviderDomainDisplayName[vaultUID])
+		assertLocalFilesInRemovedScratchFolders()
+	}
+
+	func testCreateLegacyFromExistingWithWrongPasswordRemovesDownloads() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultPath = CloudPath("/ExistingVault/")
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = try exportMasterkey(masterkey, vaultVersion: 7, passphrase: "pw")
+
+		let vaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
+		await XCTAssertThrowsAsyncError(try await manager.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails, password: "wrong")) { error in
+			XCTAssertEqual(.invalidPassphrase, error as? MasterkeyFileError)
+		}
+		XCTAssertEqual(1, cloudProviderMock.downloadFileFromToCallsCount)
 		assertLocalFilesInRemovedScratchFolders()
 	}
 
@@ -377,9 +378,11 @@ class VaultManagerTests: XCTestCase {
 		cloudProviderMock.cloudMetadata[vaultConfigPath.path] = CloudItemMetadata(name: vaultConfigPath.lastPathComponent, cloudPath: vaultConfigPath, itemType: .file, lastModifiedDate: vaultConfigLastModifiedDate, size: nil)
 
 		let vaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
-		try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails, password: "pw", storePasswordInKeychain: true)
+		let downloadedVaultConfig = try await manager.getUnverifiedVaultConfig(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+		let downloadedMasterkey = try await manager.downloadMasterkeyFile(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+		try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkey: downloadedMasterkey, vaultItem: vaultDetails, password: "pw")
 
-		await XCTAssertThrowsAsyncError(try await manager.createFromExisting(withVaultUID: UUID().uuidString, delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails, password: "pw", storePasswordInKeychain: true)) { error in
+		await XCTAssertThrowsAsyncError(try await manager.createFromExisting(withVaultUID: UUID().uuidString, delegateAccountUID: delegateAccountUID, downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkey: downloadedMasterkey, vaultItem: vaultDetails, password: "pw")) { error in
 			guard case VaultAccountManagerError.vaultAccountAlreadyExists = error else {
 				XCTFail("Throws the wrong error: \(error)")
 				return

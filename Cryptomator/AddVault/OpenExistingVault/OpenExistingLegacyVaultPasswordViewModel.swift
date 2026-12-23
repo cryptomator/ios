@@ -40,7 +40,7 @@ class OpenExistingLegacyVaultPasswordViewModel: SinglePasswordViewModel, OpenExi
 	}
 
 	func addVault() async throws {
-		try await VaultDBManager.shared.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultItem: vault, password: password, storePasswordInKeychain: false)
+		try await VaultDBManager.shared.createLegacyFromExisting(withVaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultItem: vault, password: password)
 	}
 
 	override var passwordFooterHint: String {

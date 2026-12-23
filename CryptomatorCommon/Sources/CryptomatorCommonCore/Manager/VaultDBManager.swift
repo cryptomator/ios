@@ -54,8 +54,6 @@ public struct VaultRelinkTarget: Sendable {
 public protocol VaultManager: Sendable {
 	/// - Returns: The recovery key of the new vault.
 	@discardableResult func createNewVault(withVaultUID vaultUID: String, delegateAccountUID: String, vaultPath: CloudPath, vaultConfig: VaultConfig, password: String) async throws -> String
-	func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws
-	func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws
 	func manualUnlockVault(withUID vaultUID: String, kek: [UInt8]) throws -> CloudProvider
 	func createVaultProvider(withUID vaultUID: String, masterkey: Masterkey) throws -> CloudProvider
 	@discardableResult func removeVault(withUID vaultUID: String) throws -> Task<Void, Never>
@@ -158,7 +156,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try await addFileProviderDomain(forVaultUID: vaultUID, displayName: vaultPath.lastPathComponent)
 			let account = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultPath.lastPathComponent)
 			try vaultAccountManager.saveNewAccount(account)
-			try postProcessVaultCreation(cachedVault: cachedVault, password: nil)
+			try vaultCache.cache(cachedVault)
 			DDLogInfo("Created new vault \"\(vaultPath.lastPathComponent)\" (\(vaultUID))")
 			return await RecoveryKeyEncoder.encode(rawKey: masterkey.rawKey)
 		} catch {
@@ -231,49 +229,6 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	// MARK: - Open Existing Vault
 
-	/**
-	 Imports an existing Vault.
-
-	 - Precondition: There is no `VaultAccount` for the `vaultUID` in the database yet.
-	 - Precondition: A `CloudProviderAccount` with the `delegateAccountUID` exists in the database.
-	 - Precondition: The vault config file at `vaultItem.vaultPath.appendingPathComponent("vault.cryptomator")` exists in the cloud.
-	 - Precondition: The masterkey file at `vaultItem.vaultPath.appendingPathComponent("masterkey.cryptomator")` exists in the cloud.
-	 - Postcondition: The masterkey file and vault config token are cached under the corresponding `vaultUID`.
-	 - Postcondition: `storePasswordInKeychain` <=> the password for the masterkey is stored in the keychain.
-	 - Postcondition: The passed `vaultUID`, `delegateAccountUID`, and `vaultItem.vaultPath` are stored as `VaultAccount` in the database.
-	 */
-	public func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws {
-		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
-		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
-		defer {
-			try? FileManager.default.removeItem(at: tmpDirURL)
-		}
-		let localVaultConfigURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
-		let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
-		let vaultPath = vaultItem.vaultPath
-		let vaultConfigPath = vaultPath.appendingPathComponent("vault.cryptomator")
-		let masterkeyPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
-		do {
-			let vaultConfigMetadata = try await provider.downloadFile(from: vaultConfigPath, to: localVaultConfigURL)
-			let masterkeyFileMetadata = try await provider.downloadFile(from: masterkeyPath, to: localMasterkeyURL)
-			let vaultConfigToken = try Data(contentsOf: localVaultConfigURL)
-			let masterkeyFileData = try Data(contentsOf: localMasterkeyURL)
-			let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
-			let masterkeyFile = try MasterkeyFile.withContentFromURL(url: localMasterkeyURL)
-			let masterkey = try masterkeyFile.unlock(passphrase: password)
-			_ = try VaultProviderFactory.createVaultProvider(from: unverifiedVaultConfig, masterkey: masterkey, vaultPath: vaultPath, with: provider.delegate)
-			let cachedVault = CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: masterkeyFileMetadata.lastModifiedDate, vaultConfigLastModifiedDate: vaultConfigMetadata.lastModifiedDate)
-			try await addFileProviderDomain(forVaultUID: vaultUID, displayName: vaultItem.name)
-			let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultItem.name)
-			try vaultAccountManager.saveNewAccount(vaultAccount)
-			try postProcessVaultCreation(cachedVault: cachedVault, password: password, storePasswordInKeychain: storePasswordInKeychain)
-			DDLogInfo("Opened existing vault \"\(vaultItem.name)\" (\(vaultUID))")
-		} catch {
-			DDLogError("Opening existing vault \"\(vaultItem.name)\" (\(vaultUID)) failed with error: \(error)")
-			throw error
-		}
-	}
-
 	// swiftlint:disable:next function_parameter_count
 	public func createFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, downloadedVaultConfig: DownloadedVaultConfig, downloadedMasterkey: DownloadedMasterkeyFile, vaultItem: VaultItem, password: String) async throws {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
@@ -292,7 +247,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		try await addFileProviderDomain(forVaultUID: vaultUID, displayName: vaultItem.name)
 		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultItem.name)
 		try vaultAccountManager.saveNewAccount(vaultAccount)
-		try postProcessVaultCreation(cachedVault: cachedVault, password: password, storePasswordInKeychain: false)
+		try vaultCache.cache(cachedVault)
 		DDLogInfo("Opened existing vault \"\(vaultItem.name)\" (\(vaultUID))")
 	}
 
@@ -350,7 +305,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultItem.name)
 		try vaultAccountManager.saveNewAccount(vaultAccount)
 		do {
-			try postProcessVaultCreation(cachedVault: cachedVault, password: nil)
+			try vaultCache.cache(cachedVault)
 		} catch {
 			try vaultAccountManager.removeAccount(with: vaultUID)
 			Task {
@@ -370,10 +325,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 - Precondition: A `CloudProviderAccount` with the `delegateAccountUID` exists in the database.
 	 - Precondition: The masterkey file at `vaultItem.vaultPath.appendingPathComponent("masterkey.cryptomator")` exists in the cloud.
 	 - Postcondition: The masterkey file is cached under the corresponding `vaultUID`.
-	 - Postcondition: `storePasswordInKeychain` <=> the password for the masterkey is stored in the keychain.
 	 - Postcondition: The passed `vaultUID`, `delegateAccountUID`, and `vaultItem.vaultPath` are stored as `VaultAccount` in the database.
 	 */
-	public func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String, storePasswordInKeychain: Bool) async throws {
+	public func createLegacyFromExisting(withVaultUID vaultUID: String, delegateAccountUID: String, vaultItem: VaultItem, password: String) async throws {
 		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: delegateAccountUID))
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
@@ -392,7 +346,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try await addFileProviderDomain(forVaultUID: vaultUID, displayName: vaultItem.name)
 			let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultItem.name)
 			try vaultAccountManager.saveNewAccount(vaultAccount)
-			try postProcessVaultCreation(cachedVault: cachedVault, password: password, storePasswordInKeychain: storePasswordInKeychain)
+			try vaultCache.cache(cachedVault)
 			DDLogInfo("Opened existing legacy vault \"\(vaultItem.name)\" (\(vaultUID))")
 		} catch {
 			DDLogError("Opening existing legacy vault \"\(vaultItem.name)\" (\(vaultUID)) failed with error: \(error)")
@@ -982,23 +936,6 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	// MARK: - Internal
-
-	func postProcessVaultCreation(cachedVault: CachedVault, password: String, storePasswordInKeychain: Bool) throws {
-		try vaultCache.cache(cachedVault)
-		if storePasswordInKeychain {
-			try passwordManager.setPassword(password, forVaultUID: cachedVault.vaultUID)
-		}
-	}
-
-	/**
-	 Post-processing the vault creation by caching the vault and storing the corresponding master password (if set) in the keychain.
-	 */
-	func postProcessVaultCreation(cachedVault: CachedVault, password: String?) throws {
-		try vaultCache.cache(cachedVault)
-		if let password = password {
-			try passwordManager.setPassword(password, forVaultUID: cachedVault.vaultUID)
-		}
-	}
 
 	func postProcessChangePassphrase(masterkeyFileData: Data, masterkeyFileDataLastModifiedDate: Date?, forVaultUID vaultUID: String, newPassphrase: String) throws {
 		try vaultCache.setMasterkeyFileData(masterkeyFileData, forVaultUID: vaultUID, lastModifiedDate: masterkeyFileDataLastModifiedDate)
