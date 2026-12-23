@@ -6,6 +6,7 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
 import Security
@@ -56,7 +57,7 @@ nonisolated struct WebDAVServerProductDetector {
 		guard authenticationMethod == NSURLAuthenticationMethodServerTrust,
 		      let serverTrust,
 		      let allowedCertificate,
-		      serverTrust.leafCertificateData == allowedCertificate else {
+		      TLSCertificateValidator.matchesLeafCertificate(of: serverTrust, allowedCertificate: allowedCertificate) else {
 			return (.performDefaultHandling, nil)
 		}
 		return (.useCredential, URLCredential(trust: serverTrust))
@@ -120,14 +121,5 @@ private final nonisolated class ProbeDelegate: NSObject, URLSessionTaskDelegate,
 	func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
 		let decision = WebDAVServerProductDetector.trustDecision(authenticationMethod: challenge.protectionSpace.authenticationMethod, serverTrust: challenge.protectionSpace.serverTrust, allowedCertificate: allowedCertificate)
 		completionHandler(decision.disposition, decision.credential)
-	}
-}
-
-private nonisolated extension SecTrust {
-	var leafCertificateData: Data? {
-		guard let certificate = (SecTrustCopyCertificateChain(self) as? [SecCertificate])?.first else {
-			return nil
-		}
-		return SecCertificateCopyData(certificate) as Data
 	}
 }
