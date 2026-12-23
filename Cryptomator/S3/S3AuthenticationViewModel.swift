@@ -191,17 +191,19 @@ class S3AuthenticationViewModel: ObservableObject {
 				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
 				loginState = .loggedIn(savedCredential)
 			} catch {
-				handleError(error)
+				handleError(error, bucket: credential.bucket)
 			}
 		}
 	}
 
-	private func handleError(_ error: Error) {
+	private func handleError(_ error: Error, bucket: String) {
 		let convertedError: Error
 		if error.isUnauthorizedError {
 			convertedError = S3AuthenticationError.invalidCredentials
 		} else if error.isNoInternetConnectionError {
 			convertedError = S3AuthenticationError.serverUnreachable
+		} else if case S3AuthenticatorError.bucketNotFound = error {
+			convertedError = S3AuthenticationError.bucketNotFound(bucket)
 		} else {
 			convertedError = error
 		}
@@ -293,7 +295,7 @@ enum S3LoginState {
 	case notLoggedIn
 }
 
-enum S3AuthenticationError: Error {
+enum S3AuthenticationError: Error, Equatable {
 	case emptyField
 	case invalidEndpoint
 	case invalidServerAddress
@@ -302,6 +304,7 @@ enum S3AuthenticationError: Error {
 	case invalidEndpointName
 	case invalidCredentials
 	case serverUnreachable
+	case bucketNotFound(String)
 }
 
 extension S3AuthenticationError: LocalizedError {
@@ -323,6 +326,8 @@ extension S3AuthenticationError: LocalizedError {
 			return LocalizedString.getValue("s3Authentication.error.invalidCredentials")
 		case .serverUnreachable:
 			return LocalizedString.getValue("s3Authentication.error.serverUnreachable")
+		case let .bucketNotFound(bucket):
+			return String(format: LocalizedString.getValue("s3Authentication.error.bucketNotFound"), bucket)
 		}
 	}
 }

@@ -152,6 +152,20 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual(expectedStateChanges, recorder.getElements())
 	}
 
+	func testSaveS3CredentialFailIfBucketDoesNotExist() throws {
+		let recorder = viewModel.$loginState.recordNext(3)
+
+		prepareViewModelWithDefaultValues()
+		credentialVerifierMock.verifyCredentialThrowableError = S3AuthenticatorError.bucketNotFound
+
+		viewModel.saveS3Credential()
+
+		wait(for: recorder)
+		let error = S3AuthenticationError.bucketNotFound(viewModel.existingBucket)
+		XCTAssertEqual([.notLoggedIn, .verifyingCredentials, .error(error)], recorder.getElements())
+		XCTAssert(try XCTUnwrap(error.errorDescription).contains(viewModel.existingBucket))
+	}
+
 	func testSaveS3CredentialFailIfEndpointIsNonValidURL() {
 		let recorder = viewModel.$loginState.recordNext(2)
 
