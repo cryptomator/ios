@@ -48,9 +48,9 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 		switch vault.cloudProviderType {
 		case .box, .dropbox, .pCloud:
 			fetchUsername()
-			return (try? OAuthLogins.cachedUsername(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID)) ?? "(…)"
+			return (try? OAuthLogins.cachedLoginInfo(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID))?.username ?? "(…)"
 		case .googleDrive:
-			return try? OAuthLogins.cachedUsername(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID)
+			return (try? OAuthLogins.cachedLoginInfo(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID))?.username
 		case .localFileSystem:
 			return nil
 		case let .microsoftGraph(type):
@@ -74,10 +74,10 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 		let cloudProviderType = vault.cloudProviderType
 		let accountUID = vault.delegateAccountUID
 		Task {
-			guard let username = try? await OAuthLogins.fetchUsername(for: cloudProviderType, accountUID: accountUID) else {
+			guard let loginInfo = try? await OAuthLogins.fetchLoginInfo(for: cloudProviderType, accountUID: accountUID) else {
 				return
 			}
-			let loggedInText = createLoggedInText(forUsername: username)
+			let loggedInText = createLoggedInText(forUsername: loginInfo.username)
 			let attributedText = createAttributedText(loggedInText: loggedInText)
 			self.attributedText.value = attributedText
 		}

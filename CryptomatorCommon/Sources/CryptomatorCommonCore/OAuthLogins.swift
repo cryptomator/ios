@@ -13,13 +13,23 @@ public enum OAuthLoginsError: Error {
 	case unsupportedCloudProviderType
 }
 
+public struct OAuthLoginInfo: Sendable {
+	public let username: String
+	public let teamName: String?
+
+	public init(username: String, teamName: String? = nil) {
+		self.username = username
+		self.teamName = teamName
+	}
+}
+
 public enum OAuthLogins {
-	public static func cachedUsername(for cloudProviderType: CloudProviderType, accountUID: String) throws -> String? {
-		return try storedLogin(for: cloudProviderType, accountUID: accountUID).cachedUsername()
+	public static func cachedLoginInfo(for cloudProviderType: CloudProviderType, accountUID: String) throws -> OAuthLoginInfo? {
+		return try storedLogin(for: cloudProviderType, accountUID: accountUID).cachedLoginInfo()
 	}
 
-	public static func fetchUsername(for cloudProviderType: CloudProviderType, accountUID: String) async throws -> String {
-		return try await storedLogin(for: cloudProviderType, accountUID: accountUID).getUsername()
+	public static func fetchLoginInfo(for cloudProviderType: CloudProviderType, accountUID: String) async throws -> OAuthLoginInfo {
+		return try await storedLogin(for: cloudProviderType, accountUID: accountUID).getLoginInfo()
 	}
 
 	public static func hasStoredLogin(for cloudProviderType: CloudProviderType, accountUID: String) throws -> Bool {
@@ -46,15 +56,38 @@ public enum OAuthLogins {
 	}
 }
 
-/// The OAuth credentials of cloud-access-swift share these methods without declaring a common protocol.
+/// The OAuth credentials of cloud-access-swift declare no common protocol. They share all of these methods except the two for the login info, which the app adds.
 private protocol StoredOAuthLogin: Sendable {
 	func hasStoredLogin() throws -> Bool
 	func cachedUsername() throws -> String?
 	@concurrent func getUsername() async throws -> String
+	func cachedLoginInfo() throws -> OAuthLoginInfo?
+	@concurrent func getLoginInfo() async throws -> OAuthLoginInfo
 	@concurrent func deauthenticate() async throws
 }
 
+private extension StoredOAuthLogin {
+	func cachedLoginInfo() throws -> OAuthLoginInfo? {
+		return try cachedUsername().map { OAuthLoginInfo(username: $0) }
+	}
+
+	@concurrent func getLoginInfo() async throws -> OAuthLoginInfo {
+		return try await OAuthLoginInfo(username: getUsername())
+	}
+}
+
 extension BoxCredential: StoredOAuthLogin {}
-extension DropboxCredential: StoredOAuthLogin {}
+
+extension DropboxCredential: StoredOAuthLogin {
+	fileprivate func cachedLoginInfo() throws -> OAuthLoginInfo? {
+		return try cachedAccountInfo().map { OAuthLoginInfo(username: $0.email, teamName: $0.teamName) }
+	}
+
+	@concurrent fileprivate func getLoginInfo() async throws -> OAuthLoginInfo {
+		let accountInfo = try await getAccountInfo()
+		return OAuthLoginInfo(username: accountInfo.email, teamName: accountInfo.teamName)
+	}
+}
+
 extension GoogleDriveCredential: StoredOAuthLogin {}
 extension PCloudCredential: StoredOAuthLogin {}

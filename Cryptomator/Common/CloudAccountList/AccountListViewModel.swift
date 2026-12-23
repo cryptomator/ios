@@ -26,8 +26,8 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private var observation: DatabaseCancellable?
 	private lazy var databaseChangedPublisher = CurrentValueSubject<Result<[TableViewCellViewModel], Error>, Never>(.success([]))
 	private let signOutErrorSubject = PassthroughSubject<Error, Never>()
-	private let cachedUsername: (CloudProviderType, String) throws -> String?
-	private let fetchUsername: (CloudProviderType, String) async throws -> String
+	private let cachedLoginInfo: (CloudProviderType, String) throws -> OAuthLoginInfo?
+	private let fetchLoginInfo: (CloudProviderType, String) async throws -> OAuthLoginInfo
 	private let s3CredentialManager: S3CredentialManagerType
 	private let webDAVCredentialManager: WebDAVCredentialManaging
 	private var removedRow = false
@@ -38,16 +38,16 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	     dbManager: DatabaseManager = DatabaseManager.shared,
 	     cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared),
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
-	     cachedUsername: @escaping (CloudProviderType, String) throws -> String? = OAuthLogins.cachedUsername(for:accountUID:),
-	     fetchUsername: @escaping (CloudProviderType, String) async throws -> String = OAuthLogins.fetchUsername(for:accountUID:),
+	     cachedLoginInfo: @escaping (CloudProviderType, String) throws -> OAuthLoginInfo? = OAuthLogins.cachedLoginInfo(for:accountUID:),
+	     fetchLoginInfo: @escaping (CloudProviderType, String) async throws -> OAuthLoginInfo = OAuthLogins.fetchLoginInfo(for:accountUID:),
 	     s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared,
 	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared) {
 		self.cloudProviderType = cloudProviderType
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
 		self.signInStatusManager = signInStatusManager
-		self.cachedUsername = cachedUsername
-		self.fetchUsername = fetchUsername
+		self.cachedLoginInfo = cachedLoginInfo
+		self.fetchLoginInfo = fetchLoginInfo
 		self.s3CredentialManager = s3CredentialManager
 		self.webDAVCredentialManager = webDAVCredentialManager
 		setupBinding()
@@ -81,8 +81,8 @@ class AccountListViewModel: AccountListViewModelProtocol {
 
 	func refreshOAuthItems() async throws {
 		try await refreshAccounts { accountInfo in
-			let username = try await self.fetchUsername(self.cloudProviderType, accountInfo.accountUID)
-			return AccountCellContent(mainLabelText: username, detailLabelText: nil)
+			let loginInfo = try await self.fetchLoginInfo(self.cloudProviderType, accountInfo.accountUID)
+			return AccountCellContent(mainLabelText: loginInfo.username, detailLabelText: loginInfo.teamName)
 		}
 	}
 
@@ -165,12 +165,12 @@ class AccountListViewModel: AccountListViewModelProtocol {
 
 	private func createCachedAccountCellContent(for accountInfo: AccountInfo) -> AccountCellContent {
 		do {
-			guard let username = try cachedUsername(cloudProviderType, accountInfo.accountUID) else {
+			guard let loginInfo = try cachedLoginInfo(cloudProviderType, accountInfo.accountUID) else {
 				return createAccountCellContentPlaceholder()
 			}
-			return AccountCellContent(mainLabelText: username, detailLabelText: nil)
+			return AccountCellContent(mainLabelText: loginInfo.username, detailLabelText: loginInfo.teamName)
 		} catch {
-			DDLogError("Reading the cached username of account \(accountInfo.accountUID) failed with error: \(error)")
+			DDLogError("Reading the cached login info of account \(accountInfo.accountUID) failed with error: \(error)")
 			return createAccountCellContentPlaceholder()
 		}
 	}

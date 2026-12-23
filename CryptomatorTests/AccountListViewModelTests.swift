@@ -171,13 +171,13 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testDatabaseChangePublishesFetchedUsernamesBeforeFetchError() async {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedUsername: { _, accountUID in
-			accountUID == "account1" ? "cached-account1" : nil
-		}, fetchUsername: { _, accountUID in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, accountUID in
+			accountUID == "account1" ? OAuthLoginInfo(username: "cached-account1") : nil
+		}, fetchLoginInfo: { _, accountUID in
 			guard accountUID == "account2" else {
 				throw MockError.notMocked
 			}
-			return "fetched-account2"
+			return OAuthLoginInfo(username: "fetched-account2")
 		})
 		let fetchFailed = XCTestExpectation()
 		var publishedAccounts = [[String]?]()
@@ -203,13 +203,13 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testOAuthUsernamesAreFetchedPerRow() async throws {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedUsername: { _, accountUID in
-			accountUID == "account1" ? "cached-account1" : nil
-		}, fetchUsername: { _, accountUID in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, accountUID in
+			accountUID == "account1" ? OAuthLoginInfo(username: "cached-account1") : nil
+		}, fetchLoginInfo: { _, accountUID in
 			guard accountUID == "account2" else {
 				throw MockError.notMocked
 			}
-			return "fetched-account2"
+			return OAuthLoginInfo(username: "fetched-account2")
 		})
 		try accountListViewModel.refreshItems()
 		XCTAssertEqual(["cached-account1", "(…)"], accountListViewModel.accounts.map { $0.mainLabelText })
@@ -221,11 +221,25 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(2, accountListViewModel.accountInfos.count)
 	}
 
+	func testTeamNameIsShownBelowUsernameBeforeAndAfterFetch() async throws {
+		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, accountUID in
+			OAuthLoginInfo(username: "alice@example.com", teamName: accountUID == "account1" ? "Cached Team" : nil)
+		}, fetchLoginInfo: { _, accountUID in
+			OAuthLoginInfo(username: "alice@example.com", teamName: accountUID == "account1" ? "Fetched Team" : nil)
+		})
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual(["alice@example.com", "alice@example.com"], accountListViewModel.accounts.map { $0.mainLabelText })
+		XCTAssertEqual(["Cached Team", nil], accountListViewModel.accounts.map { $0.detailLabelText })
+
+		try await accountListViewModel.refreshOAuthItems()
+		XCTAssertEqual(["Fetched Team", nil], accountListViewModel.accounts.map { $0.detailLabelText })
+	}
+
 	func testUnreadableCachedUsernameShowsPlaceholder() throws {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .pCloud, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedUsername: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .pCloud, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
 			throw MockError.notMocked
-		}, fetchUsername: { _, _ in
+		}, fetchLoginInfo: { _, _ in
 			throw MockError.notMocked
 		})
 		try accountListViewModel.refreshItems()
@@ -235,10 +249,10 @@ class AccountListViewModelTests: XCTestCase {
 	func testSignInRequiredAccountShowsWarningBeforeAndAfterFetch() async throws {
 		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
 		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == "account2" }
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedUsername: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedLoginInfo: { _, _ in
 			nil
-		}, fetchUsername: { _, accountUID in
-			"fetched-\(accountUID)"
+		}, fetchLoginInfo: { _, accountUID in
+			OAuthLoginInfo(username: "fetched-\(accountUID)")
 		})
 		try accountListViewModel.refreshItems()
 		XCTAssertEqual([nil, LocalizedString.getValue("vaultList.cell.signInRequired")], accountListViewModel.accounts.map { $0.warningText })
