@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCommonCore
 import Foundation
 import GRDB
@@ -63,6 +64,9 @@ public final class MaintenanceDBManager: MaintenanceManager {
 			}
 		} catch let error as DatabaseError where error.message == "Running Task" {
 			throw MaintenanceModeError.runningCloudTask
+		} catch let error as DatabaseError {
+			DDLogError("Updating the maintenance mode failed with error: \(error)")
+			throw VaultDatabaseError(underlyingError: error)
 		}
 	}
 

@@ -50,6 +50,16 @@ class MaintenanceManagerTests: XCTestCase {
 		}
 	}
 
+	func testDatabaseErrorIsReportedAsVaultDatabaseError() throws {
+		try inMemoryDB.write { db in
+			try db.execute(sql: "PRAGMA query_only = ON")
+		}
+
+		XCTAssertThrowsError(try manager.enableMaintenanceMode()) { error in
+			XCTAssert((error as? VaultDatabaseError)?.underlyingError is DatabaseError, "\(error)")
+		}
+	}
+
 	// MARK: - Prevent the creation of New tasks when in maintenance mode
 
 	func testPreventCreatingUploadTasks() throws {
