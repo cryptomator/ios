@@ -256,11 +256,16 @@
 "recoveryKey.password.footer" = "Введите пароль для \"%@\", чтобы показать его ключ восстановления.";
 "recoveryKey.evaluatePolicy.reason" = "Показать ключ восстановления";
 "recoveryKey.button.show" = "Показать";
+"recoveryKey.button.save" = "Сохранить в менеджере паролей";
 "recoveryKey.button.copy" = "Скопировать";
 "recoveryKey.button.copied" = "Скопировано";
 "recoveryKey.button.print" = "Печать";
+"recoveryKey.saved.footer" = "Ключ восстановления находится в менеджере паролей, если вы не отменили его сохранение.";
 "recoveryKey.copied.footer" = "Скопированный ключ восстановления будет удалён из буфера обмена через 5 минут.";
+"recoveryKey.saveFailed.alert.title" = "Ключ восстановления не сохранён";
+"recoveryKey.saveFailed.alert.message" = "Не удалось сохранить ключ восстановления в менеджере паролей. Скопируйте или распечатайте его.";
 "recoveryKey.saveReminder.alert.title" = "Ключ восстановления сохранён?";
+"recoveryKey.saveReminder.alert.message" = "Вы не сохранили, не скопировали и не распечатали свой ключ восстановления. Если вы забудете пароль, то не сможете без него получить доступ к хранилищу.";
 "recoveryKey.saveReminder.alert.continue" = "Далее";
 "recoveryKey.error.keyNotVerified" = "Не удалось проверить, принадлежит ли ключ восстановления этому хранилищу. Возможно, файлы хранилища повреждены или принадлежат другому хранилищу.";
 "recoveryKey.printout.heading" = "Ключ восстановления Cryptomator\n\"%@\"";
@@ -345,6 +350,7 @@
 "s3Authentication.error.invalidRegion" = "Некорректный регион.";
 "s3Authentication.error.invalidEndpointName" = "Некорректное имя конечной точки.";
 "s3Authentication.error.serverUnreachable" = "Не удалось подключиться к серверу. Проверьте адрес сервера и соединение с Интернетом.";
+"s3Authentication.error.bucketNotFound" = "Корзина \"%@\" не найдена. Проверьте имя корзины и адрес сервера.";
 "s3Authentication.hint.akamai" = "Имя конечной точки см. в сведениях о вашем сегменте, перед .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Создайте ключ приложения и используйте его keyID как ключ доступа, а ApplicationKey - как секретный ключ. Мастер-ключ приложения не работает.";
 "s3Authentication.hint.cloudflareR2" = "Создайте токен API R2, чтобы получить ключ доступа и секретный ключ. Для групп с юрисдикцией требуется подключение S3.";
