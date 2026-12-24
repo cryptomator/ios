@@ -88,5 +88,6 @@
 "vaultDetail.button.changeVaultPassword" = "Vaihda salasana";
 "vaultDetail.button.moveVault" = "Siirrä";
 "vaultDetail.button.renameVault" = "Nimeä uudelleen";
+"vaultDetail.button.resetPassword" = "Palauta salasana";
 "vaultDetail.button.shareVault" = "Jaa holvi";
 "vaultDetail.button.showRecoveryKey" = "Näytä palautusavain";
