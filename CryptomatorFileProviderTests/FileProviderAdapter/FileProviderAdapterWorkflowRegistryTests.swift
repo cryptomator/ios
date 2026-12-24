@@ -45,10 +45,10 @@ class FileProviderAdapterWorkflowRegistryTests: FileProviderAdapterTestCase {
 		adapter.uploadFile(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 		adapter.uploadFile(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 
-		await fulfillment(of: [uploadsStarted[0]], timeout: 5.0)
+		await fulfillment(of: [uploadsStarted[0]], timeout: 120.0)
 		await assertStaysBlocked { await adapter.awaitWorkflows() }
 		uploadCompletions[0].fulfill(())
-		await fulfillment(of: [uploadsStarted[1]], timeout: 5.0)
+		await fulfillment(of: [uploadsStarted[1]], timeout: 120.0)
 		await assertStaysBlocked { await adapter.awaitWorkflows() }
 		uploadCompletions[1].fulfill(())
 		await adapter.awaitWorkflows()

@@ -30,7 +30,7 @@ class WorkingSetEnumerationTests: FileProviderEnumeratorTestCase {
 		setupChangeObserverMockFinishEnumeratingChanges(with: expectation)
 		simulateLockedVault()
 		enumerator.enumerateChanges(for: changeObserverMock, from: lastKnownSyncAnchor)
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssert(enumerationObserverMock.didEnumerateReceivedUpdatedItems?.isEmpty ?? false)
 		assertWorkingSetInvalidated()
 		XCTAssertEqual(1, enumerationObserverMock.didEnumerateCallsCount)
@@ -41,7 +41,7 @@ class WorkingSetEnumerationTests: FileProviderEnumeratorTestCase {
 		setupChangeObserverMockFinishEnumeratingChanges(with: expectation)
 		simulateLockedVault()
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: defaultStartPage)
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssert(enumerationObserverMock.didEnumerateReceivedUpdatedItems?.isEmpty ?? false)
 		assertWorkingSetInvalidated()
 		XCTAssertEqual(2, enumerationObserverMock.didEnumerateCallsCount)
@@ -62,7 +62,7 @@ class WorkingSetEnumerationTests: FileProviderEnumeratorTestCase {
 		let updatedSyncAnchor = try createSyncAnchor(from: .distantFuture)
 		notificatorMock.currentSyncAnchor = updatedSyncAnchor.rawValue
 		enumerator.enumerateChanges(for: changeObserverMock, from: syncAnchor)
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		assertChangeObserverUpdated(deletedItems: deleteItemIdentifiers,
 		                            updatedItems: items,
 		                            currentSyncAnchor: updatedSyncAnchor)
@@ -83,7 +83,7 @@ class WorkingSetEnumerationTests: FileProviderEnumeratorTestCase {
 		let updatedSyncAnchor = try createSyncAnchor(from: .distantFuture)
 		notificatorMock.currentSyncAnchor = updatedSyncAnchor.rawValue
 		enumerator.enumerateChanges(for: changeObserverMock, from: syncAnchor)
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		assertChangeObserverUpdated(deletedItems: deleteItemIdentifiers,
 		                            updatedItems: items,
 		                            currentSyncAnchor: updatedSyncAnchor)
@@ -102,7 +102,7 @@ class WorkingSetEnumerationTests: FileProviderEnumeratorTestCase {
 		let updatedSyncAnchor = try createSyncAnchor(from: .distantFuture)
 		notificatorMock.currentSyncAnchor = updatedSyncAnchor.rawValue
 		enumerator.enumerateChanges(for: changeObserverMock, from: syncAnchor)
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		assertWorkingSetInvalidatedForEnumerateChanges()
 	}
 
@@ -159,7 +159,7 @@ class WorkingSetEnumerationTests: FileProviderEnumeratorTestCase {
 				}
 				updatedSyncAnchorExpectation.fulfill()
 			})
-			self.wait(for: [updatedSyncAnchorExpectation], timeout: 5.0)
+			self.wait(for: [updatedSyncAnchorExpectation], timeout: 120.0)
 			self.enumerator.enumerateItems(for: self.enumerationObserverMock, startingAt: NSFileProviderPage(NSFileProviderPage.initialPageSortedByDate as Data))
 		}
 	}

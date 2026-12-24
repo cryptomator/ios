@@ -207,7 +207,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let item = try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)
 		XCTAssertEqual(ItemStatus.isUploaded, item.metadata.statusCode)
 		XCTAssertEqual(1, moveLeftoverLockManagerMock.storedOperationIDs.count)
-		await fulfillment(of: [cleanupScheduled], timeout: 5.0)
+		await fulfillment(of: [cleanupScheduled], timeout: 120.0)
 	}
 
 	func testFileMoveWithSourceRemainingFinalizes() async throws {

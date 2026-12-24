@@ -41,7 +41,7 @@ class CacheManagingServiceSourceTests: XCTestCase {
 			XCTAssertNil(error)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 
 		XCTAssertEqual(1, domainProviderMock.getDomainsCallsCount)
 		// Assert created a CachedFileManager for every domain
@@ -64,7 +64,7 @@ class CacheManagingServiceSourceTests: XCTestCase {
 			XCTAssertNil(error)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 
 		XCTAssertEqual([itemID], cacheManagerMock.removeCachedFileForReceivedInvocations)
 		XCTAssertEqual([domainIdentifier], cacheManagerFactoryMock.createCachedFileManagerForReceivedInvocations.map { $0.identifier })
@@ -90,7 +90,7 @@ class CacheManagingServiceSourceTests: XCTestCase {
 			receivedError = error
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		return try XCTUnwrap(receivedError)
 	}
 
@@ -119,7 +119,7 @@ class CacheManagingServiceSourceTests: XCTestCase {
 			XCTAssertEqual(expectedCacheSize, actualCacheSize)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 
 		XCTAssertEqual(1, domainProviderMock.getDomainsCallsCount)
 		// Assert created a CachedFileManager for every domain

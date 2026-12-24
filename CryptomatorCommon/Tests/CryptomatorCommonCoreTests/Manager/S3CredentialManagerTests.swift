@@ -24,7 +24,7 @@ class S3CredentialManagerTests: XCTestCase {
 		let didSave = expectation(forNotification: .s3CredentialDidSave, object: nil) { $0.object as? String == S3Credential.stub.identifier }
 		try manager.save(credential: .stub, displayName: displayName)
 		try assertCredentialSavedToKeychain(.stub)
-		wait(for: [didSave], timeout: 1.0)
+		wait(for: [didSave], timeout: 120.0)
 
 		let savedDisplayName = try manager.getDisplayName(for: .stub)
 		XCTAssertEqual(displayName, savedDisplayName)

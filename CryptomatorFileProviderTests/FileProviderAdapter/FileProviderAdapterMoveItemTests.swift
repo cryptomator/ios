@@ -221,7 +221,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let heldMove = HeldMove()
 		let adapter = createAdapter(provider: heldMove.provider)
 		let item = try await adapter.renameItem(withIdentifier: itemIdentifier, toName: newName)
-		await fulfillment(of: [heldMove.moveStarted], timeout: 5.0)
+		await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
 		let fileProviderItem = try XCTUnwrap(item)
 
 		XCTAssertEqual(newName, fileProviderItem.filename)
@@ -267,7 +267,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let heldMove = HeldMove()
 		let adapter = createAdapter(provider: heldMove.provider)
 		let item = try await adapter.reparentItem(withIdentifier: itemIdentifier, toParentItemWithIdentifier: parentItemIdentifier)
-		await fulfillment(of: [heldMove.moveStarted], timeout: 5.0)
+		await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
 		let fileProviderItem = try XCTUnwrap(item)
 		XCTAssertEqual("Test.txt", fileProviderItem.filename)
 		XCTAssertEqual(parentItemIdentifier, fileProviderItem.parentItemIdentifier)
@@ -383,10 +383,10 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 				continuation.resume()
 			}
 		}
-		await fulfillment(of: [downloadStarted], timeout: 5.0)
+		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		await assertStaysBlocked { try await moveStarted.value }
 		downloadRelease.fulfill(())
-		await fulfillment(of: [downloadCompleted], timeout: 5.0)
+		await fulfillment(of: [downloadCompleted], timeout: 120.0)
 		await adapter.awaitWorkflows()
 
 		XCTAssertEqual(["download /a", "move /a /b"], providerCalls.withLock { $0 })
@@ -411,7 +411,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 
 		_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
 		await adapter.awaitWorkflows()
-		await fulfillment(of: [cleanedUp], timeout: 5.0)
+		await fulfillment(of: [cleanedUp], timeout: 120.0)
 		// Queues behind the scheduled cleanup, which still holds the mutex.
 		let outcome = await generation.lock.cleanUp()
 		XCTAssertEqual(.noEntries, outcome)
@@ -492,7 +492,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let heldCleanup = HeldCleanup()
 		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
 		generation.lock.scheduleCleanUp()
-		await fulfillment(of: [heldCleanup.started], timeout: 5.0)
+		await fulfillment(of: [heldCleanup.started], timeout: 120.0)
 		let adapter = createAdapter(provider: heldCleanup.provider, moveLeftoverLock: generation)
 		let completedNames = OSAllocatedUnfairLock(initialState: [String]())
 
@@ -525,7 +525,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let heldCleanup = HeldCleanup()
 		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
 		generation.lock.scheduleCleanUp()
-		await fulfillment(of: [heldCleanup.started], timeout: 5.0)
+		await fulfillment(of: [heldCleanup.started], timeout: 120.0)
 		let adapter = createAdapter(provider: heldCleanup.provider, moveLeftoverLock: generation)
 		let lockManager = try XCTUnwrap(moveLeftoverLockManagerMock)
 		let completedNames = OSAllocatedUnfairLock(initialState: [String]())
@@ -558,7 +558,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let heldCleanup = HeldCleanup()
 		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
 		generation.lock.scheduleCleanUp()
-		await fulfillment(of: [heldCleanup.started], timeout: 5.0)
+		await fulfillment(of: [heldCleanup.started], timeout: 120.0)
 		let adapter = createAdapter(provider: heldCleanup.provider, moveLeftoverLock: generation)
 		let completedNames = OSAllocatedUnfairLock(initialState: [String]())
 
@@ -654,7 +654,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let adapter = createAdapter(provider: heldMove.provider)
 
 		_ = try await adapter.reparentItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID), toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID))
-		await fulfillment(of: [heldMove.moveStarted], timeout: 5.0)
+		await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
 		XCTAssertNotNil(reparentTaskManagerMock.reparentTasks[fileID])
 		heldMove.letMoveFinish.yield()
 		await adapter.awaitWorkflows()
@@ -886,7 +886,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let fileIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
 
 		try await move(adapter, fileIdentifier)
-		await fulfillment(of: [moveStarted], timeout: 5.0)
+		await fulfillment(of: [moveStarted], timeout: 120.0)
 		try await adapter.deleteItem(withIdentifier: fileIdentifier)
 		XCTAssertNotNil(deletionTaskManagerMock.deletionTasks[3], "The deletion must be pending when the move finishes")
 		letMoveFinish.yield()

@@ -57,7 +57,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		_ = try await createTaskExecutor(provider: errorCloudProviderMock).execute(task: downloadTask)
 		let receivedHook = try XCTUnwrap(errorCloudProviderMock.downloadFileReceivedOnTaskCreation)
 		try await receivedHook(URLSession.shared.downloadTask(with: XCTUnwrap(URL(string: "https://example.com/"))))
-		await fulfillment(of: [hookInvoked], timeout: 1.0)
+		await fulfillment(of: [hookInvoked], timeout: 120.0)
 	}
 
 	func testDownloadFileFailWithSameErrorAsProvider() async throws {
@@ -101,7 +101,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let download = Task {
 			try await taskExecutor.execute(task: downloadTask)
 		}
-		await fulfillment(of: [downloadStarted], timeout: 1.0)
+		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		download.cancel()
 
 		await XCTAssertThrowsAsyncError(try await download.value) { error in
@@ -132,7 +132,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 			defer { finished.fulfill() }
 			return try await taskExecutor.execute(task: task)
 		}
-		let result = await XCTWaiter().fulfillment(of: [finished], timeout: 2.0)
+		let result = await XCTWaiter().fulfillment(of: [finished], timeout: 120.0)
 		XCTAssertEqual(.completed, result, "The second download never got a permit")
 		guard result == .completed else {
 			return

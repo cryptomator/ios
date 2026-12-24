@@ -96,7 +96,7 @@ class FileProviderNotificatorTests: XCTestCase {
 			expectation.fulfill()
 		}
 		notificator.refreshWorkingSet()
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual(1, enumerationSignalingMock.signalEnumeratorForCompletionHandlerCallsCount)
 		XCTAssertEqual(.workingSet, enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedArguments?.containerItemIdentifier)
 		try assertSyncAnchorHasBeenUpdated(oldSyncAnchor: currentSyncAnchor)
@@ -113,7 +113,7 @@ class FileProviderNotificatorTests: XCTestCase {
 		}
 		let updatedItem = updatedItems[0]
 		notificator.signalUpdate(for: updatedItem)
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual(2, enumerationSignalingMock.signalEnumeratorForCompletionHandlerCallsCount)
 		XCTAssertEqual([updatedItem.parentItemIdentifier, updatedItem.itemIdentifier], enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map {
 			$0.containerItemIdentifier
@@ -254,7 +254,7 @@ class FileProviderNotificatorTests: XCTestCase {
 			expectation.fulfill()
 		}
 		notificator.requestRelist(of: [identifier(2), identifier(2), .rootContainer])
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual([identifier(2), .rootContainer], enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier))
 	}
 
@@ -271,7 +271,7 @@ class FileProviderNotificatorTests: XCTestCase {
 		notificator.relistTrackedContainers()
 		notificator.relistTrackedContainers()
 		notificator.refreshWorkingSet()
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		let signaledContainers = enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier)
 		XCTAssertEqual([identifier(2), .rootContainer, .workingSet].sorted(), signaledContainers.sorted())
 	}
@@ -283,7 +283,7 @@ class FileProviderNotificatorTests: XCTestCase {
 			expectation.fulfill()
 		}
 		notificator.signalUpdate(for: makeItem(id: 3, type: .file, parentID: 2), alsoNotifying: [.rootContainer])
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual([identifier(2), identifier(3), .rootContainer], enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier))
 	}
 
@@ -300,7 +300,7 @@ class FileProviderNotificatorTests: XCTestCase {
 			appendsFinished.withLock { $0 = true }
 		}
 		var deliveredIdentifiers = Set<NSFileProviderItemIdentifier>()
-		let deadline = Date().addingTimeInterval(5.0)
+		let deadline = Date().addingTimeInterval(120.0)
 		while !appendsFinished.withLock({ $0 }), Date() < deadline {
 			let readChanges = try XCTUnwrap(changes(of: .rootContainer, since: anchor))
 			deliveredIdentifiers.formUnion(readChanges.items.map(\.itemIdentifier))

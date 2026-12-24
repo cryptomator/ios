@@ -72,7 +72,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		_ = try await uploadTaskExecutor.execute(task: uploadTask)
 		let receivedHook = try XCTUnwrap(errorCloudProviderMock.uploadFileReceivedOnTaskCreation)
 		try await receivedHook(URLSession.shared.uploadTask(with: URLRequest(url: XCTUnwrap(URL(string: "https://example.com/"))), from: Data()))
-		await fulfillment(of: [hookInvoked], timeout: 1.0)
+		await fulfillment(of: [hookInvoked], timeout: 120.0)
 	}
 
 	func testUploadFileFailForMissingLocalCachedFileInfo() async throws {

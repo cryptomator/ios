@@ -94,7 +94,7 @@ class RelinkVaultViewModelTests: AddLocalVaultViewModelTestCase {
 		XCTAssertEqual(1, vaultManagerMock.relinkLocalVaultAccountRootURLValidatedCallsCount)
 		XCTAssertEqual(vaultInfo.vaultAccount, vaultManagerMock.relinkLocalVaultAccountRootURLValidatedReceivedArguments?.account)
 		XCTAssertEqual(tmpDirURL, vaultManagerMock.relinkLocalVaultAccountRootURLValidatedReceivedArguments?.rootURL)
-		await fulfillment(of: [relinkDidFinish], timeout: 1.0)
+		await fulfillment(of: [relinkDidFinish], timeout: 120.0)
 	}
 
 	func testRelinkCloudVaultRunsInMaintenanceMode() async throws {

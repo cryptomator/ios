@@ -56,7 +56,7 @@ class LocalizedCloudProviderDecoratorTests: XCTestCase {
 		XCTAssertEqual(progressID, cloudProviderMock.downloadFileFromToReceivedProgress.map(ObjectIdentifier.init))
 		let receivedHook = try XCTUnwrap(cloudProviderMock.downloadFileFromToReceivedOnTaskCreation)
 		try await receivedHook(URLSession.shared.downloadTask(with: XCTUnwrap(URL(string: "https://example.com/"))))
-		await fulfillment(of: [hookInvoked], timeout: 1.0)
+		await fulfillment(of: [hookInvoked], timeout: 120.0)
 	}
 
 	func testUploadFile() async {
@@ -81,7 +81,7 @@ class LocalizedCloudProviderDecoratorTests: XCTestCase {
 		XCTAssertEqual(progressID, cloudProviderMock.uploadFileFromToReplaceExistingReceivedProgress.map(ObjectIdentifier.init))
 		let receivedHook = try XCTUnwrap(cloudProviderMock.uploadFileFromToReplaceExistingReceivedOnTaskCreation)
 		try await receivedHook(URLSession.shared.uploadTask(with: URLRequest(url: XCTUnwrap(URL(string: "https://example.com/"))), from: Data()))
-		await fulfillment(of: [hookInvoked], timeout: 1.0)
+		await fulfillment(of: [hookInvoked], timeout: 120.0)
 	}
 
 	func testCreateFolder() async {

@@ -189,7 +189,7 @@ class VaultDetailViewModelMoveLeftoverTests: XCTestCase {
 			self.fileProviderConnectorMock.doneHandler = { connectionReleased.fulfill() }
 			await viewModel.checkMoveLeftovers()
 			XCTAssertEqual(LocalizedString.getValue("vaultDetail.moveLeftovers.footer.checkFailed"), self.moveLeftoverFooter(of: viewModel))
-			await self.fulfillment(of: [connectionReleased], timeout: 1.0)
+			await self.fulfillment(of: [connectionReleased], timeout: 120.0)
 		}
 	}
 

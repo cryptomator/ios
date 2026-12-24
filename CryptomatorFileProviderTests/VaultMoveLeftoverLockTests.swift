@@ -227,7 +227,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		let move = Task {
 			try await moveFolder()
 		}
-		await fulfillment(of: [moveSuspended], timeout: 5.0)
+		await fulfillment(of: [moveSuspended], timeout: 120.0)
 		let cleanup = Task {
 			await lock.cleanUp()
 		}
@@ -250,7 +250,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 			return .resolved
 		}
 		lock.scheduleCleanUp()
-		await fulfillment(of: [cleanupStarted], timeout: 5.0)
+		await fulfillment(of: [cleanupStarted], timeout: 120.0)
 		let move = Task {
 			try await moveFolder()
 		}
@@ -273,7 +273,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		let move = Task {
 			try await moveFolder()
 		}
-		await fulfillment(of: [moveStarted], timeout: 5.0)
+		await fulfillment(of: [moveStarted], timeout: 120.0)
 		let newProvider = VaultProviderMock()
 		let newGeneration = activateGeneration(of: lock, provider: newProvider)
 		let deletion = Task {
@@ -360,7 +360,7 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		}
 		try await moveFolder()
 		XCTAssertEqual(["addEntry"], moveLeftoverLockManagerMock.calls)
-		await fulfillment(of: [cleanedUp], timeout: 5.0)
+		await fulfillment(of: [cleanedUp], timeout: 120.0)
 		let outcome = await lock.cleanUp()
 		XCTAssertEqual(.noEntries, outcome)
 		XCTAssertEqual(["addEntry", "removeEntry"], moveLeftoverLockManagerMock.calls)

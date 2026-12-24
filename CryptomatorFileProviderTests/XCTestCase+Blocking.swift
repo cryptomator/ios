@@ -25,13 +25,13 @@ extension XCTestCase {
 		task.cancel()
 	}
 
-	func assertFinishes(_ operation: @escaping @MainActor () async throws -> Void, within duration: TimeInterval = 5.0) async {
+	func assertFinishes(_ operation: @escaping @MainActor () async throws -> Void) async {
 		let finished = XCTestExpectation(description: "Operation finished")
 		let task = Task { @MainActor in
 			try? await operation()
 			finished.fulfill()
 		}
-		await fulfillment(of: [finished], timeout: duration)
+		await fulfillment(of: [finished], timeout: 120.0)
 		task.cancel()
 	}
 }

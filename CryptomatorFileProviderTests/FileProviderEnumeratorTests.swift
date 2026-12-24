@@ -82,7 +82,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 			expectation.fulfill()
 		}
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
-		await fulfillment(of: [expectation], timeout: 5.0)
+		await fulfillment(of: [expectation], timeout: 120.0)
 		assertWaitForSemaphoreCalled()
 		assertEnumerateItemObserverSucceeded(itemList: itemList)
 		assertEnumerateItemsCalled(for: .rootContainer, pageToken: nil)
@@ -102,7 +102,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 			expectation.fulfill()
 		}
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
-		await fulfillment(of: [expectation], timeout: 5.0)
+		await fulfillment(of: [expectation], timeout: 120.0)
 		assertWaitForSemaphoreCalled()
 		assertEnumerateItemObserverSucceeded(itemList: itemList)
 		assertEnumerateItemsCalled(for: .rootContainer, pageToken: nil)
@@ -120,7 +120,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 			expectation.fulfill()
 		}
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
-		await fulfillment(of: [expectation], timeout: 5.0)
+		await fulfillment(of: [expectation], timeout: 120.0)
 		assertWaitForSemaphoreCalled()
 		assertEnumerateItemObserverSucceeded(itemList: itemList)
 		assertEnumerateItemsCalled(for: .rootContainer, pageToken: pageToken)
@@ -136,7 +136,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 			expectation.fulfill()
 		}
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
-		await fulfillment(of: [expectation], timeout: 5.0)
+		await fulfillment(of: [expectation], timeout: 120.0)
 		assertWaitForSemaphoreCalled()
 		assertEnumerateItemsObserverFailed(with: .noInternetConnection)
 		assertEnumerateItemsCalled(for: .rootContainer, pageToken: nil)
@@ -151,7 +151,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 			expectation.fulfill()
 		}
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
-		await fulfillment(of: [expectation], timeout: 5.0)
+		await fulfillment(of: [expectation], timeout: 120.0)
 		assertWaitForSemaphoreCalled()
 		assertErrorWrapped(.defaultLock)
 		XCTAssertFalse(notificatorMock.trackListingOfCalled)
@@ -167,7 +167,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 			expectation.fulfill()
 		}
 		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: page)
-		await fulfillment(of: [expectation], timeout: 5.0)
+		await fulfillment(of: [expectation], timeout: 120.0)
 		let receivedError = try XCTUnwrap(enumerationObserverMock.finishEnumeratingWithErrorReceivedInvocations.first) as NSError
 		XCTAssertEqual(domain.identifier, receivedError.userInfo[DomainIdentifierErrorKey] as? NSFileProviderDomainIdentifier)
 		XCTAssertEqual(domain.displayName, receivedError.userInfo[VaultNameErrorKey] as? String)

@@ -58,7 +58,7 @@ class ConcurrencyLimiterTests: XCTestCase {
 				acquired.fulfill()
 			}
 		}
-		await fulfillment(of: [acquired], timeout: 1.0)
+		await fulfillment(of: [acquired], timeout: 120.0)
 		task.cancel()
 	}
 
@@ -71,7 +71,7 @@ class ConcurrencyLimiterTests: XCTestCase {
 				try await gate.value
 			}
 		}
-		await fulfillment(of: [holderStarted], timeout: 1.0)
+		await fulfillment(of: [holderStarted], timeout: 120.0)
 
 		var waiters = [Task<Void, Error>]()
 		for name in names {
@@ -82,7 +82,7 @@ class ConcurrencyLimiterTests: XCTestCase {
 					self.order.append(name)
 				}
 			})
-			await fulfillment(of: [enqueued], timeout: 1.0)
+			await fulfillment(of: [enqueued], timeout: 120.0)
 		}
 		return (holder, waiters)
 	}

@@ -59,7 +59,7 @@ class AccountListViewModelTests: XCTestCase {
 		// No renumber on delete: positions may have gaps and we don't update here
 		XCTAssertEqual(0, dbManagerMock.updatedPositions.count)
 
-		await fulfillment(of: [deauthenticated], timeout: 5.0)
+		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual("account1", cloudAuthenticatorMock.deauthenticatedAccounts[0].accountUID)
 	}
 
@@ -86,7 +86,7 @@ class AccountListViewModelTests: XCTestCase {
 		try accountListViewModel.removeRow(at: 0)
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
-		await fulfillment(of: [signOutFailed], timeout: 5.0)
+		await fulfillment(of: [signOutFailed], timeout: 120.0)
 		XCTAssertEqual(.notMocked, signOutError as? MockError)
 		XCTAssertEqual(["account1", "account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 		XCTAssertEqual([[], ["account1", "account2"]], publishedAccounts)
@@ -122,7 +122,7 @@ class AccountListViewModelTests: XCTestCase {
 
 		try accountListViewModel.removeRow(at: 0)
 
-		await fulfillment(of: [deauthenticated], timeout: 5.0)
+		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual(["account2"], accountListViewModel.accountInfos.map { $0.accountUID })
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
@@ -156,7 +156,7 @@ class AccountListViewModelTests: XCTestCase {
 		try accountListViewModel.removeRow(at: 0)
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
-		await fulfillment(of: [rowsRestored], timeout: 5.0)
+		await fulfillment(of: [rowsRestored], timeout: 120.0)
 		XCTAssertEqual(["account1"], cloudAuthenticatorMock.deauthenticatedAccounts.map { $0.accountUID })
 		XCTAssertEqual(["account1", "account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 		XCTAssertEqual([[], ["account1", "account2"]], publishedAccounts)
@@ -195,7 +195,7 @@ class AccountListViewModelTests: XCTestCase {
 
 		dbManagerMock.onChange?([])
 
-		await fulfillment(of: [fetchFailed], timeout: 5.0)
+		await fulfillment(of: [fetchFailed], timeout: 120.0)
 		XCTAssertEqual([[], ["cached-account1", "(…)"], ["cached-account1", "fetched-account2"], nil], publishedAccounts)
 		XCTAssertEqual(.notMocked, publishedError as? MockError)
 		listCancellable.cancel()

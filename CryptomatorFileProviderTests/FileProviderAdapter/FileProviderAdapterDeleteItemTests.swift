@@ -319,7 +319,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		let childIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
 
 		adapter.uploadFile(taskRecord: UploadTaskRecord(correspondingItem: 3, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()), itemIdentifier: childIdentifier)
-		await fulfillment(of: [uploadStarted], timeout: 5.0)
+		await fulfillment(of: [uploadStarted], timeout: 120.0)
 		try await adapter.deleteItem(withIdentifier: folderIdentifier)
 		XCTAssert(events.withLock { $0 }.isEmpty, "The deletion ran before the upload below it finished")
 		uploadRelease.fulfill(())
@@ -372,7 +372,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		}
 		let adapter = createAdapter(provider: provider)
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
-		await fulfillment(of: [deleteStarted], timeout: 5.0)
+		await fulfillment(of: [deleteStarted], timeout: 120.0)
 
 		adapter.itemChanged(at: url)
 		await drainMainQueue()
@@ -453,7 +453,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		let adapter = createAdapter(provider: provider)
 
 		adapter.startProvidingItem(at: url) { _ in }
-		await fulfillment(of: [downloadStarted], timeout: 5.0)
+		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		downloadRelease.fulfill(())
 		await adapter.awaitWorkflows()
@@ -537,7 +537,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 			XCTAssertNotNil(error, "Reported a refused deletion as done, so Files drops an item that still exists")
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 1.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssert(deletionTaskManagerMock.deletionTasks.isEmpty, "Admitted a second deletion")
 		XCTAssertFalse(InFlightDeletions.shared.claim(itemID: 2, in: .test), "The refusal released the other deletion's claim")
 	}

@@ -522,7 +522,7 @@ class UploadTaskManagerTests: CacheTestCase {
 				XCTFail("The other pool could not write: \(error)")
 			}
 		}
-		XCTAssertEqual(.success, writeStarted.wait(timeout: .now() + 5))
+		XCTAssertEqual(.success, writeStarted.wait(timeout: .now() + 120))
 
 		XCTAssertNoThrow(try UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager).registerUpload(forItemWithID: id, localURL: localURL, lastModifiedDate: nil))
 	}

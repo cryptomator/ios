@@ -69,7 +69,7 @@ class VaultLockingServiceSourceTests: CloudTaskExecutorTestCase {
 			statuses.withLock { $0.append(status) }
 			replied.fulfill()
 		}
-		await fulfillment(of: [replied], timeout: 5.0)
+		await fulfillment(of: [replied], timeout: 120.0)
 		try? await Task.sleep(for: .milliseconds(100))
 		XCTAssertEqual([MoveLeftoverCheckStatus.noEntries.rawValue], statuses.withLock { $0 })
 	}

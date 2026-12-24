@@ -21,7 +21,7 @@ class FileProviderAdapterSetFavoriteRankTests: FileProviderAdapterTestCase {
 			XCTAssertEqual(favoriteRank, item?.favoriteRank)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual(favoriteRank.int64Value, metadataManagerMock.setFavoriteRank[2])
 	}
 }

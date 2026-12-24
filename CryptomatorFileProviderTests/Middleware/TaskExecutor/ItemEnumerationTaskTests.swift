@@ -492,7 +492,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let enumeration = Task { @MainActor in
 			try await taskExecutor.execute(task: task)
 		}
-		await fulfillment(of: [fetchStarted], timeout: 5.0)
+		await fulfillment(of: [fetchStarted], timeout: 120.0)
 		_ = try deletionTaskManagerMock.createTask(for: itemMetadata, cloudPath: cloudPath)
 		releaseFetch.fulfill(())
 

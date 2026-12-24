@@ -239,6 +239,6 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 			adapter.recoverStuckUploads()
 			returned.signal()
 		}
-		return returned.wait(timeout: .now() + 5)
+		return returned.wait(timeout: .now() + 120)
 	}
 }

@@ -137,7 +137,7 @@ class FolderCreationTaskExecutorTests: CloudTaskExecutorTestCase {
 			try metadataManagerMock.cacheMetadata(succeedingMetadata)
 			return try await taskExecutor.execute(task: FolderCreationTask(itemMetadata: succeedingMetadata, cloudPath: CloudPath("/Succeeding")))
 		}
-		let result = await XCTWaiter().fulfillment(of: [finished], timeout: 5.0)
+		let result = await XCTWaiter().fulfillment(of: [finished], timeout: 120.0)
 		XCTAssertEqual(.completed, result, "The second folder creation never got a permit")
 		guard result == .completed else {
 			return

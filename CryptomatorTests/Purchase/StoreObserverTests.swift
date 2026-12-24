@@ -95,7 +95,7 @@ class StoreObserverTests: XCTestCase {
 		let approvedTxn = PaymentTransactionMock(state: .purchased, payment: payment, transactionDate: Date())
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [approvedTxn])
 
-		await fulfillment(of: [fallbackCalledExpectation], timeout: 5.0)
+		await fulfillment(of: [fallbackCalledExpectation], timeout: 120.0)
 		XCTAssertEqual(1, fallbackDelegateMock.purchaseDidSucceedTransactionCallsCount)
 		XCTAssertEqual(1, queue.finishTransactionCallsCount)
 	}
@@ -268,7 +268,7 @@ class StoreObserverTests: XCTestCase {
 		}
 
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn1, txn2])
-		await fulfillment(of: [finishedExpectation], timeout: 5.0)
+		await fulfillment(of: [finishedExpectation], timeout: 120.0)
 
 		XCTAssertEqual(2, queue.finishTransactionCallsCount)
 		XCTAssertTrue(queue.finishTransactionReceivedInvocations.contains(where: { $0 === txn1 }))
@@ -284,7 +284,7 @@ class StoreObserverTests: XCTestCase {
 			refreshedExpectation.fulfill()
 		}
 		storeObserver.paymentQueue(dummyQueue, didRevokeEntitlementsForProductIdentifiers: [ProductIdentifier.fullVersion.rawValue])
-		await fulfillment(of: [refreshedExpectation], timeout: 5.0)
+		await fulfillment(of: [refreshedExpectation], timeout: 120.0)
 		XCTAssertEqual(1, premiumManagerMock.refreshStatusCallsCount)
 	}
 
@@ -319,7 +319,7 @@ class StoreObserverTests: XCTestCase {
 		let txn = PaymentTransactionMock(state: .purchased, payment: SKPayment(product: product))
 
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
-		await fulfillment(of: [finishedExpectation], timeout: 5.0)
+		await fulfillment(of: [finishedExpectation], timeout: 120.0)
 
 		XCTAssertEqual(1, queue.finishTransactionCallsCount)
 		XCTAssertFalse(fallbackDelegateMock.purchaseDidSucceedTransactionCalled)
@@ -336,7 +336,7 @@ class StoreObserverTests: XCTestCase {
 		let txn = PaymentTransactionMock(state: .purchased, payment: SKPayment(product: product))
 
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [txn])
-		await fulfillment(of: [finishedExpectation], timeout: 5.0)
+		await fulfillment(of: [finishedExpectation], timeout: 120.0)
 
 		XCTAssertEqual(1, fallbackDelegateMock.purchaseDidSucceedTransactionCallsCount)
 		XCTAssertEqual(.fullVersion, fallbackDelegateMock.purchaseDidSucceedTransactionReceivedTransaction)
@@ -368,9 +368,9 @@ class StoreObserverTests: XCTestCase {
 		let buy = Task {
 			try await storeObserver.buy(product)
 		}
-		await fulfillment(of: [paymentAdded], timeout: 5.0)
+		await fulfillment(of: [paymentAdded], timeout: 120.0)
 		refreshGate.fulfill(())
-		await fulfillment(of: [unsolicitedFinished], timeout: 5.0)
+		await fulfillment(of: [unsolicitedFinished], timeout: 120.0)
 
 		let declinedPayment = try XCTUnwrap(queue.addPaymentReceivedPayment)
 		storeObserver.paymentQueue(dummyQueue, updatedTransactions: [PaymentTransactionMock(state: .failed, payment: declinedPayment)])

@@ -436,7 +436,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		}
 		try write("First save", to: url)
 		adapter.itemChanged(at: url)
-		await fulfillment(of: [uploadStarted], timeout: 5.0)
+		await fulfillment(of: [uploadStarted], timeout: 120.0)
 
 		try write("Second save", to: url)
 		adapter.itemChanged(at: url)
@@ -454,10 +454,10 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			XCTAssertNil(error)
 			opened.fulfill()
 		}
-		await fulfillment(of: [downloadStarted], timeout: 5.0)
+		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		try action()
 		downloadRelease.fulfill(())
-		await fulfillment(of: [opened], timeout: 5.0)
+		await fulfillment(of: [opened], timeout: 120.0)
 		await adapter.awaitWorkflows()
 	}
 

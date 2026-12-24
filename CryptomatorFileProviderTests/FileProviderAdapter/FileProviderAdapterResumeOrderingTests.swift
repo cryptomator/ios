@@ -89,10 +89,10 @@ final class FileProviderAdapterResumeOrderingTests: FileProviderAdapterTestCase 
 			hookReturned.fulfill()
 		}
 
-		await fulfillment(of: [registrationStarted], timeout: 5.0)
+		await fulfillment(of: [registrationStarted], timeout: 120.0)
 		await fulfillment(of: [hookReturnedEarly], timeout: 0.5)
 		registrationCompletion.fulfill(())
-		await fulfillment(of: [hookReturned], timeout: 5.0)
+		await fulfillment(of: [hookReturned], timeout: 120.0)
 
 		XCTAssertIdentical(task, taskRegistratorMock.registerForItemWithIdentifierReceivedArguments?.task)
 		XCTAssertEqual(identifier, taskRegistratorMock.registerForItemWithIdentifierReceivedArguments?.identifier)

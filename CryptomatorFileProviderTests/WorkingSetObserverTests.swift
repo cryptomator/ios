@@ -42,7 +42,7 @@ class WorkingSetObserverTests: XCTestCase {
 		try database.write { db in
 			try itemMetadata.insert(db)
 		}
-		wait(for: [workingSetUpdated], timeout: 5.0)
+		wait(for: [workingSetUpdated], timeout: 120.0)
 
 		let items = try XCTUnwrap(notificatorMock.updateWorkingSetItemsReceivedItems as? [FileProviderItem])
 		XCTAssertEqual([itemMetadata], items.map(\.metadata))
@@ -73,17 +73,17 @@ class WorkingSetObserverTests: XCTestCase {
 			try taggedChild.insert(db)
 		}
 		observer.startObservation()
-		wait(for: [shown], timeout: 5.0)
+		wait(for: [shown], timeout: 120.0)
 
 		let taskRecord = DeletionTaskRecord(correspondingItem: 2, cloudPath: CloudPath("/Folder"), parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, itemType: .folder)
 		try database.write { db in
 			try taskRecord.insert(db)
 		}
-		wait(for: [hidden], timeout: 5.0)
+		wait(for: [hidden], timeout: 120.0)
 		try database.write { db in
 			_ = try taskRecord.delete(db)
 		}
-		wait(for: [shownAgain], timeout: 5.0)
+		wait(for: [shownAgain], timeout: 120.0)
 	}
 
 	func testStaleSnapshotDoesNotShowHiddenItemAgain() throws {

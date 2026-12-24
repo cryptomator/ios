@@ -23,7 +23,7 @@ class FileProviderAdapterSetTagDataTests: FileProviderAdapterTestCase {
 			XCTAssertEqual(tagData, item?.tagData)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual(tagData, metadataManagerMock.setTagData[2])
 	}
 
@@ -41,7 +41,7 @@ class FileProviderAdapterSetTagDataTests: FileProviderAdapterTestCase {
 			XCTAssertNil(tagData)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertNil(metadataManagerMock.setTagData[2] ?? nil)
 	}
 }

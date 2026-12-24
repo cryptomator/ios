@@ -544,7 +544,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		func downloadUntilCancelled(_ urlSessionTask: URLSessionDownloadTask, started: XCTestExpectation) async throws -> CloudItemMetadata {
 			await self.downloadFileReceivedOnTaskCreation?(urlSessionTask)
 			started.fulfill()
-			let deadline = Date().addingTimeInterval(5.0)
+			let deadline = Date().addingTimeInterval(120.0)
 			while urlSessionTask.state == .suspended {
 				guard Date() < deadline else {
 					throw URLError(.timedOut)

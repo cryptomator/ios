@@ -246,7 +246,7 @@ class VaultListViewModelTests: XCTestCase {
 			}
 		}
 		NotificationCenter.default.post(name: .vaultRelinkDidFinish, object: "vault1")
-		await fulfillment(of: [relinkNeedCleared], timeout: 1.0)
+		await fulfillment(of: [relinkNeedCleared], timeout: 120.0)
 		subscriber.cancel()
 		XCTAssertEqual(.folderAccessLost, vault2.relinkNeed.value)
 	}

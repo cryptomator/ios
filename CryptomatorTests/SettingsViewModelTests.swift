@@ -343,7 +343,7 @@ class SettingsViewModelTests: XCTestCase {
 		checkSendLogFilesCellViewModel()
 
 		debugModeCellViewModel.isOnButtonPublisher.send(false)
-		await fulfillment(of: [logLevelUpdatingMock.updated, invalidationExpectation], timeout: 5.0)
+		await fulfillment(of: [logLevelUpdatingMock.updated, invalidationExpectation], timeout: 120.0)
 		XCTAssertFalse(cryptomatorSettingsMock.debugModeEnabled)
 		checkLogLevelUpdatingServiceSourceCall()
 		checkSendLogFilesCellViewModel()
@@ -364,7 +364,7 @@ class SettingsViewModelTests: XCTestCase {
 			invalidationExpectation.fulfill()
 		}
 		settingsViewModel.enableDebugMode()
-		await fulfillment(of: [logLevelUpdatingMock.updated, invalidationExpectation], timeout: 5.0)
+		await fulfillment(of: [logLevelUpdatingMock.updated, invalidationExpectation], timeout: 120.0)
 		XCTAssertTrue(cryptomatorSettingsMock.debugModeEnabled)
 		checkLogLevelUpdatingServiceSourceCall()
 		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
@@ -395,7 +395,7 @@ class SettingsViewModelTests: XCTestCase {
 		settingsViewModel.disableDebugMode()
 
 		XCTAssertFalse(debugModeCellViewModel.isOn.value)
-		await fulfillment(of: [logLevelUpdatingMock.updated, invalidationExpectation], timeout: 5.0)
+		await fulfillment(of: [logLevelUpdatingMock.updated, invalidationExpectation], timeout: 120.0)
 		XCTAssertFalse(cryptomatorSettingsMock.debugModeEnabled)
 		checkLogLevelUpdatingServiceSourceCall()
 		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)

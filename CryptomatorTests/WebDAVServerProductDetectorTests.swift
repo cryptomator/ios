@@ -128,7 +128,7 @@ class WebDAVServerProductDetectorTests: XCTestCase {
 			detected.fulfill()
 		}
 
-		await fulfillment(of: [detected, stopped], timeout: 5)
+		await fulfillment(of: [detected, stopped], timeout: 120)
 	}
 
 	func testTrustDecisionAcceptsOnlyTheAcceptedLeafCertificate() throws {

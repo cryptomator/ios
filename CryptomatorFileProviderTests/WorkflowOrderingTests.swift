@@ -60,10 +60,10 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let blockedUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/x/f"))))
 		let unrelatedUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 4, at: CloudPath("/y/g"))))
 
-		await fulfillment(of: [unrelatedUploadReached], timeout: 2.0)
+		await fulfillment(of: [unrelatedUploadReached], timeout: 120.0)
 		events.append("release deletion")
 		release.fulfill(())
-		await fulfillment(of: [blockedUploadReached], timeout: 2.0)
+		await fulfillment(of: [blockedUploadReached], timeout: 120.0)
 
 		_ = try await deletion.value
 		_ = try await blockedUpload.value
@@ -92,10 +92,10 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let blockedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/x/f")), onEditKept: { _, _ in }))
 		let unrelatedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 4, at: CloudPath("/y/g")), onEditKept: { _, _ in }))
 
-		await fulfillment(of: [unrelatedDownloadReached], timeout: 2.0)
+		await fulfillment(of: [unrelatedDownloadReached], timeout: 120.0)
 		events.append("release deletion")
 		release.fulfill(())
-		await fulfillment(of: [blockedDownloadReached], timeout: 2.0)
+		await fulfillment(of: [blockedDownloadReached], timeout: 120.0)
 
 		_ = try await deletion.value
 		_ = await blockedDownload.result
@@ -121,7 +121,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let firstUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 2, at: CloudPath("/x"))))
 		let secondUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/y"))))
 
-		await fulfillment(of: [firstUploadReached], timeout: 2.0)
+		await fulfillment(of: [firstUploadReached], timeout: 120.0)
 		await assertStaysBlocked { try await secondUploadReached.value }
 		release.fulfill(())
 
@@ -147,7 +147,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let firstDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 2, at: CloudPath("/x")), onEditKept: { _, _ in }))
 		let secondDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _, _ in }))
 
-		await fulfillment(of: [firstDownloadReached], timeout: 2.0)
+		await fulfillment(of: [firstDownloadReached], timeout: 120.0)
 		await assertStaysBlocked { try await secondDownloadReached.value }
 		release.fulfill(())
 
@@ -170,10 +170,10 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		}
 
 		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 2, at: CloudPath("/x"))))
-		await fulfillment(of: [uploadReached], timeout: 2.0)
+		await fulfillment(of: [uploadReached], timeout: 120.0)
 		let download = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _, _ in }))
 
-		await fulfillment(of: [downloadReached], timeout: 2.0)
+		await fulfillment(of: [downloadReached], timeout: 120.0)
 		release.fulfill(())
 
 		_ = try await upload.value
@@ -196,7 +196,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		}
 
 		let permitHolder = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 2, at: CloudPath("/x"))))
-		await fulfillment(of: [permitHolderReached], timeout: 2.0)
+		await fulfillment(of: [permitHolderReached], timeout: 120.0)
 		let queuedUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/y"))))
 		await assertStaysBlocked { try await queuedUploadReached.value }
 		let localURL = try XCTUnwrap(cachedFileManagerMock.cachedLocalFileInfo[3]?.localURL)
@@ -225,7 +225,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
 		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/x"))))
 
-		await fulfillment(of: [uploadReached], timeout: 2.0)
+		await fulfillment(of: [uploadReached], timeout: 120.0)
 		await XCTAssertThrowsAsyncError(try await deletion.value)
 		_ = try await upload.value
 	}

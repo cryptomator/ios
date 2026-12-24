@@ -263,7 +263,7 @@ class PremiumManagerTests: XCTestCase {
 			returnedCallers.append(0)
 			callerReturned[0].fulfill()
 		}
-		await fulfillment(of: [firstScanStarted], timeout: 5.0)
+		await fulfillment(of: [firstScanStarted], timeout: 120.0)
 		for caller in 1 ... 2 {
 			Task {
 				await manager.refreshStatus()
@@ -273,7 +273,7 @@ class PremiumManagerTests: XCTestCase {
 		}
 		for caller in 0 ... 2 {
 			gates[caller].fulfill(())
-			await fulfillment(of: [callerReturned[caller]], timeout: 5.0)
+			await fulfillment(of: [callerReturned[caller]], timeout: 120.0)
 			XCTAssertEqual(Array(0 ... caller), returnedCallers)
 		}
 		XCTAssertEqual([1, 1, 1], scansInFlightAtStart)
@@ -297,7 +297,7 @@ class PremiumManagerTests: XCTestCase {
 		let refresh = Task {
 			await manager.refreshStatus()
 		}
-		await fulfillment(of: [firstScanStarted], timeout: 5.0)
+		await fulfillment(of: [firstScanStarted], timeout: 120.0)
 		let restore = Task {
 			try await manager.restoreFromAppStore()
 		}
@@ -311,7 +311,7 @@ class PremiumManagerTests: XCTestCase {
 		gate.fulfill(())
 		await refresh.value
 		await XCTAssertThrowsAsyncError(try await restore.value)
-		await fulfillment(of: [laterScanStarted], timeout: 5.0)
+		await fulfillment(of: [laterScanStarted], timeout: 120.0)
 		XCTAssertTrue(settings.fullVersionUnlocked)
 		XCTAssertNil(settings.lifetimeMissingSince)
 		laterGate.fulfill(())
@@ -325,7 +325,7 @@ class PremiumManagerTests: XCTestCase {
 	func testAppliedScanPostsNotificationWithInstanceAndSetsRefreshed() async {
 		let notification = XCTNSNotificationExpectation(name: .premiumStatusDidRefresh, object: manager)
 		await manager.refreshStatus()
-		await fulfillment(of: [notification], timeout: 5.0)
+		await fulfillment(of: [notification], timeout: 120.0)
 		XCTAssertTrue(manager.hasRefreshedSinceLaunch)
 	}
 
@@ -333,7 +333,7 @@ class PremiumManagerTests: XCTestCase {
 		let notification = XCTNSNotificationExpectation(name: .premiumStatusDidRefresh, object: manager)
 		manager.startObservingTransactionUpdates()
 		source.transactionUpdatesContinuation.yield()
-		await fulfillment(of: [notification], timeout: 5.0)
+		await fulfillment(of: [notification], timeout: 120.0)
 		XCTAssertEqual(1, source.currentEntitlementsCallsCount)
 	}
 

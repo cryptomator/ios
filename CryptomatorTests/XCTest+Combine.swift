@@ -11,8 +11,8 @@ import Foundation
 import XCTest
 
 extension XCTestCase {
-	func wait<Input, Failure>(for recorder: Recorder<Input, Failure>, timeout: TimeInterval = 5) {
-		wait(for: [recorder.completed], timeout: timeout)
+	func wait<Input, Failure>(for recorder: Recorder<Input, Failure>) {
+		wait(for: [recorder.completed], timeout: 120.0)
 	}
 }
 

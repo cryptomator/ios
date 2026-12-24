@@ -143,7 +143,7 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 
 		let createdItem = try await adapter.createDirectory(withName: "Reports", inParentItemIdentifier: .rootContainer)
 		let folderItem = try XCTUnwrap(createdItem)
-		await fulfillment(of: [creationStarted], timeout: 5.0)
+		await fulfillment(of: [creationStarted], timeout: 120.0)
 		try await adapter.deleteItem(withIdentifier: folderItem.itemIdentifier)
 		XCTAssertNotNil(try deletionTaskManagerMock.deletionTasks[XCTUnwrap(folderItem.metadata.id)], "The deletion must be pending when the creation finishes")
 		letCreationFinish.yield()

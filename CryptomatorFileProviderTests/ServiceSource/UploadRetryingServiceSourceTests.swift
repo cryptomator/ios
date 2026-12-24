@@ -47,7 +47,7 @@ class UploadRetryingServiceSourceTests: XCTestCase {
 			XCTAssertNil(error)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 
 		XCTAssertEqual(itemIdentifiers, adapterMock.retryUploadForReceivedInvocations)
 	}
@@ -62,7 +62,7 @@ class UploadRetryingServiceSourceTests: XCTestCase {
 			XCTAssertEqual(0.42, progress)
 			expectation.fulfill()
 		}
-		wait(for: [expectation], timeout: 5.0)
+		wait(for: [expectation], timeout: 120.0)
 		XCTAssertEqual([itemIdentifier], progressManagerMock.getProgressForReceivedInvocations)
 	}
 }

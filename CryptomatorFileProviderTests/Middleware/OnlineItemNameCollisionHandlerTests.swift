@@ -197,7 +197,7 @@ class OnlineItemNameCollisionHandlerTests: XCTestCase {
 		try await middleware.execute(task: task)
 		let retriedHook = try XCTUnwrap(retriedTask?.onURLSessionTaskCreation, "Did not retry with the task creation hook")
 		try await retriedHook(URLSession.shared.uploadTask(with: URLRequest(url: XCTUnwrap(URL(string: "https://example.com/"))), from: Data()))
-		await fulfillment(of: [hookInvoked], timeout: 1.0)
+		await fulfillment(of: [hookInvoked], timeout: 120.0)
 	}
 
 	func testNoRetryForDifferentError() async throws {

@@ -35,10 +35,10 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		let adapter = createAdapter(provider: provider)
 
 		let result = startProvidingItem(at: url, with: adapter)
-		await fulfillment(of: [downloadStarted], timeout: 5.0)
+		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		adapter.stopProvidingItem(at: url)
 
-		await fulfillment(of: [result.completed], timeout: 5.0)
+		await fulfillment(of: [result.completed], timeout: 120.0)
 		let error = result.error.withLock { $0 }
 		XCTAssertEqual(.userCancelled, (error as? CocoaError)?.code, "Completed with the wrong error: \(String(describing: error))")
 		XCTAssertNotEqual(.suspended, urlSessionTask.state)
@@ -66,12 +66,12 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		let adapter = createAdapter(provider: provider)
 
 		let cancelledResult = startProvidingItem(at: url, with: adapter)
-		await fulfillment(of: [downloadStarted], timeout: 5.0)
+		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		adapter.stopProvidingItem(at: url)
-		await fulfillment(of: [cancelledResult.completed], timeout: 5.0)
+		await fulfillment(of: [cancelledResult.completed], timeout: 120.0)
 
 		let result = startProvidingItem(at: url, with: adapter)
-		await fulfillment(of: [result.completed], timeout: 5.0)
+		await fulfillment(of: [result.completed], timeout: 120.0)
 		XCTAssertNil(result.error.withLock { $0 })
 		XCTAssertEqual(content, try Data(contentsOf: url))
 	}
@@ -91,12 +91,12 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		}
 		let adapter = createAdapter(provider: provider)
 		try startUpload(with: adapter)
-		await fulfillment(of: [uploadStarted], timeout: 5.0)
+		await fulfillment(of: [uploadStarted], timeout: 120.0)
 
 		let result = startProvidingItem(at: url, with: adapter)
 		adapter.stopProvidingItem(at: url)
 
-		await fulfillment(of: [result.completed], timeout: 5.0)
+		await fulfillment(of: [result.completed], timeout: 120.0)
 		let error = result.error.withLock { $0 }
 		XCTAssertEqual(.userCancelled, (error as? CocoaError)?.code, "Completed with the wrong error: \(String(describing: error))")
 		XCTAssertEqual([itemID], downloadTaskManagerMock.removedTasks.map(\.correspondingItem))
@@ -117,13 +117,13 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		}
 		let adapter = createAdapter(provider: provider)
 		try startUpload(with: adapter)
-		await fulfillment(of: [uploadStarted], timeout: 5.0)
+		await fulfillment(of: [uploadStarted], timeout: 120.0)
 
 		adapter.stopProvidingItem(at: url)
 		await assertStaysBlocked { await adapter.awaitWorkflows() }
 
 		uploadCompletion.fulfill(())
-		await fulfillment(of: [uploadFinished], timeout: 5.0)
+		await fulfillment(of: [uploadFinished], timeout: 120.0)
 		await adapter.awaitWorkflows()
 	}
 

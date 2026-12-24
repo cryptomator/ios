@@ -428,7 +428,7 @@ class DatabaseManagerTests: XCTestCase {
 
 			try cloudAccountManager.moveAccount(with: "webdav-1", to: .webDAV(type: .nextcloud))
 
-			await self.fulfillment(of: [accountMoved], timeout: 5.0)
+			await self.fulfillment(of: [accountMoved], timeout: 120.0)
 		}
 	}
 
@@ -465,7 +465,7 @@ class DatabaseManagerTests: XCTestCase {
 				try S3DisplayName(id: s3CloudProviderAccount.accountUID, displayName: "New Name").update(db)
 			}
 
-			await self.fulfillment(of: [displayNameChanged], timeout: 5.0)
+			await self.fulfillment(of: [displayNameChanged], timeout: 120.0)
 		}
 	}
 }

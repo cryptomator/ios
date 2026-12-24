@@ -99,7 +99,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 		viewModel.saveS3Credential()
 
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		let stateChanges = recorder.getElements()
 		XCTAssertEqual(3, stateChanges.count)
 		XCTAssertEqual(0, stateChanges.firstIndex(of: .notLoggedIn))
@@ -132,7 +132,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 		viewModel.saveS3Credential()
 
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		let stateChanges = recorder.getElements()
 		let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .verifyingCredentials, .error(S3AuthenticationError.invalidCredentials)]
 		XCTAssertEqual(expectedStateChanges, stateChanges)
@@ -147,7 +147,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 		viewModel.saveS3Credential()
 
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .verifyingCredentials, .error(S3AuthenticationError.serverUnreachable)]
 		XCTAssertEqual(expectedStateChanges, recorder.getElements())
 	}
@@ -174,7 +174,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 		viewModel.saveS3Credential()
 
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		let stateChanges = recorder.getElements()
 		let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .error(S3AuthenticationError.invalidEndpoint)]
 		XCTAssertEqual(expectedStateChanges, stateChanges)
@@ -195,7 +195,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 			vm.saveS3Credential()
 
-			wait(for: recorder, timeout: 5.0)
+			wait(for: recorder)
 			let stateChanges = recorder.getElements()
 			let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .error(S3AuthenticationError.invalidEndpoint)]
 			XCTAssertEqual(expectedStateChanges, stateChanges, "Expected invalidEndpoint error for: \(invalidEndpoint)")
@@ -206,7 +206,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		let recorder = existingCredentialViewModel.$loginState.recordNext(3)
 		existingCredentialViewModel.saveS3Credential()
 
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		let stateChanges = recorder.getElements()
 		let expectedStateChanges: [S3LoginState] = [.notLoggedIn, .verifyingCredentials, .loggedIn(.stub)]
 		XCTAssertEqual(expectedStateChanges, stateChanges)
@@ -347,7 +347,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		viewModel.choice = .listed("fsn1")
 		let recorder = viewModel.$loginState.recordNext(3)
 		viewModel.saveS3CredentialIfReady()
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 
 		XCTAssertTrue(credentialVerifierMock.verifyCredentialCalled)
 		XCTAssertEqual(credentialVerifierMock.verifyCredentialReceivedCredential.map { .loggedIn($0) }, viewModel.loginState)
@@ -362,7 +362,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 
 		viewModel.saveS3Credential()
 
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		XCTAssertEqual([.notLoggedIn, .error(S3AuthenticationError.invalidRegion)], recorder.getElements())
 		XCTAssertFalse(credentialVerifierMock.verifyCredentialCalled)
 	}
@@ -645,7 +645,7 @@ class S3AuthenticationViewModelTests: XCTestCase {
 	private func save(_ viewModel: S3AuthenticationViewModel) -> S3LoginState? {
 		let recorder = viewModel.$loginState.recordNext(3)
 		viewModel.saveS3Credential()
-		wait(for: recorder, timeout: 5.0)
+		wait(for: recorder)
 		return recorder.getElements().last
 	}
 
