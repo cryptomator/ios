@@ -335,6 +335,7 @@
 "vaultDetail.button.moveVault" = "Flyt";
 "vaultDetail.button.removeVault" = "Fjern fra listen over bokse";
 "vaultDetail.button.renameVault" = "Omdøb";
+"vaultDetail.button.resetPassword" = "Nulstil adgangskode";
 "vaultDetail.button.shareVault" = "Del boks";
 "vaultDetail.button.showRecoveryKey" = "Vis gendannelsesnøgle";
 "vaultDetail.shareVault.footer" = "Samarbejd sikkert med dit team ved hjælp af Cryptomator Hub.";
