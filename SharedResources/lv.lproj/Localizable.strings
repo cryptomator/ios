@@ -304,6 +304,7 @@
 "vaultDetail.button.moveVault" = "Pārvietot";
 "vaultDetail.button.removeVault" = "Noņemt no glabātavu saraksta";
 "vaultDetail.button.renameVault" = "Pārdēvēt";
+"vaultDetail.button.resetPassword" = "Atiestatīt paroli";
 "vaultDetail.button.shareVault" = "Kopīgot glabātavu";
 "vaultDetail.button.showRecoveryKey" = "Parādīt atkopes atslēgu";
 "vaultDetail.shareVault.footer" = "Sadarbošanās ar savu komandu drošā veidā ar Cryptomator Hub.";
