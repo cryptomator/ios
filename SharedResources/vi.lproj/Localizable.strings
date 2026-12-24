@@ -187,6 +187,7 @@
 "vaultDetail.button.moveVault" = "Di chuyển";
 "vaultDetail.button.removeVault" = "Xóa khỏi Danh sách Vault";
 "vaultDetail.button.renameVault" = "Đổi tên";
+"vaultDetail.button.resetPassword" = "Đặt lại Mật khẩu";
 "vaultDetail.button.shareVault" = "Chia sẻ Vault";
 "vaultDetail.button.showRecoveryKey" = "Hiển thị Khóa Khôi Phục";
 "vaultDetail.info.footer.accessVault" = "Truy cập vault thông qua ứng dụng Tệp.";
