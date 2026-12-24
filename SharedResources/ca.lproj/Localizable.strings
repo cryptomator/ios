@@ -280,6 +280,7 @@
 "vaultDetail.button.moveVault" = "Mou";
 "vaultDetail.button.removeVault" = "Elimina de la llista de caixes fortes";
 "vaultDetail.button.renameVault" = "Canvia el nom";
+"vaultDetail.button.resetPassword" = "Canviar contrasenya";
 "vaultDetail.button.shareVault" = "Comparteix la caixa forta";
 "vaultDetail.button.showRecoveryKey" = "Veure clau de recuperació";
 "vaultDetail.changePassword.footer" = "Trieu una contrasenya forta per a la caixa forta que no conegui ningú més i deseu-la en un lloc segur.";
