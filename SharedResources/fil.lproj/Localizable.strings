@@ -269,6 +269,7 @@
 "vaultDetail.button.moveVault" = "Ilipat";
 "vaultDetail.button.removeVault" = "Alisin sa Listahan ng Vault";
 "vaultDetail.button.renameVault" = "Baguhin ang pangalan";
+"vaultDetail.button.resetPassword" = "I-reset ang Password";
 "vaultDetail.button.shareVault" = "Ibahagi ang Vault";
 "vaultDetail.button.showRecoveryKey" = "Ipakita ang Recovery Key";
 "vaultDetail.changePassword.footer" = "Pumili ng malakas na password para sa iyong vault na ikaw lang ang nakakaalam at itago ito sa isang ligtas na lugar.";
