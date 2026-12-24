@@ -113,7 +113,8 @@ class DownloadTaskManagerTests: CacheTestCase {
 	func testReplacingDownloadKeepsAndRegistersAnUnreportedEdit() throws {
 		let item = try cacheItem()
 		try write("Edit", to: item.localURL)
-		try cache(item, cachingDate: Date().addingTimeInterval(-60))
+		let baseCloudDate = Date(timeIntervalSince1970: 1)
+		try cache(item, cachingDate: Date().addingTimeInterval(-60), lastModifiedDate: baseCloudDate)
 
 		let finishedDownload = try finishReplacingDownload(of: item)
 
@@ -123,6 +124,8 @@ class DownloadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual("Edit", try String(contentsOf: item.localURL, encoding: .utf8))
 		XCTAssertEqual(registeredUpload.attemptID, try uploadTaskManager.getTaskRecord(for: item.id)?.attemptID)
 		XCTAssertNotNil(registeredUpload.attemptID)
+		XCTAssert(registeredUpload.comparesWithCloud, "The edit would overwrite the newer cloud version")
+		XCTAssertEqual(baseCloudDate, registeredUpload.baseCloudDate)
 		XCTAssertEqual(.isUploading, finishedDownload.itemMetadata.statusCode)
 		XCTAssertEqual(.isUploading, try getRow(item).statusCode)
 	}
@@ -147,7 +150,9 @@ class DownloadTaskManagerTests: CacheTestCase {
 		}
 		XCTAssertEqual("Edit", try String(contentsOf: item.localURL, encoding: .utf8), file: file, line: line)
 		XCTAssertEqual(expectedStatus, try getRow(item).statusCode, file: file, line: line)
-		XCTAssertEqual(attemptID, try XCTUnwrap(uploadTaskManager.getTaskRecord(for: item.id), file: file, line: line).attemptID, file: file, line: line)
+		let uploadTaskRecord = try XCTUnwrap(uploadTaskManager.getTaskRecord(for: item.id), file: file, line: line)
+		XCTAssertEqual(attemptID, uploadTaskRecord.attemptID, file: file, line: line)
+		XCTAssert(uploadTaskRecord.comparesWithCloud, "The edit would overwrite the newer cloud version", file: file, line: line)
 		XCTAssertEqual(Date(timeIntervalSince1970: 1), try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.lastModifiedDate, file: file, line: line)
 	}
 
@@ -313,9 +318,9 @@ class DownloadTaskManagerTests: CacheTestCase {
 		return TestItem(id: id, localURL: itemDirectory.appendingPathComponent(name))
 	}
 
-	private func cache(_ item: TestItem, cachingDate: Date) throws {
+	private func cache(_ item: TestItem, cachingDate: Date, lastModifiedDate: Date? = nil) throws {
 		try inMemoryDB.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: item.id, localLastModifiedDate: cachingDate, localURL: item.localURL).save(db)
+			try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: item.id, localLastModifiedDate: cachingDate, localURL: item.localURL).save(db)
 		}
 	}
 

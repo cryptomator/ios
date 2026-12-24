@@ -83,11 +83,10 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 	var claimUploadClosure: ((Int64) throws -> RegisteredUpload?)?
 
 	/// Claims successfully for every item that has a row.
-	func claimUpload(for taskRecord: UploadTaskRecord) throws -> RegisteredUpload? {
+	func claimUpload(forItemWithID id: Int64) throws -> RegisteredUpload? {
 		if let error = claimUploadThrowableError {
 			throw error
 		}
-		let id = taskRecord.correspondingItem
 		claimUploadReceivedInvocations.append(id)
 		if let claimUploadClosure = claimUploadClosure {
 			return try claimUploadClosure(id)
@@ -255,6 +254,18 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		}
 		getRetryableUploadTaskRecordsCallsCount += 1
 		return try getRetryableUploadTaskRecordsClosure.map({ try $0() }) ?? getRetryableUploadTaskRecordsReturnValue
+	}
+
+	// MARK: - getIDsOfItemsWithUnreportedEdits
+
+	var getIDsOfItemsWithUnreportedEditsThrowableError: Error?
+	var getIDsOfItemsWithUnreportedEditsReturnValue: [Int64] = []
+
+	func getIDsOfItemsWithUnreportedEdits() throws -> [Int64] {
+		if let error = getIDsOfItemsWithUnreportedEditsThrowableError {
+			throw error
+		}
+		return getIDsOfItemsWithUnreportedEditsReturnValue
 	}
 
 	// MARK: - getTask

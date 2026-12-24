@@ -123,14 +123,14 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			let reparentMetadata = try getReparentMetadata(for: folderMetadata.id!)
 			let placeholderMetadata = try itemMetadataManager.getPlaceholderMetadata(withParentID: folderMetadata.id!)
 			try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: reparentMetadata + placeholderMetadata))
-			let items = try FileProviderItem.items(from: metadataList, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
-			if let nextPageToken = itemList.nextPageToken {
-				let nextPageTokenData = Data(nextPageToken.utf8)
-				return FileProviderItemList(items: items, nextPageToken: NSFileProviderPage(nextPageTokenData))
+			let nextPage = itemList.nextPageToken.map { NSFileProviderPage(Data($0.utf8)) }
+			if nextPage == nil {
+				let keptMetadata = try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderMetadata.id!)
+				try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: keptMetadata))
+				try itemMetadataManager.setLastEnumeratedAt(Date(), forItemWithID: folderMetadata.id!)
 			}
-			try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderMetadata.id!)
-			try itemMetadataManager.setLastEnumeratedAt(Date(), forItemWithID: folderMetadata.id!)
-			return FileProviderItemList(items: items, nextPageToken: nil)
+			let items = try FileProviderItem.items(from: metadataList, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
+			return FileProviderItemList(items: items, nextPageToken: nextPage)
 		} catch let error where error.isNoInternetConnectionError && pageToken == nil {
 			return try buildOfflineItemList(folderMetadata: folderMetadata, folderCloudPath: folderCloudPath, originalError: error)
 		}
@@ -231,16 +231,19 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		return FileProviderItemList(items: [item], nextPageToken: nil)
 	}
 
-	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64) throws {
+	/// - Returns: The files that stay because they hold an unsent edit. A folder that stays for a file below it is left out, because the cloud can't list it.
+	@discardableResult
+	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64) throws -> [ItemMetadata] {
 		let outdatedItems = try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID)
 		guard !outdatedItems.isEmpty else {
-			return
+			return []
 		}
 		// Keeps a row whose deletion is pending, or that holds one below it, because removing it would take the deleted item's row along. Without that row, the deletion deletes nothing in the cloud and cannot restore the item if the cloud delete fails.
 		let pendingDeletionItemIDs = try deletionTaskManager.getIDsOfChildrenHoldingAPendingDeletion(inFolder: parentID)
 		// Keeps a row whose move is pending, because the cloud lists it under its new name only once the move ran.
 		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
 		let pendingItemIDs = pendingDeletionItemIDs.union(pendingMoveItemIDs)
+		var keptFiles = [ItemMetadata]()
 		var removedItemIDs = [Int64]()
 		// Reports the removals already committed when a later one ends the loop with an error.
 		defer {
@@ -254,9 +257,17 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 				try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)
 				removedItemIDs.append(outdatedItem.id!)
 			} catch CachedFileManagerError.fileHasUnsyncedEdits {
-				// TODO: If this happens, it shouldn't be just "ignored". The outdated item is probably a folder, which contains files with unsynced edits. If that's true, they will never successfully sync and need a recovery strategy.
+				// TODO: A folder which contains files with unsynced edits shouldn't be just "ignored". They will never successfully sync and need a recovery strategy.
 				DDLogError("Removing outdated item \(outdatedItem.id!) with type \(outdatedItem.type) failed due to having unsynced edits")
+				if outdatedItem.type == .file {
+					keptFiles.append(outdatedItem)
+				}
 			}
 		}
+		// The row of a failed upload can say uploaded, which would hide Retry.
+		for (keptFile, taskRecord) in try zip(keptFiles, uploadTaskManager.getTaskRecords(for: keptFiles)) {
+			keptFile.statusCode = taskRecord?.itemStatus ?? keptFile.statusCode
+		}
+		return keptFiles
 	}
 }

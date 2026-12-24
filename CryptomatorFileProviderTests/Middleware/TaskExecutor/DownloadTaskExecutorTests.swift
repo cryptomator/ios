@@ -228,7 +228,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path))
 	}
 
-	func testDownloadThatKeptAnEditHandsOverTheDownloadedFile() throws {
+	func testDownloadThatKeptAnEditRemovesTheDownloadedFile() throws {
 		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
 		let uploadError = NSFileProviderError(.serverUnreachable) as NSError
 		uploadTaskManagerMock.getTaskRecordForReturnValue = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: uploadError.code, uploadErrorDomain: uploadError.domain)
@@ -238,18 +238,16 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let downloadDestination = tmpDirectory.appendingPathComponent("localItem-12345.txt", isDirectory: false)
 		try Data("Downloaded".utf8).write(to: downloadDestination)
 		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false))
-		var handedOverURLs = [URL]()
 
-		let item = try createTaskExecutor(provider: cloudProviderMock, onEditKept: { _, url in
-			XCTAssert(FileManager.default.fileExists(atPath: url.path))
-			handedOverURLs.append(url)
+		let item = try createTaskExecutor(provider: cloudProviderMock, onEditKept: { _ in
+			XCTFail("Handed over an edit that already has an upload")
 		}).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, downloadDestination: downloadDestination)
 
-		XCTAssertEqual([downloadDestination], handedOverURLs)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path), "Left a decrypted file behind")
 		XCTAssertEqual(uploadError, item.uploadingError as NSError?, "Files offers no Retry without the error")
 	}
 
-	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1), onEditKept: @escaping KeptEditHandler = { _, _ in }) -> DownloadTaskExecutor {
+	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1), onEditKept: @escaping KeptEditHandler = { _ in }) -> DownloadTaskExecutor {
 		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, downloadTaskManager: downloadTaskManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: limiter, onEditKept: onEditKept)
 	}
 }

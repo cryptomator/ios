@@ -31,6 +31,7 @@ struct WorkflowFactory {
 	let signInStatusManager: CloudAccountSignInStatusManager
 	let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 	let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
+	let onCloudVersionCopied: (@Sendable (Int64) -> Void)?
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -46,7 +47,8 @@ struct WorkflowFactory {
 	                 moveLeftoverLock: MoveLeftoverLockGeneration?,
 	                 signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
 	                 onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
-	                 onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil) {
+	                 onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil,
+	                 onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager
@@ -62,6 +64,7 @@ struct WorkflowFactory {
 		self.signInStatusManager = signInStatusManager
 		self.onItemsRemoved = onItemsRemoved
 		self.onListingDeferred = onListingDeferred
+		self.onCloudVersionCopied = onCloudVersionCopied
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
@@ -77,7 +80,7 @@ struct WorkflowFactory {
 
 	func createWorkflow(for uploadTask: UploadTask) -> Workflow<FileProviderItem> {
 		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-		let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: uploadLimiter)
+		let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied)
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
 		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())

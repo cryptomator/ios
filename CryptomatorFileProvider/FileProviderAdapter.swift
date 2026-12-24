@@ -74,6 +74,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 	private let forgetItems: @Sendable ([Int64]) -> Void
 	private let deferredListings: DeferredListings
+	/// The status-change dates of the files whose edits this adapter's recovery registered, by item ID.
+	private let recoveredEdits = OSAllocatedUnfairLock(initialState: [Int64: Date]())
 	@Dependency(\.permissionProvider) private var permissionProvider
 	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, isDownload: Bool, task: Task<Void, Never>)]()
 
@@ -125,7 +127,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       domainIdentifier: domainIdentifier,
 		                                       moveLeftoverLock: moveLeftoverLock,
 		                                       onItemsRemoved: forgetItems,
-		                                       onListingDeferred: { deferredListings.insert($0) })
+		                                       onListingDeferred: { deferredListings.insert($0) },
+		                                       onCloudVersionCopied: { notificator?.requestRelist(of: [NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0)]) })
 		self.scheduler = scheduler
 		self.provider = provider
 		self.notificator = notificator
@@ -620,6 +623,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: convertFileProviderItemIdentifierToInt64(itemIdentifier)) else {
 				throw NSFileProviderError(.noSuchItem)
 			}
+			// The recovery at the unlock has usually registered the save that unlocked the vault, and that save's upload can even be finished by now.
+			if holdsRecoveredEdit(itemMetadata, at: url) {
+				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) is already registered")
+				return
+			}
 			uploadTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata)
 		} catch {
 			DDLogError("itemChanged - register file in upload queue for identifier: \(itemIdentifier) failed with error: \(error)")
@@ -628,6 +636,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		submit {
 			self.uploadFile(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
 		}
+	}
+
+	/// Whether this adapter's recovery registered the save and the file is still as it was then. The file's modification date can't tell, because an app can give a later save the date of the earlier one.
+	private nonisolated func holdsRecoveredEdit(_ itemMetadata: ItemMetadata, at url: URL) -> Bool {
+		guard let itemID = itemMetadata.id, let recoveredDate = recoveredEdits.withLock({ $0[itemID] }) else {
+			return false
+		}
+		return url.getStatusChangeDate() == recoveredDate
 	}
 
 	public nonisolated func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier) {
@@ -651,9 +667,36 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	public nonisolated func recoverStuckUploads() {
+		// First, because an interrupted import can no longer be told apart once `failInterruptedCreations()` gave it a record.
+		registerUnreportedEdits()
 		failInterruptedCreations()
 		recoverActiveUploads()
 		retryConnectivityFailedUploads()
+	}
+
+	/// Finds the saves that were made while the vault was locked. Schedules nothing, because each becomes an active upload that `recoverActiveUploads()` picks up.
+	private nonisolated func registerUnreportedEdits() {
+		let itemIDs: [Int64]
+		do {
+			itemIDs = try uploadTaskManager.getIDsOfItemsWithUnreportedEdits()
+		} catch {
+			DDLogError("registerUnreportedEdits - failed to get the items with unreported edits with \(error.domainAndCode)")
+			return
+		}
+		for itemID in itemIDs {
+			do {
+				// Before the restart, so that a save in between doesn't count as recovered. Without a date, the save's report only uploads it once more.
+				let statusChangeDate = try? cachedFileManager.getLocalCachedFileInfo(for: itemID)?.localURL.getStatusChangeDate()
+				guard try uploadTaskManager.restartUpload(forItemWithID: itemID) != nil else {
+					continue
+				}
+				recoveredEdits.withLock { $0[itemID] = statusChangeDate }
+				DDLogInfo("registerUnreportedEdits - registered an edit of item \(itemID)")
+			} catch {
+				// The file's date still shows the edit at the next unlock.
+				DDLogError("registerUnreportedEdits - failed for item \(itemID) with \(error.domainAndCode)")
+			}
+		}
 	}
 
 	/**
@@ -1081,6 +1124,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 Deletion tasks are never retried, and a pending record hides the item and everything below it until the next adapter creation confirms the deletion. Restoring it now shows the item again at once, with its rows and cached files untouched, because those are removed only after the cloud delete succeeded.
 
 	 When the item left the position it was deleted at, the record also hid the other item that holds that position, so its folder is listed again once the record is gone. A folder is listed again too, because Files dropped its contents together with it.
+
+	 Also resumes the interrupted and connectivity-failed uploads in and below the item, because stuck upload recovery skips them while the item is hidden.
 	 */
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
 		do {
@@ -1099,6 +1144,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		} catch {
 			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
 		}
+		rescheduleInterruptedUploads(inside: taskRecord.correspondingItem)
 	}
 
 	/**
@@ -1175,12 +1221,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// Lists the folder again, because Files removed the item in an earlier run. Also fails the creations and resumes the uploads in and below the item, which stuck upload recovery skipped while it was hidden.
+	/// Lists the folder again, because Files removed the item in an earlier run. Also fails the creations in and below the item, which stuck upload recovery skipped while it was hidden.
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterInterruptedDeletion taskRecord: DeletionTaskRecord) {
 		restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
 		notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.parentID)])
 		failInterruptedCreations(inside: taskRecord.correspondingItem)
-		rescheduleInterruptedUploads(inside: taskRecord.correspondingItem)
 	}
 
 	private nonisolated func rescheduleInterruptedUploads(inside itemID: Int64) {
@@ -1390,37 +1435,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	private func createDownload(of itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
 		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		return (workflowFactory.createWorkflow(for: task, onEditKept: importDownloadedVersion), task.taskRecord)
-	}
-
-	/// Keeps both versions after a download found an edit that is not in the cloud: the edit goes on under its name, and the downloaded version becomes a sibling. A failed import does not hold back the upload that the download registered for the edit.
-	private func importDownloadedVersion(of finishedDownload: FinishedDownload, at downloadedFileURL: URL) {
-		let itemMetadata = finishedDownload.itemMetadata
-		let itemID = itemMetadata.id!
-		do {
-			let result = try localItemImport(ofDownloadedVersionAt: downloadedFileURL, besides: itemMetadata)
-			signalUpdateUnlessDeletionIsPending(for: result.item)
-			startUpload(of: result)
-		} catch {
-			DDLogError("Importing the downloaded version of item \(itemID) next to its edit failed with \(error.domainAndCode)")
-		}
-		if case let .keptEdit(registeredUpload?) = finishedDownload.outcome {
-			uploadFile(taskRecord: registeredUpload, itemIdentifier: convertIDToItemIdentifier(itemID))
-		}
-	}
-
-	private func localItemImport(ofDownloadedVersionAt downloadedFileURL: URL, besides itemMetadata: ItemMetadata) throws -> LocalItemImportResult {
-		defer {
-			// Still there when creating the scratch folder or the move failed.
-			try? FileManager.default.removeItem(at: downloadedFileURL)
-		}
-		let scratchFolder = try AppTemporaryDirectory.makeScratchFolder()
-		defer {
-			try? FileManager.default.removeItem(at: scratchFolder)
-		}
-		let scratchFileURL = scratchFolder.appendingPathComponent(itemMetadata.name).createCollisionURL()
-		try FileManager.default.moveItem(at: downloadedFileURL, to: scratchFileURL)
-		return try localItemImport(fileURL: scratchFileURL, parentIdentifier: convertIDToItemIdentifier(itemMetadata.parentID))
+		let workflow = workflowFactory.createWorkflow(for: task, onEditKept: { self.uploadFile(taskRecord: $0, itemIdentifier: identifier) })
+		return (workflow, task.taskRecord)
 	}
 
 	private func runDownload(_ download: Download, for identifier: NSFileProviderItemIdentifier) async throws {
@@ -1831,5 +1847,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	struct DeleteItemLocallyResult {
 		let deletionTask: DeletionTask
 		let descendantIDs: [Int64]
+	}
+}
+
+private extension URL {
+	/// Unlike the modification date, no app can set it.
+	func getStatusChangeDate() -> Date? {
+		var url = self
+		url.removeAllCachedResourceValues()
+		return try? url.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate
 	}
 }

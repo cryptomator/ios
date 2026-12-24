@@ -70,15 +70,17 @@ final class DownloadTaskDBManager: DownloadTaskManager {
 		}
 	}
 
-	/// Any upload task record keeps the live file, because it can stand for an edit that is not in the cloud.
+	/// Any upload task record keeps the live file, because it can stand for an edit that is not in the cloud. The edit's upload then has to compare with the cloud, which can hold a newer version.
 	private func finishReplacingDownload(_ taskRecord: DownloadTaskRecord, of itemMetadata: ItemMetadata, downloadedFileURL: URL, lastModifiedDate: Date?, _ db: Database) throws -> FinishedDownload {
-		if let uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) {
+		if var uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) {
+			uploadTaskRecord.comparesWithCloud = true
+			try uploadTaskRecord.update(db)
 			itemMetadata.statusCode = uploadTaskRecord.itemStatus
 			try itemMetadata.update(db)
 			return FinishedDownload(itemMetadata: itemMetadata, outcome: .keptEdit(registeredUpload: nil))
 		}
 		if let cachedFile = try LocalCachedFileInfo.fetchOne(db, key: taskRecord.correspondingItem), let editDate = try cachedFile.unreportedEditDate(ofFileAt: taskRecord.localURL) {
-			let upload = try UploadTaskDBManager.registerUpload(forItemWithID: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: editDate, in: db)
+			let upload = try UploadTaskDBManager.registerUpload(forItemWithID: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: editDate, comparesWithCloud: true, in: db)
 			return FinishedDownload(itemMetadata: upload.itemMetadata, outcome: .keptEdit(registeredUpload: upload.taskRecord))
 		}
 		try CachedFileDBManager.cacheLocalFileInfo(for: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: lastModifiedDate, in: db)

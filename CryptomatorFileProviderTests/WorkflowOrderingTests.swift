@@ -89,8 +89,8 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		}
 
 		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
-		let blockedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/x/f")), onEditKept: { _, _ in }))
-		let unrelatedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 4, at: CloudPath("/y/g")), onEditKept: { _, _ in }))
+		let blockedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/x/f")), onEditKept: { _ in }))
+		let unrelatedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 4, at: CloudPath("/y/g")), onEditKept: { _ in }))
 
 		await fulfillment(of: [unrelatedDownloadReached], timeout: 120.0)
 		events.append("release deletion")
@@ -144,8 +144,8 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.noInternetConnection
 		}
 
-		let firstDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 2, at: CloudPath("/x")), onEditKept: { _, _ in }))
-		let secondDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _, _ in }))
+		let firstDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 2, at: CloudPath("/x")), onEditKept: { _ in }))
+		let secondDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _ in }))
 
 		await fulfillment(of: [firstDownloadReached], timeout: 120.0)
 		await assertStaysBlocked { try await secondDownloadReached.value }
@@ -171,7 +171,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 
 		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 2, at: CloudPath("/x"))))
 		await fulfillment(of: [uploadReached], timeout: 120.0)
-		let download = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _, _ in }))
+		let download = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/y")), onEditKept: { _ in }))
 
 		await fulfillment(of: [downloadReached], timeout: 120.0)
 		release.fulfill(())

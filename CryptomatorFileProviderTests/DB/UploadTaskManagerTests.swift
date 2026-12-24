@@ -168,8 +168,8 @@ class UploadTaskManagerTests: CacheTestCase {
 		let id = try cacheFile(statusCode: .isUploading)
 		XCTAssertNil(try manager.restartUpload(forItemWithID: id), "Restarted an item without a cached file")
 		let finishedRecord = try registerAndFinish(id, uploadedSize: 8)
-		XCTAssertNil(try manager.restartUpload(forItemWithID: id), "Restarted a finished upload, which could overwrite a newer cloud version")
-		XCTAssertNil(try manager.restartUpload(of: finishedRecord), "Restarted a finished attempt, which could overwrite a newer cloud version")
+		XCTAssertNil(try manager.restartUpload(forItemWithID: id), "Restarted a finished upload")
+		XCTAssertNil(try manager.restartUpload(of: finishedRecord), "Restarted a finished attempt")
 
 		XCTAssertNil(try manager.getTaskRecord(for: id))
 		XCTAssertEqual(.isUploaded, try getRow(id).statusCode)
@@ -181,7 +181,7 @@ class UploadTaskManagerTests: CacheTestCase {
 		_ = try registerAndFinish(id, uploadedSize: 8)
 		try move(id)
 
-		XCTAssertNil(try manager.restartUpload(forItemWithID: id), "The outdated file would overwrite the newer cloud version")
+		XCTAssertNil(try manager.restartUpload(forItemWithID: id), "The outdated file would take the place of a newer cloud version, which would become the copy")
 
 		XCTAssertNil(try manager.getTaskRecord(for: id))
 	}
@@ -244,7 +244,7 @@ class UploadTaskManagerTests: CacheTestCase {
 		let registeredRecord = try register(id).taskRecord
 		_ = try manager.recordFailure(of: registeredRecord, error: uploadError, cloudItemMetadata: nil)
 
-		let claimedUpload = try XCTUnwrap(manager.claimUpload(for: registeredRecord))
+		let claimedUpload = try XCTUnwrap(manager.claimUpload(forItemWithID: registeredRecord.correspondingItem))
 
 		XCTAssertEqual(registeredRecord.attemptID, claimedUpload.taskRecord.attemptID)
 		XCTAssertNil(try XCTUnwrap(manager.getTaskRecord(for: id)).uploadErrorCode)
@@ -337,29 +337,6 @@ class UploadTaskManagerTests: CacheTestCase {
 		XCTAssertNotNil(taskRecord.attemptID)
 	}
 
-	func testClaimWithoutARecordProtectsTheCachedFileWhileTheUploadRuns() throws {
-		let id = try cacheFile()
-		let scheduledRecord = try registerAndFinish(id)
-
-		_ = try XCTUnwrap(manager.claimUpload(for: scheduledRecord))
-
-		XCTAssertEqual(.isUploading, try getRow(id).statusCode)
-		try cachedFileManager.clearCache()
-		XCTAssert(FileManager.default.fileExists(atPath: localURL.path))
-		XCTAssertNotNil(try cachedFileManager.getLocalCachedFileInfo(for: id))
-	}
-
-	/// Otherwise the record would count as a running upload until the next unlock and block the maintenance mode.
-	func testFailureOfAClaimWithoutARecordCanBeRecordedOnTheScheduledAttempt() throws {
-		let id = try cacheFile()
-		let scheduledRecord = try registerAndFinish(id)
-		_ = try XCTUnwrap(manager.claimUpload(for: scheduledRecord))
-
-		_ = try manager.recordFailure(of: scheduledRecord, error: uploadError, cloudItemMetadata: nil)
-
-		XCTAssertEqual(true, try manager.getTaskRecord(for: id)?.failed(with: .serverUnreachable))
-	}
-
 	func testClaimThatFailsOutsideMaintenanceModeThrows() throws {
 		let id = try cacheFile()
 		let failedRecord = try register(id).taskRecord
@@ -368,20 +345,21 @@ class UploadTaskManagerTests: CacheTestCase {
 			try db.execute(sql: "CREATE TRIGGER refuseInsert BEFORE INSERT ON uploadTasks BEGIN SELECT RAISE(ABORT, 'Disk full'); END")
 		}
 
-		XCTAssertThrowsError(try manager.claimUpload(for: failedRecord), "The edit would count as uploaded")
+		XCTAssertThrowsError(try manager.claimUpload(forItemWithID: failedRecord.correspondingItem), "The edit would count as uploaded")
 	}
 
-	func testClaimWithoutARecordReturnsNilWhenThereIsNothingToSend() throws {
-		XCTAssertNil(try manager.claimUpload(for: scheduledRecord(99)), "Claimed an item without a row")
+	/// Files reports the unreported edit later, or the next unlock finds it. Sent without being registered, it would be sent again then.
+	func testClaimWithoutARecordReturnsNil() throws {
+		XCTAssertNil(try manager.claimUpload(forItemWithID: 99), "Claimed an item without a row")
 		let id = try cacheFile()
-		XCTAssertNil(try manager.claimUpload(for: scheduledRecord(id)), "Claimed an item without a cached file")
-		try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: nil)
-		XCTAssertNil(try manager.claimUpload(for: scheduledRecord(id)), "Claimed a file marked as outdated, which could overwrite a newer cloud version")
-		try cachedFileManager.cacheLocalFileInfo(for: id, localURL: tmpDirURL.appendingPathComponent("Missing"), lastModifiedDate: cloudDate)
-		XCTAssertNil(try manager.claimUpload(for: scheduledRecord(id)), "Claimed a missing file")
+		let finishedRecord = try registerAndFinish(id)
+		try setCachingDate(Date().addingTimeInterval(-60))
+
+		XCTAssertNil(try manager.claimUpload(forItemWithID: finishedRecord.correspondingItem))
 
 		XCTAssertNil(try manager.getTaskRecord(for: id))
 		XCTAssertEqual(.isUploaded, try getRow(id).statusCode)
+		XCTAssertEqual([id], try manager.getIDsOfItemsWithUnreportedEdits())
 	}
 
 	func testSuccessWhoseRecordIsGoneStillStoresTheCloudColumns() throws {
@@ -417,7 +395,7 @@ class UploadTaskManagerTests: CacheTestCase {
 
 		_ = try manager.recordFailure(of: earlierRecord, error: uploadError, cloudItemMetadata: cloudItemMetadata(size: 7))
 
-		let claimedUpload = try XCTUnwrap(manager.claimUpload(for: save.taskRecord))
+		let claimedUpload = try XCTUnwrap(manager.claimUpload(forItemWithID: save.taskRecord.correspondingItem))
 		XCTAssertEqual(save.taskRecord.attemptID, claimedUpload.taskRecord.attemptID)
 		XCTAssertFalse(claimedUpload.itemMetadata.isPlaceholderItem, "The save's upload would collide with the item's own cloud file")
 	}
@@ -458,25 +436,16 @@ class UploadTaskManagerTests: CacheTestCase {
 		let failedID = try cacheFile()
 		let failedRecord = try register(failedID).taskRecord
 		_ = try manager.recordFailure(of: failedRecord, error: uploadError, cloudItemMetadata: nil)
-		let uploadedMetadata = ItemMetadata(name: "Uploaded", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try itemMetadataManager.cacheMetadata(uploadedMetadata)
-		let uploadedID = try XCTUnwrap(uploadedMetadata.id)
-		let uploadedURL = tmpDirURL.appendingPathComponent("Uploaded")
-		try Data("Content".utf8).write(to: uploadedURL)
-		try cachedFileManager.cacheLocalFileInfo(for: uploadedID, localURL: uploadedURL, lastModifiedDate: cloudDate)
 		try MaintenanceDBManager(database: inMemoryDB).enableMaintenanceMode()
 
 		XCTAssertThrowsError(try register(failedID))
 		XCTAssertThrowsError(try manager.restartUpload(forItemWithID: failedID))
-		XCTAssertNil(try manager.claimUpload(for: failedRecord))
-		XCTAssertNil(try manager.claimUpload(for: scheduledRecord(uploadedID)))
+		XCTAssertNil(try manager.claimUpload(forItemWithID: failedRecord.correspondingItem))
 
 		let storedRecord = try XCTUnwrap(manager.getTaskRecord(for: failedID))
 		XCTAssert(storedRecord.failed(with: .serverUnreachable))
 		XCTAssertEqual(failedRecord.attemptID, storedRecord.attemptID)
 		XCTAssertEqual(.uploadError, try getRow(failedID).statusCode)
-		XCTAssertNil(try manager.getTaskRecord(for: uploadedID))
-		XCTAssertEqual(.isUploaded, try getRow(uploadedID).statusCode)
 	}
 
 	func testRecordFromBeforeAttemptIDsStaysRetryableAfterTheMigration() throws {
@@ -494,12 +463,159 @@ class UploadTaskManagerTests: CacheTestCase {
 		let manager = UploadTaskDBManager(database: database, itemMetadataManager: ItemMetadataDBManager(database: database))
 		let migratedRecord = try XCTUnwrap(manager.getTaskRecord(for: id))
 		XCTAssertNil(migratedRecord.attemptID)
+		XCTAssertFalse(migratedRecord.comparesWithCloud)
+		XCTAssertNil(migratedRecord.baseCloudDate)
 		XCTAssertEqual([id], try manager.getRetryableUploadTaskRecords().map(\.correspondingItem))
 		XCTAssertEqual(.uploadError, try manager.recordFailure(of: migratedRecord, error: uploadError, cloudItemMetadata: nil)?.statusCode)
 		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "UploadTaskManagerTests")).cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: nil)
 		let retriedUpload = try XCTUnwrap(manager.restartUpload(of: migratedRecord))
 		XCTAssertNotNil(retriedUpload.taskRecord.attemptID)
+		XCTAssert(retriedUpload.taskRecord.comparesWithCloud)
+		XCTAssertNil(retriedUpload.taskRecord.baseCloudDate)
 		XCTAssertEqual(.isUploading, retriedUpload.itemMetadata.statusCode)
+	}
+
+	// MARK: - Comparison with the Cloud
+
+	func testSaveInAnUnlockedVaultIsNotComparedButKeepsTheCloudDateItIsBasedOn() throws {
+		let id = try cacheFile()
+		try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: cloudDate)
+
+		let taskRecord = try register(id).taskRecord
+
+		XCTAssertFalse(taskRecord.comparesWithCloud)
+		XCTAssertEqual(cloudDate, taskRecord.baseCloudDate, "Took the file's own date")
+		try assertStored(taskRecord)
+	}
+
+	func testEveryAttemptAfterAFailureIsComparedWithTheSameBase() throws {
+		let laterAttempts: [(String, (Int64, UploadTaskRecord) throws -> RegisteredUpload?)] = [
+			("save", { id, _ in try self.register(id) }),
+			("restart of the item", { id, _ in try self.manager.restartUpload(forItemWithID: id) }),
+			("restart of the attempt", { _, taskRecord in try self.manager.restartUpload(of: taskRecord) }),
+			("claim", { _, taskRecord in try self.manager.claimUpload(forItemWithID: taskRecord.correspondingItem) })
+		]
+		for (description, startLaterAttempt) in laterAttempts {
+			let id = try cacheFile()
+			try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: cloudDate)
+			let failedRecord = try register(id).taskRecord
+			_ = try manager.recordFailure(of: failedRecord, error: uploadError, cloudItemMetadata: nil)
+
+			let taskRecord = try XCTUnwrap(startLaterAttempt(id, failedRecord), description).taskRecord
+			XCTAssert(taskRecord.comparesWithCloud, description)
+			XCTAssertEqual(cloudDate, taskRecord.baseCloudDate, description)
+			try assertStored(taskRecord)
+
+			let savedRecord = try register(id).taskRecord
+			XCTAssert(savedRecord.comparesWithCloud, "\(description), then a save")
+			XCTAssertEqual(cloudDate, savedRecord.baseCloudDate, "\(description), then a save")
+			try removeItem(id)
+		}
+	}
+
+	/// Without an unreported edit, so that only the interruption calls for the comparison.
+	func testRestartOfAnInterruptedUploadIsCompared() throws {
+		let restarts: [(String, (UploadTaskRecord) throws -> RegisteredUpload?)] = [
+			("restart of the item", { try self.manager.restartUpload(forItemWithID: $0.correspondingItem) }),
+			("restart of the attempt", { try self.manager.restartUpload(of: $0) })
+		]
+		for (description, restart) in restarts {
+			let id = try cacheFile()
+			try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: cloudDate)
+			let interruptedRecord = try register(id).taskRecord
+			XCTAssertFalse(interruptedRecord.comparesWithCloud)
+			XCTAssertNil(try cachedFileManager.getLocalCachedFileInfo(for: id)?.unreportedEditDate(ofFileAt: localURL))
+
+			let taskRecord = try XCTUnwrap(restart(interruptedRecord), description).taskRecord
+
+			XCTAssert(taskRecord.comparesWithCloud, description)
+			XCTAssertEqual(cloudDate, taskRecord.baseCloudDate, description)
+			try assertStored(taskRecord)
+			try removeItem(id)
+		}
+	}
+
+	func testUnreportedEditOfAnUploadedItemIsFoundAndRestarted() throws {
+		let id = try cacheFile()
+		_ = try registerAndFinish(id)
+		XCTAssert(try manager.getIDsOfItemsWithUnreportedEdits().isEmpty)
+		try setCachingDate(Date().addingTimeInterval(-60))
+		XCTAssertEqual([id], try manager.getIDsOfItemsWithUnreportedEdits())
+
+		let upload = try XCTUnwrap(manager.restartUpload(forItemWithID: id))
+
+		XCTAssert(upload.taskRecord.comparesWithCloud)
+		XCTAssertEqual(cloudDate, upload.taskRecord.baseCloudDate)
+		XCTAssertEqual(.isUploading, try getRow(id).statusCode)
+		XCTAssert(try manager.getIDsOfItemsWithUnreportedEdits().isEmpty)
+	}
+
+	func testUnreportedEditsLeaveOutFutureDatesAndInterruptedImports() throws {
+		let id = try cacheFile(statusCode: .isUploading, isPlaceholderItem: true)
+		try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: nil)
+		try setCachingDate(Date().addingTimeInterval(-60))
+		XCTAssert(try manager.getIDsOfItemsWithUnreportedEdits().isEmpty, "Would register an import that was interrupted")
+
+		try inMemoryDB.insertUploadTaskRecord(for: getRow(id))
+		XCTAssertEqual([id], try manager.getIDsOfItemsWithUnreportedEdits())
+
+		try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(3600)], ofItemAtPath: localURL.path)
+		XCTAssert(try manager.getIDsOfItemsWithUnreportedEdits().isEmpty)
+	}
+
+	func testUnreadableFileHidesNoOtherUnreportedEdit() throws {
+		let folderURL = tmpDirURL.appendingPathComponent("Unreadable", isDirectory: true)
+		try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+		let unreadableID = try cacheFile()
+		try cachedFileManager.cacheLocalFileInfo(for: unreadableID, localURL: folderURL.appendingPathComponent("File"), lastModifiedDate: nil)
+		let otherMetadata = ItemMetadata(name: "Other", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(otherMetadata)
+		let otherID = try XCTUnwrap(otherMetadata.id)
+		try cachedFileManager.cacheLocalFileInfo(for: otherID, localURL: localURL, lastModifiedDate: nil)
+		try setCachingDate(Date().addingTimeInterval(-60))
+		try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folderURL.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folderURL.path)
+		}
+
+		XCTAssertEqual([otherID], try manager.getIDsOfItemsWithUnreportedEdits())
+	}
+
+	func testSaveDuringAnUploadIsBasedOnTheUploadedVersion() throws {
+		for (cloudSize, expectedDate) in [(7, cloudDate), (8, nil)] as [(Int, Date?)] {
+			let id = try cacheFile()
+			try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: Date(timeIntervalSince1970: 5))
+			let earlierRecord = try register(id).taskRecord
+			_ = try register(id)
+
+			_ = try manager.finishUpload(of: earlierRecord, cloudItemMetadata: cloudItemMetadata(size: cloudSize), uploadedSize: 7)
+
+			XCTAssertEqual(expectedDate, try XCTUnwrap(manager.getTaskRecord(for: id)).baseCloudDate)
+			try removeItem(id)
+		}
+	}
+
+	func testFailedRegistrationKeepsTheCloudDateThatTheSaveIsBasedOn() throws {
+		let id = try cacheFile()
+		try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: cloudDate)
+
+		_ = try manager.recordFailure(forItemWithID: id, error: uploadError)
+
+		XCTAssertEqual(cloudDate, try XCTUnwrap(manager.getTaskRecord(for: id)).baseCloudDate)
+	}
+
+	/// `cachedFiles` has no cascade, so its row goes first.
+	private func removeItem(_ id: Int64) throws {
+		_ = try inMemoryDB.write { db in
+			try LocalCachedFileInfo.deleteOne(db, key: id)
+		}
+		try itemMetadataManager.removeItemMetadata(with: id)
+	}
+
+	private func assertStored(_ taskRecord: UploadTaskRecord, file: StaticString = #filePath, line: UInt = #line) throws {
+		let storedRecord = try XCTUnwrap(manager.getTaskRecord(for: taskRecord.correspondingItem), file: file, line: line)
+		XCTAssertEqual(taskRecord.comparesWithCloud, storedRecord.comparesWithCloud, file: file, line: line)
+		XCTAssertEqual(taskRecord.baseCloudDate, storedRecord.baseCloudDate, file: file, line: line)
 	}
 
 	/// The cache and maintenance services open pools of their own on the database that the adapter uses.
@@ -553,12 +669,7 @@ class UploadTaskManagerTests: CacheTestCase {
 	}
 
 	private func claim(_ id: Int64) throws -> UploadTaskRecord {
-		return try XCTUnwrap(manager.claimUpload(for: scheduledRecord(id))).taskRecord
-	}
-
-	/// The record of an upload that was scheduled for an attempt of its own.
-	private func scheduledRecord(_ id: Int64) -> UploadTaskRecord {
-		return UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: UUID())
+		return try XCTUnwrap(manager.claimUpload(forItemWithID: id)).taskRecord
 	}
 
 	private func registerAndFinish(_ id: Int64, uploadedSize: Int = 7) throws -> UploadTaskRecord {
@@ -582,8 +693,8 @@ extension DatabaseWriter {
 
 	/// Only adds the record, without the status and the cached file that a registration writes along with it.
 	@discardableResult
-	func insertUploadTaskRecord(for itemMetadata: ItemMetadata, error: NSError? = nil, attemptID: UUID? = UUID()) throws -> UploadTaskRecord {
-		let taskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: error.map { _ in Date() }, uploadErrorCode: error?.code, uploadErrorDomain: error?.domain, uploadStartedAt: Date(), attemptID: attemptID)
+	func insertUploadTaskRecord(for itemMetadata: ItemMetadata, error: NSError? = nil, attemptID: UUID? = UUID(), baseCloudDate: Date? = nil) throws -> UploadTaskRecord {
+		let taskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: error.map { _ in Date() }, uploadErrorCode: error?.code, uploadErrorDomain: error?.domain, uploadStartedAt: Date(), attemptID: attemptID, baseCloudDate: baseCloudDate)
 		try write { db in
 			try taskRecord.insert(db)
 		}

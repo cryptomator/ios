@@ -940,6 +940,109 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	enum CloudTaskTestError: Error {
 		case correctPassthrough
 	}
+
+	/// A folder that does not exist yet holds nothing. Any other failure has to surface, because two empty results would look like a clean-up.
+	func getScratchFolders() throws -> Set<String> {
+		do {
+			return try Set(FileManager.default.contentsOfDirectory(atPath: AppTemporaryDirectory.url().path))
+		} catch CocoaError.fileReadNoSuchFile {
+			return []
+		}
+	}
+}
+
+/// Holds files in memory and answers through `provider`.
+final class CloudStub: Sendable {
+	struct File {
+		var content = ""
+		var lastModifiedDate: Date?
+		var itemType = CloudItemType.file
+	}
+
+	private struct State {
+		var files = [CloudPath: File]()
+		var requests = [String]()
+		var createdPaths = [CloudPath]()
+		var uploadCount = 0
+		var reportsDates = true
+		var onRequest: (@Sendable (String) async throws -> Void)?
+	}
+
+	let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
+	private let state = OSAllocatedUnfairLock(initialState: State())
+
+	init() {
+		provider.fetchItemMetadataResponse = { [unowned self] cloudPath in
+			try await receive("fetch \(cloudPath.path)")
+			return try metadata(at: cloudPath)
+		}
+		provider.downloadFileResponse = { [unowned self] cloudPath, localURL in
+			try await receive("download \(cloudPath.path)")
+			let metadata = try metadata(at: cloudPath)
+			guard metadata.itemType == .file else {
+				throw CloudProviderError.itemTypeMismatch
+			}
+			try Data(XCTUnwrap(self[cloudPath]).content.utf8).write(to: localURL, options: .withoutOverwriting)
+			return metadata
+		}
+		provider.uploadFileResponse = { [unowned self] localURL, cloudPath, replaceExisting in
+			let content = try String(contentsOf: localURL, encoding: .utf8)
+			try await receive("\(replaceExisting ? "replace" : "create") \(cloudPath.path) \(content)")
+			try state.withLock { state in
+				if let file = state.files[cloudPath], !replaceExisting || file.itemType != .file {
+					throw CloudProviderError.itemAlreadyExists
+				}
+				state.uploadCount += 1
+				if state.files[cloudPath] == nil {
+					state.createdPaths.append(cloudPath)
+				}
+				state.files[cloudPath] = File(content: content, lastModifiedDate: state.reportsDates ? Date(timeIntervalSince1970: 1000 + TimeInterval(state.uploadCount)) : nil)
+			}
+			return try metadata(at: cloudPath)
+		}
+	}
+
+	subscript(cloudPath: CloudPath) -> File? {
+		get { state.withLock { $0.files[cloudPath] } }
+		set { state.withLock { $0.files[cloudPath] = newValue } }
+	}
+
+	/// The requests in the order in which they arrived, also those that failed. An upload is a `replace` or, if it must not replace a file, a `create`.
+	var requests: [String] {
+		return state.withLock { $0.requests }
+	}
+
+	var uploads: [String] {
+		return requests.filter { $0.hasPrefix("replace ") || $0.hasPrefix("create ") }
+	}
+
+	var createdPaths: [CloudPath] {
+		return state.withLock { $0.createdPaths }
+	}
+
+	func stopReportingDates() {
+		state.withLock { $0.reportsDates = false }
+	}
+
+	/// Runs `handler` before each request is answered. An error that it throws becomes the answer.
+	func onRequest(_ handler: @escaping @Sendable (String) async throws -> Void) {
+		state.withLock { $0.onRequest = handler }
+	}
+
+	private func receive(_ request: String) async throws {
+		let handler = state.withLock { state in
+			state.requests.append(request)
+			return state.onRequest
+		}
+		try await handler?(request)
+	}
+
+	private func metadata(at cloudPath: CloudPath) throws -> CloudItemMetadata {
+		guard let file = self[cloudPath] else {
+			throw CloudProviderError.itemNotFound
+		}
+		return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: file.itemType, lastModifiedDate: file.lastModifiedDate, size: file.itemType == .file ? file.content.utf8.count : nil)
+	}
 }
 
 struct CloudProviderErrorMockResponses {

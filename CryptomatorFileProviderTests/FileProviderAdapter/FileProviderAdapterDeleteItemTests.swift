@@ -296,6 +296,36 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3), try adapter.item(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)).itemIdentifier)
 	}
 
+	/// An unlock during the deletion registers an edit below the folder, but leaves its upload to the restore.
+	func testRefusedFolderDeleteResumesTheInterruptedUploadsBelow() async throws {
+		for restoreFails in [false, true] {
+			let folderIdentifier = try cacheItem(type: .folder)
+			try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false))
+			let localURL = tmpDirectory.appendingPathComponent("Child")
+			try Data("Edit".utf8).write(to: localURL)
+			try cachedFileManagerMock.cacheLocalFileInfo(for: 3, localURL: localURL, lastModifiedDate: nil)
+			uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = [UploadTaskRecord(correspondingItem: 3, uploadStartedAt: Date(), attemptID: UUID())]
+			uploadTaskManagerMock.getTaskRecordForThrowableError = restoreFails ? CloudTaskTestError.correctPassthrough : nil
+			let uploads = OSAllocatedUnfairLock(initialState: [String]())
+			let provider = CloudProviderErrorMock()
+			provider.deleteFolderResponse = { _ in
+				throw CloudProviderError.noInternetConnection
+			}
+			provider.uploadFileResponse = { _, cloudPath, _ in
+				uploads.withLock { $0.append(cloudPath.path) }
+				return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 4)
+			}
+			let adapter = createAdapter(provider: provider)
+
+			try await adapter.deleteItem(withIdentifier: folderIdentifier)
+			await adapter.awaitWorkflows()
+			// The restore submits the resumed upload, which the first wait can miss.
+			await adapter.awaitWorkflows()
+
+			XCTAssertEqual(["/Item/Child"], uploads.withLock { $0 }, "Rebuilding the item failed: \(restoreFails)")
+		}
+	}
+
 	func testFolderDeleteWaitsForDescendantUpload() async throws {
 		let folderIdentifier = try cacheItem(type: .folder)
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false))
