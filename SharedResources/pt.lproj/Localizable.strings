@@ -215,6 +215,7 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gerir subscrição";
 
 "recoveryKey.title" = "Chave de recuperação";
+"recoveryKey.footer.notResettable" = "Guarde-a num local seguro, por exemplo, num gestor de palavras-passe ou impressa em papel.";
 "recoveryKey.button.show" = "Mostrar";
 "recoveryKey.button.copy" = "Copiar";
 "recoveryKey.button.print" = "Imprimir";
@@ -325,6 +326,7 @@ https://{…}.sharepoint.com/{sites|teams}/{…}";
 "vaultDetail.button.moveVault" = "Mover";
 "vaultDetail.button.removeVault" = "Remover da Lista de Cofres";
 "vaultDetail.button.renameVault" = "Renomear";
+"vaultDetail.button.resetPassword" = "Redefinir palavra-passe";
 "vaultDetail.button.shareVault" = "Partilhar cofre";
 "vaultDetail.button.showRecoveryKey" = "Mostrar chave de recuperação";
 "vaultDetail.shareVault.footer" = "Colabore com a sua equipa de forma segura utilizando o Cryptomator Hub.";
