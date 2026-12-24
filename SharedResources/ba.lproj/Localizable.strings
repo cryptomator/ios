@@ -262,6 +262,7 @@
 "vaultDetail.button.moveVault" = "Күсер";
 "vaultDetail.button.removeVault" = "Һаҡлағыс исемлегенән алып ташла";
 "vaultDetail.button.renameVault" = "Исемен үҙгәрт";
+"vaultDetail.button.resetPassword" = "Серһүҙҙе яңырт";
 "vaultDetail.button.showRecoveryKey" = "Ҡайтарыу асҡысын ҡарау";
 "vaultDetail.changePassword.footer" = "Һаҡлағысығыҙ өсөн үҙегеҙ генә белгән көслө серһүҙ һайлағыҙ һәм уны хәүефһеҙ урында тотоғоҙ.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Әгәр һеҙ %@ ғәмәлдә булһа, һеҙҙең һаҡлағыс серһүҙегеҙ iOS-тың асҡыс сылбырында һаҡланасаҡ.";
