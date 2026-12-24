@@ -252,7 +252,7 @@
 
 "recoveryKey.title" = "Ключ восстановления";
 "recoveryKey.description" = "Этот ключ можно использовать для восстановления доступа к \"%@\":";
-"recoveryKey.footer" = "Храните его в безопасном месте, например, в менеджере паролей или распечатанным на бумаге. Если вы забыли пароль, используйте этот ключ в Cryptomator для ПК, чтобы установить новый пароль.";
+"recoveryKey.footer.notResettable" = "Храните его в безопасном месте, например, в менеджере паролей.";
 "recoveryKey.password.footer" = "Введите пароль для \"%@\", чтобы показать его ключ восстановления.";
 "recoveryKey.evaluatePolicy.reason" = "Показать ключ восстановления";
 "recoveryKey.button.show" = "Показать";
@@ -403,6 +403,7 @@
 "vaultDetail.button.relinkVault" = "Найти папку хранилища";
 "vaultDetail.button.removeVault" = "Удалить из списка хранилищ";
 "vaultDetail.button.renameVault" = "Переименовать";
+"vaultDetail.button.resetPassword" = "Сброс пароля";
 "vaultDetail.button.shareVault" = "Поделиться хранилищем";
 "vaultDetail.button.signInAgain" = "Войти снова";
 "vaultDetail.button.showRecoveryKey" = "Показать ключ восстановления";
