@@ -81,6 +81,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 				adapter = cachedAdapter
 			} else {
 				DDLogDebug("Try to automatically unlock \(domain.displayName) - \(domain.identifier)")
+				// First, because a running operation has removed the cached masterkey, and a missing masterkey throws the ordinary unlock error.
+				try refuseUnlockDuringOperation(dbPath: dbPath)
 				let autoUnlockItem = try autoUnlockVault(withVaultUID: vaultUID, domainIdentifier: domain.identifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
 				adapterCache.cacheItem(autoUnlockItem, identifier: domain.identifier)
 				activateMoveLeftoverLock(of: autoUnlockItem)
@@ -93,12 +95,28 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	// swiftlint:disable:next function_parameter_count
 	public func unlockVault(with domainIdentifier: NSFileProviderDomainIdentifier, kek: [UInt8], dbPath: URL?, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
+		try unlockVault(with: domainIdentifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator) {
+			try vaultManager.manualUnlockVault(withUID: domainIdentifier.rawValue, kek: kek)
+		}
+	}
+
+	// swiftlint:disable:next function_parameter_count
+	public func unlockVault(with domainIdentifier: NSFileProviderDomainIdentifier, rawKey: [UInt8], dbPath: URL?, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
+		try unlockVault(with: domainIdentifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator) {
+			try vaultManager.manualUnlockVault(withUID: domainIdentifier.rawValue, rawKey: rawKey)
+		}
+	}
+
+	// swiftlint:disable:next function_parameter_count
+	private func unlockVault(with domainIdentifier: NSFileProviderDomainIdentifier, dbPath: URL?, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator, createProvider: () throws -> CloudProvider) throws {
 		permissionProvider.invalidateCachedPermissions(at: domainIdentifier)
 		guard let dbPath = dbPath else {
 			return
 		}
 		try queue.sync {
-			let provider = try vaultManager.manualUnlockVault(withUID: domainIdentifier.rawValue, kek: kek)
+			// Before the provider is created, because that caches keys and binds the vault's path.
+			try refuseUnlockDuringOperation(dbPath: dbPath)
+			let provider = try createProvider()
 			try unlockVaultPostProcessing(provider: provider,
 			                              domainIdentifier: domainIdentifier,
 			                              dbPath: dbPath,
@@ -108,20 +126,21 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		}
 	}
 
-	// swiftlint:disable:next function_parameter_count
-	public func unlockVault(with domainIdentifier: NSFileProviderDomainIdentifier, rawKey: [UInt8], dbPath: URL?, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws {
-		permissionProvider.invalidateCachedPermissions(at: domainIdentifier)
-		guard let dbPath = dbPath else {
+	/// An unreadable maintenance mode also refuses the unlock, because opening the database again can succeed a moment later, and the vault would be unlocked at its old path.
+	private func refuseUnlockDuringOperation(dbPath: URL) throws {
+		let databaseExists = try VaultDatabaseError.wrap {
+			do {
+				return try dbPath.checkResourceIsReachable()
+			} catch CocoaError.fileReadNoSuchFile {
+				return false
+			}
+		}
+		guard databaseExists else {
 			return
 		}
-		try queue.sync {
-			let provider = try vaultManager.manualUnlockVault(withUID: domainIdentifier.rawValue, rawKey: rawKey)
-			try unlockVaultPostProcessing(provider: provider,
-			                              domainIdentifier: domainIdentifier,
-			                              dbPath: dbPath,
-			                              delegate: delegate,
-			                              notificator: notificator,
-			                              taskRegistrator: taskRegistrator)
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		guard try !MaintenanceDBManager(database: database).isMaintenanceModeEnabled() else {
+			throw MaintenanceModeError.operationRunning
 		}
 	}
 
@@ -177,12 +196,28 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	/**
 	 Locks a vault gracefully.
 
-	 A vault with a cached adapter is locked only if the maintenance mode can be enabled for it.
-	 Without a cached adapter, the vault is locked without enabling the maintenance mode.
+	 A vault with a cached adapter is locked only if no task runs in it and its maintenance mode isn't enabled.
+	 Without a cached adapter, the vault is locked in any case.
 	 */
 	public func gracefulLockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
 		try queue.sync {
 			try unsynchronizedGracefulLockVault(with: domainIdentifier)
+		}
+	}
+
+	/**
+	 When the lock fails, the maintenance mode stays disabled, but the vault can be locked already.
+
+	 - Parameter isAbandoned: Whether the operation is gone. Asked only when it's this call's turn, because the operation can go away and the user can unlock the vault while the call waits.
+	 */
+	func enableMaintenanceModeAndLockVault(with domainIdentifier: NSFileProviderDomainIdentifier, maintenanceManager: MaintenanceManager, operationID: String, isAbandoned: () -> Bool) throws {
+		try queue.sync {
+			guard !isAbandoned() else {
+				throw CancellationError()
+			}
+			try maintenanceManager.enableMaintenanceMode(operationID: operationID) {
+				try lockVault(with: domainIdentifier)
+			}
 		}
 	}
 
@@ -308,6 +343,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	 Locks the vault associated with the `domainIdentifier` by evicting the cached providers of its account and removing the adapter and, if present, the cached masterkey from the cache.
 	 Additionally the logged container changes are dropped and an update of the working set is triggered to invalidate the working set cache.
 	 The folders listed since the last lock are signaled too, because Files keeps showing the contents of an open folder until it lists the folder again.
+
+	 Must not access the vault's database, because it also runs inside a write to it.
 	 */
 	private func lockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
 		if let generation = adapterCache.getItem(identifier: domainIdentifier)?.moveLeftoverLockActivation?.generation {
@@ -338,15 +375,9 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			try lockVault(with: domainIdentifier)
 			return
 		}
-		let maintenanceManager = cachedAdapter.maintenanceManager
-		try maintenanceManager.enableMaintenanceMode()
-		do {
+		try cachedAdapter.maintenanceManager.performWhileNoTaskRuns {
 			try lockVault(with: domainIdentifier)
-		} catch {
-			try? maintenanceManager.disableMaintenanceMode()
-			throw error
 		}
-		try maintenanceManager.disableMaintenanceMode()
 	}
 
 	private func updateLockStatus(domainIdentifier: NSFileProviderDomainIdentifier) {

@@ -444,6 +444,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	/// Deletes the copy itself when it cannot record it, because the rollback finds copied bytes only through their `LocalCachedFileInfo`.
 	private func cacheCopiedFile(at localURL: URL, for itemMetadata: ItemMetadata) throws {
+		replaceFutureModificationDate(ofFileAt: localURL, for: itemMetadata)
 		do {
 			try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: nil)
 		} catch {
@@ -453,6 +454,18 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				DDLogError("Local import: cleartext left behind for item \(itemMetadata.id ?? -1), removal failed with \(removalError.domainAndCode)")
 			}
 			throw error
+		}
+	}
+
+	/// A copy keeps the date of its source. With a date in the future it would count as edited, so it could be neither rolled back nor evicted. The item's date never lies in the future.
+	private func replaceFutureModificationDate(ofFileAt localURL: URL, for itemMetadata: ItemMetadata) {
+		do {
+			guard let itemDate = itemMetadata.lastModifiedDate, let modificationDate = try FileManager.default.attributesOfItem(atPath: localURL.path)[.modificationDate] as? Date, modificationDate > Date() else {
+				return
+			}
+			try FileManager.default.setAttributes([.modificationDate: itemDate], ofItemAtPath: localURL.path)
+		} catch {
+			DDLogError("Local import: replacing a modification date in the future failed with \(error.domainAndCode)")
 		}
 	}
 
@@ -1464,7 +1477,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 - Precondition: A file exists at the passed `localURL`.
 	 - Precondition: The database does not yet contain an `ItemMetadata` entry for this file.
-	 - Postcondition: An `ItemMetadata` entry exists in the database with the attributes of the local file, `isPlaceholderItem == true` and `statusCode == .isUploading`.
+	 - Postcondition: An `ItemMetadata` entry exists in the database with the attributes of the local file, `isPlaceholderItem == true` and `statusCode == .isUploading`. A modification date in the future is replaced by the current date.
 	 - Postcondition: A `LocalCachedFileInfo` with the `localURL` exists in the database and has as `correspondingItem` the `id` of the newly created `ItemMetadata` entry.
 	 - Postcondition: The returned `FileProviderItem` has `newestVersionLocallyCached == true` and the passed `localURL` of the file.
 	 */
@@ -1473,7 +1486,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let attributes = try FileManager.default.attributesOfItem(atPath: localURL.path)
 		let size = attributes[FileAttributeKey.size] as? Int
 		let typeFile = attributes[FileAttributeKey.type] as? FileAttributeType
-		let lastModifiedDate = attributes[FileAttributeKey.modificationDate] as? Date
+		let lastModifiedDate = (attributes[FileAttributeKey.modificationDate] as? Date).map { min($0, Date()) }
 		if typeFile == FileAttributeType.typeDirectory {
 			throw FileProviderAdapterError.folderUploadNotSupported
 		}

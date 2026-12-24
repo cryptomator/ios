@@ -9,41 +9,71 @@
 #if DEBUG
 import Foundation
 
+/// Keeps a maintenance state and answers as the service does, unless a closure replaces the answer.
 final class MaintenanceModeHelperMock: MaintenanceModeHelper {
+	var isMaintenanceModeEnabled = false
+	var operationID: String?
+
 	// MARK: - enableMaintenanceMode
 
-	var enableMaintenanceModeReplyCallsCount = 0
-	var enableMaintenanceModeReplyCalled: Bool {
-		enableMaintenanceModeReplyCallsCount > 0
+	var enableMaintenanceModeReceivedOperationIDs = [String]()
+	var enableMaintenanceModeCalled: Bool {
+		!enableMaintenanceModeReceivedOperationIDs.isEmpty
 	}
 
-	var enableMaintenanceModeReplyReceivedReply: ((NSError?) -> Void)?
-	var enableMaintenanceModeReplyReceivedInvocations: [(NSError?) -> Void] = []
-	var enableMaintenanceModeReplyClosure: ((@escaping (NSError?) -> Void) -> Void)?
+	var enableMaintenanceModeClosure: ((String, @escaping (NSError?) -> Void) -> Void)?
 
-	func enableMaintenanceMode(reply: @escaping (NSError?) -> Void) {
-		enableMaintenanceModeReplyCallsCount += 1
-		enableMaintenanceModeReplyReceivedReply = reply
-		enableMaintenanceModeReplyReceivedInvocations.append(reply)
-		enableMaintenanceModeReplyClosure?(reply)
+	func enableMaintenanceMode(operationID: String, reply: @escaping (NSError?) -> Void) {
+		enableMaintenanceModeReceivedOperationIDs.append(operationID)
+		if let enableMaintenanceModeClosure {
+			enableMaintenanceModeClosure(operationID, reply)
+			return
+		}
+		guard !isMaintenanceModeEnabled else {
+			reply(MaintenanceModeError.runningCloudTask as NSError)
+			return
+		}
+		isMaintenanceModeEnabled = true
+		self.operationID = operationID
+		reply(nil)
 	}
 
 	// MARK: - disableMaintenanceMode
 
-	var disableMaintenanceModeReplyCallsCount = 0
-	var disableMaintenanceModeReplyCalled: Bool {
-		disableMaintenanceModeReplyCallsCount > 0
+	var disableMaintenanceModeReceivedOperationIDs = [String?]()
+	var disableMaintenanceModeCalled: Bool {
+		!disableMaintenanceModeReceivedOperationIDs.isEmpty
 	}
 
-	var disableMaintenanceModeReplyReceivedReply: ((NSError?) -> Void)?
-	var disableMaintenanceModeReplyReceivedInvocations: [(NSError?) -> Void] = []
-	var disableMaintenanceModeReplyClosure: ((@escaping (NSError?) -> Void) -> Void)?
+	var disableMaintenanceModeClosure: ((String?, @escaping (NSError?) -> Void) -> Void)?
 
-	func disableMaintenanceMode(reply: @escaping (NSError?) -> Void) {
-		disableMaintenanceModeReplyCallsCount += 1
-		disableMaintenanceModeReplyReceivedReply = reply
-		disableMaintenanceModeReplyReceivedInvocations.append(reply)
-		disableMaintenanceModeReplyClosure?(reply)
+	func disableMaintenanceMode(operationID: String?, reply: @escaping (NSError?) -> Void) {
+		disableMaintenanceModeReceivedOperationIDs.append(operationID)
+		if let disableMaintenanceModeClosure {
+			disableMaintenanceModeClosure(operationID, reply)
+			return
+		}
+		disableIfMatching(operationID)
+		reply(nil)
+	}
+
+	func disableIfMatching(_ operationID: String?) {
+		if self.operationID == operationID {
+			isMaintenanceModeEnabled = false
+			self.operationID = nil
+		}
+	}
+
+	// MARK: - getMaintenanceState
+
+	var getMaintenanceStateClosure: ((@escaping (Bool, String?, NSError?) -> Void) -> Void)?
+
+	func getMaintenanceState(reply: @escaping (Bool, String?, NSError?) -> Void) {
+		if let getMaintenanceStateClosure {
+			getMaintenanceStateClosure(reply)
+			return
+		}
+		reply(isMaintenanceModeEnabled, operationID, nil)
 	}
 }
 

@@ -59,6 +59,10 @@ public extension Error {
 		return hasSameDomainAndCode(as: CloudProviderAccountError.credentialMissing)
 	}
 
+	var isOperationRunningError: Bool {
+		return hasSameDomainAndCode(as: MaintenanceModeError.operationRunning)
+	}
+
 	var isInvalidPassphraseError: Bool {
 		return hasSameDomainAndCode(as: MasterkeyFileError.invalidPassphrase)
 	}

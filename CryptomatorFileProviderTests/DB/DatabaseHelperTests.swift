@@ -8,6 +8,7 @@
 
 import CryptomatorCommonCore
 import GRDB
+import os
 import XCTest
 @testable import CryptomatorFileProvider
 
@@ -34,46 +35,148 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
-	func testMigrationSucceedsWhenAnotherPoolAddsTheColumnFirst() throws {
-		try assertMigrationSucceeds(from: "v5") { db in
+	/// Two migrations are missing, and the other pool is ahead at both.
+	func testMigrationSucceedsWhenAnotherPoolAddsEveryColumnFirst() throws {
+		try assertMigrationSucceeds(from: "v5", whileAnotherPoolWrites: [{ db in
 			try db.alter(table: "uploadTasks") { table in
 				table.add(column: "attemptID", .blob)
 			}
 			try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v6')")
-		}
+		}, { db in
+			try db.alter(table: "maintenanceMode") { table in
+				table.add(column: "operationID", .text)
+			}
+			try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v7')")
+		}])
 	}
 
 	/// Rebuilding the table of v5 succeeds a second time, so only recording the migration fails.
 	func testMigrationSucceedsWhenAnotherPoolRebuildsTheTableFirst() throws {
-		try assertMigrationSucceeds(from: "v4") { db in
+		try assertMigrationSucceeds(from: "v4", whileAnotherPoolWrites: [{ db in
 			try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v5')")
+		}])
+	}
+
+	func testPermanentlyFailingMigrationRunsOnce() throws {
+		let (database, runCount) = try createDatabase(migratedUpTo: "v6")
+		try addOperationIDColumn(to: database)
+
+		XCTAssertThrowsError(try DatabaseHelper.migrate(database)) { error in
+			XCTAssertEqual("duplicate column name: operationID", (error as? DatabaseError)?.message)
+		}
+		XCTAssertEqual(1, runCount.withLock { $0 })
+	}
+
+	/// The first run applies one migration and then fails at the next.
+	func testMigrationThatFailsPermanentlyAfterProgressEnds() throws {
+		let (database, runCount) = try createDatabase(migratedUpTo: "v5")
+		try addOperationIDColumn(to: database)
+
+		XCTAssertThrowsError(try DatabaseHelper.migrate(database)) { error in
+			XCTAssertEqual("duplicate column name: operationID", (error as? DatabaseError)?.message)
+		}
+		XCTAssertEqual(2, runCount.withLock { $0 })
+	}
+
+	/// Every run would wait for the busy timeout.
+	func testMigrationOfALockedDatabaseRunsOnce() throws {
+		let (database, runCount) = try createDatabase(migratedUpTo: "v6")
+		let otherPool = try DatabasePool(path: database.path)
+
+		try otherPool.write { _ in
+			XCTAssertThrowsError(try DatabaseHelper.migrate(database)) { error in
+				XCTAssertEqual(.SQLITE_BUSY, (error as? DatabaseError)?.resultCode, "\(error)")
+			}
+		}
+		XCTAssertEqual(1, runCount.withLock { $0 })
+	}
+
+	/// The error ends up in the log that users can export.
+	func testFailedMigrationKeepsItemNamesOutOfItsError() throws {
+		let (database, _) = try createDatabase(migratedUpTo: "v6")
+		try database.writeWithoutTransaction { db in
+			try db.execute(sql: "PRAGMA foreign_keys = OFF")
+			try db.execute(sql: "INSERT INTO itemMetadata (name, type, parentID, statusCode, isPlaceholderItem, isMaybeOutdated) VALUES ('Secret.txt', 'file', 999, 'isUploaded', 0, 0)")
+			try db.execute(sql: "PRAGMA foreign_keys = ON")
+		}
+
+		XCTAssertThrowsError(try DatabaseHelper.migrate(database)) { error in
+			XCTAssertEqual(.SQLITE_CONSTRAINT_FOREIGNKEY, (error as? DatabaseError)?.extendedResultCode, "\(error)")
+			XCTAssertFalse("\(error)".contains("Secret"), "\(error)")
 		}
 	}
 
-	private func assertMigrationSucceeds(from identifier: String, whileAnotherPoolWrites updates: @escaping @Sendable (Database) throws -> Void) throws {
+	/// Leaves the migration that adds the column unrecorded, so that it always fails.
+	private func addOperationIDColumn(to database: DatabasePool) throws {
+		try database.write { db in
+			try db.alter(table: "maintenanceMode") { table in
+				table.add(column: "operationID", .text)
+			}
+		}
+	}
+
+	private func createDatabase(migratedUpTo identifier: String) throws -> (DatabasePool, runCount: OSAllocatedUnfairLock<Int>) {
+		let databaseURL = tmpDirURL.appendingPathComponent("db.sqlite")
+		try DatabaseHelper.makeMigrator().migrate(DatabasePool(path: databaseURL.path), upTo: identifier)
+		let runCount = OSAllocatedUnfairLock(initialState: 0)
+		var configuration = Configuration()
+		configuration.prepareDatabase { db in
+			db.trace { event in
+				if Self.sql(of: event).hasPrefix(Self.firstStatementOfARun) {
+					runCount.withLock { $0 += 1 }
+				}
+			}
+		}
+		return try (DatabasePool(path: databaseURL.path, configuration: configuration), runCount)
+	}
+
+	private static let firstStatementOfARun = "CREATE TABLE IF NOT EXISTS grdb_migrations"
+
+	private static func sql(of event: Database.TraceEvent) -> String {
+		guard case let .statement(statement) = event else {
+			return ""
+		}
+		return statement.sql
+	}
+
+	/// Each update starts right before a run reads which migrations are missing, and ends only after that run read them and wants to write.
+	private func assertMigrationSucceeds(from identifier: String, whileAnotherPoolWrites updates: [@Sendable (Database) throws -> Void]) throws {
 		let databaseURL = tmpDirURL.appendingPathComponent("db.sqlite")
 		let otherPool = try DatabasePool(path: databaseURL.path)
 		try DatabaseHelper.makeMigrator().migrate(otherPool, upTo: identifier)
+		let remainingUpdates = OSAllocatedUnfairLock(initialState: updates)
+		let runWantsToWrite = DispatchSemaphore(value: 0)
 		var configuration = Configuration()
 		configuration.busyMode = .timeout(150)
-		let database = try DatabasePool(path: databaseURL.path, configuration: configuration)
-		let writeStarted = DispatchSemaphore(value: 0)
-		DispatchQueue.global().async {
-			do {
-				try otherPool.write { db in
-					writeStarted.signal()
-					// Gives `DatabaseHelper.migrate` time to read the migration as missing and then wait for this write.
-					Thread.sleep(forTimeInterval: 0.5)
-					try updates(db)
+		configuration.prepareDatabase { db in
+			db.trace { event in
+				let sql = Self.sql(of: event)
+				if sql.hasPrefix("BEGIN IMMEDIATE") {
+					runWantsToWrite.signal()
 				}
-			} catch {
-				XCTFail("The other pool could not migrate: \(error)")
+				guard sql.hasPrefix(Self.firstStatementOfARun), let update = remainingUpdates.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else {
+					return
+				}
+				let writeStarted = DispatchSemaphore(value: 0)
+				DispatchQueue.global().async {
+					do {
+						try otherPool.write { db in
+							writeStarted.signal()
+							XCTAssertEqual(.success, runWantsToWrite.wait(timeout: .now() + 120))
+							try update(db)
+						}
+					} catch {
+						XCTFail("The other pool could not migrate: \(error)")
+					}
+				}
+				XCTAssertEqual(.success, writeStarted.wait(timeout: .now() + 120))
 			}
 		}
-		XCTAssertEqual(.success, writeStarted.wait(timeout: .now() + 120))
+		let database = try DatabasePool(path: databaseURL.path, configuration: configuration)
 
 		try DatabaseHelper.migrate(database)
 
+		XCTAssert(remainingUpdates.withLock { $0.isEmpty }, "The migration never ran again")
 		XCTAssert(try database.read(DatabaseHelper.makeMigrator().hasCompletedMigrations))
 	}
 }

@@ -14,6 +14,9 @@ import Foundation
 
 /// @unchecked Sendable: test double, never touched concurrently
 final class FileProviderConnectorMock: FileProviderConnector, @unchecked Sendable {
+	/// A service with a proxy here is served from here, and the closures and return values below serve the others.
+	let connections = ServiceConnectionsMock()
+
 	// MARK: - getXPC<T>
 
 	var getXPCServiceNameDomainCallsCount = 0
@@ -31,6 +34,9 @@ final class FileProviderConnectorMock: FileProviderConnector, @unchecked Sendabl
 		getXPCServiceNameDomainCallsCount += 1
 		getXPCServiceNameDomainReceivedArguments = (serviceName: serviceName, domain: domain)
 		getXPCServiceNameDomainReceivedInvocations.append((serviceName: serviceName, domain: domain))
+		if let proxy = connections.proxy(for: serviceName) {
+			return try connections.connect(to: serviceName, domainIdentifier: domain?.identifier, proxy: proxy, doneHandler: {})
+		}
 		let xpc = getXPCServiceNameDomainClosure.map({ returnValue in
 			let proxy = returnValue(serviceName, domain) as! T
 			return XPC(proxy: proxy, doneHandler: { self.getXPCServiceNameDomainXPCDoneHandlerCalledFor.append(proxy) })
@@ -56,6 +62,9 @@ final class FileProviderConnectorMock: FileProviderConnector, @unchecked Sendabl
 		getXPCServiceNameDomainIdentifierCallsCount += 1
 		getXPCServiceNameDomainIdentifierReceivedArguments = (serviceName: serviceName, domainIdentifier: domainIdentifier)
 		getXPCServiceNameDomainIdentifierReceivedInvocations.append((serviceName: serviceName, domainIdentifier: domainIdentifier))
+		if let proxy = connections.proxy(for: serviceName) {
+			return try connections.connect(to: serviceName, domainIdentifier: domainIdentifier, proxy: proxy, doneHandler: {})
+		}
 		let xpc = getXPCServiceNameDomainIdentifierClosure.map({ returnValue in
 			let proxy = returnValue(serviceName, domainIdentifier) as! T
 			return XPC(proxy: proxy, doneHandler: { self.getXPCServiceNameDomainIdentifierXPCDoneHandlerCalledFor.append(proxy) })

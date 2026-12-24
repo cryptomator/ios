@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import GRDB
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
@@ -68,6 +69,29 @@ class CacheManagingServiceSourceTests: XCTestCase {
 		XCTAssertEqual([itemID], cacheManagerMock.removeCachedFileForReceivedInvocations)
 		XCTAssertEqual([domainIdentifier], cacheManagerFactoryMock.createCachedFileManagerForReceivedInvocations.map { $0.identifier })
 		XCTAssertEqual([itemIdentifier], signalledItemIdentifiers)
+	}
+
+	func testFailedEvictionReportsAReadableError() throws {
+		let databaseError = try evictFile(failingWith: DatabaseError(resultCode: .SQLITE_BUSY))
+		XCTAssertEqual(VaultDatabaseError.errorDomain, databaseError.domain)
+		XCTAssertEqual(LocalizedString.getValue("fileProvider.error.vaultDatabase"), databaseError.localizedDescription)
+
+		let unsyncedEditsError = try evictFile(failingWith: CachedFileManagerError.fileHasUnsyncedEdits)
+		XCTAssertEqual(LocalizedString.getValue("fileProvider.error.unsyncedEdits"), unsyncedEditsError.localizedDescription)
+	}
+
+	private func evictFile(failingWith error: Error) throws -> NSError {
+		let expectation = XCTestExpectation()
+		let cacheManagerMock = CachedFileManagerMock()
+		cacheManagerMock.removeCachedFileForThrowableError = error
+		cacheManagerFactoryMock.createCachedFileManagerForReturnValue = cacheManagerMock
+		var receivedError: NSError?
+		serviceSource.evictFileFromCache(with: NSFileProviderItemIdentifier(domainIdentifier: domains[0].identifier, itemID: 2)) { error in
+			receivedError = error
+			expectation.fulfill()
+		}
+		wait(for: [expectation], timeout: 5.0)
+		return try XCTUnwrap(receivedError)
 	}
 
 	func testGetLocalCacheSizeInBytes() {

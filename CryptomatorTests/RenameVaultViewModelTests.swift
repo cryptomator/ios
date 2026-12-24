@@ -18,7 +18,6 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 	private var vaultManagerMock: VaultManagerMock!
 	private var fileProviderConnectorMock: CryptomatorCommonCore.FileProviderConnectorMock!
 	private var maintenanceHelperMock: MaintenanceModeHelperMock!
-	private var vaultLockingMock: VaultLockingMock!
 
 	override func setUp() async throws {
 		try await super.setUp()
@@ -35,19 +34,8 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 		vaultManagerMock = VaultManagerMock()
 		fileProviderConnectorMock = CryptomatorCommonCore.FileProviderConnectorMock()
 		maintenanceHelperMock = MaintenanceModeHelperMock()
-		vaultLockingMock = VaultLockingMock()
 
-		fileProviderConnectorMock.getXPCServiceNameDomainClosure = { serviceName, _ in
-			switch serviceName {
-			case .maintenanceModeHelper:
-				return self.maintenanceHelperMock!
-			case .vaultLocking:
-				return self.vaultLockingMock!
-			default:
-				XCTFail("Get XPC called for unexpected serviceName: \(serviceName)")
-				return MockError.notMocked
-			}
-		}
+		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock!, for: .maintenanceModeHelper)
 	}
 
 	func testRejectsVaultsInTheLocalFileSystem() async throws {
@@ -93,15 +81,8 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 			let vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: UUID().uuidString, vaultPath: CloudPath("/Foo/Bar"), vaultName: oldVaultName)
 			let viewModel = self.createViewModel(vaultAccount: vaultAccount, cloudProviderType: .dropbox)
 
-			let maintenanceModeEnabled = XCTestExpectation()
-			let maintenanceModeDisabled = XCTestExpectation()
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = {
-				maintenanceModeEnabled.fulfill()
-				$0(nil)
-			}
-			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = {
-				maintenanceModeDisabled.fulfill()
-				$0(nil)
+			self.vaultManagerMock.moveVaultAccountToClosure = { _, _ in
+				XCTAssert(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			}
 
 			XCTAssertEqual("Bar", viewModel.title)
@@ -112,10 +93,9 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 			XCTAssertEqual(1, self.vaultManagerMock.moveVaultAccountToCallsCount)
 			XCTAssertEqual(CloudPath("/Foo/Baz"), self.vaultManagerMock.moveVaultAccountToReceivedArguments?.targetVaultPath)
 
-			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(vaultAccount.vaultUID)))
+			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
+			XCTAssertEqual([NSFileProviderDomainIdentifier(vaultAccount.vaultUID)], Set(self.fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
 
-			await self.fulfillment(of: [maintenanceModeEnabled, maintenanceModeDisabled], timeout: 5.0, enforceOrder: true)
 		})
 	}
 
@@ -126,15 +106,8 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 			let vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: UUID().uuidString, vaultPath: CloudPath("/Foo/Bar"), vaultName: "Bar")
 			let viewModel = self.createViewModel(vaultAccount: vaultAccount, cloudProviderType: .dropbox)
 
-			let maintenanceModeEnabled = XCTestExpectation()
-			let maintenanceModeDisabled = XCTestExpectation()
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = {
-				maintenanceModeEnabled.fulfill()
-				$0(nil)
-			}
-			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = {
-				maintenanceModeDisabled.fulfill()
-				$0(nil)
+			self.vaultManagerMock.moveVaultAccountToClosure = { _, _ in
+				XCTAssert(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			}
 
 			let newVaultName = "Bar1"
@@ -143,10 +116,9 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 			XCTAssertEqual(1, self.vaultManagerMock.moveVaultAccountToCallsCount)
 			XCTAssertEqual(CloudPath("/Foo/Bar1"), self.vaultManagerMock.moveVaultAccountToReceivedArguments?.targetVaultPath)
 
-			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(vaultAccount.vaultUID)))
+			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
+			XCTAssertEqual([NSFileProviderDomainIdentifier(vaultAccount.vaultUID)], Set(self.fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
 
-			await self.fulfillment(of: [maintenanceModeEnabled, maintenanceModeDisabled], timeout: 5.0, enforceOrder: true)
 		})
 	}
 
@@ -176,15 +148,14 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 			let newVaultName = "Baz"
 			self.setVaultName(newVaultName, viewModel: viewModel)
 
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(MaintenanceModeError.runningCloudTask as NSError) }
+			self.maintenanceHelperMock.enableMaintenanceModeClosure = { _, reply in reply(MaintenanceModeError.runningCloudTask as NSError) }
 
 			await XCTAssertThrowsAsyncError(try await viewModel.renameVault()) { error in
 				XCTAssertEqual(.runningCloudTask, error as? MaintenanceModeError)
 				XCTAssertFalse(self.vaultManagerMock.moveVaultAccountToCalled)
 			}
-			XCTAssert(self.vaultLockingMock.lockedVaults.isEmpty)
 			XCTAssertFalse(self.vaultManagerMock.moveVaultAccountToCalled)
-			XCTAssertFalse(self.maintenanceHelperMock.disableMaintenanceModeReplyCalled)
+			XCTAssertFalse(self.maintenanceHelperMock.disableMaintenanceModeCalled)
 		})
 	}
 
@@ -198,26 +169,14 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 			let newVaultName = "Baz"
 			self.setVaultName(newVaultName, viewModel: viewModel)
 
-			let maintenanceModeEnabled = XCTestExpectation()
-			let maintenanceModeDisabled = XCTestExpectation()
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = {
-				maintenanceModeEnabled.fulfill()
-				$0(nil)
-			}
-			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = {
-				maintenanceModeDisabled.fulfill()
-				$0(nil)
-			}
-
 			self.vaultManagerMock.moveVaultAccountToThrowableError = CloudProviderError.itemAlreadyExists
 
 			await XCTAssertThrowsAsyncError(try await viewModel.renameVault()) { error in
 				XCTAssertEqual(.itemAlreadyExists, error as? CloudProviderError)
 			}
-			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(vaultAccount.vaultUID)))
+			XCTAssert(self.maintenanceHelperMock.enableMaintenanceModeCalled)
+			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			XCTAssertFalse(self.vaultManagerMock.moveVaultAccountToCalled)
-			await self.fulfillment(of: [maintenanceModeEnabled, maintenanceModeDisabled], timeout: 5.0, enforceOrder: true)
 		})
 	}
 

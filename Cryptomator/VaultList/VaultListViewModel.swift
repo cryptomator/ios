@@ -120,6 +120,9 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 				group.addTask {
 					await self.checkVaultUnlockStatus(of: vaultCellViewModel)
 				}
+				group.addTask {
+					await self.releaseAbandonedMaintenanceMode(of: vaultCellViewModel)
+				}
 			}
 		}
 	}
@@ -159,6 +162,10 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		} catch {
 			DDLogError("Failed to check unlock status for vault \(vault.vaultUID): \(error)")
 		}
+	}
+
+	private func releaseAbandonedMaintenanceMode(of vaultCellViewModel: VaultCellViewModel) async {
+		await fileProviderConnector.releaseAbandonedMaintenanceMode(domainIdentifier: NSFileProviderDomainIdentifier(vaultCellViewModel.vault.vaultUID))
 	}
 
 	private func updateVaultListPositions() throws {

@@ -40,6 +40,18 @@ extension LocalCachedFileInfo {
 	 Reads the file without coordination, because this also runs inside `startProvidingItem`, where coordinating the item's URL is forbidden.
 	 */
 	func unreportedEditDate(ofFileAt url: URL) throws -> Date? {
+		guard let editDate = try editDate(ofFileAt: url), editDate <= Date() else {
+			return nil
+		}
+		return editDate
+	}
+
+	/// Unlike `unreportedEditDate(ofFileAt:)`, a date in the future counts, because a removal can't be undone.
+	func mayHoldUnreportedEdit(at url: URL) throws -> Bool {
+		return try editDate(ofFileAt: url) != nil
+	}
+
+	private func editDate(ofFileAt url: URL) throws -> Date? {
 		let attributes: [FileAttributeKey: Any]
 		do {
 			attributes = try FileManager.default.attributesOfItem(atPath: url.path)
@@ -47,7 +59,7 @@ extension LocalCachedFileInfo {
 			return nil
 		}
 		// `localLastModifiedDate` went through the database, which rounds it to a millisecond, so the file's date is converted the same way.
-		guard let modificationDate = attributes[.modificationDate] as? Date, modificationDate <= Date(), let comparableDate = Date.fromDatabaseValue(modificationDate.databaseValue), comparableDate > localLastModifiedDate else {
+		guard let modificationDate = attributes[.modificationDate] as? Date, let comparableDate = Date.fromDatabaseValue(modificationDate.databaseValue), comparableDate > localLastModifiedDate else {
 			return nil
 		}
 		return modificationDate

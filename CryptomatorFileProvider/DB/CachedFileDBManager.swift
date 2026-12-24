@@ -6,6 +6,7 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 import GRDB
@@ -14,11 +15,12 @@ protocol CachedFileManager: Sendable {
 	func getLocalCachedFileInfo(for id: Int64) throws -> LocalCachedFileInfo?
 	func getLocalCachedFileInfo(forIds ids: [Int64]) throws -> [LocalCachedFileInfo?]
 	func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws
+	/// Throws `fileHasUnsyncedEdits` and removes nothing when the item has an upload task record or its file may hold an edit that was never reported.
 	func removeCachedFile(for id: Int64) throws
 	/**
 	 Removes everything below the folder together with the cached files, but leaves the folder's own row in place.
 
-	 Throws `fileHasUnsyncedEdits` and removes nothing when any item below the folder has an upload task record.
+	 Throws `fileHasUnsyncedEdits` when any item below the folder has an upload task record or its file may hold an edit that was never reported. No row is removed then, but if a file was saved only during the removal, the files before it can be gone already.
 
 	 - Returns: The ids of the removed rows.
 	 */
@@ -53,8 +55,15 @@ extension CachedFileManager {
 	}
 }
 
-enum CachedFileManagerError: Error {
+enum CachedFileManagerError: LocalizedError {
 	case fileHasUnsyncedEdits
+
+	var errorDescription: String? {
+		switch self {
+		case .fileHasUnsyncedEdits:
+			return LocalizedString.getValue("fileProvider.error.unsyncedEdits")
+		}
+	}
 }
 
 /// @unchecked Sendable: all stored properties are immutable and Sendable; the class is only subclassed by test doubles
@@ -69,9 +78,12 @@ class CachedFileManagerHelper: @unchecked Sendable {
 	 Removes the file or directory at the specified URL.
 
 	 This sets the `.immutable` attribute of the file or directory at the specified URL to `false` prior to deletion.
+
+	 - Parameter check: Runs once no other coordinated access can change the item anymore. The item stays when it throws.
 	 */
-	func removeItem(at url: URL) throws {
+	func removeItem(at url: URL, check: (URL) throws -> Void) throws {
 		try coordinateDeletion(of: url) { url in
+			try check(url)
 			try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
 			try FileManager.default.removeItem(at: url)
 		}
@@ -182,6 +194,9 @@ final class CachedFileDBManager: CachedFileManager {
 			\(ItemMetadata.withSubtree)
 			SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree WHERE id != ?)
 			""", arguments: [id, id])
+			guard try !entries.contains(where: { try $0.mayHoldUnreportedEdit(at: $0.localURL) }) else {
+				throw CachedFileManagerError.fileHasUnsyncedEdits
+			}
 			// Before the item rows, because `cachedFiles` has no cascade and refuses the removal of a row it references.
 			for entry in entries {
 				try entry.delete(db)
@@ -227,15 +242,23 @@ final class CachedFileDBManager: CachedFileManager {
 
 	private func removeFile(of entry: LocalCachedFileInfo) throws {
 		do {
-			try fileManagerHelper.removeItem(at: entry.localURL)
+			try fileManagerHelper.removeItem(at: entry.localURL) { url in
+				guard try !entry.mayHoldUnreportedEdit(at: url) else {
+					throw CachedFileManagerError.fileHasUnsyncedEdits
+				}
+			}
 		} catch CocoaError.fileNoSuchFile, CocoaError.fileReadNoSuchFile {
 			// Already gone, which counts as removed.
 		}
 	}
 
-	/// Skips items that never reached the cloud as well as pending uploads, because a package file gets no upload task until its folder exists in the cloud, and its cached bytes can be the only copy the user has left.
+	/**
+	 Skips items that never reached the cloud as well as pending uploads, because a package file gets no upload task until its folder exists in the cloud, and its cached bytes can be the only copy the user has left.
+
+	 A file that may hold an unreported edit is skipped as well, such as one that was saved while the vault was locked. So is one whose date can't be read.
+	 */
 	private func fetchEvictableEntries(_ db: Database) throws -> [LocalCachedFileInfo] {
-		return try LocalCachedFileInfo.fetchAll(db, sql: """
+		let entries = try LocalCachedFileInfo.fetchAll(db, sql: """
 			  SELECT \(LocalCachedFileInfo.databaseTableName).*
 			  FROM \(LocalCachedFileInfo.databaseTableName)
 			  LEFT JOIN \(UploadTaskRecord.databaseTableName)
@@ -247,5 +270,8 @@ final class CachedFileDBManager: CachedFileManager {
 			  	AND \(ItemMetadata.databaseTableName).isPlaceholderItem
 			  )
 		""")
+		return entries.filter { entry in
+			(try? entry.mayHoldUnreportedEdit(at: entry.localURL)) == false
+		}
 	}
 }

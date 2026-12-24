@@ -36,8 +36,10 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 		}
 		let domain = NSFileProviderDomain(identifier: domainIdentifier)
 		do {
-			let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
-			try cacheManager.removeCachedFile(for: identifier)
+			try VaultDatabaseError.wrapDatabaseError(during: "Evicting a file from the cache") {
+				let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
+				try cacheManager.removeCachedFile(for: identifier)
+			}
 			signalItemUpdate?(identifier)
 			reply(nil)
 		} catch {
@@ -75,17 +77,21 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 	}
 
 	private func clearCache(for domains: [NSFileProviderDomain]) throws {
-		for domain in domains {
-			let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
-			try cacheManager.clearCache()
+		try VaultDatabaseError.wrapDatabaseError(during: "Clearing the cache") {
+			for domain in domains {
+				let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
+				try cacheManager.clearCache()
+			}
 		}
 	}
 
 	private func getLocalCacheSizeInBytes(for domains: [NSFileProviderDomain]) throws -> Int {
-		return try domains.reduce(0) {
-			let cacheManager = try cachedManagerFactory.createCachedFileManager(for: $1)
-			let cacheSizeInBytes = try cacheManager.getLocalCacheSizeInBytes()
-			return $0 + cacheSizeInBytes
+		return try VaultDatabaseError.wrapDatabaseError(during: "Reading the cache size") {
+			try domains.reduce(0) {
+				let cacheManager = try cachedManagerFactory.createCachedFileManager(for: $1)
+				let cacheSizeInBytes = try cacheManager.getLocalCacheSizeInBytes()
+				return $0 + cacheSizeInBytes
+			}
 		}
 	}
 }

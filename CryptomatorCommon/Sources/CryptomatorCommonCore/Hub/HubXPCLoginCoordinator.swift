@@ -13,6 +13,7 @@ public final class HubXPCLoginCoordinator: Coordinator {
 	let domain: NSFileProviderDomain
 	let vaultConfig: UnverifiedVaultConfig
 	public let onUnlocked: () -> Void
+	public let onUnlockFailed: (Error) -> Void
 	public let onErrorAlertDismissed: () -> Void
 	@Dependency(\.hubRepository) private var hubRepository
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
@@ -21,11 +22,13 @@ public final class HubXPCLoginCoordinator: Coordinator {
 	            domain: NSFileProviderDomain,
 	            vaultConfig: UnverifiedVaultConfig,
 	            onUnlocked: @escaping () -> Void,
+	            onUnlockFailed: @escaping (Error) -> Void,
 	            onErrorAlertDismissed: @escaping () -> Void) {
 		self.navigationController = navigationController
 		self.domain = domain
 		self.vaultConfig = vaultConfig
 		self.onUnlocked = onUnlocked
+		self.onUnlockFailed = onUnlockFailed
 		self.onErrorAlertDismissed = onErrorAlertDismissed
 	}
 
@@ -55,7 +58,7 @@ extension HubXPCLoginCoordinator: HubVaultUnlockHandlerDelegate {
 	}
 
 	public func failedToProcessUnlockedVault(error: Error) {
-		handleError(error, for: navigationController, onOKTapped: onErrorAlertDismissed)
+		onUnlockFailed(error)
 	}
 }
 

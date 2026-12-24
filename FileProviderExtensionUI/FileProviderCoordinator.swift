@@ -11,6 +11,7 @@ import CryptomatorCloudAccessCore
 import CryptomatorCommon
 import CryptomatorCommonCore
 import CryptomatorFileProvider
+import Dependencies
 import FileProviderUI
 import UIKit
 
@@ -34,6 +35,7 @@ class FileProviderCoordinator: Coordinator {
 	/// Set when an unlock starts or `VaultAccessErrorViewController` opens, and never cleared. Thus it is nil only for an error that precedes both.
 	private var authenticatingDomain: NSFileProviderDomain?
 	private let signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()
+	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 
 	init(extensionContext: FPUIActionExtensionContext, hostViewController: UIViewController) {
 		self.extensionContext = extensionContext
@@ -55,7 +57,26 @@ class FileProviderCoordinator: Coordinator {
 		}
 		let vaultName = VaultAccountDBManager.shared.currentVaultName(forVaultUID: domainIdentifier.rawValue, domainName: domainName)
 		let domain = NSFileProviderDomain(identifier: domainIdentifier, displayName: vaultName, pathRelativeToDocumentStorage: pathRelativeToDocumentStorage)
+		Task {
+			switch await fileProviderConnector.maintenanceState(domainIdentifier: domainIdentifier) {
+			case .enabled:
+				showOperationRunningScreen(for: domain)
+			case .unavailable where internalError.isOperationRunningError:
+				showOperationRunningScreen(for: domain)
+			case .disabled, .unavailable:
+				handle(internalError, for: domain)
+			}
+		}
+	}
 
+	private func showOperationRunningScreen(for domain: NSFileProviderDomain) {
+		authenticatingDomain = domain
+		showVaultAccessErrorScreen(vaultName: domain.displayName, reason: .operationRunning)
+	}
+
+	private func handle(_ internalError: Error, for domain: NSFileProviderDomain) {
+		let domainIdentifier = domain.identifier
+		let vaultName = domain.displayName
 		if VaultDBManager.shared.credentialMissing(forVaultUID: domainIdentifier.rawValue) {
 			authenticatingDomain = domain
 			showVaultAccessErrorScreen(vaultName: vaultName, reason: .credentialMissing)
@@ -83,6 +104,9 @@ class FileProviderCoordinator: Coordinator {
 		case let error where error.isCredentialMissingError:
 			// Files keeps handing over this error until it relaunches. The check above no longer reports the credential as missing, so the vault needs an unlock instead.
 			DDLogInfo("Stale credential-missing error; credential is present again, starting unlock")
+			startAuthentication(for: domain, unlockError: .defaultLock)
+		case let error where error.isOperationRunningError:
+			// Files keeps handing over this error until it relaunches. The operation has ended, so the vault needs an unlock instead.
 			startAuthentication(for: domain, unlockError: .defaultLock)
 		case let error as NSError where error.domain == VaultDatabaseError.errorDomain:
 			// The unlock opens the database again.
@@ -124,6 +148,8 @@ class FileProviderCoordinator: Coordinator {
 	private func showVaultAccessErrorScreen(vaultName: String, reason: VaultAccessErrorViewController.Reason) {
 		let vaultAccessErrorVC = VaultAccessErrorViewController(vaultName: vaultName, reason: reason)
 		vaultAccessErrorVC.coordinator = self
+		// The Hub login hides it, and the screen's Cancel button is in it.
+		navigationController.setNavigationBarHidden(false, animated: false)
 		navigationController.pushViewController(vaultAccessErrorVC, animated: true)
 	}
 
@@ -237,6 +263,7 @@ class FileProviderCoordinator: Coordinator {
 		                                   domain: domain,
 		                                   vaultConfig: vaultConfig,
 		                                   onUnlocked: { [weak self] in self?.done() },
+		                                   onUnlockFailed: { [weak self] error in self?.reportHubUnlockFailure(error) },
 		                                   onErrorAlertDismissed: { [weak self] in self?.done() })
 		childCoordinators.append(child)
 		child.start()
@@ -294,6 +321,12 @@ class FileProviderCoordinator: Coordinator {
 		})
 	}
 
+	private func reportHubUnlockFailure(_ error: Error) {
+		showError(error, for: navigationController, onOKTapped: { [weak self] in
+			self?.done()
+		})
+	}
+
 	/**
 	 Without `authenticatingDomain`, `VaultAccessErrorViewController` has no vault name to show, thus the error falls back to the alert.
 
@@ -312,6 +345,9 @@ class FileProviderCoordinator: Coordinator {
 		} else if let relinkNeed = error.relinkNeed {
 			DDLogError("Error: \(error)")
 			showVaultAccessErrorScreen(vaultName: vaultName, reason: .relinkNeeded(relinkNeed))
+		} else if error.isOperationRunningError {
+			DDLogError("Error: \(error)")
+			showVaultAccessErrorScreen(vaultName: vaultName, reason: .operationRunning)
 		} else {
 			handleError(error, for: viewController, onOKTapped: onOKTapped)
 		}

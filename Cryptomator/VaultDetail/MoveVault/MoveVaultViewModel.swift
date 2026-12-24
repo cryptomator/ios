@@ -49,14 +49,8 @@ class MoveVaultViewModel: ChooseFolderViewModel, MoveVaultViewModelProtocol {
 		guard pathIsNotInsideCurrentVaultPath(targetCloudPath) else {
 			throw MoveVaultViewModelError.moveVaultInsideItselfNotAllowed
 		}
-		let xpc: XPC<MaintenanceModeHelper> = try await fileProviderConnector.getXPC(serviceName: .maintenanceModeHelper,
-		                                                                             domain: domain)
-		defer {
-			fileProviderConnector.invalidateXPC(xpc)
-		}
-		try await xpc.proxy.executeExclusiveOperation { @MainActor in
-			try await self.lockVault()
-			try await self.moveVault(account: self.vaultInfo.vaultAccount, to: targetCloudPath)
+		try await fileProviderConnector.performWithLockedVault(domain: domain) {
+			try await moveVault(account: vaultInfo.vaultAccount, to: targetCloudPath)
 		}
 	}
 
@@ -67,13 +61,6 @@ class MoveVaultViewModel: ChooseFolderViewModel, MoveVaultViewModelProtocol {
 
 	func isAllowedToMove() -> Bool {
 		return cloudPath.appendingPathComponent(vaultInfo.vaultName) != vaultInfo.vaultPath
-	}
-
-	private func lockVault() async throws {
-		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking,
-		                                                                    domain: domain)
-		xpc.proxy.lockVault(domainIdentifier: domain.identifier)
-		fileProviderConnector.invalidateXPC(xpc)
 	}
 
 	private func vaultEligibleForMove() -> Bool {

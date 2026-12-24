@@ -56,9 +56,7 @@ public extension FileProviderConnector {
 				DDLogError("The service \(serviceName.rawValue) for domain \(domainIdentifier.rawValue) failed with error: \(error)")
 				reply.fulfill(fallback)
 			}
-			// The proxy from `getXPC` only logs a broken connection, so the call would wait for the deadline. A proxy derived from it settles the call instead. A test double that is no XPC proxy is called as it is.
-			let derivedProxy = (xpc.proxy as? NSXPCProxyCreating)?.remoteObjectProxyWithErrorHandler(settleOnBrokenConnection) as? Service
-			call(derivedProxy ?? xpc.proxy) { reply.fulfill($0) }
+			call(xpc.proxy(onError: settleOnBrokenConnection)) { reply.fulfill($0) }
 			// Holds the connection until the call settles. The deadline settles a call whose reply never comes.
 			_ = try? await reply.value
 		}
@@ -88,6 +86,18 @@ public extension DependencyValues {
 public struct XPC<T> {
 	public let proxy: T
 	let doneHandler: () -> Void
+	private let makeProxy: (@escaping @Sendable (Error) -> Void) -> T
+
+	init(proxy: T, doneHandler: @escaping () -> Void, makeProxy: @escaping (@escaping @Sendable (Error) -> Void) -> T) {
+		self.proxy = proxy
+		self.doneHandler = doneHandler
+		self.makeProxy = makeProxy
+	}
+
+	/// `proxy` only logs a broken connection, so a call on it then never gets a reply. A call on this one gets `onError` in place of the reply.
+	func proxy(onError: @escaping @Sendable (Error) -> Void) -> T {
+		makeProxy(onError)
+	}
 }
 
 public enum FileProviderXPCConnectorError: Error {
@@ -115,7 +125,22 @@ public final class FileProviderXPCConnector: FileProviderConnector {
 		guard let desiredService = services[serviceName] else {
 			throw FileProviderXPCConnectorError.serviceNotSupported
 		}
-		let connection = try await desiredService.fileProviderConnection()
+		return try await XPC(connection: desiredService.fileProviderConnection())
+	}
+}
+
+public extension XPC {
+	init(proxy: T) {
+		self.init(proxy: proxy, doneHandler: {})
+	}
+}
+
+extension XPC {
+	init(proxy: T, doneHandler: @escaping () -> Void) {
+		self.init(proxy: proxy, doneHandler: doneHandler, makeProxy: { _ in proxy })
+	}
+
+	init(connection: NSXPCConnection) throws {
 		guard let type = T.self as AnyObject as? Protocol else {
 			throw FileProviderXPCConnectorError.typeMismatch
 		}
@@ -127,15 +152,11 @@ public final class FileProviderXPCConnector: FileProviderConnector {
 		guard let proxy = rawProxy as? T else {
 			throw FileProviderXPCConnectorError.rawProxyCastingFailed
 		}
-		return XPC(proxy: proxy, doneHandler: {
+		self.init(proxy: proxy, doneHandler: {
 			connection.invalidate()
+		}, makeProxy: { onError in
+			connection.remoteObjectProxyWithErrorHandler(onError) as? T ?? proxy
 		})
-	}
-}
-
-public extension XPC {
-	init(proxy: T) {
-		self.init(proxy: proxy, doneHandler: {})
 	}
 }
 

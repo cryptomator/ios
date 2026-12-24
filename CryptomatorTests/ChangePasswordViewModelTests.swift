@@ -19,7 +19,6 @@ import XCTest
 class ChangePasswordViewModelTests: XCTestCase {
 	private var vaultManagerMock: VaultManagerMock!
 	private var fileProviderConnectorMock: CryptomatorCommonCore.FileProviderConnectorMock!
-	private var vaultLockingMock: VaultLockingMock!
 	private var viewModel: ChangePasswordViewModel!
 	private var vault: VaultInfo!
 	private var maintenanceHelperMock: MaintenanceModeHelperMock!
@@ -34,19 +33,8 @@ class ChangePasswordViewModelTests: XCTestCase {
 		vaultManagerMock = VaultManagerMock()
 		fileProviderConnectorMock = CryptomatorCommonCore.FileProviderConnectorMock()
 		maintenanceHelperMock = MaintenanceModeHelperMock()
-		vaultLockingMock = VaultLockingMock()
 
-		fileProviderConnectorMock.getXPCServiceNameDomainClosure = { serviceName, _ in
-			switch serviceName {
-			case .maintenanceModeHelper:
-				return self.maintenanceHelperMock!
-			case .vaultLocking:
-				return self.vaultLockingMock!
-			default:
-				XCTFail("Get XPC called for unexpected serviceName: \(serviceName)")
-				return MockError.notMocked
-			}
-		}
+		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock!, for: .maintenanceModeHelper)
 	}
 
 	func testChangePassword() async throws {
@@ -58,33 +46,24 @@ class ChangePasswordViewModelTests: XCTestCase {
 			self.setNewPassword(newPassword)
 			self.setNewPasswordConfirmation(newPassword)
 
-			let maintenanceModeEnabled = XCTestExpectation()
-			let maintenanceModeDisabled = XCTestExpectation()
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = {
-				maintenanceModeEnabled.fulfill()
-				$0(nil)
-			}
-			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = {
-				maintenanceModeDisabled.fulfill()
-				$0(nil)
+			self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDClosure = { _, _, _ in
+				XCTAssert(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			}
 
 			try await self.viewModel.changePassword()
-
-			await self.fulfillment(of: [maintenanceModeEnabled, maintenanceModeDisabled], timeout: 5.0, enforceOrder: true)
 
 			XCTAssertEqual(1, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDCallsCount)
 			XCTAssertEqual("OldPassword", self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.oldPassphrase)
 			XCTAssertEqual(newPassword, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.newPassphrase)
 			XCTAssertEqual(self.vault.vaultUID, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.vaultUID)
 
-			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(self.vault.vaultUID)))
+			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
+			XCTAssertEqual([NSFileProviderDomainIdentifier(self.vault.vaultUID)], Set(self.fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
 			XCTAssertFalse(self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDCalled)
 		})
 	}
 
-	func testChangePasswordWithRecoveryKeyResetsPassphraseOfLockedVault() async throws {
+	func testChangePasswordWithRecoveryKeyResetsPassphraseInMaintenanceMode() async throws {
 		let masterkey = try Masterkey.createNew()
 		try await withDependencies({
 			$0.fileProviderConnector = fileProviderConnectorMock
@@ -92,12 +71,8 @@ class ChangePasswordViewModelTests: XCTestCase {
 			self.viewModel = self.createViewModel(authorization: .recoveryKey(masterkey))
 			self.setNewPassword("Password")
 			self.setNewPasswordConfirmation("Password")
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(nil) }
-			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = { $0(nil) }
-			self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDClosure = { _, _, vaultUID in
-				XCTAssertTrue(self.maintenanceHelperMock.enableMaintenanceModeReplyCalled)
-				XCTAssertFalse(self.maintenanceHelperMock.disableMaintenanceModeReplyCalled)
-				XCTAssertEqual([NSFileProviderDomainIdentifier(vaultUID)], self.vaultLockingMock.lockedVaults)
+			self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDClosure = { _, _, _ in
+				XCTAssert(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			}
 
 			try await self.viewModel.changePassword()
@@ -119,13 +94,13 @@ class ChangePasswordViewModelTests: XCTestCase {
 			self.setNewPassword(newPassword)
 			self.setNewPasswordConfirmation(newPassword)
 
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(MaintenanceModeError.runningCloudTask as NSError) }
+			self.maintenanceHelperMock.enableMaintenanceModeClosure = { _, reply in reply(MaintenanceModeError.runningCloudTask as NSError) }
 
 			await XCTAssertThrowsAsyncError(try await self.viewModel.changePassword()) { error in
 				XCTAssertEqual(.runningCloudTask, error as? MaintenanceModeError)
 			}
 			XCTAssertFalse(self.vaultManagerMock.moveVaultAccountToCalled)
-			XCTAssertFalse(self.maintenanceHelperMock.disableMaintenanceModeReplyCalled)
+			XCTAssertFalse(self.maintenanceHelperMock.disableMaintenanceModeCalled)
 		})
 	}
 
@@ -134,17 +109,6 @@ class ChangePasswordViewModelTests: XCTestCase {
 			$0.fileProviderConnector = fileProviderConnectorMock
 		}, operation: {
 			self.viewModel = self.createViewModel()
-			let maintenanceModeEnabled = XCTestExpectation()
-			let maintenanceModeDisabled = XCTestExpectation()
-			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = {
-				maintenanceModeEnabled.fulfill()
-				$0(nil)
-			}
-			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = {
-				maintenanceModeDisabled.fulfill()
-				$0(nil)
-			}
-
 			self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDThrowableError = MasterkeyFileError.invalidPassphrase
 
 			let newPassword = "Password"
@@ -158,9 +122,8 @@ class ChangePasswordViewModelTests: XCTestCase {
 				}
 			}
 
-			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(self.vault.vaultUID)))
-			await self.fulfillment(of: [maintenanceModeEnabled, maintenanceModeDisabled], timeout: 5.0, enforceOrder: true)
+			XCTAssert(self.maintenanceHelperMock.enableMaintenanceModeCalled)
+			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 		})
 	}
 
@@ -208,12 +171,10 @@ class ChangePasswordViewModelTests: XCTestCase {
 		await XCTAssertThrowsAsyncError(try await viewModel.changePassword()) { error in
 			XCTAssertEqual(expectedError as NSError, error as NSError)
 
-			XCTAssertFalse(maintenanceHelperMock.enableMaintenanceModeReplyCalled)
-			XCTAssertFalse(maintenanceHelperMock.disableMaintenanceModeReplyCalled)
+			XCTAssertFalse(maintenanceHelperMock.enableMaintenanceModeCalled)
+			XCTAssertFalse(maintenanceHelperMock.disableMaintenanceModeCalled)
 
 			XCTAssertFalse(self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDCalled)
-
-			XCTAssert(self.vaultLockingMock.lockedVaults.isEmpty)
 		}
 	}
 
