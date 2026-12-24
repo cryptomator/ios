@@ -293,6 +293,7 @@
 "vaultDetail.button.moveVault" = "Taşı";
 "vaultDetail.button.removeVault" = "Kasa Listesinden Kaldır";
 "vaultDetail.button.renameVault" = "Yeniden Adlandır";
+"vaultDetail.button.resetPassword" = "Parolayı Sıfırla";
 "vaultDetail.button.shareVault" = "Kasayı Paylaş";
 "vaultDetail.button.showRecoveryKey" = "Kurtarma Anahtarını Göster";
 "vaultDetail.shareVault.footer" = "Cryptomator Hub ile ekibinizle güven içinde ortaklaşa çalışın.";
