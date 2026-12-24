@@ -324,6 +324,7 @@
 "vaultDetail.button.moveVault" = "Sposta";
 "vaultDetail.button.removeVault" = "Rimuovi dalla Lista della Cassaforte";
 "vaultDetail.button.renameVault" = "Rinomina";
+"vaultDetail.button.resetPassword" = "Reimposta Password";
 "vaultDetail.button.shareVault" = "Condividi cassaforte";
 "vaultDetail.button.showRecoveryKey" = "Mostra Chiave Di Recupero";
 "vaultDetail.shareVault.footer" = "Collabora in modo sicuro con il tuo team utilizzando Cryptomator Hub.";
