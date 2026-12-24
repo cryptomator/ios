@@ -141,7 +141,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Selectaţi dosarul cu seif";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Dosarul selectat nu este un seif. Vă rugăm să încercaţi din nou cu un alt dosar.";
 "localFileSystemAuthentication.info.footer" = "Locațiile/Serviciile care sunt gri nu pot fi alese. Aceasta nu este o limitare a Criyptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Operațiunea nu poate fi executată deoarece alte operațiuni in fundal pentru acest seif trebuie sa termine mai întâi. Vă rugăm să încercați mai târziu.";
 
 "nameValidation.error.endsWithPeriod" = "Nu puteți folosi un nume care se termină cu un punct. Va rugam să alegeți un nume diferit.";
