@@ -272,6 +272,12 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				table.add(column: "operationID", .text)
 			}
 		}
+		migrator.registerMigration("v8") { db in
+			try db.alter(table: "uploadTasks") { table in
+				table.add(column: "comparesWithCloud", .boolean).notNull().defaults(to: false)
+				table.add(column: "baseCloudDate", .date)
+			}
+		}
 		return migrator
 	}
 

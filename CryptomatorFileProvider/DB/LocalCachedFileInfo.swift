@@ -66,9 +66,16 @@ extension LocalCachedFileInfo {
 	}
 
 	func isCurrentVersion(lastModifiedDateInCloud: Date?) -> Bool {
-		guard let lastModifiedDateInCloud = lastModifiedDateInCloud, let lastModifiedDateLocal = lastModifiedDate else {
+		return lastModifiedDate.isSameCloudVersion(as: lastModifiedDateInCloud)
+	}
+}
+
+extension Date? {
+	/// Compares to the second. A missing date tells nothing about the version, so it matches none.
+	func isSameCloudVersion(as other: Date?) -> Bool {
+		guard let date = self, let other = other else {
 			return false
 		}
-		return Calendar(identifier: .gregorian).isDate(lastModifiedDateLocal, equalTo: lastModifiedDateInCloud, toGranularity: .second)
+		return Calendar(identifier: .gregorian).isDate(date, equalTo: other, toGranularity: .second)
 	}
 }

@@ -7,9 +7,11 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCryptoLib
 import GRDB
 import os
 import XCTest
+@testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
 
 class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
@@ -321,19 +323,10 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertNil(try fixture.uploadTaskManager.getTaskRecord(for: fixture.itemID), "Left the record of the save it sent")
 	}
 
-	func testUploadWithoutARecordWhoseFileIsMissingSendsNothing() async throws {
+	func testUploadWhoseSaveAnEarlierUploadSentSendsNothing() async throws {
 		let fixture = try createDatabaseFixture()
 		let taskRecord = try fixture.register("First")
 		_ = try await fixture.execute(taskRecord, provider: fixture.respondingProvider())
-		try FileManager.default.removeItem(at: fixture.localURL)
-
-		try await assertSendsNothing(taskRecord, in: fixture, expectedStatus: .isUploaded, expectedError: nil)
-	}
-
-	func testUploadWithoutARecordWhoseFileIsOutdatedSendsNothing() async throws {
-		let fixture = try createDatabaseFixture()
-		let taskRecord = try fixture.register("First")
-		_ = try await fixture.execute(taskRecord, provider: CloudProviderUploadInconsistencyMock())
 
 		try await assertSendsNothing(taskRecord, in: fixture, expectedStatus: .isUploaded, expectedError: nil)
 	}
@@ -354,16 +347,401 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			XCTFail("Sent the file", file: file, line: line)
 			throw MockError.notMocked
 		}
-		let progressManagerMock = ProgressManagerTypeMock()
+		let progressManager = InMemoryProgressManager()
 		let storedMetadata = try fixture.itemMetadataManager.getCachedMetadata(for: fixture.itemID)
 
-		let item = try await fixture.execute(taskRecord, provider: provider, progressManager: progressManagerMock)
+		let item = try await fixture.execute(taskRecord, provider: provider, progressManager: progressManager)
 
 		XCTAssertEqual(storedMetadata, item.metadata, file: file, line: line)
 		XCTAssertEqual(expectedStatus, item.metadata.statusCode, file: file, line: line)
 		XCTAssertEqual(expectedError, item.uploadingError as NSError?, file: file, line: line)
 		XCTAssertEqual(expectedError?.code, try fixture.uploadTaskManager.getTaskRecord(for: fixture.itemID)?.uploadErrorCode, file: file, line: line)
-		XCTAssertEqual(true, progressManagerMock.saveProgressForReceivedArguments?.progress.isFinished, "The upload progress alert would wait forever", file: file, line: line)
+		XCTAssertEqual(true, progressManager.getProgress(for: fixture.itemIdentifier)?.isFinished, "The upload progress alert would wait forever", file: file, line: line)
+	}
+
+	// MARK: - Comparison with the Cloud
+
+	private let filePath = CloudPath("/File")
+	/// Named after the hash of "Cloud".
+	private let copyPath = CloudPath("/File (B977B)")
+	private let secondCopyPath = CloudPath("/File (950C1)")
+	private let baseDate = Date(timeIntervalSince1970: 10)
+	private let newerDate = Date(timeIntervalSince1970: 20)
+
+	func testDelayedEditReplacesTheVersionItIsBasedOn() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: baseDate)
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssertEqual(["fetch /File", "replace /File Edit"], cloud.requests)
+		XCTAssertEqual(.isUploaded, item.metadata.statusCode)
+		XCTAssertNil(try fixture.getTaskRecord())
+	}
+
+	func testNewerCloudVersionIsStoredAsACopyBeforeTheEditIsSent() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		let scratchFolders = try getScratchFolders()
+		let copiedFolderIDs = OSAllocatedUnfairLock(initialState: [Int64]())
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider, onCloudVersionCopied: { folderID in
+			copiedFolderIDs.withLock { $0.append(folderID) }
+		})
+
+		XCTAssertEqual(["fetch /File", "download /File", "create /File (B977B) Cloud", "fetch /File", "replace /File Edit"], cloud.requests)
+		XCTAssertEqual([NSFileProviderItemIdentifier.rootContainerDatabaseValue], copiedFolderIDs.withLock { $0 }, "Files would not show the copy")
+		XCTAssertEqual(.isUploaded, item.metadata.statusCode)
+		try XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind")
+	}
+
+	func testCloudVersionWithoutADateIsStoredAsOneCopy() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: nil)
+		cloud.stopReportingDates()
+
+		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: nil), provider: cloud.provider)
+
+		XCTAssertEqual([copyPath], cloud.createdPaths)
+		XCTAssertEqual("Edit", cloud[filePath]?.content)
+	}
+
+	func testEditThatTheCloudAlreadyHoldsIsNotSentAgain() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		let progressManager = InMemoryProgressManager()
+
+		let item = try await fixture.execute(fixture.registerDelayed("Cloud", basedOn: baseDate), provider: cloud.provider, progressManager: progressManager)
+
+		XCTAssertEqual(["fetch /File", "download /File"], cloud.requests)
+		XCTAssertNil(try fixture.getTaskRecord())
+		XCTAssertEqual(.isUploaded, item.metadata.statusCode)
+		XCTAssert(item.newestVersionLocallyCached)
+		XCTAssertEqual(true, progressManager.getProgress(for: fixture.itemIdentifier)?.isFinished, "The upload progress alert would wait forever")
+	}
+
+	func testCopyOfAnEarlierAttemptIsNotStoredAgain() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud[copyPath] = CloudStub.File(content: "Cloud")
+
+		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssert(cloud.createdPaths.isEmpty)
+		XCTAssertEqual("Edit", cloud[filePath]?.content)
+	}
+
+	func testUnreachableCopyOfAnEarlierAttemptHoldsTheEditBack() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud[copyPath] = CloudStub.File(content: "Cloud")
+		cloud.onRequest { request in
+			if request == "download /File (B977B)" {
+				throw CloudProviderError.noInternetConnection
+			}
+		}
+
+		try await assertEditIsHeldBack(fixture, cloud: cloud, expectedError: NSFileProviderError(.serverUnreachable))
+		XCTAssert(cloud.createdPaths.isEmpty, "Stored the cloud version a second time")
+	}
+
+	func testCopyThatIsMissingAfterItsUploadHoldsTheEditBack() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud.onRequest { [unowned cloud, filePath] request in
+			if request.hasPrefix("create /File (B977B)") {
+				cloud[filePath] = nil
+				throw CloudProviderError.itemNotFound
+			}
+		}
+
+		try await assertEditIsHeldBack(fixture, cloud: cloud, expectedError: NSFileProviderError(.serverUnreachable))
+	}
+
+	/// The files differ only in their last byte.
+	func testCloudVersionOfTheSameSizeIsComparedToItsEnd() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		let start = String(repeating: "A", count: 3 * 1024 * 1024)
+		cloud[filePath] = CloudStub.File(content: start + "B", lastModifiedDate: newerDate)
+
+		_ = try await fixture.execute(fixture.registerDelayed(start + "C", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssertEqual(1, cloud.createdPaths.count, "Took the edit for the cloud version")
+		XCTAssertEqual("B", cloud.createdPaths.first.flatMap { cloud[$0] }?.content.suffix(1))
+		XCTAssertEqual("C", cloud[filePath]?.content.suffix(1))
+	}
+
+	/// A broken-off upload can leave an empty file. It has no header, so it can't be decrypted.
+	func testEmptyRemainderOfAnUploadIsReplacedWithoutACopy() async throws {
+		let (fixture, cloud) = try createDamagedCloudVersionFixture(content: "")
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssertEqual(["fetch /File", "download /File", "replace /File Edit"], cloud.requests)
+		XCTAssertEqual(.isUploaded, item.metadata.statusCode)
+	}
+
+	func testDamagedCloudVersionThatHoldsSomethingHoldsTheEditBack() async throws {
+		let (fixture, cloud) = try createDamagedCloudVersionFixture(content: "Clo")
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssertEqual(["fetch /File", "download /File"], cloud.requests)
+		XCTAssertEqual(CryptoError.unauthenticCiphertext as NSError, item.uploadingError as NSError?)
+	}
+
+	private func createDamagedCloudVersionFixture(content: String) throws -> (DatabaseFixture, CloudStub) {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud[filePath] = CloudStub.File(content: content, lastModifiedDate: newerDate)
+		cloud.onRequest { request in
+			if request == "download /File" {
+				throw CryptoError.unauthenticCiphertext
+			}
+		}
+		return (fixture, cloud)
+	}
+
+	func testCopyWhoseNameIsTakenGetsTheNextNameOnce() async throws {
+		let otherItems = [CloudStub.File(content: "Other"), CloudStub.File(itemType: .folder)]
+		for otherItem in otherItems {
+			let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+			cloud[copyPath] = otherItem
+
+			try await assertCopyIsStoredOnceUnderTheSecondName(fixture, cloud: cloud)
+
+			XCTAssertEqual(otherItem.content, cloud[copyPath]?.content)
+		}
+	}
+
+	/// A transfer that broke off can leave such a file.
+	func testCopyWhoseNameIsTakenByADamagedFileGetsTheNextName() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud[copyPath] = CloudStub.File(content: "Clo")
+
+		try await assertCopyIsStoredOnceUnderTheSecondName(fixture, cloud: cloud, onRequest: { request in
+			if request == "download /File (B977B)" {
+				throw CryptoError.unauthenticCiphertext
+			}
+		})
+	}
+
+	/// The first attempt breaks off after it stored the copy.
+	private func assertCopyIsStoredOnceUnderTheSecondName(_ fixture: DatabaseFixture, cloud: CloudStub, onRequest: @escaping @Sendable (String) throws -> Void = { _ in }, file: StaticString = #filePath, line: UInt = #line) async throws {
+		cloud.onRequest { request in
+			try onRequest(request)
+			if request == "replace /File Edit" {
+				throw CloudProviderError.noInternetConnection
+			}
+		}
+		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+		XCTAssertEqual([secondCopyPath], cloud.createdPaths, file: file, line: line)
+
+		cloud.onRequest { try onRequest($0) }
+		_ = try await fixture.execute(fixture.restart(), provider: cloud.provider)
+
+		XCTAssertEqual([secondCopyPath], cloud.createdPaths, file: file, line: line)
+		XCTAssertEqual("Cloud", cloud[secondCopyPath]?.content, file: file, line: line)
+		XCTAssertEqual("Edit", cloud[filePath]?.content, file: file, line: line)
+	}
+
+	func testEditWaitsWhenEveryNameOfTheCopyIsTaken() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud.onRequest { [unowned cloud] request in
+			if request.hasPrefix("create "), let path = request.split(separator: ")").first.map({ "\($0.dropFirst("create ".count)))" }) {
+				cloud[CloudPath(path)] = CloudStub.File(content: "Other")
+			}
+		}
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssertEqual(12, cloud.requests.count { $0.hasPrefix("create ") })
+		XCTAssertEqual("Cloud", cloud[filePath]?.content)
+		XCTAssertEqual(CocoaError(.fileWriteFileExists) as NSError, item.uploadingError as NSError?, "A name collision would keep a later deletion from the cloud")
+	}
+
+	func testCopyOfAnotherSizeHoldsTheEditBack() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		let respond = try XCTUnwrap(cloud.provider.uploadFileResponse)
+		cloud.provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
+			let metadata = try await respond(localURL, cloudPath, replaceExisting)
+			return CloudItemMetadata(name: metadata.name, cloudPath: cloudPath, itemType: .file, lastModifiedDate: metadata.lastModifiedDate, size: 1)
+		}
+
+		try await assertEditIsHeldBack(fixture, cloud: cloud, expectedError: NSFileProviderError(.serverUnreachable))
+	}
+
+	func testFailingCheckHoldsTheEditBack() async throws {
+		try await assertFailingRequestHoldsTheEditBack("fetch /File", error: .noInternetConnection, expectedCode: .serverUnreachable)
+		try await assertFailingRequestHoldsTheEditBack("fetch /File", error: .unauthorized, expectedCode: .notAuthenticated)
+	}
+
+	func testFailingDownloadOfTheCloudVersionHoldsTheEditBack() async throws {
+		try await assertFailingRequestHoldsTheEditBack("download /File", error: .noInternetConnection, expectedCode: .serverUnreachable)
+	}
+
+	func testFailingCopyHoldsTheEditBack() async throws {
+		try await assertFailingRequestHoldsTheEditBack("create /File (B977B) Cloud", error: .quotaInsufficient, expectedCode: .insufficientQuota)
+	}
+
+	private func assertFailingRequestHoldsTheEditBack(_ failingRequest: String, error: CloudProviderError, expectedCode: NSFileProviderError.Code, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud.onRequest { request in
+			if request == failingRequest {
+				throw error
+			}
+		}
+
+		try await assertEditIsHeldBack(fixture, cloud: cloud, expectedError: NSFileProviderError(expectedCode), file: file, line: line)
+		XCTAssertEqual(failingRequest, cloud.requests.last, file: file, line: line)
+	}
+
+	/// After a forced lock, the old adapter's upload can still fail while the new adapter uploads the same item.
+	func testFailedUploadKeepsTheProgressOfALaterUpload() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: baseDate)
+		let progressManager = InMemoryProgressManager()
+		let laterProgress = Progress(totalUnitCount: 1)
+		cloud.onRequest { [itemIdentifier = fixture.itemIdentifier] _ in
+			progressManager.saveProgress(laterProgress, for: itemIdentifier)
+			throw CloudProviderError.noInternetConnection
+		}
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider, progressManager: progressManager)
+
+		XCTAssertNotNil(item.uploadingError)
+		XCTAssert(progressManager.getProgress(for: fixture.itemIdentifier) === laterProgress)
+	}
+
+	func testCloudVersionThatChangesAfterTheCopyHoldsTheEditBack() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud.onRequest { [unowned cloud, filePath] request in
+			if request.hasPrefix("create ") {
+				cloud[filePath] = CloudStub.File(content: "Newest", lastModifiedDate: Date(timeIntervalSince1970: 30))
+			}
+		}
+
+		try await assertEditIsHeldBack(fixture, cloud: cloud, expectedError: NSFileProviderError(.serverUnreachable))
+		XCTAssertEqual("Newest", cloud[filePath]?.content)
+	}
+
+	func testUploadForAnotherNameOrParentThanTheItemHasNowSendsNoRequest() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		let taskRecord = try fixture.registerDelayed("Edit", basedOn: baseDate)
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		for (name, parentID) in [("Target", rootID), ("File", 99)] {
+			let targetMetadata = ItemMetadata(id: fixture.itemID, name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+
+			let item = try await fixture.execute(taskRecord, itemMetadata: targetMetadata, cloudPath: CloudPath("/Folder/\(name)"), provider: cloud.provider)
+
+			XCTAssertEqual(NSFileProviderError(.serverUnreachable) as NSError, item.uploadingError as NSError?)
+		}
+		XCTAssert(cloud.requests.isEmpty)
+	}
+
+	/// The upload runs before the move of the folder, which then carries the file along.
+	func testUploadBeforeAPendingMoveOfItsFolderGoesToTheOldPath() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: nil)
+		let oldPath = CloudPath("/Old Folder/File")
+		cloud[oldPath] = CloudStub.File(content: "Cloud", lastModifiedDate: baseDate)
+
+		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), cloudPath: oldPath, provider: cloud.provider)
+
+		XCTAssertEqual("Edit", cloud[oldPath]?.content)
+	}
+
+	func testFileThatIsGoneInTheCloudIsCreatedAgain() async throws {
+		// The last request before the edit is sent.
+		for lastRequest in ["fetch /File", "download /File", "create /File (B977B) Cloud"] {
+			let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+			cloud.onRequest { [unowned cloud, filePath] request in
+				if request == lastRequest {
+					cloud[filePath] = nil
+				}
+			}
+
+			let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+			XCTAssertEqual("create /File Edit", cloud.requests.last, "Gone at \(lastRequest)")
+			XCTAssertEqual("Edit", cloud[filePath]?.content)
+			XCTAssertEqual(.isUploaded, item.metadata.statusCode)
+		}
+	}
+
+	func testFileThatIsCreatedAgainMeanwhileIsNotReplaced() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud[filePath] = nil
+		cloud.onRequest { [unowned cloud, filePath] request in
+			if request == "create /File Edit" {
+				cloud[filePath] = CloudStub.File(content: "Created again")
+			}
+		}
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		XCTAssertEqual("Created again", cloud[filePath]?.content)
+		XCTAssertEqual(NSFileProviderError(.serverUnreachable) as NSError, item.uploadingError as NSError?, "A name collision would keep a later deletion from the cloud")
+	}
+
+	func testSaveDuringTheComparisonTakesTheUploadOver() async throws {
+		for requestDuringSave in ["fetch /File", "download /File", "create /File (B977B) Cloud"] {
+			let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+			let taskRecord = try fixture.registerDelayed("Edit", basedOn: baseDate)
+			cloud.onRequest { request in
+				if request == requestDuringSave {
+					_ = try fixture.register("Later save")
+				}
+			}
+
+			let item = try await fixture.execute(taskRecord, provider: cloud.provider)
+
+			XCTAssertEqual(requestDuringSave.hasPrefix("create ") ? [requestDuringSave] : [], cloud.uploads, "Sent the edit or a copy after a save during \(requestDuringSave)")
+			XCTAssertEqual(.isUploading, item.metadata.statusCode)
+			let storedRecord = try XCTUnwrap(fixture.getTaskRecord())
+			XCTAssertNotEqual(taskRecord.attemptID, storedRecord.attemptID)
+			XCTAssert(storedRecord.comparesWithCloud)
+			XCTAssertEqual(baseDate, storedRecord.baseCloudDate)
+		}
+	}
+
+	func testSaveWhileANameOfTheCopyIsCheckedStoresNoCopy() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		cloud[copyPath] = CloudStub.File(content: "Other")
+		let taskRecord = try fixture.registerDelayed("Edit", basedOn: baseDate)
+		cloud.onRequest { request in
+			if request == "download /File (B977B)" {
+				_ = try fixture.register("Later save")
+			}
+		}
+
+		_ = try await fixture.execute(taskRecord, provider: cloud.provider)
+
+		XCTAssertEqual("download /File (B977B)", cloud.requests.last)
+		XCTAssert(cloud.createdPaths.isEmpty)
+	}
+
+	func testSaveInAnUnlockedVaultAndAnImportAreNotCompared() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		_ = try await fixture.execute(fixture.register("Save"), provider: cloud.provider)
+		XCTAssertEqual(["replace /File Save"], cloud.requests)
+
+		let importFixture = try createDatabaseFixture()
+		let emptyCloud = CloudStub()
+		_ = try await importFixture.execute(importFixture.registerDelayed("Import", basedOn: nil), provider: emptyCloud.provider)
+		XCTAssertEqual(["create /File Import"], emptyCloud.requests)
+	}
+
+	private func assertEditIsHeldBack(_ fixture: DatabaseFixture, cloud: CloudStub, expectedError: NSFileProviderError, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let scratchFolders = try getScratchFolders()
+
+		let progressManager = InMemoryProgressManager()
+
+		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider, progressManager: progressManager)
+
+		XCTAssertFalse(cloud.requests.contains { $0.hasSuffix("/File Edit") }, "Sent the edit", file: file, line: line)
+		XCTAssertEqual(true, progressManager.getProgress(for: fixture.itemIdentifier)?.isFinished, "The upload progress alert would wait forever", file: file, line: line)
+		XCTAssertEqual(expectedError as NSError, item.uploadingError as NSError?, file: file, line: line)
+		let taskRecord = try XCTUnwrap(fixture.getTaskRecord(), file: file, line: line)
+		XCTAssert(taskRecord.comparesWithCloud, file: file, line: line)
+		XCTAssertEqual(baseDate, taskRecord.baseCloudDate, file: file, line: line)
+		try XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind", file: file, line: line)
+	}
+
+	private func createComparisonFixture(cloudDate: Date?) throws -> (DatabaseFixture, CloudStub) {
+		let cloud = CloudStub()
+		cloud[filePath] = CloudStub.File(content: "Cloud", lastModifiedDate: cloudDate)
+		return try (DatabaseFixture(localURL: tmpDirectory.appendingPathComponent(UUID().uuidString, isDirectory: false), isPlaceholderItem: false), cloud)
 	}
 
 	private func createDatabaseFixture() throws -> DatabaseFixture {
@@ -379,23 +757,42 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let uploadTaskManager: UploadTaskDBManager
 		let localURL: URL
 		let itemID: Int64
-		private let cloudPath = CloudPath("/File")
 
-		init(localURL: URL) throws {
+		init(localURL: URL, isPlaceholderItem: Bool = true) throws {
 			self.database = try DatabaseQueue()
 			try DatabaseHelper.migrate(database)
 			self.itemMetadataManager = ItemMetadataDBManager(database: database)
 			self.cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "UploadTaskExecutorTests"))
 			self.uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 			self.localURL = localURL
-			let itemMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+			let itemMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: isPlaceholderItem)
 			try itemMetadataManager.cacheMetadata(itemMetadata)
 			self.itemID = try XCTUnwrap(itemMetadata.id)
+		}
+
+		var itemIdentifier: NSFileProviderItemIdentifier {
+			return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID)
 		}
 
 		nonisolated func register(_ content: String) throws -> UploadTaskRecord {
 			try Data(content.utf8).write(to: localURL)
 			return try uploadTaskManager.registerUpload(forItemWithID: itemID, localURL: localURL, lastModifiedDate: Date()).taskRecord
+		}
+
+		/// As a retry leaves an edit whose first upload failed.
+		func registerDelayed(_ content: String, basedOn baseCloudDate: Date?) throws -> UploadTaskRecord {
+			try Data(content.utf8).write(to: localURL)
+			try cachedFileManager.cacheLocalFileInfo(for: itemID, localURL: localURL, lastModifiedDate: baseCloudDate)
+			_ = try uploadTaskManager.recordFailure(forItemWithID: itemID, error: NSFileProviderError(.serverUnreachable) as NSError)
+			return try restart()
+		}
+
+		func restart() throws -> UploadTaskRecord {
+			return try XCTUnwrap(uploadTaskManager.restartUpload(forItemWithID: itemID)).taskRecord
+		}
+
+		func getTaskRecord() throws -> UploadTaskRecord? {
+			return try uploadTaskManager.getTaskRecord(for: itemID)
 		}
 
 		/// Reports the size it received.
@@ -408,9 +805,9 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			return provider
 		}
 
-		func execute(_ taskRecord: UploadTaskRecord, provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared) async throws -> FileProviderItem {
-			let taskExecutor = UploadTaskExecutor(domainIdentifier: .test, provider: provider, cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager)
-			let itemMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: itemID))
+		func execute(_ taskRecord: UploadTaskRecord, itemMetadata: ItemMetadata? = nil, cloudPath: CloudPath = CloudPath("/File"), provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared, onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) async throws -> FileProviderItem {
+			let taskExecutor = UploadTaskExecutor(domainIdentifier: .test, provider: provider, cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager, onCloudVersionCopied: onCloudVersionCopied)
+			let itemMetadata = try XCTUnwrap(itemMetadata ?? itemMetadataManager.getCachedMetadata(for: itemID))
 			return try await taskExecutor.execute(task: UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil))
 		}
 	}

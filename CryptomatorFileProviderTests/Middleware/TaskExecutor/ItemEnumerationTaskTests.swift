@@ -541,6 +541,38 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual([keptID], try itemMetadataManager.getCachedMetadata(withParentID: rootID).map(\.id))
 	}
 
+	func testFileWithAFailedUploadThatTheCloudDoesNotListStaysOnTheLastPage() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		// Its row says uploaded, as an older version could leave it.
+		let editedID = try cacheItem(named: "Edited", type: .file, parentID: rootID, in: itemMetadataManager)
+		let outdatedID = try cacheItem(named: "Outdated", type: .file, parentID: rootID, in: itemMetadataManager)
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: rootID, in: itemMetadataManager)
+		let childID = try cacheItem(named: "Child", type: .file, parentID: folderID, in: itemMetadataManager)
+		for id in [editedID, childID] {
+			try database.insertUploadTaskRecord(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: id)), error: NSFileProviderError(.insufficientQuota) as NSError)
+		}
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, pageToken in
+			let name = pageToken == nil ? "First" : "Second"
+			return CloudItemList(items: [CloudItemMetadata(name: name, cloudPath: CloudPath("/\(name)"), itemType: .file, lastModifiedDate: nil, size: nil)], nextPageToken: pageToken == nil ? "2" : nil)
+		}
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+		let rootMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: rootID))
+
+		let firstPage = try await taskExecutor.fetchItemList(folderMetadata: rootMetadata, folderCloudPath: CloudPath("/"), pageToken: nil)
+		let lastPage = try await taskExecutor.fetchItemList(folderMetadata: rootMetadata, folderCloudPath: CloudPath("/"), pageToken: "2")
+
+		XCTAssertEqual(["First"], firstPage.items.map(\.filename))
+		XCTAssertEqual(["Second", "Edited"], lastPage.items.map(\.filename), "The folder can't be listed, so it stays out")
+		let editedItem = try XCTUnwrap(lastPage.items.last)
+		XCTAssertEqual(NSFileProviderError(.insufficientQuota) as NSError, editedItem.uploadingError as NSError?)
+		XCTAssertEqual(true, editedItem.userInfo?["enableRetryFailedUploadAction"] as? Bool)
+		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: outdatedID))
+	}
+
 	func testCleanUpReportsTheRemovalsCommittedBeforeOneFailed() throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		try metadataManagerMock.cacheMetadata([
@@ -580,11 +612,11 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		return try XCTUnwrap(itemMetadata.id)
 	}
 
-	private func createCleanUpExecutor(database: DatabaseWriter, reportingTo reportedIDs: OSAllocatedUnfairLock<[[Int64]]>) throws -> ItemEnumerationTaskExecutor {
+	private func createCleanUpExecutor(database: DatabaseWriter, provider: CloudProvider? = nil, reportingTo reportedIDs: OSAllocatedUnfairLock<[[Int64]]>) throws -> ItemEnumerationTaskExecutor {
 		let fileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
 		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper)
-		return try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager), reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: DeleteItemHelper(cachedFileManager: cachedFileManager), onItemsRemoved: { ids in
+		return try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider ?? cloudProviderMock, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager), reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: DeleteItemHelper(cachedFileManager: cachedFileManager), onItemsRemoved: { ids in
 			reportedIDs.withLock { $0.append(ids) }
 		})
 	}

@@ -39,4 +39,17 @@ class CloudPath_NameCollision: XCTestCase {
 		let expectedcloudPath = CloudPath("/Sub Folder/Test (AAAAA)/")
 		XCTAssertEqual(expectedcloudPath, cloudPath.createCollisionCloudPath(conflictResolvingAddition: "AAAAA"))
 	}
+
+	func testNamesWithUnusualDotsStayInTheirFolder() {
+		let expectedPaths = [
+			"/Work/.env": "/Work/.env (A1B2C)",
+			"/Work/.config.json": "/Work/.config (A1B2C).json",
+			"/Work/..env": "/Work/..env (A1B2C)",
+			"/Work/v1. final draft": "/Work/v1. final draft (A1B2C)",
+			"/.env": "/.env (A1B2C)"
+		]
+		for (path, expectedPath) in expectedPaths {
+			XCTAssertEqual(CloudPath(expectedPath), CloudPath(path).createCollisionCloudPath(conflictResolvingAddition: "A1B2C"))
+		}
+	}
 }

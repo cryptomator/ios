@@ -83,6 +83,17 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		try assertUploadMarkedAsNoSuchItem(itemMetadata)
 	}
 
+	func testRecoverStuckUploads_registersAnUnreportedEditWhoseFileCannotBeLookedUp() throws {
+		try cacheStuckUploadWithLocalFile()
+		uploadTaskManagerMock.getActiveUploadTaskRecordsReturnValue = []
+		uploadTaskManagerMock.getIDsOfItemsWithUnreportedEditsReturnValue = [itemID]
+		cachedFileManagerMock.getLocalCachedFileInfoForThrowableError = MockError.notMocked
+
+		adapter.recoverStuckUploads()
+
+		XCTAssertEqual(1, uploadTaskManagerMock.restartUploadReceivedInvocations.count)
+	}
+
 	/// Of the failed uploads, the next recovery retries only those with a connectivity error.
 	func testRecoverStuckUploads_keepsAConnectivityErrorWhenTheRestartFails() throws {
 		let itemMetadata = try cacheStuckUploadWithLocalFile()

@@ -6,14 +6,16 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import Dependencies
 import FileProvider
 import Foundation
 import os
 
-/// Receives the download that kept an edit and the URL of its downloaded file, which the handler has to move away.
-typealias KeptEditHandler = @MainActor (_ finishedDownload: FinishedDownload, _ downloadedFileURL: URL) -> Void
+/// Receives the record of an edit that the download registered. Nothing has scheduled its upload yet.
+typealias KeptEditHandler = @MainActor (_ registeredUpload: UploadTaskRecord) -> Void
 
 class DownloadTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<FileProviderItem>?
@@ -86,8 +88,8 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 
 	 - Parameter lastModifiedDate: (Optional) The date the downloaded version was last modified in the cloud, as reported by the download.
 	 - Parameter downloadDestination: The local URL to which the file was downloaded.
-	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless an overwriting download found that it can hold an edit that is not in the cloud. The file then stays, and `onEditKept` received the downloaded one.
-	 - Postcondition: If an overwriting download fails, the file at `downloadDestination` is removed, unless removing it fails too.
+	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless an overwriting download found that it can hold an edit that is not in the cloud. The file then stays, and `onEditKept` received the edit's record if this download registered it.
+	 - Postcondition: If an overwriting download fails or keeps an edit, the file at `downloadDestination` is removed, unless the removal fails.
 	 - Returns: A `FileProviderItem` for the item's current row with its cached file info and the error of its upload, if there is one.
 	 */
 	func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, downloadDestination: URL) throws -> FileProviderItem {
@@ -99,14 +101,25 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 			finishedDownload = result
 		} catch {
 			if taskRecord.replaceExisting {
-				try? FileManager.default.removeItem(at: downloadDestination)
+				removeDownloadedFile(at: downloadDestination, of: taskRecord)
 			}
 			throw error
 		}
-		if case .keptEdit = finishedDownload.outcome {
-			// Before returning, because only this download's path lock holds back an upload already queued for the edit. That upload overwrites the cloud's version, so the downloaded one has to be imported before it.
-			onEditKept(finishedDownload, downloadDestination)
+		if case let .keptEdit(registeredUpload) = finishedDownload.outcome {
+			// The edit's upload downloads the cloud's version itself, because that version can change until then.
+			removeDownloadedFile(at: downloadDestination, of: taskRecord)
+			if let registeredUpload = registeredUpload {
+				onEditKept(registeredUpload)
+			}
 		}
 		return FileProviderItem.item(from: finishedDownload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
+	}
+
+	private func removeDownloadedFile(at downloadDestination: URL, of taskRecord: DownloadTaskRecord) {
+		do {
+			try FileManager.default.removeItem(at: downloadDestination)
+		} catch {
+			DDLogError("Download: cleartext left behind for item \(taskRecord.correspondingItem), removal failed with \(error.domainAndCode)")
+		}
 	}
 }

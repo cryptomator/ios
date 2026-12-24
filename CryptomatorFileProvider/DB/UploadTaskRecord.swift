@@ -20,6 +20,10 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	var uploadStartedAt: Date?
 	/// `nil` only for an attempt that an app version without attempt IDs started.
 	var attemptID: UUID?
+	/// Whether the upload has to compare the cloud's version with `baseCloudDate` before it sends the edit.
+	var comparesWithCloud = false
+	/// The date of the cloud version that the edit is based on. `nil` if it is unknown, which counts as another version than the cloud's.
+	var baseCloudDate: Date?
 	var failedWithError: Error? {
 		guard let errorCode = uploadErrorCode, let errorDomain = uploadErrorDomain else {
 			return nil
@@ -50,7 +54,7 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	}
 
 	enum Columns: String, ColumnExpression {
-		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt, attemptID
+		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt, attemptID, comparesWithCloud, baseCloudDate
 	}
 }
 
@@ -62,6 +66,8 @@ extension UploadTaskRecord: PersistableRecord {
 		container[Columns.uploadErrorDomain] = uploadErrorDomain
 		container[Columns.uploadStartedAt] = uploadStartedAt
 		container[Columns.attemptID] = attemptID
+		container[Columns.comparesWithCloud] = comparesWithCloud
+		container[Columns.baseCloudDate] = baseCloudDate
 	}
 }
 

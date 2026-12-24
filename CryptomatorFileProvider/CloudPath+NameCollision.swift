@@ -11,11 +11,12 @@ import Foundation
 
 public extension CloudPath {
 	func createCollisionCloudPath(conflictResolvingAddition: String) -> CloudPath {
-		let pathExtension = self.pathExtension
-		let urlWithoutExtension = deletingPathExtension()
-		let itemName = urlWithoutExtension.lastPathComponent
-		let urlWithoutLastPathComponentPath = urlWithoutExtension.deletingLastPathComponent().path
-		return CloudPath(urlWithoutLastPathComponentPath + (urlWithoutLastPathComponentPath == "/" ? "" : "/") + itemName + " (\(conflictResolvingAddition))" + (pathExtension.isEmpty ? "" : ".") + pathExtension)
+		let pathWithoutExtension = deletingPathExtension()
+		// Without the extension, nothing is left of a name such as ".env", and the path then names the parent folder.
+		guard !pathExtension.isEmpty, pathWithoutExtension.pathComponents.count == pathComponents.count else {
+			return CloudPath("\(path) (\(conflictResolvingAddition))")
+		}
+		return CloudPath("\(pathWithoutExtension.path) (\(conflictResolvingAddition)).\(pathExtension)")
 	}
 
 	func createCollisionCloudPath() -> CloudPath {

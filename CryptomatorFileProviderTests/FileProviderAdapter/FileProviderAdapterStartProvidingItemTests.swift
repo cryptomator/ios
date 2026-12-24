@@ -228,12 +228,14 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 /// Runs on real managers that share one database, because mocks would make the decision under test.
 class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 	private let cloudPath = CloudPath("/File 1")
+	/// Named after the hash of "Cloud".
+	private let copyPath = CloudPath("/File 1 (B977B)")
 	private let provider = CloudProviderErrorMock()
 	private let coordinatedURLs = OSAllocatedUnfairLock(initialState: [URL]())
 	private let downloadStarted = XCTestExpectation(description: "Download started")
 	private let downloadRelease = OneShotSignal<Void>()
-	/// In the order in which they reached the provider. `siblingCount` is the number of other items in the folder at that time.
-	private let uploads = OSAllocatedUnfairLock(initialState: [(cloudPath: CloudPath, content: String, siblingCount: Int)]())
+	/// In the order in which they reached the provider.
+	private let uploads = OSAllocatedUnfairLock(initialState: [(cloudPath: CloudPath, content: String)]())
 	private var database: DatabaseQueue!
 	private var itemMetadataManager: ItemMetadataDBManager!
 	private var cachedFileManager: CachedFileDBManager!
@@ -244,7 +246,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
-		scratchFolders = getScratchFolders()
+		scratchFolders = try getScratchFolders()
 		database = try DatabaseQueue()
 		try DatabaseHelper.migrate(database)
 		let fileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier)
@@ -269,7 +271,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		stubProvider()
 	}
 
-	func testSaveRegisteredDuringTheDownloadStaysAndTheDownloadedVersionBecomesASibling() async throws {
+	func testSaveRegisteredDuringTheDownloadStaysAndTheCloudVersionBecomesACopy() async throws {
 		try cacheLocalFile(at: url)
 
 		try await open(url, whileDownloading: {
@@ -277,17 +279,17 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			self.adapter.itemChanged(at: self.url)
 		})
 
-		try assertEditUploadedNextToTheDownloadedVersion()
+		try assertEditUploadedAfterTheCopyOfTheCloudVersion()
 	}
 
-	func testUnreportedSaveDuringTheDownloadStaysAndTheDownloadedVersionBecomesASibling() async throws {
+	func testUnreportedSaveDuringTheDownloadStaysAndTheCloudVersionBecomesACopy() async throws {
 		try cacheLocalFile(at: url)
 
 		try await open(url, whileDownloading: {
 			try self.write("Edit", to: self.url)
 		})
 
-		try assertEditUploadedNextToTheDownloadedVersion()
+		try assertEditUploadedAfterTheCopyOfTheCloudVersion()
 		XCTAssertFalse(coordinatedURLs.withLock { $0.map(\.path) }.contains(url.path), "Coordinated the live URL inside startProvidingItem, which can deadlock")
 	}
 
@@ -302,7 +304,13 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
 		let signalledItem = fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.compactMap { $0 as? FileProviderItem }.last { $0.metadata.id == itemID }
 		XCTAssertEqual(true, signalledItem?.userInfo?["enableRetryFailedUploadAction"] as? Bool)
-		XCTAssertEqual(1, try getSiblings().count)
+		XCTAssert(uploads.withLock { $0.isEmpty })
+		try assertNothingLeftBehind()
+
+		adapter.retryUpload(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID))
+		await adapter.awaitWorkflows()
+
+		try assertEditUploadedAfterTheCopyOfTheCloudVersion()
 	}
 
 	func testSaveUnderTheOldNameDuringAFirstDownloadUploadsWithoutACopy() async throws {
@@ -355,24 +363,38 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
 	}
 
-	func testFailedImportOfTheDownloadedVersionKeepsAndUploadsTheEdit() async throws {
+	func testRefusedCopyOfTheCloudVersionHoldsTheEditBackUntilRetry() async throws {
 		try cacheLocalFile(at: url)
-		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { _ in nil }
+		let respond = try XCTUnwrap(provider.uploadFileResponse)
+		let refusedPaths = OSAllocatedUnfairLock(initialState: [CloudPath]())
+		provider.uploadFileResponse = { _, cloudPath, _ in
+			refusedPaths.withLock { $0.append(cloudPath) }
+			throw CloudProviderError.quotaInsufficient
+		}
 
 		try await open(url, whileDownloading: {
 			try self.write("Edit", to: self.url)
 		})
 
 		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
-		XCTAssertEqual(["Edit"], uploads.withLock { $0.map(\.content) })
-		XCTAssert(try getSiblings().isEmpty)
-		XCTAssertEqual(["File 1"], try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path), "Left the downloaded file behind")
-		XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind")
+		XCTAssertEqual([copyPath], refusedPaths.withLock { $0 }, "The edit would replace the only copy of the cloud version")
+		let signalledItem = fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.compactMap { $0 as? FileProviderItem }.last { $0.metadata.id == itemID }
+		XCTAssertEqual(true, signalledItem?.userInfo?["enableRetryFailedUploadAction"] as? Bool)
+		XCTAssertEqual(NSFileProviderError(.insufficientQuota) as NSError, signalledItem?.uploadingError as NSError?)
+		try assertNothingLeftBehind()
+
+		provider.uploadFileResponse = respond
+		adapter.retryUpload(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID))
+		await adapter.awaitWorkflows()
+
+		try assertEditUploadedAfterTheCopyOfTheCloudVersion()
 	}
 
 	func testRetryUploadsTheFailedEditAsANewAttempt() async throws {
 		let failedRecord = try cacheFailedUpload()
 		try write("Edit", to: url)
+		// Lets a needless download of the cloud version end.
+		downloadRelease.fulfill(())
 
 		adapter.retryUpload(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID))
 		let retriedRecord = try XCTUnwrap(uploadTaskManager.getTaskRecord(for: itemID))
@@ -413,7 +435,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 	private func cacheFailedUpload() throws -> UploadTaskRecord {
 		try cacheLocalFile(at: url)
 		try itemMetadataManager.setStatusCode(to: .uploadError, forItemWithID: itemID)
-		return try database.insertUploadTaskRecord(for: getRow(), error: NSFileProviderError(.serverUnreachable) as NSError)
+		return try database.insertUploadTaskRecord(for: getRow(), error: NSFileProviderError(.serverUnreachable) as NSError, baseCloudDate: Date(timeIntervalSince1970: 10))
 	}
 
 	private func refuse(_ operations: [String]) throws {
@@ -461,27 +483,21 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 	}
 
-	private func assertEditUploadedNextToTheDownloadedVersion(file: StaticString = #filePath, line: UInt = #line) throws {
+	private func assertEditUploadedAfterTheCopyOfTheCloudVersion(file: StaticString = #filePath, line: UInt = #line) throws {
 		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8), file: file, line: line)
 		XCTAssertEqual("File 1", try getRow().name, file: file, line: line)
 		XCTAssertEqual(.isUploaded, try getRow().statusCode, file: file, line: line)
-		let sibling = try XCTUnwrap(getSiblings().first, "The downloaded version is gone", file: file, line: line)
-		XCTAssertEqual(1, try getSiblings().count, file: file, line: line)
-		XCTAssertNotNil(sibling.name.range(of: "^File 1 \\([0-9A-F]{5}\\)$", options: .regularExpression), "Unexpected name: \(sibling.name)", file: file, line: line)
-		let siblingURL = try XCTUnwrap(cachedFileManager.getLocalCachedFileInfo(for: sibling)?.localURL, file: file, line: line)
-		XCTAssertEqual("Cloud", try String(contentsOf: siblingURL, encoding: .utf8), file: file, line: line)
-		XCTAssert(fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.contains { $0.filename == sibling.name }, "Files never learned of the sibling", file: file, line: line)
-		let uploads = uploads.withLock { $0 }
-		XCTAssertEqual(2, uploads.count, file: file, line: line)
-		let editUpload = try XCTUnwrap(uploads.first { $0.cloudPath == cloudPath }, file: file, line: line)
-		XCTAssertEqual("Edit", editUpload.content, file: file, line: line)
-		XCTAssertEqual(1, editUpload.siblingCount, "The edit's upload overtook the import of the downloaded version", file: file, line: line)
-		XCTAssertEqual("Cloud", uploads.first { $0.cloudPath == CloudPath("/\(sibling.name)") }?.content, file: file, line: line)
-		XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind", file: file, line: line)
+		XCTAssertNil(try uploadTaskManager.getTaskRecord(for: itemID), file: file, line: line)
+		XCTAssertEqual([copyPath, cloudPath], uploads.withLock { $0.map(\.cloudPath) }, file: file, line: line)
+		XCTAssertEqual(["Cloud", "Edit"], uploads.withLock { $0.map(\.content) }, file: file, line: line)
+		XCTAssert(fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations.contains([.rootContainer]), "Files never learned of the copy", file: file, line: line)
+		try assertNothingLeftBehind(file: file, line: line)
 	}
 
-	private func getScratchFolders() -> Set<String> {
-		return Set((try? FileManager.default.contentsOfDirectory(atPath: AppTemporaryDirectory.url().path)) ?? [])
+	private func assertNothingLeftBehind(file: StaticString = #filePath, line: UInt = #line) throws {
+		XCTAssert(try getSiblings().isEmpty, "Imported the cloud version locally", file: file, line: line)
+		XCTAssertEqual(["File 1"], try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path), "Left the downloaded file behind", file: file, line: line)
+		try XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind", file: file, line: line)
 	}
 
 	private func stubCloudVersion(_ content: String, lastModifiedDate: Date) {
@@ -502,11 +518,9 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			try await downloadRelease.value
 			return try await respond(cloudPath, localURL)
 		}
-		let itemMetadataManager = itemMetadataManager!
 		provider.uploadFileResponse = { [uploads] localURL, cloudPath, _ in
 			let content = try String(contentsOf: localURL, encoding: .utf8)
-			let siblingCount = try itemMetadataManager.getCachedMetadata(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue).count - 1
-			uploads.withLock { $0.append((cloudPath: cloudPath, content: content, siblingCount: siblingCount)) }
+			uploads.withLock { $0.append((cloudPath: cloudPath, content: content)) }
 			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: Date(timeIntervalSince1970: 20), size: content.utf8.count)
 		}
 	}

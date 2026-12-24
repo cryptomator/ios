@@ -6,7 +6,9 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 import GRDB
@@ -22,9 +24,9 @@ protocol UploadTaskManager: Sendable {
 	/// Records a save as a new attempt, in place of the item's earlier one. When it is refused, the earlier attempt keeps its record and the item its status.
 	func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?) throws -> RegisteredUpload
 	/**
-	 Starts a new attempt to upload the cached file, for a retry. Which file that is comes from the database, because a save can register another one after the caller looked.
+	 Starts a new attempt to upload the cached file, for a retry or for a save that was never registered. Which file that is comes from the database, because a save can register another one after the caller looked.
 
-	 Returns `nil` and changes nothing when nothing is left to retry: the item or its cached file's entry is gone, or the item has no record and was uploaded in the meantime or only waits for its move.
+	 Returns `nil` and changes nothing when nothing is left to upload. That is the case when the item or its cached file's entry is gone. It is also the case when the item has neither a record nor an unregistered save, and was uploaded in the meantime or only waits for its move.
 	 */
 	func restartUpload(forItemWithID id: Int64) throws -> RegisteredUpload?
 	/// Like `restartUpload(forItemWithID:)`, but returns `nil` as well when the record is gone or belongs to another attempt.
@@ -32,15 +34,13 @@ protocol UploadTaskManager: Sendable {
 	/**
 	 Hands an upload the attempt that is current when it starts, without the error an earlier upload recorded on it.
 
-	 An item without a record gets back the one that the upload was scheduled with, which protects its cached file from eviction while the upload runs.
-
-	 Returns `nil` and changes nothing in maintenance mode, when the item is gone, or when it has no record and its cached file is missing or marked as outdated.
+	 Returns `nil` and changes nothing in maintenance mode, when the item is gone, or when it has no record. A record ends only once its save was uploaded or that save's bytes are gone, so nothing registered is left to send.
 	 */
-	func claimUpload(for taskRecord: UploadTaskRecord) throws -> RegisteredUpload?
+	func claimUpload(forItemWithID id: Int64) throws -> RegisteredUpload?
 	/**
 	 Stores what the cloud reports about the uploaded file and releases the attempt.
 
-	 When the sizes differ, the cloud's metadata may describe another version, so the cached file stays but counts as outdated. When another attempt replaced the record, that record, the cached file and the status it implies stay.
+	 When the sizes differ, the cloud's metadata may describe another version, so the cached file stays but counts as outdated. When another attempt replaced the record, that record, the cached file and the status it implies stay. That attempt's edit then counts as based on the uploaded version, or on an unknown one if the sizes differ.
 
 	 Returns `nil` when the item is gone.
 	 */
@@ -60,6 +60,8 @@ protocol UploadTaskManager: Sendable {
 	func getTask(for uploadTask: UploadTaskRecord, onURLSessionTaskCreation: URLSessionUploadTaskCreationHook?) throws -> UploadTask
 	func getActiveUploadTaskRecords() throws -> [UploadTaskRecord]
 	func getRetryableUploadTaskRecords() throws -> [UploadTaskRecord]
+	/// Leaves out placeholders without a record, whose import was interrupted.
+	func getIDsOfItemsWithUnreportedEdits() throws -> [Int64]
 }
 
 extension UploadTaskManager {
@@ -103,11 +105,12 @@ final class UploadTaskDBManager: UploadTaskManager {
 		}
 	}
 
-	static func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?, in db: Database) throws -> RegisteredUpload {
+	static func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?, comparesWithCloud: Bool = false, in db: Database) throws -> RegisteredUpload {
 		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
 			throw DBManagerError.missingItemMetadata
 		}
-		let upload = try startAttempt(UUID(), for: itemMetadata, db)
+		// First, because the cached file's entry still holds the date of the cloud version that the edit is based on.
+		let upload = try startAttempt(UUID(), for: itemMetadata, comparesWithCloud: comparesWithCloud, db)
 		try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate, in: db)
 		return upload
 	}
@@ -132,14 +135,14 @@ final class UploadTaskDBManager: UploadTaskManager {
 			return nil
 		}
 		let editDate = try cachedFile.unreportedEditDate(ofFileAt: cachedFile.localURL)
-		if try !UploadTaskRecord.exists(db, key: id) {
-			// Without a record, the cached file can be older than the cloud's, so it is sent only if something is left to upload. The status shows that, except while a move is pending, which marks its item as uploading as well. Then only an edit shows it.
-			guard itemMetadata.statusCode != .isUploaded, try editDate != nil || !ReparentTaskRecord.exists(db, key: id) else {
+		if editDate == nil, try !UploadTaskRecord.exists(db, key: id) {
+			// Without a record or an edit, only the status shows that something is left to upload, except while a move is pending, which marks its item as uploading as well.
+			guard itemMetadata.statusCode != .isUploaded, try !ReparentTaskRecord.exists(db, key: id) else {
 				return nil
 			}
 		}
-		let upload = try Self.startAttempt(UUID(), for: itemMetadata, db)
-		// The upload also sends a save that could not be registered, so that save must no longer count as unreported.
+		let upload = try Self.startAttempt(UUID(), for: itemMetadata, comparesWithCloud: true, db)
+		// The upload also sends a save that was never registered, so that save must no longer count as unreported.
 		if let editDate = editDate {
 			cachedFile.localLastModifiedDate = editDate
 			try cachedFile.update(db)
@@ -147,37 +150,44 @@ final class UploadTaskDBManager: UploadTaskManager {
 		return upload
 	}
 
-	/// Inserts the record rather than updating an existing one, because the maintenance mode refuses only an insert.
-	private static func startAttempt(_ attemptID: UUID?, for itemMetadata: ItemMetadata, _ db: Database) throws -> RegisteredUpload {
+	/**
+	 Inserts the record rather than updating an existing one, because the maintenance mode refuses only an insert.
+
+	 The new attempt takes over what the earlier one's edit is based on. It also compares with the cloud if the earlier one had to or failed, because the cloud can have changed since.
+	 */
+	private static func startAttempt(_ attemptID: UUID?, for itemMetadata: ItemMetadata, comparesWithCloud: Bool = false, _ db: Database) throws -> RegisteredUpload {
 		guard let id = itemMetadata.id else {
 			throw DBManagerError.nonSavedItemMetadata
 		}
-		try UploadTaskRecord.deleteOne(db, key: id)
-		let taskRecord = UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID)
+		let taskRecord: UploadTaskRecord
+		let previousTaskRecord = try UploadTaskRecord.fetchOne(db, key: id)
+		if let previousTaskRecord = previousTaskRecord {
+			let comparesWithCloud = comparesWithCloud || previousTaskRecord.comparesWithCloud || previousTaskRecord.uploadErrorCode != nil
+			taskRecord = UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID, comparesWithCloud: comparesWithCloud, baseCloudDate: previousTaskRecord.baseCloudDate)
+			try previousTaskRecord.delete(db)
+		} else {
+			taskRecord = try UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID, comparesWithCloud: comparesWithCloud, baseCloudDate: cachedCloudDate(forItemWithID: id, db))
+		}
 		try taskRecord.insert(db)
 		itemMetadata.statusCode = .isUploading
 		try itemMetadata.update(db)
 		return RegisteredUpload(taskRecord: taskRecord, itemMetadata: itemMetadata)
 	}
 
-	func claimUpload(for taskRecord: UploadTaskRecord) throws -> RegisteredUpload? {
-		let id = taskRecord.correspondingItem
+	private static func cachedCloudDate(forItemWithID id: Int64, _ db: Database) throws -> Date? {
+		return try LocalCachedFileInfo.fetchOne(db, key: id)?.lastModifiedDate
+	}
+
+	func claimUpload(forItemWithID id: Int64) throws -> RegisteredUpload? {
 		do {
 			return try database.write { db in
-				guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
+				guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id), let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id) else {
 					return nil
 				}
-				if let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id) {
-					if currentTaskRecord.uploadErrorCode == nil {
-						return RegisteredUpload(taskRecord: currentTaskRecord, itemMetadata: itemMetadata)
-					}
-					return try Self.startAttempt(currentTaskRecord.attemptID, for: itemMetadata, db)
+				if currentTaskRecord.uploadErrorCode == nil {
+					return RegisteredUpload(taskRecord: currentTaskRecord, itemMetadata: itemMetadata)
 				}
-				guard let cachedFile = try LocalCachedFileInfo.fetchOne(db, key: id), cachedFile.lastModifiedDate != nil, FileManager.default.fileExists(atPath: cachedFile.localURL.path) else {
-					return nil
-				}
-				// Whoever scheduled the upload knows it by this attempt, and has to find the record if the upload cannot record its own failure.
-				return try Self.startAttempt(taskRecord.attemptID, for: itemMetadata, db)
+				return try Self.startAttempt(currentTaskRecord.attemptID, for: itemMetadata, db)
 			}
 		} catch let error as DatabaseError where error.message == "Maintenance Mode" {
 			return nil
@@ -190,14 +200,17 @@ final class UploadTaskDBManager: UploadTaskManager {
 				return nil
 			}
 			itemMetadata.setCloudColumns(from: cloudItemMetadata)
-			if let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), !currentTaskRecord.isSameAttempt(as: taskRecord) {
+			let uploadedCloudDate = uploadedSize == cloudItemMetadata.size ? cloudItemMetadata.lastModifiedDate : nil
+			if var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), !currentTaskRecord.isSameAttempt(as: taskRecord) {
+				currentTaskRecord.baseCloudDate = uploadedCloudDate
+				try currentTaskRecord.update(db)
 				itemMetadata.statusCode = currentTaskRecord.itemStatus
 			} else {
 				itemMetadata.statusCode = .isUploaded
 				try UploadTaskRecord.deleteOne(db, key: taskRecord.correspondingItem)
 				if var cachedFile = try LocalCachedFileInfo.fetchOne(db, key: taskRecord.correspondingItem) {
 					// Leaves `localLastModifiedDate` alone, because moving it forward would hide a save that was not reported yet.
-					cachedFile.lastModifiedDate = uploadedSize == cloudItemMetadata.size ? cloudItemMetadata.lastModifiedDate : nil
+					cachedFile.lastModifiedDate = uploadedCloudDate
 					try cachedFile.update(db)
 				}
 			}
@@ -229,7 +242,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 			guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
 				return nil
 			}
-			var taskRecord = try UploadTaskRecord.fetchOne(db, key: id) ?? UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date())
+			var taskRecord = try UploadTaskRecord.fetchOne(db, key: id) ?? UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), baseCloudDate: Self.cachedCloudDate(forItemWithID: id, db))
 			taskRecord.attemptID = UUID()
 			taskRecord.setError(error)
 			// Updates an existing record, which works in maintenance mode as well.
@@ -289,6 +302,24 @@ final class UploadTaskDBManager: UploadTaskManager {
 					UploadTaskRecord.Columns.uploadErrorCode == NSFileProviderError.serverUnreachable.rawValue)
 				.fetchAll(db)
 		}
+	}
+
+	func getIDsOfItemsWithUnreportedEdits() throws -> [Int64] {
+		let cachedFiles = try database.read { db in
+			return try LocalCachedFileInfo.fetchAll(db, sql: """
+			SELECT cachedFiles.* FROM cachedFiles JOIN itemMetadata ON itemMetadata.id = cachedFiles.correspondingItem
+			WHERE NOT itemMetadata.isPlaceholderItem
+			OR EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)
+			""")
+		}
+		return cachedFiles.filter { cachedFile in
+			do {
+				return try cachedFile.unreportedEditDate(ofFileAt: cachedFile.localURL) != nil
+			} catch {
+				DDLogError("Looking for an unreported edit of item \(cachedFile.correspondingItem) failed with \(error.domainAndCode)")
+				return false
+			}
+		}.map(\.correspondingItem)
 	}
 }
 

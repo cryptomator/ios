@@ -35,7 +35,7 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
-	/// Two migrations are missing, and the other pool is ahead at both.
+	/// The other pool is ahead at the first two of the missing migrations.
 	func testMigrationSucceedsWhenAnotherPoolAddsEveryColumnFirst() throws {
 		try assertMigrationSucceeds(from: "v5", whileAnotherPoolWrites: [{ db in
 			try db.alter(table: "uploadTasks") { table in
