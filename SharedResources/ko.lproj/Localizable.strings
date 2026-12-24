@@ -52,6 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "새 비밀번호를 입력하세요.";
 "addVault.createNewVault.password.confirmPassword.header" = "새 비밀번호를 확인하세요.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "비밀번호를 확인하셨습니까?";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "중요: 비밀번호를 잊어버리면 복구 키를 통해서만 데이터를 복구할 수 있습니다.";
 "addVault.createNewVault.password.error.emptyPassword" = "비밀번호를 입력해주세요.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "비밀번호가 일치하지 않습니다.";
 "addVault.createNewVault.password.error.tooShortPassword" = "비밀번호는 8자 이상이어야 합니다.";
@@ -102,6 +103,10 @@
 "cloudProvider.error.noInternetConnection" = "이 작업은 인터넷 연결이 필요합니다.";
 "cloudProvider.error.uploadSourceSizeMismatch" = "업로드하는 동안 \"%@\"이(가) 변경되었습니다. 다시 시도하세요.";
 
+"cloudProviderAccount.error.accountNotFound" = "이 계정을 찾을 수 없습니다.";
+"cloudProviderAccount.error.credentialMissing" = "이 기기에 해당 계정의 자격 증명이 없습니다. 계정을 편집하여 다시 입력하세요.";
+"cloudProviderAccount.error.loginHoldsOtherVaults" = "이 로그인 정보에는 해당 계정의 Vault가 포함되어 있지 않습니다. 서버 및 로그인 정보를 확인하세요.";
+
 "cloudProviderType.localFileSystem" = "다른 파일 제공자 선택하기";
 "cloudProviderType.sharePoint.secondary" = "Microsoft Teams 포함";
 
@@ -114,6 +119,8 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "%@의 저장된 비밀번호가 올바르지 않습니다. 다시 시도하여 %@을(를) 재활성화하기 위해 비밀번호를 입력하십시오.";
 "fileProvider.error.defaultLock.title" = "잠금 해제 필요";
 "fileProvider.error.defaultLock.message" = "Vault에 접근하여 내부 데이터를 보기 위해서는 잠금을 해제해야 합니다.";
+"fileProvider.error.credentialMissing.text" = "새 iPhone을 설정한 후 등의 이유로 이 기기에 \"%@\" Vault 계정의 자격 증명이 없습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"계정 편집\"을 탭하세요.";
+"fileProvider.error.operationRunning.text" = "\"%@\" Vault가 이동 중이거나 변경 중이므로 작업이 완료될 때까지 잠금을 해제할 수 없습니다. 그사이에 Cryptomator가 종료되었다면 한 번 열어 주세요.";
 "fileProvider.error.unauthorized.signIn.text" = "\"%@\" Vault에 대한 접근이 거부되었습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"다시 로그인\" 또는 \"계정 편집\"을 탭하세요.";
 "fileProvider.error.vaultFolderAccessLost.text" = "새 iPhone을 설정한 후와 같은 이유로 Cryptomator가 \"%@\" Vault 폴더에 대한 접근 권한을 잃었습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"Vault 폴더 찾기\"를 탭하세요.";
 "fileProvider.error.vaultFolderNotFound.text" = "\"%@\" Vault의 폴더를 찾을 수 없습니다. 이동되었거나 이름이 변경되었을 수 있습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"Vault 폴더 찾기\"를 탭하세요.";
@@ -122,6 +129,8 @@
 "fileProvider.error.moveLeftoverLock" = "이 Vault에서 이전에 수행한 이동 작업으로 인해 클라우드에 파일이 남아 있을 수 있으므로 \"%@\"을(를) 삭제할 수 없습니다. 폴더를 삭제하면 이동된 폴더의 파일이 지워질 수 있습니다. 해결 방법을 확인하려면 Cryptomator에서 해당 Vault를 여세요.";
 "fileProvider.error.moveLeftoverLock.move" = "이 Vault에서 이전에 수행한 이동 작업으로 인해 클라우드에 파일이 남아 있을 수 있으므로 \"%@\"의 이름을 변경하거나 이동할 수 없습니다. 폴더를 변경하면 이동된 폴더의 파일이 지워질 수 있습니다. 해결 방법을 확인하려면 Cryptomator에서 해당 Vault를 여세요.";
 "fileProvider.error.unlockButton" = "잠금 해제";
+"fileProvider.error.unsyncedEdits" = "이 파일에는 아직 업로드되지 않은 변경 사항이 있어 기기에 유지됩니다.";
+"fileProvider.error.vaultDatabase" = "이 기기에서 이 Vault의 데이터를 열 수 없습니다. 다시 시도해 주세요.";
 "fileProvider.clearFileFromCache.title" = "캐시에서 파일 지우기";
 "fileProvider.clearFileFromCache.message" = "이는 현재 기기에 있는 로컬 파일들만 삭제합니다. 클라우드에 있는 데이터는 유지됩니다.";
 "fileProvider.fileImporting.error.missingPremium" = "Vault에 쓰기 권한을 얻기 위해 Cryptomator 앱에서 정식 버전을 구입하세요.";
@@ -187,6 +196,8 @@
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "새 iPhone을 설정한 후와 같은 이유로 Cryptomator가 Vault 폴더에 대한 접근 권한을 잃었습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"Vault 폴더 찾기\"를 탭하세요.";
 
+"maintenanceModeError.operationRunning" = "Vault 변경 중";
+"maintenanceModeError.operationRunning.reason" = "이 Vault가 이동 중이거나 변경 중입니다. 작업이 완료되면 다시 잠금을 해제할 수 있습니다.";
 "maintenanceModeError.runningCloudTask" = "이 Vault에 대한 다른 우선 백그라운드 작업으로 인해 작업이 불가능합니다. 잠시 후 다시 시도해 주십시오.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "해당 리소스에 접근하기 위한 필수 권한을 얻을 수 없습니다. 다른 계정으로 시도하십시오.";
@@ -244,16 +255,35 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "구독 관리";
 
 "recoveryKey.title" = "복구 키";
+"recoveryKey.description" = "다음 복구 키를 사용하여 \"%@\"에 대한 접근 권한을 복원할 수 있습니다:";
+"recoveryKey.footer" = "암호 관리자에 저장하거나 종이에 인쇄하는 등 매우 안전한 곳에 보관하세요. 비밀번호를 잊어버리면 이 키로 새 비밀번호를 설정할 수 있습니다.";
 "recoveryKey.footer.notResettable" = "비밀번호 관리자에 저장하거나 종이에 인쇄하는 등 매우 안전한 곳에 보관하세요.";
+"recoveryKey.password.footer" = "\"%@\"의 복구 키를 표시하려면 비밀번호를 입력하세요.";
+"recoveryKey.evaluatePolicy.reason" = "복구 키 표시";
 "recoveryKey.button.show" = "보기";
+"recoveryKey.button.save" = "암호 관리자에 저장";
 "recoveryKey.button.copy" = "복사";
+"recoveryKey.button.copied" = "복사됨";
 "recoveryKey.button.print" = "인쇄";
+"recoveryKey.saved.footer" = "저장을 거부하지 않았다면 복구 키가 암호 관리자에 저장되어 있습니다.";
+"recoveryKey.copied.footer" = "복사된 복구 키는 5분 후 클립보드에서 삭제됩니다.";
+"recoveryKey.saveFailed.alert.title" = "복구 키가 저장되지 않음";
+"recoveryKey.saveFailed.alert.message" = "복구 키를 암호 관리자에 저장할 수 없습니다. 대신 복사하거나 인쇄하세요.";
+"recoveryKey.saveReminder.alert.title" = "복구 키를 저장하셨나요?";
+"recoveryKey.saveReminder.alert.message" = "복구 키를 저장, 복사 또는 인쇄하지 않았습니다. 비밀번호를 잊어버리면 복구 키 없이는 Vault에 다시 접근할 수 없습니다.";
 "recoveryKey.saveReminder.alert.continue" = "계속하기";
+"recoveryKey.error.keyNotVerified" = "Cryptomator에서 복구 키가 이 Vault에 속하는지 확인할 수 없습니다. Vault 파일이 손상되었거나 다른 Vault의 파일일 수 있습니다.";
+"recoveryKey.error.unknownWord" = "\"%@\"은(는) 복구 키 단어가 아닙니다. 철자를 확인하세요.";
+"recoveryKey.error.invalid" = "이 복구 키는 유효하지 않습니다. 44개 단어가 모두 빠짐없이 올바른 순서로 입력되었는지 확인하세요.";
+"recoveryKey.error.wrongVault" = "이 복구 키는 해당 Vault와 일치하지 않습니다.";
+"recoveryKey.printout.heading" = "Cryptomator 복구 키\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "이 폴더 연결";
 "relinkVault.detectedVault.text" = "Cryptomator가 \"%@\" Vault를 감지했습니다.\nVault를 이 폴더에 연결하시겠습니까?";
 "relinkVault.error.differentVault" = "선택한 폴더에 다른 Vault가 포함되어 있습니다. 이 폴더에 있는 Vault를 사용하려면 Vault 목록에서 현재 Vault를 제거한 후 다시 추가하세요.";
 "relinkVault.progress" = "연결 중…";
+
+"resetPassword.header.recoveryKey.title" = "복구 키를 입력하세요.";
 
 "settings.title" = "설정";
 "settings.aboutCryptomator" = "Cryptomator에 대해서";
@@ -329,6 +359,8 @@
 "s3Authentication.error.invalidAccountID" = "계정 ID가 올바르지 않습니다.";
 "s3Authentication.error.invalidRegion" = "리전이 올바르지 않습니다.";
 "s3Authentication.error.invalidEndpointName" = "엔드포인트 이름이 올바르지 않습니다.";
+"s3Authentication.error.serverUnreachable" = "서버에 연결할 수 없습니다. 서버 주소와 인터넷 연결 상태를 확인하세요.";
+"s3Authentication.error.bucketNotFound" = "\"%@\" 버킷을 찾을 수 없습니다. 버킷 이름과 서버 주소를 확인하세요.";
 "s3Authentication.hint.akamai" = "엔드포인트 이름은 버킷 세부 정보의 .linodeobjects.com 앞부분에서 확인할 수 있습니다.";
 "s3Authentication.hint.backblazeB2" = "애플리케이션 키를 생성한 후 keyID를 액세스 키로, applicationKey를 시크릿 키로 사용하세요. 마스터 애플리케이션 키는 작동하지 않습니다.";
 "s3Authentication.hint.cloudflareR2" = "R2 API 토큰을 생성하여 액세스 키와 시크릿 키를 발급받으세요. 관할권이 설정된 버킷은 대신 S3 연결을 사용해야 합니다.";
@@ -404,11 +436,13 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "Vault가 이동되었지만 \"%@\"에서 일부 파일을 제거하지 못했습니다. 클라우드 저장소에서 해당 폴더를 직접 삭제할 수 있습니다.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator가 이 위치에 있는 Vault를 감지하였습니다.\n 새 Vault를 생성하기 위해, 다른 경로를 선택하시기 바랍니다.";
 "vaultDetail.moveVault.progress" = "이동 중…";
+"vaultDetail.recoveryKey.footer" = "비밀번호를 잊어버리면 복구 키가 Vault에 다시 접근할 수 있는 유일한 방법입니다.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "새 iPhone을 설정한 후와 같은 이유로 Cryptomator가 Vault 폴더에 대한 접근 권한을 잃었습니다. Vault에 다시 접근하려면 Vault 폴더를 찾으세요.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "Vault 폴더를 찾을 수 없습니다. 이동되었거나 이름이 변경되었을 수 있습니다. Vault에 다시 접근하려면 Vault 폴더를 찾으세요.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Vault 폴더를 찾을 수 없습니다. 이동되었거나 이름이 변경되었을 수 있습니다. 이 Hub Vault에 다시 접근하려면 Vault 목록에서 제거한 다음 새 위치에서 다시 추가하세요.";
 "vaultDetail.removeVault.footer" = "이 동작은 Vault 목록에서 Vault를 지우지만 암호화된 파일은 지우지 않습니다.";
 "vaultDetail.renameVault.progress" = "이름 변경 중…";
+"vaultDetail.signIn.credentialMissing.footer" = "새 iPhone을 설정한 후 등의 이유로 이 기기에 해당 %@ 계정의 자격 증명이 없습니다. 이 Vault에 다시 접근하려면 계정을 편집하세요.";
 "vaultDetail.signIn.editAccount.footer" = "%@에서 이 Vault에 대한 접근을 거부했습니다. 파일 앱에서 이 Vault에 접근하려면 계정의 자격 증명을 확인하세요.";
 "vaultDetail.signIn.reauthenticate.footer" = "%@ 세션이 만료되었습니다. 파일 앱에서 이 Vault에 접근하려면 동일한 계정으로 다시 로그인하세요.";
 "vaultDetail.unlocked.footer" = "파일 앱에서 Vault가 잠금 해제되어 있습니다.";
@@ -419,11 +453,13 @@
 "vaultList.remove.alert.title" = "Vault 제거";
 "vaultList.remove.alert.message" = "해당 Vault는 Vault 목록에서만 제거됩니다. 암호화된 데이터는 삭제되지 않으며, 언제든지 Vault를 다시 추가할 수 있습니다.";
 "vaultList.cell.accountAccessDenied" = "계정 접근 거부됨";
+"vaultList.cell.credentialMissing" = "자격 증명 없음";
 "vaultList.cell.signInRequired" = "로그인 필요";
 "vaultList.cell.vaultFolderNotFound" = "Vault 폴더를 찾을 수 없음";
 
 "vaultManager.error.vaultFolderNotFound" = "Vault 폴더를 찾을 수 없습니다. 이동되었거나 이름이 변경되었을 수 있습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"Vault 폴더 찾기\"를 탭하세요.";
 "vaultManager.error.hubVaultFolderNotFound" = "Vault 폴더를 찾을 수 없습니다. 이동되었거나 이름이 변경되었을 수 있습니다. Cryptomator를 열고 Vault 목록에서 해당 Vault를 제거한 다음 새 위치에서 다시 추가하세요.";
+"vaultManager.error.filesMismatch" = "Vault의 파일들이 서로 일치하지 않아 비밀번호를 변경할 수 없습니다. 파일이 손상되었거나 다른 Vault의 파일일 수 있습니다.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Vault 구성이 지원되지 않습니다. 최신 버전의 Cryptomator를 사용하고 있는지 확인해 주십시오.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault 버전 %ld는 지원되지 않습니다. 이 Vault는 다른 버전의 Cryptomator에서 만들어졌습니다.";
@@ -435,6 +471,11 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "이 주소는 WebDAV 폴더가 아닙니다. 주소를 확인하거나 클라우드 서비스 목록의 WebDAV 서비스에서 제공업체를 선택하세요.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "2단계 인증이 활성화된 경우 앱 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
 "webDAVAuthentication.hint.disroot" = "Disroot 사용자 이름을 사용하거나, 자체 도메인을 사용하는 경우 이메일 주소를 입력하세요. 2단계 인증이 활성화된 경우 앱 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
+"webDAVAuthentication.hint.fastmail" = "가입할 때 사용한 이메일 주소를 입력하세요. Fastmail 계정에서 Files (WebDAV) 접근 권한이 있는 앱 비밀번호를 생성한 다음 계정 비밀번호 대신 사용하세요.";
+"webDAVAuthentication.hint.hiDriveIONOS" = "2단계 인증이 활성화된 경우 비밀번호 뒤에 콜론(:)과 현재 일회용 코드를 붙여 입력하세요(예: password:123456). 코드는 30분 동안 유효합니다.";
+"webDAVAuthentication.hint.hiDriveStrato" = "2단계 인증이 활성화된 경우 비밀번호 뒤에 콜론(:)과 현재 일회용 코드를 붙여 입력하세요(예: password:123456). 코드는 60분 동안 활동이 없으면 만료됩니다.";
+"webDAVAuthentication.hint.icedrive" = "Icedrive는 더 이상 신규 사용자에게 WebDAV를 제공하지 않습니다. 계정에 여전히 WebDAV 접근 권한이 있는 경우 Icedrive 계정의 WebDAV 액세스 키를 비밀번호로 사용하세요.";
+"webDAVAuthentication.hint.kDrive" = "kSuite Free, kSuite Standard, my kSuite 및 my kSuite+에서는 WebDAV를 사용할 수 없습니다.";
 "webDAVAuthentication.hint.koofr" = "Koofr 계정에서 앱 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
 "webDAVAuthentication.hint.magentaCloud" = "MagentaCLOUD 설정에서 WebDAV 프로토콜 비밀번호를 생성하여 계정 비밀번호 대신 사용하세요.";
 "webDAVAuthentication.hint.openCloud" = "설정 > 앱 토큰에서 앱 토큰을 생성하고 비밀번호로 사용하세요. 스페이스 ID는 스페이스의 정보 패널에서 확인할 수 있습니다.";
