@@ -124,13 +124,12 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 
 extension MainCoordinator: RemoveVaultDelegate {
 	func removedVault(_ vault: VaultInfo) {
-		if !rootViewController.isCollapsed, vault == lastVaultInfo {
+		if !rootViewController.isCollapsed, vault.vaultUID == lastVaultInfo?.vaultUID {
 			hideVaultDetail()
 		} else if let navigationController = rootViewController.viewControllers.first as? UINavigationController {
 			navigationController.popToRootViewController(animated: true)
 		}
 		vaultDetailCoordinators.filter { $0.vaultInfo.vaultUID == vault.vaultUID }.forEach(closeScreensWithSecrets)
-		lastVaultInfo = nil
 	}
 }
 

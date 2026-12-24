@@ -76,10 +76,6 @@ class MainCoordinatorTests: XCTestCase {
 	}
 
 	func testRemovingVaultClosesItsScreens() async throws {
-		let moveVaultInList = {
-			self.vault = self.createDropboxVault()
-			self.vault.listPosition = 2
-		}
 		for prepareRemoval in [{}, { self.coordinator.removedVault(self.otherVault) }, { self.collapse() }, moveVaultInList] {
 			let details = try await showDetails(of: vault)
 			details.resetPassword()
@@ -94,6 +90,17 @@ class MainCoordinatorTests: XCTestCase {
 		}
 	}
 
+	func testRemovingShownVaultHidesItsDetails() async throws {
+		for prepareRemoval in [{}, { self.coordinator.removedVault(self.otherVault) }, moveVaultInList] {
+			let details = try await showDetails(of: vault)
+			prepareRemoval()
+
+			coordinator.removedVault(vault)
+
+			XCTAssertNotIdentical(details.navigationController, coordinator.rootViewController.viewControllers.last)
+		}
+	}
+
 	func testRemovingOtherVaultKeepsShownScreen() async throws {
 		let details = try await showDetails(of: vault)
 		details.resetPassword()
@@ -103,6 +110,11 @@ class MainCoordinatorTests: XCTestCase {
 
 		XCTAssertIdentical(details.navigationController, coordinator.rootViewController.viewControllers.last)
 		XCTAssert(details.navigationController.topViewController is RecoveryKeyEntryViewController)
+	}
+
+	private func moveVaultInList() {
+		vault = createDropboxVault()
+		vault.listPosition = 2
 	}
 
 	private func collapse() {
