@@ -269,6 +269,7 @@
 "vaultDetail.button.moveVault" = "Flytt";
 "vaultDetail.button.removeVault" = "Fjern fra listen over hvelv";
 "vaultDetail.button.renameVault" = "Endre navn";
+"vaultDetail.button.resetPassword" = "Nullstill passord";
 "vaultDetail.button.shareVault" = "Del hvelv";
 "vaultDetail.button.showRecoveryKey" = "Vis gjenopprettingsnøkkel";
 "vaultDetail.changePassword.footer" = "Velg et sterkt passord for hvelvet ditt, som bare du vet. Lagre det på et trygt sted.";
