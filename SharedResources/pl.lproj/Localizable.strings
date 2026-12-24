@@ -286,6 +286,7 @@
 "vaultDetail.button.moveVault" = "Przenieś";
 "vaultDetail.button.removeVault" = "Usuń z listy sejfów";
 "vaultDetail.button.renameVault" = "Zmień nazwę";
+"vaultDetail.button.resetPassword" = "Resetuj hasło";
 "vaultDetail.button.shareVault" = "Udostępnij sejf";
 "vaultDetail.button.showRecoveryKey" = "Wyświetl kod odzyskiwania";
 "vaultDetail.changePassword.footer" = "Wybierz silne hasło dla swojego sejfu, nikomu go nie podawaj i trzymaj je w bezpiecznym miejscu.";
