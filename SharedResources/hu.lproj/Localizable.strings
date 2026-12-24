@@ -215,6 +215,7 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Előfizetés kezelése";
 
 "recoveryKey.title" = "Helyreállítási kulcs";
+"recoveryKey.footer.notResettable" = "Tartsa egy nagyon biztonságos helyen, pl. jelszókezelőben vagy papíron kinyomtatva.";
 "recoveryKey.button.show" = "Megmutatás";
 "recoveryKey.button.copy" = "Másolás";
 "recoveryKey.button.print" = "Nyomtatás";
@@ -333,6 +334,7 @@
 "vaultDetail.button.moveVault" = "Áthelyezés";
 "vaultDetail.button.removeVault" = "Eltávolítás a titkosított tárolók listájáról";
 "vaultDetail.button.renameVault" = "Átnevezés";
+"vaultDetail.button.resetPassword" = "Jelszó visszaállítása";
 "vaultDetail.button.shareVault" = "Titkosított tároló megosztása";
 "vaultDetail.button.showRecoveryKey" = "Visszaállítási kulcs mutatása";
 "vaultDetail.shareVault.footer" = "Működjön együtt biztonságosan a csapatával a Cryptomator Hub segítségével.";
