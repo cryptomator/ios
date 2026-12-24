@@ -140,7 +140,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Izberite mapo s trezorjem";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Izbrana mapa ni trezor. Prosimo, poskusite ponovno z drugo mapo.";
 "localFileSystemAuthentication.info.footer" = "Ponudniki datotek, ki so osivljeni, ne podpirajo \"izbire map\". To ni omejitev Cryptomatorja.";
-
 "maintenanceModeError.runningCloudTask" = "Operacije ni bilo mogoče izvesti, ker se druge operacije v ozadju za ta trezor še niso zaključile. Prosimo, poskusite kasneje.";
 
 "nameValidation.error.endsWithPeriod" = "Ne morete uporabiti imena, ki se zaključi s piko. Prosimo, izberite drugo ime.";
