@@ -162,7 +162,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Selecionar Pasta do Cofre";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "A pasta selecionada não é um cofre. Por favor tente novamente com uma pasta diferente.";
 "localFileSystemAuthentication.info.footer" = "Os fornecedores de arquivos que estão acinzentados não suportam \"escolher pastas\". Isso não é uma limitação do Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "A operação não pode ser realizada porque outras operações em segundo plano para este cofre têm que terminar primeiro. Por favor, tente novamente mais tarde.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Não foi possível obter as permissões necessárias para aceder aos recursos. Por favor, tente usar uma conta diferente.";
