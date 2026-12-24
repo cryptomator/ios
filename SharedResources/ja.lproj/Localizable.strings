@@ -203,6 +203,7 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "永久ライセンスが有効になりました";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "今後のサブスクリプションの課金を停止するには、年間サブスクリプションを解約してください。";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "サブスクリプションの管理";
+"recoveryKey.footer.notResettable" = "パスワードマネージャーに保存する、印刷して保管するなど、極めて安全な場所に保管してください。";
 "recoveryKey.button.show" = "表示";
 "recoveryKey.button.copy" = "コピー";
 "recoveryKey.button.print" = "印刷";
@@ -300,6 +301,7 @@
 "vaultDetail.button.moveVault" = "移動";
 "vaultDetail.button.removeVault" = "金庫のリストから削除";
 "vaultDetail.button.renameVault" = "名前を変更";
+"vaultDetail.button.resetPassword" = "パスワードをリセット";
 "vaultDetail.button.shareVault" = "保管庫を共有する";
 "vaultDetail.button.showRecoveryKey" = "回復キーを表示";
 "vaultDetail.changePassword.footer" = "安全な場所に保管しておくための強力なパスワードを選択してください。";
