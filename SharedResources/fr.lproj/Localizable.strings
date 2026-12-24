@@ -226,6 +226,8 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gérer l'abonnement";
 
 "recoveryKey.title" = "Clé de récupération";
+"recoveryKey.footer" = "Gardez-la dans un endroit très sécurisé, par exemple dans un gestionnaire de mots de passe ou imprimée sur papier. Si vous oubliez votre mot de passe, vous pouvez utiliser cette clé pour en définir une nouvelle.";
+"recoveryKey.footer.notResettable" = "Gardez-la dans un endroit très sécurisé, par exemple dans un gestionnaire de mots de passe ou imprimé sur papier.";
 "recoveryKey.button.show" = "Montrer";
 "recoveryKey.button.save" = "Enregistrer dans le Gestionnaire de mots de passe";
 "recoveryKey.button.copy" = "Copier";
@@ -235,6 +237,11 @@
 "recoveryKey.saveFailed.alert.message" = "La clé de récupération n'a pas pu être enregistrée dans votre gestionnaire de mots de passe. Copiez ou imprimez-la à la place.";
 "recoveryKey.saveReminder.alert.message" = "Vous n'avez pas enregistré, copié ou imprimé votre clé de récupération. Si vous oubliez votre mot de passe, vous ne pourrez pas récupérer l'accès à votre coffre sans lui.";
 "recoveryKey.saveReminder.alert.continue" = "Continuer";
+"recoveryKey.error.unknownWord" = "«%@» n'est pas un mot clé de récupération. Vérifiez l'orthographe.";
+"recoveryKey.error.invalid" = "Cette clé de récupération n'est pas valide. Vérifiez que les 44 mots sont là et dans le bon ordre.";
+"recoveryKey.error.wrongVault" = "Cette clé de récupération ne correspond pas à ce coffre.";
+
+"resetPassword.header.recoveryKey.title" = "Entrez la clé de récupération.";
 
 "settings.title" = "Paramètres";
 "settings.aboutCryptomator" = "À propos de Cryptomator";
@@ -337,6 +344,7 @@
 "vaultDetail.button.moveVault" = "Déplacer";
 "vaultDetail.button.removeVault" = "Retirer de la Liste des Coffres";
 "vaultDetail.button.renameVault" = "Renommer";
+"vaultDetail.button.resetPassword" = "Réinitialiser le mot de passe";
 "vaultDetail.button.shareVault" = "Partager le coffre";
 "vaultDetail.button.showRecoveryKey" = "Montrer la clé de récupération";
 "vaultDetail.shareVault.footer" = "Collaborez en toute sécurité avec votre équipe en utilisant Cryptomator Hub.";
@@ -363,6 +371,7 @@
 "vaultList.remove.alert.title" = "Supprimer le coffre?";
 "vaultList.remove.alert.message" = "Cela ne supprimera que le coffre de la liste des coffres. Aucune donnée chiffrée ne sera supprimée. Vous pourrez ré-ajouter le coffre plus tard.";
 "vaultList.cell.credentialMissing" = "Identifiants manquants";
+"vaultManager.error.filesMismatch" = "Le mot de passe ne peut pas être modifié, car les fichiers du coffre ne sont pas identiques. Ils peuvent être endommagés ou appartenir à un autre coffre.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configuration de ce coffre n'est pas prise en charge. Veuillez vous assurer d'utiliser la version la plus récente de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La version du coffre %ld n'est pas prise en charge. Ce coffre a été créé avec une version plus ancienne ou plus récente de Cryptomator.";
