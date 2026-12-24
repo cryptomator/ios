@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cloud-access-swift.git",
       "state" : {
-        "revision" : "f6e573d2def2dfd183081db738f99a6926ba69e8",
-        "version" : "5.2.0"
+        "revision" : "e6cc9cd93c6c3ae073ee8f4825f479084d960b50",
+        "version" : "5.2.1"
       }
     },
     {
