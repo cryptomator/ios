@@ -239,7 +239,8 @@
 
 "recoveryKey.title" = "Herstelsleutel";
 "recoveryKey.description" = "De volgende herstelsleutel kan worden gebruikt om de toegang tot \"%@\" te herstellen:";
-"recoveryKey.footer" = "Bewaar het ergens heel veilig, bijvoorbeeld in een wachtwoordmanager of geprint op papier. Als je je wachtwoord vergeet, gebruik dan deze sleutel in Cryptomator voor desktop om een nieuw wachtwoord in te stellen.";
+"recoveryKey.footer" = "Bewaar het ergens heel veilig, bijvoorbeeld in een wachtwoordmanager of geprint op papier. Als je je wachtwoord vergeet, kun je deze sleutel gebruiken om een nieuwe te maken.";
+"recoveryKey.footer.notResettable" = "Bewaar het ergens heel veilig, bijvoorbeeld in een wachtwoordmanager of geprint op een vel papier.";
 "recoveryKey.password.footer" = "Voer het wachtwoord voor \"%@\" in om de herstelsleutel weer te geven.";
 "recoveryKey.evaluatePolicy.reason" = "Toon je herstelsleutel";
 "recoveryKey.button.show" = "Toon";
@@ -255,12 +256,17 @@
 "recoveryKey.saveReminder.alert.message" = "Je hebt je herstelsleutel niet opgeslagen, gekopieerd of geprint. Als je je wachtwoord vergeet, kun je zonder dat wachtwoord geen toegang meer krijgen tot je kluis.";
 "recoveryKey.saveReminder.alert.continue" = "Doorgaan";
 "recoveryKey.error.keyNotVerified" = "Cryptomator kon niet verifiëren of de herstelsleutel tot deze kluis behoort. De bestanden van de kluis kunnen beschadigd zijn of tot een andere kluis behoren.";
+"recoveryKey.error.unknownWord" = "\"%@\" is geen herstelsleutelwoord. Controleer de spelling.";
+"recoveryKey.error.invalid" = "Deze herstelsleutel is niet geldig. Controleer of alle 44 woorden in de juiste volgorde staan.";
+"recoveryKey.error.wrongVault" = "Deze herstelsleutel komt niet overeen met deze kluis.";
 "recoveryKey.printout.heading" = "Cryptomator Herstelsleutel\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "Koppel deze map";
 "relinkVault.detectedVault.text" = "Cryptomator detecteerde de kluis \"%@\".\nWil je jouw kluis koppelen aan deze map?";
 "relinkVault.error.differentVault" = "De geselecteerde map bevat een andere kluis. Als je de kluis in deze map wil gebruiken, verwijder deze kluis dan uit de lijst en voeg deze opnieuw toe.";
 "relinkVault.progress" = "Koppelen…";
+
+"resetPassword.header.recoveryKey.title" = "Voer de herstelsleutel in.";
 
 "settings.title" = "Instellingen";
 "settings.aboutCryptomator" = "Over Cryptomator";
@@ -390,6 +396,7 @@
 "vaultDetail.button.relinkVault" = "Kluis map lokaliseren";
 "vaultDetail.button.removeVault" = "Verwijder uit lijst";
 "vaultDetail.button.renameVault" = "Naam wijzigen";
+"vaultDetail.button.resetPassword" = "Wachtwoord resetten";
 "vaultDetail.button.shareVault" = "Kluis delen";
 "vaultDetail.button.signInAgain" = "Opnieuw inloggen";
 "vaultDetail.button.showRecoveryKey" = "Toon herstelsleutel";
@@ -430,6 +437,7 @@
 
 "vaultManager.error.vaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluismap\".";
 "vaultManager.error.hubVaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
+"vaultManager.error.filesMismatch" = "Het wachtwoord kan niet worden gewijzigd omdat de bestanden van de kluis niet bij elkaar horen. Ze kunnen beschadigd zijn of behoren tot een andere kluis.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "De kluisconfiguratie wordt niet ondersteund. Zorg ervoor dat u de nieuwste versie van Cryptomator gebruikt.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Kluisversie %ld wordt niet ondersteund. Deze kluis is gemaakt met een oudere of nieuwere versie van Cryptomator.";
