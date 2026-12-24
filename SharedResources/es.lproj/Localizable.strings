@@ -324,6 +324,7 @@
 "vaultDetail.button.moveVault" = "Mover";
 "vaultDetail.button.removeVault" = "Eliminar de la lista de la bóveda";
 "vaultDetail.button.renameVault" = "Renombrar";
+"vaultDetail.button.resetPassword" = "Restablecer contraseña";
 "vaultDetail.button.shareVault" = "Compartir bóveda";
 "vaultDetail.button.showRecoveryKey" = "Mostrar clave de recuperación";
 "vaultDetail.shareVault.footer" = "Colabore de forma segura con su equipo usando Cryptomator Hub.";
