@@ -6,6 +6,7 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import Combine
 import CryptomatorCommonCore
 import UIKit
 
@@ -48,6 +49,12 @@ class NewPasswordForm {
 
 	var confirmation: String {
 		return confirmationCellViewModel.input.value
+	}
+
+	var enableConfirmButton: AnyPublisher<Bool, Never> {
+		return passwordCellViewModel.input.$value.combineLatest(confirmationCellViewModel.input.$value).map { password, confirmation in
+			return !password.isEmpty && !confirmation.isEmpty
+		}.eraseToAnyPublisher()
 	}
 
 	private static let minimumPasswordLength = 8

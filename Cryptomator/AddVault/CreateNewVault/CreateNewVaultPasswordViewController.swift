@@ -6,30 +6,19 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import Combine
 import CryptomatorCommonCore
 import UIKit
 
 class CreateNewVaultPasswordViewController: NewPasswordViewController<CreateNewVaultPasswordSection> {
 	weak var coordinator: (Coordinator & VaultCreating)?
 	private let viewModel: CreateNewVaultPasswordViewModelProtocol
-	private var lastReturnButtonPressedSubscriber: AnyCancellable?
 
 	init(viewModel: CreateNewVaultPasswordViewModelProtocol) {
 		self.viewModel = viewModel
-		super.init(viewModel: viewModel, newPasswordForm: viewModel.newPasswordForm)
+		super.init(viewModel: viewModel, newPasswordForm: viewModel.newPasswordForm, confirmButtonTitle: LocalizedString.getValue("common.button.create"))
 	}
 
-	override func viewDidLoad() {
-		super.viewDidLoad()
-		let createButton = UIBarButtonItem(title: LocalizedString.getValue("common.button.create"), style: .done, target: self, action: #selector(createNewVault))
-		navigationItem.rightBarButtonItem = createButton
-		lastReturnButtonPressedSubscriber = viewModel.lastReturnButtonPressed.sink { [weak self] in
-			self?.createNewVault()
-		}
-	}
-
-	@objc func createNewVault() {
+	override func confirm() {
 		do {
 			try viewModel.newPasswordForm.validate()
 		} catch {

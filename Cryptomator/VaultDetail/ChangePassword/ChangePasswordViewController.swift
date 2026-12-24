@@ -6,31 +6,20 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import Combine
 import CryptomatorCommonCore
 import CryptomatorCryptoLib
 import UIKit
 
 class ChangePasswordViewController: NewPasswordViewController<ChangePasswordSection> {
 	private let viewModel: ChangePasswordViewModelProtocol
-	private lazy var subscriber = Set<AnyCancellable>()
-	private lazy var changePasswordButton = UIBarButtonItem(title: LocalizedString.getValue("common.button.change"), style: .done, target: self, action: #selector(changePassword))
 	weak var coordinator: (Coordinator & VaultPasswordChanging)?
 
 	init(viewModel: ChangePasswordViewModelProtocol) {
 		self.viewModel = viewModel
-		super.init(viewModel: viewModel, newPasswordForm: viewModel.newPasswordForm)
+		super.init(viewModel: viewModel, newPasswordForm: viewModel.newPasswordForm, confirmButtonTitle: LocalizedString.getValue("common.button.change"))
 	}
 
-	override func viewDidLoad() {
-		super.viewDidLoad()
-		navigationItem.rightBarButtonItem = changePasswordButton
-		viewModel.lastReturnButtonPressed.sink { [weak self] in
-			self?.changePassword()
-		}.store(in: &subscriber)
-	}
-
-	@objc func changePassword() {
+	override func confirm() {
 		do {
 			try viewModel.newPasswordForm.validate()
 		} catch {

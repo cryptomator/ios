@@ -214,6 +214,18 @@ class ChangePasswordViewControllerTests: XCTestCase {
 		XCTAssertEqual(["NewPassword"], passwordSaverMock.saveReceivedInvocations.map(\.password))
 	}
 
+	func testChangeButtonNeedsBothPasswords() {
+		let changeButton = viewController.navigationItem.rightBarButtonItem
+		XCTAssertEqual(true, changeButton?.isEnabled)
+
+		viewModel.newPasswordForm.confirmationCellViewModel.input.value = ""
+		XCTAssertEqual(false, changeButton?.isEnabled)
+
+		enterNewPassword()
+		viewModel.newPasswordForm.passwordCellViewModel.input.value = ""
+		XCTAssertEqual(false, changeButton?.isEnabled)
+	}
+
 	func testFormHoldsUserNameForGeneratedPassword() {
 		window.layoutIfNeeded()
 		let userNameField = viewModel.newPasswordForm.userNameField
@@ -299,7 +311,7 @@ class ChangePasswordViewControllerTests: XCTestCase {
 	}
 
 	private func changePassword() async throws {
-		viewController.changePassword()
+		viewController.confirm()
 		let alertController = try await dismissAlert()
 		let confirmAction = try XCTUnwrap(alertController.actions.first { $0.style == .default })
 		// UIKit has no API to tap an alert's button.

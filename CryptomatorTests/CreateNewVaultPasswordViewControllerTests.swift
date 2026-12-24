@@ -52,7 +52,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 	}
 
 	func testCreatingVaultShowsRecoveryKey() async {
-		viewController.createNewVault()
+		viewController.confirm()
 
 		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
 		XCTAssertEqual(["ad at assume"], coordinator.shownRecoveryKeys)
@@ -64,7 +64,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 			XCTAssertEqual("TestPassword", viewModel.newPasswordForm.password)
 		}
 
-		viewController.createNewVault()
+		viewController.confirm()
 
 		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
 		let createdVault = try XCTUnwrap(vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordReceivedArguments)
@@ -76,7 +76,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 	func testFailedSaveStillShowsRecoveryKey() async {
 		passwordSaverMock.saveThrowableError = CocoaError(.featureUnsupported)
 
-		viewController.createNewVault()
+		viewController.confirm()
 
 		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
 	}
@@ -85,7 +85,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 		let pendingSave = OneShotSignal<Void>()
 		passwordSaverMock.saveClosure = { try await pendingSave.value }
 
-		viewController.createNewVault()
+		viewController.confirm()
 
 		try await waitUntil { !passwordSaverMock.saveReceivedInvocations.isEmpty }
 		let navigationController = try XCTUnwrap(viewController.navigationController)
@@ -102,12 +102,21 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 	func testGeneratedPasswordStaysInFormAfterCreation() async {
 		viewModel.newPasswordForm.fillWithGeneratedPassword()
 
-		viewController.createNewVault()
+		viewController.confirm()
 		await fulfillment(of: [coordinator.didShowRecoveryKey], timeout: 120.0)
 		leaveScreen()
 
 		XCTAssertEqual("generated", viewModel.newPasswordForm.password)
 		XCTAssertEqual("generated", viewModel.newPasswordForm.confirmation)
+	}
+
+	func testCreateButtonNeedsPassword() {
+		let createButton = viewController.navigationItem.rightBarButtonItem
+		XCTAssertEqual(true, createButton?.isEnabled)
+
+		viewModel.newPasswordForm.clear()
+
+		XCTAssertEqual(false, createButton?.isEnabled)
 	}
 
 	func testFormHoldsUserNameForGeneratedPassword() {
@@ -129,7 +138,7 @@ class CreateNewVaultPasswordViewControllerTests: XCTestCase {
 	func testFailedVaultCreationStaysOnPasswordScreen() async throws {
 		vaultManagerMock.createNewVaultWithVaultUIDDelegateAccountUIDVaultPathVaultConfigPasswordThrowableError = CloudProviderError.noInternetConnection
 
-		viewController.createNewVault()
+		viewController.confirm()
 
 		try await waitUntil { viewController.presentedViewController is UIAlertController }
 		XCTAssert(coordinator.shownRecoveryKeys.isEmpty)
