@@ -162,7 +162,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "حدد مجلد المخزن";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "المجلد المحدد ليس مخزن. الرجاء المحاولة مرة أخرى مع مجلد مختلف.";
 "localFileSystemAuthentication.info.footer" = "موفرو الملفات الذين يظهرون باللون الرمادي لا يدعمون \"اختيار المجلدات\". هذا ليس قيدًا من Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "لا يمكن تنفيذ العملية لأن العمليات الخلفية الأخرى لهذه الخزانة يجب أن تنتهي أولاً. يرجى المحاولة مرة أخرى لاحقًا.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "لا يمكن الحصول على الأوذنات اللازمة للوصول إلى المورد. الرجاء محاولة استخدام حساب مختلف.";
