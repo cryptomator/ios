@@ -84,11 +84,17 @@ class VaultDetailCoordinatorTests: XCTestCase {
 	}
 
 	func testSwipingAwayUnlockSheetReleasesIt() async throws {
+		let viewController = UIViewController()
+		navigationController.setViewControllers([viewController], animated: false)
+		let window = try showInWindow(navigationController)
+		defer {
+			window.isHidden = true
+		}
 		let unlock = Task { try await coordinator.unlockVault(vaultInfo, biometryTypeName: "Face ID") }
-		try await waitUntil { !coordinator.childCoordinators.isEmpty }
+		try await waitForPresentedViewController(of: viewController)
 		let unlockCoordinator = try XCTUnwrap(coordinator.childCoordinators.first as? VaultDetailUnlockCoordinator)
 
-		unlockCoordinator.presentationControllerDidDismiss(UIPresentationController(presentedViewController: unlockCoordinator.navigationController, presenting: nil))
+		try swipeAway(unlockCoordinator.navigationController)
 
 		XCTAssert(coordinator.childCoordinators.isEmpty)
 		await XCTAssertThrowsAsyncError(try await unlock.value) { error in

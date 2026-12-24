@@ -435,7 +435,7 @@ class SettingsViewModelTests: XCTestCase {
 }
 
 /// @unchecked Sendable: test double, never touched concurrently
-private final class CacheControllerMock: CacheControlling, @unchecked Sendable {
+final class CacheControllerMock: CacheControlling, @unchecked Sendable {
 	var getLocalCacheSizeInBytesCallsCount = 0
 	var getLocalCacheSizeInBytesReturnValue = 0
 	var clearCacheCallsCount = 0

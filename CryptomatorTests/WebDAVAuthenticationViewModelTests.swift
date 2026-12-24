@@ -564,6 +564,22 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssert(editViewModel.showsURLField)
 	}
 
+	func testSwipingAwayCredentialSheetReleasesIt() throws {
+		let parentCoordinator = SettingsCoordinator(navigationController: UINavigationController())
+		for child in [
+			WebDAVCredentialCoordinator(repairingAccountWithUID: "repaired-account", type: .nextcloud, navigationController: UINavigationController()),
+			WebDAVCredentialCoordinator(credential: .mock, type: .nextcloud, navigationController: UINavigationController())
+		] {
+			child.parentCoordinator = parentCoordinator
+			parentCoordinator.childCoordinators = [child]
+			child.start()
+
+			try swipeAway(child.navigationController)
+
+			XCTAssert(parentCoordinator.childCoordinators.isEmpty)
+		}
+	}
+
 	// MARK: - Wrong WebDAV path
 
 	func testWrongPathSuggestsDetectedBase() throws {

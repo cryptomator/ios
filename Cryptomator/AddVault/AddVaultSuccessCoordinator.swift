@@ -13,7 +13,7 @@ import UIKit
 class AddVaultSuccessCoordinator: AddVaultSuccesing, Coordinator {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
-	var parentCoordinator: Coordinator?
+	weak var parentCoordinator: Coordinator?
 
 	private let title: String
 	private let vaultName: String

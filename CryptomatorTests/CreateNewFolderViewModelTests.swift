@@ -50,6 +50,18 @@ class CreateNewFolderViewModelTests: XCTestCase {
 		wait(for: lastReturnButtonPressedRecorder)
 	}
 
+	func testSwipingAwaySheetReleasesIt() throws {
+		let parentCoordinator = AddVaultCoordinator(navigationController: UINavigationController())
+		let child = AuthenticatedFolderCreationCoordinator(navigationController: UINavigationController(), provider: cloudProviderMock, parentPath: CloudPath("/"))
+		child.parentCoordinator = parentCoordinator
+		parentCoordinator.childCoordinators = [child]
+		child.start()
+
+		try swipeAway(child.navigationController)
+
+		XCTAssert(parentCoordinator.childCoordinators.isEmpty)
+	}
+
 	func setFolderName(_ name: String) {
 		viewModel.folderNameCellViewModel.input.value = name
 	}

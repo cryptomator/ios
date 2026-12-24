@@ -11,20 +11,25 @@ import CryptomatorCommonCore
 import Foundation
 import UIKit
 
-class WebDAVCredentialCoordinator: Coordinator, WebDAVAuthenticating {
+class WebDAVCredentialCoordinator: NSObject, Coordinator, WebDAVAuthenticating, UIAdaptivePresentationControllerDelegate {
 	var navigationController: UINavigationController
 	lazy var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: Coordinator?
 	private let viewModel: WebDAVAuthenticationViewModel
 
-	init(credential: WebDAVCredential, type: WebDAVType, navigationController: UINavigationController) {
-		self.viewModel = WebDAVAuthenticationViewModel(credential: credential, type: type)
-		self.navigationController = navigationController
+	convenience init(credential: WebDAVCredential, type: WebDAVType, navigationController: UINavigationController) {
+		self.init(viewModel: WebDAVAuthenticationViewModel(credential: credential, type: type), navigationController: navigationController)
 	}
 
-	init(repairingAccountWithUID accountUID: String, type: WebDAVType, navigationController: UINavigationController) {
-		self.viewModel = WebDAVAuthenticationViewModel(repairingAccountWithUID: accountUID, type: type)
+	convenience init(repairingAccountWithUID accountUID: String, type: WebDAVType, navigationController: UINavigationController) {
+		self.init(viewModel: WebDAVAuthenticationViewModel(repairingAccountWithUID: accountUID, type: type), navigationController: navigationController)
+	}
+
+	private init(viewModel: WebDAVAuthenticationViewModel, navigationController: UINavigationController) {
+		self.viewModel = viewModel
 		self.navigationController = navigationController
+		super.init()
+		navigationController.presentationController?.delegate = self
 	}
 
 	func start() {
@@ -43,6 +48,12 @@ class WebDAVCredentialCoordinator: Coordinator, WebDAVAuthenticating {
 
 	private func close() {
 		navigationController.dismiss(animated: true)
+		parentCoordinator?.childDidFinish(self)
+	}
+
+	// MARK: - UIAdaptivePresentationControllerDelegate
+
+	func presentationControllerDidDismiss(_: UIPresentationController) {
 		parentCoordinator?.childDidFinish(self)
 	}
 }

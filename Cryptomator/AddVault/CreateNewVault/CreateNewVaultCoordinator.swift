@@ -178,7 +178,7 @@ private class AuthenticatedCreateNewVaultCoordinator: FolderChoosing, VaultCreat
 	}
 }
 
-class AuthenticatedFolderCreationCoordinator: FolderCreating, ChildCoordinator {
+class AuthenticatedFolderCreationCoordinator: NSObject, FolderCreating, ChildCoordinator, UIAdaptivePresentationControllerDelegate {
 	weak var parentCoordinator: Coordinator?
 	weak var delegate: ChooseFolderViewModelProtocol?
 	var childCoordinators = [Coordinator]()
@@ -190,6 +190,8 @@ class AuthenticatedFolderCreationCoordinator: FolderCreating, ChildCoordinator {
 		self.navigationController = navigationController
 		self.provider = provider
 		self.parentPath = parentPath
+		super.init()
+		navigationController.presentationController?.delegate = self
 	}
 
 	func start() {
@@ -210,6 +212,12 @@ class AuthenticatedFolderCreationCoordinator: FolderCreating, ChildCoordinator {
 
 	func stop() {
 		navigationController.dismiss(animated: true)
+		parentCoordinator?.childDidFinish(self)
+	}
+
+	// MARK: - UIAdaptivePresentationControllerDelegate
+
+	func presentationControllerDidDismiss(_: UIPresentationController) {
 		parentCoordinator?.childDidFinish(self)
 	}
 }

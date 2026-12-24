@@ -594,6 +594,22 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		XCTAssert(editViewModel.showsEndpointFields)
 	}
 
+	func testSwipingAwayCredentialSheetReleasesIt() throws {
+		let parentCoordinator = SettingsCoordinator(navigationController: UINavigationController())
+		for child in [
+			S3CredentialCoordinator(repairingAccountWithUID: "repaired-account", displayName: existingDisplayName, type: .hetzner, navigationController: UINavigationController()),
+			S3CredentialCoordinator(credential: .stub, displayName: existingDisplayName, type: .hetzner, navigationController: UINavigationController())
+		] {
+			child.parentCoordinator = parentCoordinator
+			parentCoordinator.childCoordinators = [child]
+			child.start()
+
+			try swipeAway(child.navigationController)
+
+			XCTAssert(parentCoordinator.childCoordinators.isEmpty)
+		}
+	}
+
 	private func makeRepairViewModel(type: S3Type, vaultManager: VaultManager) -> S3AuthenticationViewModel {
 		S3AuthenticationViewModel(repairingAccountWithUID: "repaired-account", type: type, displayName: existingDisplayName, verifier: credentialVerifierMock, credentialManager: credentialManagerMock, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManager)
 	}

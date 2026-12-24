@@ -33,6 +33,25 @@ class CloudAuthenticatorTests: XCTestCase {
 		authenticator = CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock)
 	}
 
+	func testSwipingAwayLoginSheetCancelsLogin() async throws {
+		let viewController = UIViewController()
+		let window = try showInWindow(viewController)
+		defer {
+			window.isHidden = true
+		}
+		for cloudProviderType in [CloudProviderType.s3(type: .custom), .webDAV(type: .custom), .microsoftGraph(type: .sharePoint)] {
+			let login = Task { try await authenticator.authenticate(cloudProviderType, from: viewController) }
+			try await waitForPresentedViewController(of: viewController)
+
+			try swipeAway(XCTUnwrap(viewController.presentedViewController))
+
+			await XCTAssertThrowsAsyncError(try await login.value) { error in
+				XCTAssertEqual(.userCancelled, (error as? CocoaError)?.code, "\(cloudProviderType)")
+			}
+			try await waitUntil { viewController.presentedViewController == nil }
+		}
+	}
+
 	func testDeauthenticateRemovesVaultsOfAccountBeforeAccount() async throws {
 		var removedUIDs = [String]()
 		vaultManagerMock.removeVaultsWithUIDsClosure = { vaultUIDs in

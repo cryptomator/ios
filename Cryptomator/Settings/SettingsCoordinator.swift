@@ -13,13 +13,15 @@ import Foundation
 import StoreKit
 import UIKit
 
-class SettingsCoordinator: Coordinator {
+class SettingsCoordinator: NSObject, Coordinator, UIAdaptivePresentationControllerDelegate {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
 	weak var parentCoordinator: MainCoordinator?
 
 	init(navigationController: UINavigationController) {
 		self.navigationController = navigationController
+		super.init()
+		navigationController.presentationController?.delegate = self
 	}
 
 	func start() {
@@ -134,6 +136,12 @@ class SettingsCoordinator: Coordinator {
 
 	@objc func close() {
 		navigationController.dismiss(animated: true)
+		parentCoordinator?.childDidFinish(self)
+	}
+
+	// MARK: - UIAdaptivePresentationControllerDelegate
+
+	func presentationControllerDidDismiss(_: UIPresentationController) {
 		parentCoordinator?.childDidFinish(self)
 	}
 }

@@ -11,7 +11,7 @@ import Dependencies
 import Foundation
 import UIKit
 
-class AddVaultCoordinator: Coordinator {
+class AddVaultCoordinator: NSObject, Coordinator, UIAdaptivePresentationControllerDelegate {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
@@ -19,6 +19,8 @@ class AddVaultCoordinator: Coordinator {
 
 	init(navigationController: UINavigationController) {
 		self.navigationController = navigationController
+		super.init()
+		navigationController.presentationController?.delegate = self
 	}
 
 	func start() {
@@ -79,6 +81,12 @@ class AddVaultCoordinator: Coordinator {
 
 	private func isAllowedToCreateNewVault() -> Bool {
 		fullVersionChecker.isFullVersion
+	}
+
+	// MARK: - UIAdaptivePresentationControllerDelegate
+
+	func presentationControllerDidDismiss(_: UIPresentationController) {
+		parentCoordinator?.childDidFinish(self)
 	}
 }
 

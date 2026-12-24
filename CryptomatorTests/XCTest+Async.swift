@@ -54,4 +54,15 @@ extension XCTestCase {
 		window.layoutIfNeeded()
 		return window
 	}
+
+	func waitForPresentedViewController(of viewController: UIViewController) async throws {
+		try await waitUntil { viewController.presentedViewController?.viewIfLoaded?.window != nil && viewController.transitionCoordinator == nil }
+	}
+
+	/// UIKit doesn't tell the delegate about a dismissal from code, so this calls it directly.
+	func swipeAway(_ sheet: UIViewController) throws {
+		let presentationController = try XCTUnwrap(sheet.presentationController)
+		sheet.presentingViewController?.dismiss(animated: false)
+		try XCTUnwrap(presentationController.delegate).presentationControllerDidDismiss?(presentationController)
+	}
 }

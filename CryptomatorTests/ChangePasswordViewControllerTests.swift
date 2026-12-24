@@ -204,7 +204,7 @@ class ChangePasswordViewControllerTests: XCTestCase {
 		let pendingChange = OneShotSignal<Void>()
 		viewModel.changePasswordClosure = { try await pendingChange.value }
 		try await changePassword()
-		try await waitUntil { viewController.presentedViewController?.view.window != nil && viewController.transitionCoordinator == nil }
+		try await waitForPresentedViewController(of: viewController)
 
 		splitViewController.traitOverrides.horizontalSizeClass = .compact
 		try await waitUntil { viewController.view.window == nil }

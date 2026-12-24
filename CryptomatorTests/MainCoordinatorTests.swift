@@ -59,9 +59,9 @@ class MainCoordinatorTests: XCTestCase {
 	func testShowingOtherVaultEmptiesNewPassword() async throws {
 		let details = try await showDetails(of: vault)
 		details.changeVaultPassword()
-		try await waitForTransition(of: details)
+		try await waitForTransition(of: details.navigationController)
 		details.verifiedCurrentPassword("PW")
-		try await waitForTransition(of: details)
+		try await waitForTransition(of: details.navigationController)
 		let newPassword = try XCTUnwrap(details.navigationController.topViewController as? ChangePasswordViewController)
 		let textField = try XCTUnwrap(newPassword.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? TextFieldCell).textField
 		textField.insertText("NewPassword")
@@ -79,7 +79,7 @@ class MainCoordinatorTests: XCTestCase {
 		for prepareRemoval in [{}, { self.coordinator.removedVault(self.otherVault) }, { self.collapse() }, moveVaultInList] {
 			let details = try await showDetails(of: vault)
 			details.resetPassword()
-			try await waitForTransition(of: details)
+			try await waitForTransition(of: details.navigationController)
 			prepareRemoval()
 
 			coordinator.removedVault(vault)
@@ -104,12 +104,30 @@ class MainCoordinatorTests: XCTestCase {
 	func testRemovingOtherVaultKeepsShownScreen() async throws {
 		let details = try await showDetails(of: vault)
 		details.resetPassword()
-		try await waitForTransition(of: details)
+		try await waitForTransition(of: details.navigationController)
 
 		coordinator.removedVault(otherVault)
 
 		XCTAssertIdentical(details.navigationController, coordinator.rootViewController.viewControllers.last)
 		XCTAssert(details.navigationController.topViewController is RecoveryKeyEntryViewController)
+	}
+
+	func testSwipingAwaySheetReleasesIt() async throws {
+		for showSheet in [coordinator.addVault, coordinator.showSettings] {
+			withDependencies {
+				$0.cacheController = CacheControllerMock()
+			} operation: {
+				showSheet()
+			}
+			weak let sheetCoordinator = coordinator.childCoordinators.last
+			weak let sheet = sheetCoordinator?.navigationController
+			try await waitForTransition(of: XCTUnwrap(sheet))
+
+			try swipeAway(XCTUnwrap(sheet))
+
+			XCTAssert(coordinator.childCoordinators.isEmpty)
+			try await waitUntil { sheetCoordinator == nil && sheet == nil }
+		}
 	}
 
 	private func moveVaultInList() {
@@ -132,11 +150,11 @@ class MainCoordinatorTests: XCTestCase {
 			coordinator.showVaultDetail(for: vault)
 		}
 		let details = try XCTUnwrap(coordinator.childCoordinators.last as? VaultDetailCoordinator)
-		try await waitForTransition(of: details)
+		try await waitForTransition(of: details.navigationController)
 		return details
 	}
 
-	private func waitForTransition(of details: VaultDetailCoordinator) async throws {
-		try await waitUntil { details.navigationController.topViewController?.viewIfLoaded?.window != nil && details.navigationController.transitionCoordinator == nil }
+	private func waitForTransition(of navigationController: UINavigationController) async throws {
+		try await waitUntil { navigationController.topViewController?.viewIfLoaded?.window != nil && navigationController.transitionCoordinator == nil }
 	}
 }

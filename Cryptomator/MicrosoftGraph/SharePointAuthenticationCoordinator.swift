@@ -12,7 +12,7 @@ import CryptomatorCommonCore
 import GRDB
 import UIKit
 
-class SharePointAuthenticationCoordinator: Coordinator, SharePointAuthenticating {
+class SharePointAuthenticationCoordinator: NSObject, Coordinator, SharePointAuthenticating, UIAdaptivePresentationControllerDelegate {
 	let pendingAuthentication = OneShotSignal<SharePointCredential>()
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
@@ -20,6 +20,8 @@ class SharePointAuthenticationCoordinator: Coordinator, SharePointAuthenticating
 
 	init(navigationController: UINavigationController) {
 		self.navigationController = navigationController
+		super.init()
+		navigationController.presentationController?.delegate = self
 	}
 
 	func start() {
@@ -62,5 +64,12 @@ class SharePointAuthenticationCoordinator: Coordinator, SharePointAuthenticating
 	private func close() {
 		navigationController.dismiss(animated: true)
 		parentCoordinator?.childDidFinish(self)
+	}
+
+	// MARK: - UIAdaptivePresentationControllerDelegate
+
+	func presentationControllerDidDismiss(_: UIPresentationController) {
+		// User has canceled the authentication by closing the modal via swipe
+		pendingAuthentication.reject(CocoaError(.userCancelled))
 	}
 }
