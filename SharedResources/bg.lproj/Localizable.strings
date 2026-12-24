@@ -52,4 +52,5 @@
 "vaultDetail.button.changeVaultPassword" = "Промяна на парола";
 "vaultDetail.button.moveVault" = "Преместване";
 "vaultDetail.button.renameVault" = "Преименуване";
+"vaultDetail.button.resetPassword" = "Нулиране на паролата";
 "vaultDetail.button.showRecoveryKey" = "Показване на ключ за възстановяване";
