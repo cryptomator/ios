@@ -307,6 +307,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	 Locks the vault associated with the `domainIdentifier` by evicting the cached providers of its account and removing the adapter and, if present, the cached masterkey from the cache.
 	 Additionally the logged container changes are dropped and an update of the working set is triggered to invalidate the working set cache.
+	 The folders listed since the last lock are signaled too, because Files keeps showing the contents of an open folder until it lists the folder again.
 	 */
 	private func lockVault(with domainIdentifier: NSFileProviderDomainIdentifier) throws {
 		if let generation = adapterCache.getItem(identifier: domainIdentifier)?.moveLeftoverLockActivation?.generation {
@@ -315,9 +316,10 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		vaultManager.providerShouldUpdate(forVaultUID: domainIdentifier.rawValue)
 		adapterCache.removeItem(identifier: domainIdentifier)
 		let notificatorLookup = Result { try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: "")) }
-		// Before removing the cached masterkey, so that the logged changes and the item names in them go even when that removal throws. A failed lookup is thrown only after the removal, so that it never keeps the masterkey cached.
+		// Before removing the cached masterkey, so that the logged changes and the item names in them go, and the listed folders are signaled, even when that removal throws. A failed lookup is thrown only after the removal, so that it never keeps the masterkey cached.
 		if case let .success(notificator) = notificatorLookup {
 			notificator.expireContainerChanges()
+			notificator.relistTrackedContainers()
 		}
 		try masterkeyCacheManager.removeCachedMasterkey(forVaultUID: domainIdentifier.rawValue)
 		try notificatorLookup.get().refreshWorkingSet()

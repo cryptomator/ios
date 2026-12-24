@@ -108,6 +108,38 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 		expireContainerChangesClosure?()
 	}
 
+	// MARK: - trackListing
+
+	var trackListingOfCallsCount = 0
+	var trackListingOfCalled: Bool {
+		trackListingOfCallsCount > 0
+	}
+
+	var trackListingOfReceivedContainerIdentifier: NSFileProviderItemIdentifier?
+	var trackListingOfReceivedInvocations: [NSFileProviderItemIdentifier] = []
+	var trackListingOfClosure: ((NSFileProviderItemIdentifier) -> Void)?
+
+	func trackListing(of containerIdentifier: NSFileProviderItemIdentifier) {
+		trackListingOfCallsCount += 1
+		trackListingOfReceivedContainerIdentifier = containerIdentifier
+		trackListingOfReceivedInvocations.append(containerIdentifier)
+		trackListingOfClosure?(containerIdentifier)
+	}
+
+	// MARK: - relistTrackedContainers
+
+	var relistTrackedContainersCallsCount = 0
+	var relistTrackedContainersCalled: Bool {
+		relistTrackedContainersCallsCount > 0
+	}
+
+	var relistTrackedContainersClosure: (() -> Void)?
+
+	func relistTrackedContainers() {
+		relistTrackedContainersCallsCount += 1
+		relistTrackedContainersClosure?()
+	}
+
 	// MARK: - signalUpdate
 
 	var signalUpdateForCallsCount = 0

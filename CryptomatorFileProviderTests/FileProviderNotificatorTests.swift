@@ -258,6 +258,24 @@ class FileProviderNotificatorTests: XCTestCase {
 		XCTAssertEqual([identifier(2), .rootContainer], enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier))
 	}
 
+	func testRelistingTrackedContainersWakesEachOnlyOnce() {
+		let expectation = XCTestExpectation()
+		enumerationSignalingMock.signalEnumeratorForCompletionHandlerClosure = { containerItemIdentifier, _ in
+			if containerItemIdentifier == .workingSet {
+				expectation.fulfill()
+			}
+		}
+		for container in [identifier(2), .rootContainer, identifier(2)] {
+			notificator.trackListing(of: container)
+		}
+		notificator.relistTrackedContainers()
+		notificator.relistTrackedContainers()
+		notificator.refreshWorkingSet()
+		wait(for: [expectation], timeout: 5.0)
+		let signaledContainers = enumerationSignalingMock.signalEnumeratorForCompletionHandlerReceivedInvocations.map(\.containerItemIdentifier)
+		XCTAssertEqual([identifier(2), .rootContainer, .workingSet].sorted(), signaledContainers.sorted())
+	}
+
 	func testUpdateAlsoNotifyingWakesTheExtraContainers() {
 		let expectation = XCTestExpectation()
 		expectation.expectedFulfillmentCount = 3

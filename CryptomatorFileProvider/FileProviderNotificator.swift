@@ -18,6 +18,8 @@ public protocol FileProviderNotificatorType: FileProviderItemUpdateDelegate {
 	func popUpdateWorkingSetItems() -> [NSFileProviderItem]
 	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges
 	func expireContainerChanges()
+	func trackListing(of containerIdentifier: NSFileProviderItemIdentifier)
+	func relistTrackedContainers()
 }
 
 public enum ContainerChanges {
@@ -35,6 +37,7 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	/// Every entry with a generation above it is still in `changeLog`, unless `forgetItems(withIdentifiers:)` removed it.
 	private var floor: UInt64 = 0
 	private var changeLog = [ChangeLogEntry]()
+	private var trackedContainerIdentifiers = Set<NSFileProviderItemIdentifier>()
 
 	/**
 	 The current sync anchor of the working set. Folders and file subscriptions use `currentContainerSyncAnchor` instead.
@@ -143,6 +146,25 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 			floor = 0
 			changeLog.removeAll()
 		}
+	}
+
+	public func trackListing(of containerIdentifier: NSFileProviderItemIdentifier) {
+		queue.sync(flags: .barrier) {
+			_ = trackedContainerIdentifiers.insert(containerIdentifier)
+		}
+	}
+
+	/// Call it after `expireContainerChanges()`, whose expired anchors make Files list the signaled containers again. It forgets them, because Files answers a signal with a change enumeration, which locks a vault again whose keep-unlocked time has run out. Signaling the same containers at each lock would therefore never end.
+	public func relistTrackedContainers() {
+		let containerIdentifiers = queue.sync(flags: .barrier) {
+			let containerIdentifiers = Array(trackedContainerIdentifiers)
+			trackedContainerIdentifiers.removeAll()
+			return containerIdentifiers
+		}
+		guard !containerIdentifiers.isEmpty else {
+			return
+		}
+		signalEnumerator(for: containerIdentifiers)
 	}
 
 	/// Must run on `queue`.

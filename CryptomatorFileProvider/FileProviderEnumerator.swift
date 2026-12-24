@@ -81,6 +81,9 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 				self.handleEnumerateItemsError(error, for: observer)
 				return
 			}
+			if self.enumeratedItemIdentifier != .workingSet {
+				self.notificator.trackListing(of: self.enumeratedItemIdentifier)
+			}
 			Task { @MainActor in
 				do {
 					let itemList = try await adapter.enumerateItems(for: self.enumeratedItemIdentifier, withPageToken: pageToken)

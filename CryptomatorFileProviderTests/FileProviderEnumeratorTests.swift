@@ -86,6 +86,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		assertWaitForSemaphoreCalled()
 		assertEnumerateItemObserverSucceeded(itemList: itemList)
 		assertEnumerateItemsCalled(for: .rootContainer, pageToken: nil)
+		XCTAssertEqual([.rootContainer], notificatorMock.trackListingOfReceivedInvocations)
 	}
 
 	func testEnumerateItemsFromScratchWithNextPageToken() async {
@@ -153,6 +154,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		await fulfillment(of: [expectation], timeout: 5.0)
 		assertWaitForSemaphoreCalled()
 		assertErrorWrapped(.defaultLock)
+		XCTAssertFalse(notificatorMock.trackListingOfCalled)
 	}
 
 	func testEnumerateItemsRefusedByCloudIsWrappedForUnauthorizedScreen() async throws {
