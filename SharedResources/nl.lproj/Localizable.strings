@@ -116,12 +116,14 @@
 "fileProvider.error.defaultLock.title" = "Ontgrendeling vereist";
 "fileProvider.error.defaultLock.message" = "Om toegang te krijgen tot de inhoud van je kluis, moet deze worden ontgrendeld.";
 "fileProvider.error.credentialMissing.text" = "De inloggegevens voor het account van je kluis \"%@\" ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Account bewerken\".";
+"fileProvider.error.operationRunning.text" = "Je kluis \"%@\" wordt verplaatst of gewijzigd en kan pas worden ontgrendeld als dat is gebeurd. Als Cryptomator in de tussentijd gesloten is, open deze dan een keer.";
 "fileProvider.error.unauthorized.signIn.text" = "Toegang tot je kluis \"%@\" werd geweigerd. Open Cryptomator, selecteer de kluis en tik op \"Opnieuw inloggen\" of \"Account bewerken\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator verloor de toegang tot de map van kluis \"%@\", bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 "fileProvider.error.vaultFolderNotFound.text" = "De map van je kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 "fileProvider.error.hubVaultFolderNotFound.text" = "De map van je Hub kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de kluis lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
 "fileProvider.error.moveIntoOwnSubfolder" = "Een map kan niet naar zichzelf of naar een van zijn submappen worden verplaatst.";
 "fileProvider.error.unlockButton" = "Ontgrendel";
+"fileProvider.error.unsyncedEdits" = "Dit bestand heeft wijzigingen die nog niet zijn geüpload, dus het blijft op dit apparaat.";
 "fileProvider.error.vaultDatabase" = "De gegevens van deze kluis op dit apparaat konden niet worden geopend. Probeer het opnieuw.";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
@@ -188,6 +190,8 @@
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator verloor de toegang tot de map van kluis, bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 
+"maintenanceModeError.operationRunning" = "Kluis wordt gewijzigd";
+"maintenanceModeError.operationRunning.reason" = "Deze kluis wordt verplaatst of gewijzigd. Hij kan opnieuw worden ontgrendeld wanneer dat gedaan is.";
 "maintenanceModeError.runningCloudTask" = "De bewerking kan niet worden uitgevoerd omdat andere achtergrondbewerkingen voor deze kluis eerst moeten worden afgerond. Probeer het later opnieuw.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "De benodigde machtigingen voor toegang tot de bronnen konden niet worden verkregen. Probeer een ander account.";
