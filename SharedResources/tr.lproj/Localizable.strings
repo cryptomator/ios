@@ -151,7 +151,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Kasa Klasörünü Seç";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Seçilen klasör bir kasa değil. Lütfen farklı bir klasörle tekrar deneyin.";
 "localFileSystemAuthentication.info.footer" = "Silik görünen dosya sağlayıcıları \"klasör seçmeyi\" desteklemez. Bu, Cryptomator'ın bir sınırlaması değildir.";
-
 "maintenanceModeError.runningCloudTask" = "Bu kasa için diğer arka plan işlemlerinin önce tamamlanması gerektiğinden işlem gerçekleştirilemez. Lütfen daha sonra tekrar deneyiniz.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Kaynağa erişim için gerekli izinleri alamadı. Lütfen farklı bir hesap ile deneyin.";
