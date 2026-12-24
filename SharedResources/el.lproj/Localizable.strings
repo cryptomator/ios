@@ -145,7 +145,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Επιλογή Φακέλου Κρύπτης";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Ο επιλεγμένος φάκελος δεν είναι κρύπτη. Παρακαλώ προσπαθήστε ξανά με διαφορετικό φάκελο.";
 "localFileSystemAuthentication.info.footer" = "Οι πάροχοι αρχείων που είναι γκριζαρισμένοι δεν υποστηρίζουν \"επιλογή φακέλων\". Αυτό δεν είναι περιορισμός του Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Η λειτουργία δεν μπορεί να εκτελεστεί επειδή άλλες λειτουργίες στο παρασκήνιο αυτής της κρύπτης πρέπει να τελειώσουν πρώτα. Παρακαλώ δοκιμάστε ξανά αργότερα.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Τα απαραίτητα δικαιώματα πρόσβασης στους πόρους δεν μπόρεσαν να αποκτηθούν. Παρακαλώ δοκιμάστε να χρησιμοποιήσετε διαφορετικό λογαριασμό.";
