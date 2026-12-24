@@ -209,6 +209,7 @@
 "vaultDetail.button.moveVault" = "ਭੇਜੋ";
 "vaultDetail.button.removeVault" = "ਵਾਲਟ ਸੂਚੀ ਵਿੱਚੋਂ ਹਟਾਓ";
 "vaultDetail.button.renameVault" = "ਨਾਂ ਬਦਲੋ";
+"vaultDetail.button.resetPassword" = "ਪਾਸਵਰਡ ਰੀਸੈੱਟ ਕਰੋ";
 "vaultDetail.button.shareVault" = "ਵਾਲਟ ਨੂੰ ਸਾਂਝਾ ਕਰੋ";
 "vaultDetail.button.showRecoveryKey" = "ਰਿਕਵਰੀ ਕੁੰਜੀ ਨੂੰ ਵੇਖਾਓ";
 "vaultDetail.info.footer.accountInfo" = "%@ ਰਾਹੀਂ %@ ਵਜੋਂ ਲਾਗਇਨ ਕੀਤਾ।";
