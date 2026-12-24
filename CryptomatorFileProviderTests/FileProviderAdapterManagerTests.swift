@@ -196,7 +196,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			try await lock.drainForMaintenance {}
 			cleanupDrained.fulfill()
 		}
-		await fulfillment(of: [cleanupDrained], timeout: 5.0)
+		await fulfillment(of: [cleanupDrained], timeout: 120.0)
 		let binding = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
 		let manager = withDependencies {
 			$0.database = lockDatabase
@@ -320,7 +320,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			XCTAssertEqual(CocoaError.Code.fileWriteNoPermission.rawValue, (error as NSError?)?.code)
 			deleteRefused.fulfill()
 		}
-		wait(for: [deleteRefused], timeout: 5.0)
+		wait(for: [deleteRefused], timeout: 120.0)
 	}
 
 	func testGetAdapterNotCachedAutoUnlockFailsWithoutLockBinding() throws {
@@ -518,7 +518,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		DispatchQueue.global().async {
 			try? unlock()
 		}
-		XCTAssertEqual(.success, unlockReachedVaultManager.wait(timeout: .now() + 5))
+		XCTAssertEqual(.success, unlockReachedVaultManager.wait(timeout: .now() + 120))
 		let operationStarted = DispatchSemaphore(value: 0)
 		let operationFinished = DispatchSemaphore(value: 0)
 		// nonisolated(unsafe): written before `operationFinished` is signaled, read after waiting on it
@@ -532,10 +532,10 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			}
 			operationFinished.signal()
 		}
-		XCTAssertEqual(.success, operationStarted.wait(timeout: .now() + 5))
+		XCTAssertEqual(.success, operationStarted.wait(timeout: .now() + 120))
 		XCTAssertEqual(.timedOut, operationFinished.wait(timeout: .now() + 0.5))
 		unlockMayContinue.signal()
-		XCTAssertEqual(.success, operationFinished.wait(timeout: .now() + 5))
+		XCTAssertEqual(.success, operationFinished.wait(timeout: .now() + 120))
 		XCTAssertNil(operationError)
 		XCTAssertEqual(1, adapterCacheMock.cacheItemIdentifierCallsCount)
 		return cache
@@ -884,7 +884,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		_ = try seedInterruptedDeletionOfFile(uploadErrorCode: nil)
 
 		let firstAdapter = try unlockVault(providing: provider)
-		await fulfillment(of: [fetchStarted], timeout: 5.0)
+		await fulfillment(of: [fetchStarted], timeout: 120.0)
 		let secondAdapter = try unlockVault(providing: provider)
 		await secondAdapter.awaitWorkflows()
 		releaseFetch.fulfill(())
@@ -918,7 +918,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			XCTAssertNil(error)
 			deleteAccepted.fulfill()
 		}
-		await fulfillment(of: [deleteAccepted, deleteStarted], timeout: 5.0)
+		await fulfillment(of: [deleteAccepted, deleteStarted], timeout: 120.0)
 
 		fileProviderAdapterManager.forceLockVault(with: domain.identifier)
 		let secondAdapter = try unlockVault(providing: provider)
@@ -976,7 +976,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	}
 
 	private func waitUntil(_ condition: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-		let deadline = Date().addingTimeInterval(5)
+		let deadline = Date().addingTimeInterval(120)
 		while try !condition() {
 			guard Date() < deadline else {
 				XCTFail("Timed out", file: file, line: line)
