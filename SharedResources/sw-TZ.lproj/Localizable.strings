@@ -131,7 +131,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Teua Kabrasha la Kuba";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Kabrasha lililoteuliwa sio kuba. Tafadhali jaribu tena na kabrasha tofauti.";
 "localFileSystemAuthentication.info.footer" = "Watoa huduma wa faili ambao ni kijivu nje hawaungi mkono \"kuokota folda\" Hii sio kikomo cha Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Uendeshaji hauwezi kufanywa kwa sababu shughuli zingine za mandharinyuma za kuba hii zinapaswa kumaliza kwanza. Tafadhali jaribu tena baadaye.";
 
 "nameValidation.error.endsWithPeriod" = "Huwezi kutumia jina ambalo linaisha kwa kipindi. Tafadhali chagua jina jingine.";
