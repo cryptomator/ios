@@ -193,7 +193,6 @@
 "localFileSystemAuthentication.info.footer" = "Провайдеры файлов, выделенные серым цветом, не поддерживают \"выбор папок\". Это ограничение не связано с Cryptomator.";
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator потерял доступ к папке хранилища, например, это возможно после настройки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
-
 "maintenanceModeError.runningCloudTask" = "Операция не может быть выполнена, так как для этого хранилища необходимо завершить другие фоновые операции. Повторите попытку позже.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Не удалось получить разрешения на доступ к ресурсам. Попробуйте использовать другую учётную запись.";
