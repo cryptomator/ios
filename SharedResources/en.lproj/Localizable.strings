@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
 "fileProvider.error.credentialMissing.text" = "The credentials for the account of your vault \"%@\" are missing on this device, for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Edit Account\".";
+"fileProvider.error.operationRunning.text" = "Your vault \"%@\" is being moved or changed and can't be unlocked until that's done. If Cryptomator was closed in the meantime, open it once.";
 "fileProvider.error.unauthorized.signIn.text" = "Access to your vault \"%@\" was denied. Open Cryptomator, select the vault, and tap \"Sign In Again\" or \"Edit Account\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator lost access to the folder of your vault \"%@\", for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
 "fileProvider.error.vaultFolderNotFound.text" = "The folder of your vault \"%@\" could not be found. It may have been moved or renamed. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
@@ -128,6 +129,7 @@
 "fileProvider.error.moveLeftoverLock" = "\"%@\" can't be deleted, because an earlier move in this vault may have left files behind in the cloud. Deleting folders could erase the moved folder's files. Open the vault in Cryptomator to see what to do.";
 "fileProvider.error.moveLeftoverLock.move" = "\"%@\" can't be renamed or moved, because an earlier move in this vault may have left files behind in the cloud. Changing folders could erase the moved folder's files. Open the vault in Cryptomator to see what to do.";
 "fileProvider.error.unlockButton" = "Unlock";
+"fileProvider.error.unsyncedEdits" = "This file has changes that aren't uploaded yet, so it stays on this device.";
 "fileProvider.error.vaultDatabase" = "This vault's data on this device couldn't be opened. Please try again.";
 "fileProvider.clearFileFromCache.title" = "Clear File from Cache";
 "fileProvider.clearFileFromCache.message" = "This only removes the local file from your device and does not delete the file in the cloud.";
@@ -194,6 +196,8 @@
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator lost access to the vault folder, for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
 
+"maintenanceModeError.operationRunning" = "Vault Is Being Changed";
+"maintenanceModeError.operationRunning.reason" = "This vault is being moved or changed. It can be unlocked again when that's done.";
 "maintenanceModeError.runningCloudTask" = "Operation cannot be performed because other background operations for this vault have to finish first. Please try again later.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "The necessary permissions to access the resources couldn't be obtained. Please try using a different account.";

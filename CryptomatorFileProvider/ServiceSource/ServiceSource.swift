@@ -34,12 +34,18 @@ public class ServiceSource: NSObject, NSFileProviderServiceSource, NSXPCListener
 	public func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
 		newConnection.exportedInterface = exportedInterface
 		newConnection.exportedObject = self
-		newConnection.resume()
 		weak var weakConnection = newConnection
 		newConnection.interruptionHandler = {
-			#warning("TODO: investigate if we should set the invalidationHandler for the newConnection")
 			weakConnection?.invalidate()
 		}
+		let connectionID = ObjectIdentifier(newConnection)
+		newConnection.invalidationHandler = {
+			self.connectionDidInvalidate(connectionID)
+		}
+		newConnection.resume()
 		return true
 	}
+
+	/// Called once a client closed its connection or is gone. The identifier is the one of the `NSXPCConnection.current()` that the client's calls saw.
+	func connectionDidInvalidate(_ connectionID: ObjectIdentifier) {}
 }

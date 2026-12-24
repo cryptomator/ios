@@ -38,16 +38,16 @@ class MaintenanceManagerTests: XCTestCase {
 		XCTAssertFalse(try manager.isMaintenanceModeEnabled())
 		try manager.enableMaintenanceMode()
 		XCTAssert(try manager.isMaintenanceModeEnabled())
-		try manager.disableMaintenanceMode()
+		try manager.disableMaintenanceMode(operationID: "Test")
 		XCTAssertFalse(try manager.isMaintenanceModeEnabled())
 	}
 
 	func testPreventEnablingMaintenanceModeTwice() throws {
 		try manager.enableMaintenanceMode()
 
-		XCTAssertThrowsError(try manager.enableMaintenanceMode()) { error in
-			XCTAssertEqual(.runningCloudTask, error as? MaintenanceModeError)
-		}
+		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "B") { XCTFail("Locked the vault during another operation") })
+
+		try assertState(isEnabled: true, operationID: "Test")
 	}
 
 	func testDatabaseErrorIsReportedAsVaultDatabaseError() throws {
@@ -57,6 +57,86 @@ class MaintenanceManagerTests: XCTestCase {
 
 		XCTAssertThrowsError(try manager.enableMaintenanceMode()) { error in
 			XCTAssert((error as? VaultDatabaseError)?.underlyingError is DatabaseError, "\(error)")
+		}
+	}
+
+	// MARK: - Operation IDs
+
+	func testOnlyTheMatchingIDDisablesMaintenanceMode() throws {
+		try manager.enableMaintenanceMode(operationID: "A") {}
+
+		try manager.disableMaintenanceMode(operationID: "B")
+		try manager.disableMaintenanceMode(operationID: nil)
+		try assertState(isEnabled: true, operationID: "A")
+
+		try manager.disableMaintenanceMode(operationID: "A")
+		try assertState(isEnabled: false, operationID: nil)
+	}
+
+	/// An earlier app version can leave the maintenance mode enabled before the update adds the column.
+	func testMissingIDDisablesOnlyMaintenanceModeFromAnEarlierVersion() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v6")
+		try database.write { db in
+			try db.execute(sql: "INSERT INTO maintenanceMode (id, flag) VALUES (1, 1)")
+		}
+		try DatabaseHelper.migrate(database)
+		manager = MaintenanceDBManager(database: database)
+		try assertState(isEnabled: true, operationID: nil)
+
+		try manager.disableMaintenanceMode(operationID: "A")
+		try assertState(isEnabled: true, operationID: nil)
+
+		try manager.disableMaintenanceMode(operationID: nil)
+		try assertState(isEnabled: false, operationID: nil)
+	}
+
+	func testFailedLockLeavesMaintenanceModeDisabled() throws {
+		XCTAssertThrowsError(try manager.enableMaintenanceMode(operationID: "A") { throw CocoaError(.featureUnsupported) }) { error in
+			XCTAssertEqual(.featureUnsupported, (error as? CocoaError)?.code)
+		}
+		try assertState(isEnabled: false, operationID: nil)
+	}
+
+	private func assertState(isEnabled: Bool, operationID: String?, file: StaticString = #filePath, line: UInt = #line) throws {
+		let state = try manager.maintenanceState()
+		XCTAssertEqual(isEnabled, state.isEnabled, file: file, line: line)
+		XCTAssertEqual(operationID, state.operationID, file: file, line: line)
+	}
+
+	// MARK: - performWhileNoTaskRuns
+
+	func testPerformWhileNoTaskRunsStoresNothing() throws {
+		var runCount = 0
+		try manager.performWhileNoTaskRuns { runCount += 1 }
+		XCTAssertEqual(1, runCount)
+		XCTAssertEqual(0, try countEntries())
+
+		XCTAssertThrowsError(try manager.performWhileNoTaskRuns { throw CocoaError(.featureUnsupported) }) { error in
+			XCTAssertEqual(.featureUnsupported, (error as? CocoaError)?.code)
+		}
+		XCTAssertEqual(0, try countEntries())
+	}
+
+	func testPerformWhileNoTaskRunsIsRefusedWhileATaskRuns() throws {
+		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
+
+		checkThrowsRunningTaskError(try manager.performWhileNoTaskRuns { XCTFail("Ran while a task runs") })
+	}
+
+	func testPerformWhileNoTaskRunsLeavesTheMaintenanceModeOfAnOperation() throws {
+		try manager.enableMaintenanceMode(operationID: "A") {}
+
+		checkThrowsRunningTaskError(try manager.performWhileNoTaskRuns { XCTFail("Ran during an operation") })
+
+		try assertState(isEnabled: true, operationID: "A")
+	}
+
+	private func countEntries() throws -> Int {
+		return try inMemoryDB.read { db in
+			try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM maintenanceMode") ?? 0
 		}
 	}
 
@@ -114,6 +194,14 @@ class MaintenanceManagerTests: XCTestCase {
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
 		try assertOnlyFalseAllowedForInsertOrUpdate()
+	}
+
+	func testEnablingWhileATaskRunsLeavesTheVaultUnlocked() throws {
+		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
+
+		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "A") { XCTFail("Locked the vault while a task runs") })
 	}
 
 	func testAllowMaintenanceModeForFailedUploadTask() throws {
@@ -175,10 +263,16 @@ class MaintenanceManagerTests: XCTestCase {
 		try checkThrowsRunningTaskError(manager.enableMaintenanceMode())
 
 		// Allow INSERT false
-		try manager.disableMaintenanceMode()
+		XCTAssertEqual(0, try countEntries())
+		try inMemoryDB.write { db in
+			try db.execute(sql: "INSERT INTO maintenanceMode (id, flag) VALUES (1, 0)")
+		}
 
 		// Allow UPDATE with false
-		try manager.disableMaintenanceMode()
+		try inMemoryDB.write { db in
+			try db.execute(sql: "UPDATE maintenanceMode SET flag = 0")
+			XCTAssertEqual(1, db.changesCount)
+		}
 
 		// Prevent UPDATE with true
 		try checkThrowsRunningTaskError(manager.enableMaintenanceMode())

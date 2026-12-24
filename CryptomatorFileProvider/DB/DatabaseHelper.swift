@@ -38,18 +38,34 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 	}
 
 	/**
-	 Two pools that migrate at the same time can both read a migration as missing before either applies it. The slower one then fails, e.g., with "duplicate column name" or because the migration is already recorded. The second run skips what the other pool applied.
+	 Two pools that migrate at the same time can both read a migration as missing before either applies it. The slower one then fails, e.g., with "duplicate column name" or because the migration is already recorded. The next run skips what the other pool applied, but can meet it again at every later migration.
 
-	 A locked database isn't tried again, because every try waits for the busy timeout.
+	 Runs again only if a migration was applied in the meantime. Any other failure would repeat itself or, on a locked database, make every run wait for the busy timeout.
 	 */
 	static func migrate(_ dbWriter: DatabaseWriter) throws {
 		let migrator = makeMigrator()
-		do {
-			try migrator.migrate(dbWriter)
-		} catch let error as DatabaseError where error.resultCode != .SQLITE_BUSY {
-			DDLogError("Migrating the vault database failed with error: \(error), trying once more")
-			try migrator.migrate(dbWriter)
+		var appliedMigrations = try dbWriter.read(migrator.appliedIdentifiers)
+		while true {
+			do {
+				return try migrator.migrate(dbWriter)
+			} catch let error as DatabaseError {
+				let error = removingRowValues(from: error)
+				let previouslyAppliedMigrations = appliedMigrations
+				appliedMigrations = try dbWriter.read(migrator.appliedIdentifiers)
+				guard appliedMigrations != previouslyAppliedMigrations else {
+					throw error
+				}
+				DDLogError("Migrating the vault database failed with error: \(error), trying again")
+			}
 		}
+	}
+
+	/// GRDB describes a row without its parent with all values, among them the cleartext name of an item, and the error gets logged.
+	private static func removingRowValues(from error: DatabaseError) -> DatabaseError {
+		guard error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY else {
+			return error
+		}
+		return DatabaseError(resultCode: error.extendedResultCode, message: "FOREIGN KEY constraint violation")
 	}
 
 	// swiftlint:disable:next function_body_length
@@ -259,6 +275,11 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				table.add(column: "attemptID", .blob)
 			}
 		}
+		migrator.registerMigration("v7") { db in
+			try db.alter(table: "maintenanceMode") { table in
+				table.add(column: "operationID", .text)
+			}
+		}
 		return migrator
 	}
 
@@ -300,6 +321,15 @@ public struct VaultDatabaseError: LocalizedError, CustomNSError {
 			return try body()
 		} catch {
 			DDLogError("Opening the vault database failed with error: \(error)")
+			throw VaultDatabaseError(underlyingError: error)
+		}
+	}
+
+	static func wrapDatabaseError<T>(during action: String, _ body: () throws -> T) throws -> T {
+		do {
+			return try body()
+		} catch let error as DatabaseError {
+			DDLogError("\(action) failed with error: \(error)")
 			throw VaultDatabaseError(underlyingError: error)
 		}
 	}

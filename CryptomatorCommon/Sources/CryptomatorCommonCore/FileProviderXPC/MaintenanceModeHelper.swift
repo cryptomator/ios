@@ -8,12 +8,12 @@
 
 import Foundation
 
-/**
- Helper which allows to perform exclusive operations by executing the operation only after the maintenance mode has been enabled and disables it again after finishing the operation.
- */
 @objc public protocol MaintenanceModeHelper {
-	func enableMaintenanceMode(reply: @escaping (NSError?) -> Void)
-	func disableMaintenanceMode(reply: @escaping (NSError?) -> Void)
+	/// Enables the maintenance mode for the operation and locks the vault. The service disables it again when the calling connection goes away.
+	func enableMaintenanceMode(operationID: String, reply: @escaping (NSError?) -> Void)
+	/// Does nothing unless the maintenance mode was enabled with the same ID. `nil` stands for one that an earlier app version enabled without an ID.
+	func disableMaintenanceMode(operationID: String?, reply: @escaping (NSError?) -> Void)
+	func getMaintenanceState(reply: @escaping (_ isEnabled: Bool, _ operationID: String?, _ error: NSError?) -> Void)
 }
 
 public extension NSFileProviderServiceName {
@@ -22,44 +22,5 @@ public extension NSFileProviderServiceName {
 
 public enum MaintenanceModeError: Error {
 	case runningCloudTask
-}
-
-extension MaintenanceModeHelper {
-	func enableMaintenanceMode() async throws {
-		return try await withCheckedThrowingContinuation({ (continuation: CheckedContinuation<Void, Error>) -> Void in
-			self.enableMaintenanceMode { error in
-				if let error = error {
-					continuation.resume(throwing: error)
-				} else {
-					continuation.resume()
-				}
-			}
-		})
-	}
-
-	func disableMaintenanceMode() async throws {
-		return try await withCheckedThrowingContinuation({ (continuation: CheckedContinuation<Void, Error>) -> Void in
-			self.disableMaintenanceMode { error in
-				if let error = error {
-					continuation.resume(throwing: error)
-				} else {
-					continuation.resume()
-				}
-			}
-		})
-	}
-}
-
-public extension MaintenanceModeHelper {
-	func executeExclusiveOperation(_ operation: @escaping @Sendable () async throws -> Void) async throws {
-		try await enableMaintenanceMode()
-		// using do catch for the operation execution as defer does not support async operations making unit tests more flaky
-		do {
-			try await operation()
-		} catch {
-			try? await disableMaintenanceMode()
-			throw error
-		}
-		try? await disableMaintenanceMode()
-	}
+	case operationRunning
 }

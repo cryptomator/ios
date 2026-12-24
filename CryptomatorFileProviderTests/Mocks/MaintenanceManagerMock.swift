@@ -6,63 +6,65 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
-import CryptomatorFileProvider
 import Foundation
+@testable import CryptomatorFileProvider
 
 /// @unchecked Sendable: test double, never touched concurrently
 final class MaintenanceManagerMock: MaintenanceManager, @unchecked Sendable {
 	// MARK: - enableMaintenanceMode
 
 	var enableMaintenanceModeThrowableError: Error?
-	var enableMaintenanceModeCallsCount = 0
-	var enableMaintenanceModeCalled: Bool {
-		enableMaintenanceModeCallsCount > 0
-	}
+	var enableMaintenanceModeReceivedOperationIDs = [String]()
 
-	var enableMaintenanceModeClosure: (() throws -> Void)?
-
-	func enableMaintenanceMode() throws {
+	func enableMaintenanceMode(operationID: String, locking: () throws -> Void) throws {
 		if let error = enableMaintenanceModeThrowableError {
 			throw error
 		}
-		enableMaintenanceModeCallsCount += 1
-		try enableMaintenanceModeClosure?()
+		enableMaintenanceModeReceivedOperationIDs.append(operationID)
+		try locking()
 	}
 
 	// MARK: - disableMaintenanceMode
 
 	var disableMaintenanceModeThrowableError: Error?
-	var disableMaintenanceModeCallsCount = 0
-	var disableMaintenanceModeCalled: Bool {
-		disableMaintenanceModeCallsCount > 0
-	}
+	var disableMaintenanceModeReceivedOperationIDs = [String?]()
 
-	var disableMaintenanceModeClosure: (() throws -> Void)?
-
-	func disableMaintenanceMode() throws {
+	func disableMaintenanceMode(operationID: String?) throws {
 		if let error = disableMaintenanceModeThrowableError {
 			throw error
 		}
-		disableMaintenanceModeCallsCount += 1
-		try disableMaintenanceModeClosure?()
+		disableMaintenanceModeReceivedOperationIDs.append(operationID)
 	}
 
-	// MARK: - isMaintenanceModeEnabled
+	// MARK: - performWhileNoTaskRuns
 
-	var isMaintenanceModeEnabledThrowableError: Error?
-	var isMaintenanceModeEnabledCallsCount = 0
-	var isMaintenanceModeEnabledCalled: Bool {
-		isMaintenanceModeEnabledCallsCount > 0
-	}
+	var performWhileNoTaskRunsThrowableError: Error?
+	var performWhileNoTaskRunsCallsCount = 0
 
-	var isMaintenanceModeEnabledReturnValue = false
-	var isMaintenanceModeEnabledClosure: (() throws -> Bool)?
-
-	func isMaintenanceModeEnabled() throws -> Bool {
-		if let error = isMaintenanceModeEnabledThrowableError {
+	func performWhileNoTaskRuns(_ body: () throws -> Void) throws {
+		if let error = performWhileNoTaskRunsThrowableError {
 			throw error
 		}
-		isMaintenanceModeEnabledCallsCount += 1
-		return try isMaintenanceModeEnabledClosure.map({ try $0() }) ?? isMaintenanceModeEnabledReturnValue
+		performWhileNoTaskRunsCallsCount += 1
+		try body()
+	}
+
+	// MARK: - maintenanceState
+
+	var maintenanceStateThrowableError: Error?
+	var maintenanceStateReturnValue: (isEnabled: Bool, operationID: String?) = (false, nil)
+
+	func maintenanceState() throws -> (isEnabled: Bool, operationID: String?) {
+		if let error = maintenanceStateThrowableError {
+			throw error
+		}
+		return maintenanceStateReturnValue
+	}
+}
+
+extension MaintenanceManager {
+	/// For tests that only need the vault to be in maintenance.
+	func enableMaintenanceMode() throws {
+		try enableMaintenanceMode(operationID: "Test") {}
 	}
 }

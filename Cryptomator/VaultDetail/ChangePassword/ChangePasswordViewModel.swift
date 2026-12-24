@@ -72,14 +72,8 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 	func changePassword() async throws {
 		try newPasswordForm.validate()
 		let newPassword = newPasswordForm.password
-		let xpc: XPC<MaintenanceModeHelper> = try await fileProviderConnector.getXPC(serviceName: .maintenanceModeHelper,
-		                                                                             domain: domain)
-		defer {
-			fileProviderConnector.invalidateXPC(xpc)
-		}
-		try await xpc.proxy.executeExclusiveOperation { @MainActor in
-			try await self.lockVault()
-			try await self.changePassphrase(newPassword: newPassword)
+		try await fileProviderConnector.performWithLockedVault(domain: domain) {
+			try await changePassphrase(newPassword: newPassword)
 		}
 	}
 
@@ -92,13 +86,6 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 		case nil:
 			return nil
 		}
-	}
-
-	private func lockVault() async throws {
-		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking,
-		                                                                    domain: domain)
-		xpc.proxy.lockVault(domainIdentifier: domain.identifier)
-		fileProviderConnector.invalidateXPC(xpc)
 	}
 
 	private func changePassphrase(newPassword: String) async throws {

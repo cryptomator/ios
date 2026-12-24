@@ -71,13 +71,13 @@ class RelinkVaultViewModel: RelinkVaultViewModelProtocol {
 
 	func relinkLocalVault(to rootURL: URL, validated: VaultRelinkTarget) async throws {
 		try await relinkExclusively {
-			try await self.vaultManager.relinkLocalVault(account: self.vaultInfo.vaultAccount, rootURL: rootURL, validated: validated)
+			try await vaultManager.relinkLocalVault(account: vaultInfo.vaultAccount, rootURL: rootURL, validated: validated)
 		}
 	}
 
 	func relinkCloudVault(to vaultPath: CloudPath, validated: VaultRelinkTarget) async throws {
 		try await relinkExclusively {
-			try await self.vaultManager.relinkCloudVault(account: self.vaultInfo.vaultAccount, to: vaultPath, validated: validated)
+			try await vaultManager.relinkCloudVault(account: vaultInfo.vaultAccount, to: vaultPath, validated: validated)
 		}
 	}
 
@@ -88,22 +88,9 @@ class RelinkVaultViewModel: RelinkVaultViewModelProtocol {
 		return target
 	}
 
-	private func relinkExclusively(_ relink: @escaping @MainActor @Sendable () async throws -> Void) async throws {
+	private func relinkExclusively(_ relink: @MainActor () async throws -> Void) async throws {
 		let domain = NSFileProviderDomain(vaultUID: vaultInfo.vaultUID, displayName: vaultInfo.vaultName)
-		let xpc: XPC<MaintenanceModeHelper> = try await fileProviderConnector.getXPC(serviceName: .maintenanceModeHelper, domain: domain)
-		defer {
-			fileProviderConnector.invalidateXPC(xpc)
-		}
-		try await xpc.proxy.executeExclusiveOperation { @MainActor in
-			try await self.lockVault(domain: domain)
-			try await relink()
-		}
+		try await fileProviderConnector.performWithLockedVault(domain: domain, operation: relink)
 		NotificationCenter.default.post(name: .vaultRelinkDidFinish, object: vaultInfo.vaultUID)
-	}
-
-	private func lockVault(domain: NSFileProviderDomain) async throws {
-		let xpc: XPC<VaultLocking> = try await fileProviderConnector.getXPC(serviceName: .vaultLocking, domain: domain)
-		xpc.proxy.lockVault(domainIdentifier: domain.identifier)
-		fileProviderConnector.invalidateXPC(xpc)
 	}
 }

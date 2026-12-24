@@ -16,7 +16,6 @@ class RelinkVaultViewModelTests: AddLocalVaultViewModelTestCase {
 	private var vaultManagerMock: VaultManagerMock!
 	private var fileProviderConnectorMock: CryptomatorCommonCore.FileProviderConnectorMock!
 	private var maintenanceHelperMock: MaintenanceModeHelperMock!
-	private var vaultLockingMock: VaultLockingMock!
 	private var vaultInfo: VaultInfo!
 
 	override func setUp() async throws {
@@ -24,20 +23,7 @@ class RelinkVaultViewModelTests: AddLocalVaultViewModelTestCase {
 		vaultManagerMock = VaultManagerMock()
 		fileProviderConnectorMock = CryptomatorCommonCore.FileProviderConnectorMock()
 		maintenanceHelperMock = MaintenanceModeHelperMock()
-		maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(nil) }
-		maintenanceHelperMock.disableMaintenanceModeReplyClosure = { $0(nil) }
-		vaultLockingMock = VaultLockingMock()
-		fileProviderConnectorMock.getXPCServiceNameDomainClosure = { serviceName, _ in
-			switch serviceName {
-			case .maintenanceModeHelper:
-				return self.maintenanceHelperMock!
-			case .vaultLocking:
-				return self.vaultLockingMock!
-			default:
-				XCTFail("Get XPC called for unexpected serviceName: \(serviceName)")
-				return MockError.notMocked
-			}
-		}
+		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock!, for: .maintenanceModeHelper)
 		let vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: UUID().uuidString, vaultPath: CloudPath("/Vault"), vaultName: "Vault")
 		let cloudProviderAccount = CloudProviderAccount(accountUID: vaultAccount.delegateAccountUID, cloudProviderType: .localFileSystem(type: .custom))
 		vaultInfo = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: cloudProviderAccount, vaultListPosition: VaultListPosition(id: 1, position: 1, vaultUID: vaultAccount.vaultUID))
@@ -90,24 +76,11 @@ class RelinkVaultViewModelTests: AddLocalVaultViewModelTestCase {
 		assertNoLockOrRelinkCall()
 	}
 
-	func testRelinkLocalVaultLocksBeforeRelinking() async throws {
+	func testRelinkLocalVaultRunsInMaintenanceMode() async throws {
 		let viewModel = createViewModel()
 		let target = VaultRelinkTarget(match: .match, configToken: nil, masterkeyFileData: nil)
-		var lockedVaultsBeforeRelink = [NSFileProviderDomainIdentifier]()
-		let maintenanceModeEnabled = XCTestExpectation()
-		let relinked = XCTestExpectation()
-		let maintenanceModeDisabled = XCTestExpectation()
-		maintenanceHelperMock.enableMaintenanceModeReplyClosure = {
-			maintenanceModeEnabled.fulfill()
-			$0(nil)
-		}
-		maintenanceHelperMock.disableMaintenanceModeReplyClosure = {
-			maintenanceModeDisabled.fulfill()
-			$0(nil)
-		}
 		vaultManagerMock.relinkLocalVaultAccountRootURLValidatedClosure = { _, _, _ in
-			lockedVaultsBeforeRelink = self.vaultLockingMock.lockedVaults
-			relinked.fulfill()
+			XCTAssert(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 		}
 		let relinkDidFinish = XCTNSNotificationExpectation(name: .vaultRelinkDidFinish)
 		let vaultUID = vaultInfo.vaultUID
@@ -116,24 +89,24 @@ class RelinkVaultViewModelTests: AddLocalVaultViewModelTestCase {
 		}
 
 		try await viewModel.relinkLocalVault(to: tmpDirURL, validated: target)
-		XCTAssertEqual([NSFileProviderDomainIdentifier(vaultInfo.vaultUID)], lockedVaultsBeforeRelink)
+		XCTAssertFalse(maintenanceHelperMock.isMaintenanceModeEnabled)
+		XCTAssertEqual([NSFileProviderDomainIdentifier(vaultInfo.vaultUID)], Set(fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
 		XCTAssertEqual(1, vaultManagerMock.relinkLocalVaultAccountRootURLValidatedCallsCount)
 		XCTAssertEqual(vaultInfo.vaultAccount, vaultManagerMock.relinkLocalVaultAccountRootURLValidatedReceivedArguments?.account)
 		XCTAssertEqual(tmpDirURL, vaultManagerMock.relinkLocalVaultAccountRootURLValidatedReceivedArguments?.rootURL)
-		await fulfillment(of: [maintenanceModeEnabled, relinked, maintenanceModeDisabled], timeout: 1.0, enforceOrder: true)
 		await fulfillment(of: [relinkDidFinish], timeout: 1.0)
 	}
 
-	func testRelinkCloudVaultLocksBeforeRelinking() async throws {
+	func testRelinkCloudVaultRunsInMaintenanceMode() async throws {
 		let viewModel = createViewModel()
 		let targetVaultPath = CloudPath("/Moved")
-		var lockedVaultsBeforeRelink = [NSFileProviderDomainIdentifier]()
 		vaultManagerMock.relinkCloudVaultAccountToValidatedClosure = { _, _, _ in
-			lockedVaultsBeforeRelink = self.vaultLockingMock.lockedVaults
+			XCTAssert(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 		}
 
 		try await viewModel.relinkCloudVault(to: targetVaultPath, validated: VaultRelinkTarget(match: .match, configToken: nil, masterkeyFileData: nil))
-		XCTAssertEqual([NSFileProviderDomainIdentifier(vaultInfo.vaultUID)], lockedVaultsBeforeRelink)
+		XCTAssertFalse(maintenanceHelperMock.isMaintenanceModeEnabled)
+		XCTAssertEqual([NSFileProviderDomainIdentifier(vaultInfo.vaultUID)], Set(fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
 		XCTAssertEqual(1, vaultManagerMock.relinkCloudVaultAccountToValidatedCallsCount)
 		XCTAssertEqual(vaultInfo.vaultAccount, vaultManagerMock.relinkCloudVaultAccountToValidatedReceivedArguments?.account)
 		XCTAssertEqual(targetVaultPath, vaultManagerMock.relinkCloudVaultAccountToValidatedReceivedArguments?.targetVaultPath)
@@ -160,8 +133,7 @@ class RelinkVaultViewModelTests: AddLocalVaultViewModelTestCase {
 	}
 
 	private func assertNoLockOrRelinkCall(file: StaticString = #filePath, line: UInt = #line) {
-		XCTAssert(vaultLockingMock.lockedVaults.isEmpty, file: file, line: line)
-		XCTAssertFalse(maintenanceHelperMock.enableMaintenanceModeReplyCalled, file: file, line: line)
+		XCTAssertFalse(maintenanceHelperMock.enableMaintenanceModeCalled, file: file, line: line)
 		XCTAssertFalse(vaultManagerMock.relinkLocalVaultAccountRootURLValidatedCalled, file: file, line: line)
 		XCTAssertFalse(vaultManagerMock.relinkCloudVaultAccountToValidatedCalled, file: file, line: line)
 	}

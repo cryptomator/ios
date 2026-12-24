@@ -14,6 +14,7 @@ final class VaultUnlockingMock: NSObject, VaultUnlocking {
 	var unlockVaultKekCallsCount = 0
 	var unlockVaultRawKeyCallsCount = 0
 	var unlockVaultRawKeyClosure: (() -> Void)?
+	var unlockVaultRawKeyError: NSError?
 
 	let serviceName = NSFileProviderServiceName.vaultUnlocking
 
@@ -25,7 +26,7 @@ final class VaultUnlockingMock: NSObject, VaultUnlocking {
 	func unlockVault(rawKey: [UInt8], reply: @escaping (NSError?) -> Void) {
 		unlockVaultRawKeyCallsCount += 1
 		unlockVaultRawKeyClosure?()
-		reply(nil)
+		reply(unlockVaultRawKeyError)
 	}
 
 	func startBiometricalUnlock() {}

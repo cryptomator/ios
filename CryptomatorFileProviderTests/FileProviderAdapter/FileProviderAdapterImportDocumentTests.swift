@@ -135,6 +135,60 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		assertLocalItemImportRolledBack()
 	}
 
+	/// A copy that counts as edited can neither be rolled back nor evicted.
+	func testImportedFileWithADateInTheFutureDoesNotCountAsEdited() throws {
+		try cacheRootItemMetadata()
+		let fileURL = try createFileToImport()
+		let packageURL = try createPackage()
+		let packageFileURL = packageURL.appendingPathComponent("TXT.rtf")
+		for sourceURL in [fileURL, packageFileURL] {
+			try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(3600)], ofItemAtPath: sourceURL.path)
+		}
+
+		_ = try adapter.localItemImport(fileURL: fileURL, parentIdentifier: .rootContainer)
+		_ = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
+
+		let cachedFiles = cachedFileManagerMock.cachedLocalFileInfo.values
+		XCTAssertEqual(["ItemToBeImported.txt", "TXT.rtf"], cachedFiles.map(\.localURL.lastPathComponent).sorted())
+		for cachedFile in cachedFiles {
+			let modificationDate = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: cachedFile.localURL.path)[.modificationDate] as? Date)
+			XCTAssertLessThanOrEqual(modificationDate, cachedFile.localLastModifiedDate, cachedFile.localURL.lastPathComponent)
+			let itemDate = try XCTUnwrap(metadataManagerMock.cachedMetadata[cachedFile.correspondingItem]?.lastModifiedDate)
+			XCTAssertEqual(itemDate.timeIntervalSince1970, modificationDate.timeIntervalSince1970, accuracy: 0.001, "Files would take the copy for an outdated version")
+		}
+	}
+
+	/// The single file is saved once more after the import read its date, the package isn't.
+	func testImportKeepsThePastDateOfItsSource() throws {
+		try cacheRootItemMetadata()
+		let fileURL = try createFileToImport()
+		let packageURL = try createPackage()
+		let firstDate = Date(timeIntervalSince1970: 1_000_000_000)
+		let secondDate = Date(timeIntervalSince1970: 1_100_000_000)
+		for sourceURL in [fileURL, packageURL.appendingPathComponent("TXT.rtf")] {
+			try FileManager.default.setAttributes([.modificationDate: firstDate], ofItemAtPath: sourceURL.path)
+		}
+		let adapter = createFullyMockedAdapter(fileCoordinatorFactory: {
+			let fileCoordinator = FileCoordinatorSpy()
+			fileCoordinator.willRead = { url in
+				if url == fileURL {
+					try? FileManager.default.setAttributes([.modificationDate: secondDate], ofItemAtPath: url.path)
+				}
+			}
+			return fileCoordinator
+		})
+
+		_ = try adapter.localItemImport(fileURL: fileURL, parentIdentifier: .rootContainer)
+		_ = try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer)
+
+		let cachedFiles = Dictionary(uniqueKeysWithValues: cachedFileManagerMock.cachedLocalFileInfo.values.map { ($0.localURL.lastPathComponent, $0) })
+		for (name, itemDate, copyDate) in [("ItemToBeImported.txt", firstDate, secondDate), ("TXT.rtf", firstDate, firstDate)] {
+			let cachedFile = try XCTUnwrap(cachedFiles[name])
+			XCTAssertEqual(itemDate, metadataManagerMock.cachedMetadata[cachedFile.correspondingItem]?.lastModifiedDate, name)
+			XCTAssertEqual(copyDate, try FileManager.default.attributesOfItem(atPath: cachedFile.localURL.path)[.modificationDate] as? Date, name)
+		}
+	}
+
 	// MARK: Import Document
 
 	func testImportDocument() async throws {
@@ -993,6 +1047,7 @@ private final class FileCoordinatorSpy: NSFileCoordinator, @unchecked Sendable {
 	var readingItemURLs = [URL]()
 	var readingError: NSError?
 	var skipsReader = false
+	var willRead: ((URL) -> Void)?
 
 	override func coordinate(readingItemAt url: URL, options: NSFileCoordinator.ReadingOptions, error outError: NSErrorPointer, byAccessor reader: (URL) -> Void) {
 		readingItemURLs.append(url)
@@ -1003,6 +1058,7 @@ private final class FileCoordinatorSpy: NSFileCoordinator, @unchecked Sendable {
 		guard !skipsReader else {
 			return
 		}
+		willRead?(url)
 		super.coordinate(readingItemAt: url, options: options, error: outError, byAccessor: reader)
 	}
 }

@@ -13,7 +13,9 @@ import os
 
 /// @unchecked Sendable: test double, never touched concurrently
 final class FileProviderConnectorMock: FileProviderConnector, @unchecked Sendable {
+	/// Serves every service without a proxy in `connections`.
 	var proxy: Any?
+	let connections = ServiceConnectionsMock()
 	var passedServiceName: NSFileProviderServiceName?
 	var passedDomainIdentifier: NSFileProviderDomainIdentifier?
 	var passedDomainIdentifiers: [NSFileProviderDomainIdentifier] {
@@ -39,20 +41,17 @@ final class FileProviderConnectorMock: FileProviderConnector, @unchecked Sendabl
 		passedServiceName = serviceName
 		passedDomainIdentifier = domainIdentifier
 		passedDomainIdentifiersLock.withLock { $0.append(domainIdentifier) }
-		return try getCastedProxy()
+		return try connect(to: serviceName, domainIdentifier: domainIdentifier)
 	}
 
 	func getXPC<T>(serviceName: NSFileProviderServiceName, domain: NSFileProviderDomain?) async throws -> XPC<T> {
 		passedServiceName = serviceName
 		passedDomain = domain
-		return try getCastedProxy()
+		return try connect(to: serviceName, domainIdentifier: domain?.identifier)
 	}
 
-	private func getCastedProxy<T>() throws -> XPC<T> {
-		guard let castedProxy = proxy as? T else {
-			throw FileProviderXPCConnectorError.typeMismatch
-		}
-		return XPC(proxy: castedProxy, doneHandler: {
+	private func connect<T>(to serviceName: NSFileProviderServiceName, domainIdentifier: NSFileProviderDomainIdentifier?) throws -> XPC<T> {
+		return try connections.connect(to: serviceName, domainIdentifier: domainIdentifier, proxy: connections.proxy(for: serviceName) ?? proxy, doneHandler: {
 			self.doneHandler?()
 			self.xpcInvalidationCallCount += 1
 		})

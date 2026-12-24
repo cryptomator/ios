@@ -288,14 +288,8 @@ class ChangePasswordViewControllerTests: XCTestCase {
 	}
 
 	private func replaceScreenWithProductionViewModel(authorization: ChangePasswordAuthorization, vaultManager: VaultManager, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusManagerMock()) {
-		let maintenanceHelperMock = MaintenanceModeHelperMock()
-		maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(nil) }
-		maintenanceHelperMock.disableMaintenanceModeReplyClosure = { $0(nil) }
-		let vaultLockingMock = VaultLockingMock()
 		let fileProviderConnectorMock = CryptomatorCommonCore.FileProviderConnectorMock()
-		fileProviderConnectorMock.getXPCServiceNameDomainClosure = { serviceName, _ in
-			return serviceName == .maintenanceModeHelper ? maintenanceHelperMock as Any : vaultLockingMock
-		}
+		fileProviderConnectorMock.connections.setProxy(MaintenanceModeHelperMock(), for: .maintenanceModeHelper)
 		let vault = createDropboxVault()
 		withDependencies {
 			$0.passwordSaver = passwordSaverMock

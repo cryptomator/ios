@@ -137,13 +137,88 @@ class VaultListViewModelTests: XCTestCase {
 		} operation: {
 			await vaultListViewModel.refreshVaultLockStates()
 		}
-		XCTAssertEqual(NSFileProviderServiceName("org.cryptomator.ios.vault-locking"), fileProviderConnectorMock.passedServiceName)
-		XCTAssertEqual(Set([NSFileProviderDomainIdentifier("vault1"), NSFileProviderDomainIdentifier("vault2")]), Set(fileProviderConnectorMock.passedDomainIdentifiers))
+		XCTAssertEqual(Set([NSFileProviderDomainIdentifier("vault1"), NSFileProviderDomainIdentifier("vault2")]), Set(fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .vaultLocking)))
 
 		let unlockedVaults = vaultListViewModel.getVaults().filter({ $0.vaultIsUnlocked.value })
 		XCTAssertEqual(1, unlockedVaults.count)
 		XCTAssertTrue(unlockedVaults.contains(where: { $0.vaultUID == "vault1" }))
-		XCTAssertEqual(2, fileProviderConnectorMock.xpcInvalidationCallCount)
+		XCTAssertEqual(2, fileProviderConnectorMock.connections.invalidatedConnections(for: .vaultLocking).count)
+	}
+
+	func testRefreshVaultLockStatesReleasesAbandonedMaintenanceMode() async throws {
+		let vaultListViewModel = createVaultListViewModel(dbManager: DatabaseManagerMock())
+		try vaultListViewModel.refreshItems()
+		let maintenanceHelperMock = MaintenanceModeHelperMock()
+		maintenanceHelperMock.isMaintenanceModeEnabled = true
+		maintenanceHelperMock.operationID = "Abandoned"
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock, for: .maintenanceModeHelper)
+
+		await withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			await vaultListViewModel.refreshVaultLockStates()
+		}
+
+		XCTAssertFalse(maintenanceHelperMock.isMaintenanceModeEnabled)
+		XCTAssertEqual(Set([NSFileProviderDomainIdentifier("vault1"), NSFileProviderDomainIdentifier("vault2")]), Set(fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
+	}
+
+	func testRefreshVaultLockStatesLeavesTheMaintenanceModeOfARunningOperation() async throws {
+		let vaultListViewModel = createVaultListViewModel(dbManager: DatabaseManagerMock())
+		try vaultListViewModel.refreshItems()
+		let maintenanceHelperMock = MaintenanceModeHelperMock()
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock, for: .maintenanceModeHelper)
+
+		try await fileProviderConnectorMock.performWithLockedVault(domain: NSFileProviderDomain(vaultUID: "vault1", displayName: "vault1")) {
+			await withDependencies {
+				$0.fileProviderConnector = fileProviderConnectorMock
+			} operation: {
+				await vaultListViewModel.refreshVaultLockStates()
+			}
+			XCTAssert(maintenanceHelperMock.isMaintenanceModeEnabled)
+			XCTAssertFalse(maintenanceHelperMock.disableMaintenanceModeCalled)
+		}
+	}
+
+	func testUnansweredMaintenanceStateDoesNotDelayTheLockState() async throws {
+		let vaultListViewModel = createVaultListViewModel(dbManager: DatabaseManagerMock())
+		try vaultListViewModel.refreshItems()
+		let vault1 = try XCTUnwrap(vaultListViewModel.getVaults().first(where: { $0.vaultUID == "vault1" }))
+		let vaultLockingMock = VaultLockingMock()
+		vaultLockingMock.unlockedVaults.append(NSFileProviderDomainIdentifier("vault1"))
+		let maintenanceHelperMock = MaintenanceModeHelperMock()
+		var heldReplies = [(Bool, String?, NSError?) -> Void]()
+		let bothStatesRequested = XCTestExpectation(description: "Maintenance states requested")
+		bothStatesRequested.expectedFulfillmentCount = 2
+		maintenanceHelperMock.getMaintenanceStateClosure = {
+			heldReplies.append($0)
+			bothStatesRequested.fulfill()
+		}
+		fileProviderConnectorMock.proxy = vaultLockingMock
+		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock, for: .maintenanceModeHelper)
+		let shownAsUnlocked = XCTestExpectation(description: "Vault shown as unlocked")
+		var hasRefreshed = false
+		let subscriber = vault1.vaultIsUnlocked.$value.filter { $0 }.sink { _ in
+			shownAsUnlocked.fulfill()
+		}
+
+		let refreshed = XCTestExpectation(description: "Refresh ended")
+		withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			_ = Task {
+				await vaultListViewModel.refreshVaultLockStates()
+				hasRefreshed = true
+				refreshed.fulfill()
+			}
+		}
+		await fulfillment(of: [shownAsUnlocked, bothStatesRequested], timeout: 120.0)
+		XCTAssertFalse(hasRefreshed, "The held answers must still be outstanding")
+		heldReplies.forEach { $0(false, nil, nil) }
+		await fulfillment(of: [refreshed], timeout: 120.0)
+		subscriber.cancel()
 	}
 
 	func testRefreshVaultLockStatesUpdatesRelinkNeed() async throws {

@@ -95,6 +95,14 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertFalse(CloudProviderAccountError.accountNotFoundError.isCredentialMissingError)
 	}
 
+	// MARK: - isOperationRunningError
+
+	func testIsOperationRunningError() throws {
+		XCTAssertTrue(MaintenanceModeError.operationRunning.isOperationRunningError)
+		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(MaintenanceModeError.operationRunning)).isOperationRunningError)
+		XCTAssertFalse(MaintenanceModeError.runningCloudTask.isOperationRunningError)
+	}
+
 	// MARK: - isInvalidPassphraseError
 
 	func testIsInvalidPassphraseError() throws {

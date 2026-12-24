@@ -239,6 +239,32 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertFalse(removedFiles.contains(urls[1]))
 	}
 
+	func testClearCacheKeepsFileThatChangedAfterItWasCached() throws {
+		let (editedID, editedURL) = try cacheFile(named: "Edited", sizeInBytes: 256)
+		try setCachingDateBackByAnHour(for: editedID)
+
+		try assertClearCacheKeepsOnly(editedID, at: editedURL)
+	}
+
+	func testClearCacheKeepsFileWithADateInTheFuture() throws {
+		let (futureID, futureURL) = try cacheFile(named: "Future", sizeInBytes: 256)
+		try setModificationDate(Date().addingTimeInterval(3600), of: futureURL)
+
+		try assertClearCacheKeepsOnly(futureID, at: futureURL)
+	}
+
+	private func assertClearCacheKeepsOnly(_ keptID: Int64, at keptURL: URL, file: StaticString = #filePath, line: UInt = #line) throws {
+		let (unchangedID, unchangedURL) = try cacheFile(named: "Unchanged", sizeInBytes: 128)
+
+		XCTAssertEqual(128, try manager.getLocalCacheSizeInBytes(), file: file, line: line)
+		try manager.clearCache()
+
+		XCTAssert(FileManager.default.fileExists(atPath: keptURL.path), file: file, line: line)
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: keptID), file: file, line: line)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: unchangedURL.path), file: file, line: line)
+		XCTAssertNil(try manager.getLocalCachedFileInfo(for: unchangedID), file: file, line: line)
+	}
+
 	func testGetLocalCachedFileInfoBatch() throws {
 		let urls = [tmpDirURL.appendingPathComponent("foo"),
 		            tmpDirURL.appendingPathComponent("bar")]
@@ -261,6 +287,76 @@ class CachedFileManagerTests: CacheTestCase {
 	func testGetLocalCachedFileInfoBatchEmpty() throws {
 		let results = try manager.getLocalCachedFileInfo(forIds: [])
 		XCTAssertTrue(results.isEmpty)
+	}
+
+	// MARK: Unreported Edits
+
+	func testRemoveCachedFileKeepsUnreportedEdit() throws {
+		let (id, url) = try cacheFile(named: "Edited", sizeInBytes: 256)
+		try setCachingDateBackByAnHour(for: id)
+
+		assertThrowsUnsyncedEdits(try manager.removeCachedFile(for: id))
+
+		XCTAssert(FileManager.default.fileExists(atPath: url.path))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
+	}
+
+	func testRemoveContentsRemovesNothingWhileADescendantHoldsAnUnreportedEdit() throws {
+		let tree = try createFolderTree()
+		try setCachingDateBackByAnHour(for: XCTUnwrap(tree.fileIDs.last))
+
+		assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: tree.folderID))
+
+		try assertComplete(tree)
+	}
+
+	/// An editor holds the coordination while the file already passed the first check.
+	func testFileSavedWhileItsRemovalWaitsIsKept() throws {
+		let (id, url) = try cacheFile(named: "File", sizeInBytes: 256)
+		let fileManagerHelper = CachedFileManagerHelperMock()
+		let helper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests")
+		fileManagerHelper.removeItemWithCheckClosure = { url, check in
+			try Data("Saved meanwhile".utf8).write(to: url)
+			try self.setModificationDate(Date().addingTimeInterval(1), of: url)
+			try helper.removeItem(at: url, check: check)
+		}
+		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper)
+
+		try manager.clearCache()
+		XCTAssertEqual("Saved meanwhile", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
+
+		assertThrowsUnsyncedEdits(try manager.removeCachedFile(for: id))
+		XCTAssertEqual("Saved meanwhile", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
+	}
+
+	private func assertThrowsUnsyncedEdits<T>(_ expression: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertThrowsError(try expression(), file: file, line: line) { error in
+			guard case CachedFileManagerError.fileHasUnsyncedEdits = error else {
+				XCTFail("Throws the wrong error: \(error)", file: file, line: line)
+				return
+			}
+		}
+	}
+
+	private func cacheFile(named name: String, sizeInBytes: Int) throws -> (Int64, URL) {
+		let id = try cacheItem(named: name, type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let url = tmpDirURL.appendingPathComponent(name)
+		try getRandomData(sizeInBytes: sizeInBytes).write(to: url)
+		try manager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil)
+		return (id, url)
+	}
+
+	/// Makes the file look changed after it was cached.
+	private func setCachingDateBackByAnHour(for id: Int64) throws {
+		try inMemoryDB.write { db in
+			_ = try LocalCachedFileInfo.filter(key: id).updateAll(db, LocalCachedFileInfo.Columns.localLastModifiedDate.set(to: Date().addingTimeInterval(-3600)))
+		}
+	}
+
+	private func setModificationDate(_ modificationDate: Date, of url: URL) throws {
+		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: url.path)
 	}
 
 	// MARK: Remove Contents
@@ -321,7 +417,7 @@ class CachedFileManagerTests: CacheTestCase {
 			if removalCount == 2 {
 				throw CocoaError(.fileWriteNoPermission)
 			}
-			try helper.removeItem(at: url)
+			try helper.removeItem(at: url) { _ in }
 		}
 
 		XCTAssertThrowsError(try manager.removeContents(ofFolderWithID: tree.folderID))
@@ -419,7 +515,10 @@ private class CachedFileManagerHelperMock: CachedFileManagerHelper, @unchecked S
 		super.init(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests")
 	}
 
-	override func removeItem(at url: URL) throws {
+	var removeItemWithCheckClosure: ((URL, (URL) throws -> Void) throws -> Void)?
+
+	override func removeItem(at url: URL, check: (URL) throws -> Void) throws {
 		try removeItemClosure?(url)
+		try removeItemWithCheckClosure?(url, check)
 	}
 }
