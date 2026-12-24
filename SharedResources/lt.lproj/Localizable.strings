@@ -92,6 +92,7 @@
 "vaultDetail.button.moveVault" = "Perkelti";
 "vaultDetail.button.removeVault" = "Šalinti iš slėptuvių sąrašo";
 "vaultDetail.button.renameVault" = "Pervadinti";
+"vaultDetail.button.resetPassword" = "Atstatyti slaptažodį";
 "vaultDetail.button.shareVault" = "Bendrinti slėptuvę";
 "vaultDetail.locked.footer" = "Jūsų slėptuvė šiuo metu yra užrakinta.";
 "vaultDetail.renameVault.progress" = "Pervadinama…";
