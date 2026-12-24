@@ -140,7 +140,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Vybrat složku trezoru";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Vybraná složka není trezor. Zkuste to prosím znovu s jinou složkou.";
 "localFileSystemAuthentication.info.footer" = "Poskytovatelé souborů, kteří jsou zobrazeni šedě, nepodporují \"vybírání složek\". Toto není omezení Cryptomatoru.";
-
 "maintenanceModeError.runningCloudTask" = "Operace nemůže být provedena, protože musí být pro tento trezor nejdříve dokončeny ostatní operace na pozadí. Opakujte akci později.";
 
 "nameValidation.error.endsWithPeriod" = "Nelze použít název, který končí tečkou. Zvolte prosím jiný název.";
