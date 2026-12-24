@@ -269,6 +269,7 @@
 "vaultDetail.button.moveVault" = "Mută";
 "vaultDetail.button.removeVault" = "Eliminați din lista de seifuri";
 "vaultDetail.button.renameVault" = "Redenumește";
+"vaultDetail.button.resetPassword" = "Resetează Parola";
 "vaultDetail.button.shareVault" = "Partajare seif";
 "vaultDetail.button.showRecoveryKey" = "Arată cheia de recuperare";
 "vaultDetail.changePassword.footer" = "Alegeți o parolă puternică pentru seiful dvs., pe care doar dvs. o cunoașteți și păstrați-o într-un loc sigur.";
