@@ -162,7 +162,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Välj valvmapp";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Den valda mappen är inte ett valv. Försök igen med en annan mapp.";
 "localFileSystemAuthentication.info.footer" = "Filleverantörer som är nedtonade stöder inte val av mappar. Detta är inte en begränsning i Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Åtgärden kan inte utföras eftersom andra bakgrundsåtgärder för detta valv måste avslutas först. Försök igen senare.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Det gick inte att få de behörigheter som krävs för att komma åt resurserna. Försök med ett annat konto.";
