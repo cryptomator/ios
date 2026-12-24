@@ -188,7 +188,6 @@
 "localFileSystemAuthentication.info.footer" = "Poskytovatelia súborov ktorí sú vyšedený nepodporujú \"zber adresárov\". Toto nie je limitácia Cryptomator-om.";
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
-
 "maintenanceModeError.runningCloudTask" = "Operáciu nie je možné vykonať pretože iné operácie na pozadí v tomto trezore musia skončit prvé. Prosím skúste neskôr.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Nepodarilo sa získať potrebné povolenia na prístup k zdrojom. Skúste použiť iný účet.";
