@@ -141,7 +141,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Piliin ang Vault Folder";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Ang napiling folder ay hindi isang vault. Pakisubukang muli gamit ang ibang folder.";
 "localFileSystemAuthentication.info.footer" = "Hindi sinusuportahan ng mga file provider na naka-gray out ang \"pagpili ng mga folder.\" Ito ay hindi isang limitasyon ng Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Hindi maisagawa ang operasyon dahil ang ibang mga pagpapatakbo sa background para sa vault na ito ay kailangang tapusin muna. Subukang muli mamaya.";
 
 "nameValidation.error.endsWithPeriod" = "Hindi ka maaaring gumamit ng pangalan na nagtatapos sa tuldok. Mangyaring pumili ng ibang pangalan.";
