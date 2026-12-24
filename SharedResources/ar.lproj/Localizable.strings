@@ -324,6 +324,7 @@
 "vaultDetail.button.moveVault" = "نقل";
 "vaultDetail.button.removeVault" = "إزالة من قائمة المخازن";
 "vaultDetail.button.renameVault" = "إعادة تسمية";
+"vaultDetail.button.resetPassword" = "إعادة تعيين كلمة المرور";
 "vaultDetail.button.shareVault" = "مشاركة الخزانة";
 "vaultDetail.button.showRecoveryKey" = "إظهار مفتاح الاسترداد";
 "vaultDetail.shareVault.footer" = "تعاون بأمان مع فريقك باستخدام Cryptomator Hub.";
