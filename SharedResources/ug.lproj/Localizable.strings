@@ -25,5 +25,6 @@
 "unlockVault.button.unlock" = "قۇلۇپنى ئاچ";
 
 "vaultDetail.button.changeVaultPassword" = "پارولنى ئۆزگەرتىش";
+"vaultDetail.button.resetPassword" = "پارولنى قايتا بېكىتىش";
 "vaultDetail.button.shareVault" = "ئامبارنى ھەمبەھىرلەش";
 "vaultDetail.button.showRecoveryKey" = "ئەسلىگە كەلتۈرۈش ئاچقۇچىنى كۆرۈش";
