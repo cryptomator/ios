@@ -128,7 +128,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Odaberite mapu trezora";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Odabrana mapa nije trezor. Pokušajte ponovno s drugom mapom.";
 "localFileSystemAuthentication.info.footer" = "Pružatelji datoteka koji su zasivljeni ne podržavaju \"biranje mapa\". Ovo nije ograničenje Cryptomator-a.";
-
 "maintenanceModeError.runningCloudTask" = "Zahvat se ne može izvesti jer drugi pozadinski zahvati za ovaj trezor moraju završiti prve. Molimo pokušajte ponovo kasnije.";
 
 "nameValidation.error.endsWithPeriod" = "Ne možete koristiti ime koje završava točkom. Molimo odaberite drugo ime.";
