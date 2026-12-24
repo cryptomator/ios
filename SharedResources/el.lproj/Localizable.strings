@@ -286,6 +286,7 @@
 "vaultDetail.button.moveVault" = "Μετακίνηση";
 "vaultDetail.button.removeVault" = "Κατάργηση από την Λίστα Κρύπτης";
 "vaultDetail.button.renameVault" = "Μετονομασία";
+"vaultDetail.button.resetPassword" = "Επαναφορά Κωδικού Πρόσβασης";
 "vaultDetail.button.shareVault" = "Κοινή χρήση Κρύπτης";
 "vaultDetail.button.showRecoveryKey" = "Εμφάνιση Κλειδιού Ανάκτησης";
 "vaultDetail.changePassword.footer" = "Επιλέξτε έναν ισχυρό κωδικό πρόσβασης για την κρύπτη σας που μόνο εσείς γνωρίζετε και φυλάξτε τον σε ασφαλές μέρος.";
