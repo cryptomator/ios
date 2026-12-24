@@ -244,6 +244,7 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "구독 관리";
 
 "recoveryKey.title" = "복구 키";
+"recoveryKey.footer.notResettable" = "비밀번호 관리자에 저장하거나 종이에 인쇄하는 등 매우 안전한 곳에 보관하세요.";
 "recoveryKey.button.show" = "보기";
 "recoveryKey.button.copy" = "복사";
 "recoveryKey.button.print" = "인쇄";
@@ -380,6 +381,7 @@
 "vaultDetail.button.relinkVault" = "Vault 폴더 찾기";
 "vaultDetail.button.removeVault" = "Vault 목록에서 제거하기";
 "vaultDetail.button.renameVault" = "이름 변경";
+"vaultDetail.button.resetPassword" = "비밀번호 재설정";
 "vaultDetail.button.shareVault" = "Vault 공유";
 "vaultDetail.button.signInAgain" = "다시 로그인";
 "vaultDetail.button.showRecoveryKey" = "복구 키 보기";
