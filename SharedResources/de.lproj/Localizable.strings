@@ -249,6 +249,7 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Abonnement verwalten";
 
 "recoveryKey.title" = "Recovery Key";
+"recoveryKey.footer.notResettable" = "Bewahre ihn an einem sicheren Ort auf, z. B. in einem Passwort-Manager oder als Ausdruck auf Papier.";
 "recoveryKey.button.show" = "Anzeigen";
 "recoveryKey.button.copy" = "Kopieren";
 "recoveryKey.button.print" = "Drucken";
@@ -385,6 +386,7 @@
 "vaultDetail.button.relinkVault" = "Tresorordner auswählen";
 "vaultDetail.button.removeVault" = "Aus Tresorliste entfernen";
 "vaultDetail.button.renameVault" = "Umbenennen";
+"vaultDetail.button.resetPassword" = "Passwort zurücksetzen";
 "vaultDetail.button.shareVault" = "Tresor teilen";
 "vaultDetail.button.signInAgain" = "Erneut anmelden";
 "vaultDetail.button.showRecoveryKey" = "Wiederherstellungsschlüssel anzeigen";
