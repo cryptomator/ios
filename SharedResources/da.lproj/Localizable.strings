@@ -172,7 +172,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Vælg mappen med boks-filerne";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Den valgte mappe er ikke en boks. Prøv venligst igen med en anden mappe.";
 "localFileSystemAuthentication.info.footer" = "Filudbydere, der er grå understøtter ikke \"mappe-vælger\". Dette er ikke en begrænsning i Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Operationen kan ikke udføres fordi der er igangværende baggrunds-operationer for denne boks. Prøv igen senere.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "De nødvendige tilladelser til at få adgang til ressourcerne kunne ikke opnås. Prøv at bruge en anden konto.";
