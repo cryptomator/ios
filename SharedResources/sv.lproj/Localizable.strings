@@ -324,6 +324,7 @@
 "vaultDetail.button.moveVault" = "Flytta";
 "vaultDetail.button.removeVault" = "Ta bort från valvlistan";
 "vaultDetail.button.renameVault" = "Byt namn";
+"vaultDetail.button.resetPassword" = "Återställ lösenord";
 "vaultDetail.button.shareVault" = "Dela valv";
 "vaultDetail.button.showRecoveryKey" = "Visa återställningsnyckel";
 "vaultDetail.shareVault.footer" = "Samarbeta säkert med din grupp med hjälp av Cryptomator Hub.";
