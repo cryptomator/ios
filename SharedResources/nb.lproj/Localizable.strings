@@ -141,7 +141,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Velg hvelvmappe";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Den valgte mappen er ikke et hvelv. Prøv igjen med en annen mappe.";
 "localFileSystemAuthentication.info.footer" = "Filleverandører som er grået ut støtter ikke \"picking folders\". Dette er ikke en begrensning fra Cryptomator sin side.";
-
 "maintenanceModeError.runningCloudTask" = "Handlingen kan ikke utføres fordi andre bakgrunnsoperasjoner for dette hvelvet må avsluttes først. Prøv igjen senere.";
 
 "nameValidation.error.endsWithPeriod" = "Du kan ikke bruke et navn som slutter med et punktum. Velg et annet navn.";
