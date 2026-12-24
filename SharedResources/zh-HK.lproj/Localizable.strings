@@ -280,6 +280,7 @@
 "vaultDetail.button.moveVault" = "移動";
 "vaultDetail.button.removeVault" = "從加密庫列表中移除";
 "vaultDetail.button.renameVault" = "重新命名";
+"vaultDetail.button.resetPassword" = "重設密碼";
 "vaultDetail.button.shareVault" = "共享加密庫";
 "vaultDetail.button.showRecoveryKey" = "顯示恢復金鑰";
 "vaultDetail.changePassword.footer" = "為加密庫選擇一個只有您知道的強密碼，並將其保管在安全的地方。";
