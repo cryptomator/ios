@@ -230,6 +230,7 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gerenciar assinatura";
 
 "recoveryKey.title" = "Chave de recuperação";
+"recoveryKey.footer.notResettable" = "Mantenha-a num lugar muito seguro (p. ex.: num gerenciador de senhas ou impressa em papel).";
 "recoveryKey.button.show" = "Mostrar";
 "recoveryKey.button.copy" = "Copiar";
 "recoveryKey.button.print" = "Imprimir";
@@ -351,6 +352,7 @@
 "vaultDetail.button.relinkVault" = "Localizar pasta do cofre";
 "vaultDetail.button.removeVault" = "Remover da lista de cofres";
 "vaultDetail.button.renameVault" = "Renomear";
+"vaultDetail.button.resetPassword" = "Redefinir senha";
 "vaultDetail.button.shareVault" = "Compartilhar cofre";
 "vaultDetail.button.signInAgain" = "Inicie sessão novamente";
 "vaultDetail.button.showRecoveryKey" = "Mostrar Chave de Recuperação";
