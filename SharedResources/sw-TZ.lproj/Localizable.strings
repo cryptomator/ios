@@ -252,6 +252,7 @@
 "vaultDetail.button.moveVault" = "Hamisha";
 "vaultDetail.button.removeVault" = "Ondoa kutoka kwenye Orodha ya Kuba";
 "vaultDetail.button.renameVault" = "Ita jina jipya";
+"vaultDetail.button.resetPassword" = "Fufua Neno la siri";
 "vaultDetail.button.showRecoveryKey" = "Onyesha Ufunguo wa Kufufua";
 "vaultDetail.changePassword.footer" = "Chagua neno la siri kali la kuba yako ambayo tu unajua na kuiweka mahali salama.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ukiwezesha %@, nenosiri lako la kuba litahifadhiwa kwenye kitufe cha iOS.";
