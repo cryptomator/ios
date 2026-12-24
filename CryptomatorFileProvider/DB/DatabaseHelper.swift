@@ -49,7 +49,7 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			do {
 				return try migrator.migrate(dbWriter)
 			} catch let error as DatabaseError {
-				let error = removingRowValues(from: error)
+				let error = error.removingRowValues()
 				let previouslyAppliedMigrations = appliedMigrations
 				appliedMigrations = try dbWriter.read(migrator.appliedIdentifiers)
 				guard appliedMigrations != previouslyAppliedMigrations else {
@@ -58,14 +58,6 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				DDLogError("Migrating the vault database failed with error: \(error), trying again")
 			}
 		}
-	}
-
-	/// GRDB describes a row without its parent with all values, among them the cleartext name of an item, and the error gets logged.
-	private static func removingRowValues(from error: DatabaseError) -> DatabaseError {
-		guard error.extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY else {
-			return error
-		}
-		return DatabaseError(resultCode: error.extendedResultCode, message: "FOREIGN KEY constraint violation")
 	}
 
 	// swiftlint:disable:next function_body_length

@@ -73,6 +73,7 @@ public class CryptomatorDatabase {
 		do {
 			try CryptomatorDatabase.migrator.migrate(database)
 		} catch {
+			let error = (error as? DatabaseError)?.removingRowValues() ?? error
 			DDLogError("Failed to migrate database: \(error)")
 		}
 		return database
@@ -375,6 +376,16 @@ public class CryptomatorDatabase {
 				throw CryptomatorDatabaseError.dbDoesNotExist
 			}
 		}
+	}
+}
+
+public extension DatabaseError {
+	/// GRDB's message for a foreign key violation contains all values of the row, among them cleartext names of vaults and items. They must not reach the log.
+	func removingRowValues() -> DatabaseError {
+		guard extendedResultCode == .SQLITE_CONSTRAINT_FOREIGNKEY else {
+			return self
+		}
+		return DatabaseError(resultCode: extendedResultCode, message: "FOREIGN KEY constraint violation")
 	}
 }
 

@@ -8,7 +8,6 @@
 
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
-import os
 import XCTest
 @testable import CryptomatorCommonCore
 
@@ -71,18 +70,5 @@ class CryptomatorKeychainTests: XCTestCase {
 
 		XCTAssertThrowsError(try keychainMock.getS3Credential("account"))
 		XCTAssertThrowsError(try keychainMock.get("account") as WebDAVCredential?)
-	}
-}
-
-/// @unchecked Sendable: the lock guards the captured messages
-private final class CapturingLogger: DDAbstractLogger, @unchecked Sendable {
-	private let capturedMessages = OSAllocatedUnfairLock(initialState: [String]())
-
-	var messages: [String] {
-		capturedMessages.withLock { $0 }
-	}
-
-	override func log(message logMessage: DDLogMessage) {
-		capturedMessages.withLock { $0.append(logMessage.message) }
 	}
 }

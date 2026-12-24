@@ -8,9 +8,9 @@
 
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
-import CryptomatorCommonCore
 import os
 import XCTest
+@testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
 
 @MainActor
@@ -27,7 +27,7 @@ class ErrorMapperTests: XCTestCase {
 	}
 
 	func testInvalidPathIsNotLoggedAsProgrammingError() async {
-		let logger = RecordingLogger()
+		let logger = CapturingLogger()
 		DDLog.add(logger)
 		defer {
 			DDLog.remove(logger)
@@ -99,18 +99,5 @@ class ErrorMapperTests: XCTestCase {
 		var cloudPath: CloudPath {
 			fatalError("not implemented")
 		}
-	}
-}
-
-/// @unchecked Sendable: the only state it adds, `recordedMessages`, is an `OSAllocatedUnfairLock`
-private final class RecordingLogger: DDAbstractLogger, @unchecked Sendable {
-	private let recordedMessages = OSAllocatedUnfairLock(initialState: [String]())
-
-	var messages: [String] {
-		recordedMessages.withLock { $0 }
-	}
-
-	override func log(message logMessage: DDLogMessage) {
-		recordedMessages.withLock { $0.append(logMessage.message) }
 	}
 }
