@@ -111,7 +111,9 @@
 "fileProvider.error.defaultLock.title" = "Déverrouillage requis";
 "fileProvider.error.defaultLock.message" = "Pour accéder et afficher le contenu de votre coffre, il doit être déverrouillé.";
 "fileProvider.error.credentialMissing.text" = "Les identifiants pour le compte de votre coffre \"%@\" sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Modifier le compte\".";
+"fileProvider.error.operationRunning.text" = "Votre coffre «%@» est en cours de déplacement ou de modification et ne peut être déverrouillé que lorsque ce sera terminé. Si le Cryptomator a été fermé entre-temps, ouvrez-le une fois.";
 "fileProvider.error.unlockButton" = "Déverrouiller";
+"fileProvider.error.unsyncedEdits" = "Ce fichier contient des modifications qui ne sont pas encore envoyées, donc il reste sur cet appareil.";
 "fileProvider.error.vaultDatabase" = "Les données de ce coffre sur cet appareil n'ont pas pu être ouvertes. Veuillez réessayer.";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
@@ -173,6 +175,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Le dossier sélectionné n'est pas un coffre. Veuillez réessayer avec un dossier différent.";
 "localFileSystemAuthentication.info.footer" = "Les fournisseurs de fichiers qui sont grisés ne permettent pas de sélectionner des dossiers en entier. Ce n'est pas une limitation de Cryptomator.";
 
+"maintenanceModeError.operationRunning" = "Le coffre-fort est en cours de changement";
+"maintenanceModeError.operationRunning.reason" = "Ce coffre est en cours de déplacement ou de modification. Il pourra être déverrouillé à nouveau lorsque cela est terminé.";
 "maintenanceModeError.runningCloudTask" = "L'opération ne peut pas être effectuée car d'autres opérations en arrière-plan pour ce coffre doivent d'abord se terminer. Veuillez réessayer plus tard.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Les permissions nécessaires pour accéder aux ressources n'ont pas pu être obtenues. Essayez d'utiliser un autre compte.";
