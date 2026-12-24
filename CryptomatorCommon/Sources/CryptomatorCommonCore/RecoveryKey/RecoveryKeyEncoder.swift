@@ -21,12 +21,16 @@ enum RecoveryKeyEncoder {
 
 	@concurrent
 	static func encode(rawKey: [UInt8]) async -> String {
-		let checksum = crc32(0, rawKey, uInt(rawKey.count))
-		let paddedKey = rawKey + [UInt8(truncatingIfNeeded: checksum), UInt8(truncatingIfNeeded: checksum >> 8)]
+		let paddedKey = rawKey + checksum(of: rawKey)
 		precondition(paddedKey.count.isMultiple(of: 3))
 		return stride(from: 0, to: paddedKey.count, by: 3).flatMap { index in
 			let bits = Int(paddedKey[index]) << 16 | Int(paddedKey[index + 1]) << 8 | Int(paddedKey[index + 2])
 			return [words[bits >> 12], words[bits & 0xFFF]]
 		}.joined(separator: " ")
+	}
+
+	static func checksum(of rawKey: [UInt8]) -> [UInt8] {
+		let checksum = crc32(0, rawKey, uInt(rawKey.count))
+		return [UInt8(truncatingIfNeeded: checksum), UInt8(truncatingIfNeeded: checksum >> 8)]
 	}
 }

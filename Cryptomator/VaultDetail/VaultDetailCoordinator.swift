@@ -9,6 +9,7 @@
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import CryptomatorFileProvider
 import GRDB
 import UIKit
@@ -18,7 +19,7 @@ class VaultDetailCoordinator: Coordinator {
 
 	var navigationController: UINavigationController
 	weak var removedVaultDelegate: RemoveVaultDelegate?
-	private let vaultInfo: VaultInfo
+	let vaultInfo: VaultInfo
 	private var domain: NSFileProviderDomain {
 		NSFileProviderDomain(vaultUID: vaultInfo.vaultUID, displayName: vaultInfo.vaultName)
 	}
@@ -115,7 +116,7 @@ class VaultDetailCoordinator: Coordinator {
 	}
 
 	func changeVaultPassword() {
-		let viewModel = CurrentPasswordViewModel(vaultAccount: vaultInfo.vaultAccount)
+		let viewModel = CurrentPasswordViewModel(vault: vaultInfo)
 		let currentPasswordViewController = CurrentPasswordViewController(viewModel: viewModel)
 		currentPasswordViewController.coordinator = self
 		navigationController.pushViewController(currentPasswordViewController, animated: true)
@@ -128,6 +129,13 @@ class VaultDetailCoordinator: Coordinator {
 		childCoordinators.append(child)
 		navigationController.topViewController?.present(modalNavigationController, animated: true)
 		child.start()
+	}
+
+	func resetPassword() {
+		let viewModel = RecoveryKeyEntryViewModel(vault: vaultInfo)
+		let recoveryKeyEntryViewController = RecoveryKeyEntryViewController(viewModel: viewModel)
+		recoveryKeyEntryViewController.coordinator = self
+		navigationController.pushViewController(recoveryKeyEntryViewController, animated: true)
 	}
 
 	func showShareVault() {
@@ -154,11 +162,7 @@ extension VaultDetailCoordinator: VaultPasswordChanging {
 		guard let topViewController = navigationController.topViewController, topViewController is CurrentPasswordViewController else {
 			return
 		}
-		let passwordManagerEntry = PasswordManagerEntry.password(vaultName: vaultInfo.vaultName, vaultUID: vaultInfo.vaultUID)
-		let viewModel = ChangePasswordViewModel(vaultAccount: vaultInfo.vaultAccount, domain: domain, currentPassword: currentPassword, passwordManagerEntry: passwordManagerEntry)
-		let changePasswordViewController = ChangePasswordViewController(viewModel: viewModel)
-		changePasswordViewController.coordinator = self
-		navigationController.pushViewController(changePasswordViewController, animated: true)
+		showChangePasswordScreen(authorization: .currentPassword(currentPassword))
 	}
 
 	func rejectedCurrentPassword() {
@@ -170,12 +174,27 @@ extension VaultDetailCoordinator: VaultPasswordChanging {
 		currentPasswordViewController.showIncorrectPasswordError()
 	}
 
+	func verifiedRecoveryKey(_ masterkey: Masterkey) {
+		guard let topViewController = navigationController.topViewController, topViewController is RecoveryKeyEntryViewController else {
+			return
+		}
+		showChangePasswordScreen(authorization: .recoveryKey(masterkey))
+	}
+
 	func changedPassword() {
 		guard let topViewController = navigationController.topViewController, topViewController is ChangePasswordViewController,
 		      let vaultDetailViewController = navigationController.viewControllers.last(where: { $0 is VaultDetailViewController }) else {
 			return
 		}
 		navigationController.popToViewController(vaultDetailViewController, animated: true)
+	}
+
+	private func showChangePasswordScreen(authorization: ChangePasswordAuthorization) {
+		let passwordManagerEntry = PasswordManagerEntry.password(vaultName: vaultInfo.vaultName, vaultUID: vaultInfo.vaultUID)
+		let viewModel = ChangePasswordViewModel(vault: vaultInfo, domain: domain, authorization: authorization, passwordManagerEntry: passwordManagerEntry)
+		let changePasswordViewController = ChangePasswordViewController(viewModel: viewModel)
+		changePasswordViewController.coordinator = self
+		navigationController.pushViewController(changePasswordViewController, animated: true)
 	}
 }
 

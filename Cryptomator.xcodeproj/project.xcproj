@@ -262,6 +262,7 @@
                 { "path": "RecoveryKeyView.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "RecoveryKeyViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "RecoveryKeyViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "WindowCover.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
               ],
             }, {
               "kind": "group",
@@ -403,6 +404,7 @@
           "path": "VaultDetail",
           "children": [
             { "path": "UnlockSectionFooterViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "VaultAccountAccess.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailInfoFooterViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailUnlockCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -459,6 +461,15 @@
                 { "path": "ShowRecoveryKeyCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "ShowRecoveryKeyViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "ShowRecoveryKeyViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+              ],
+            }, {
+              "kind": "group",
+              "path": "ResetPassword",
+              "children": [
+                { "path": "RecoveryKeyEntryViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "RecoveryKeyEntryViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "RecoveryKeyFieldCell.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+                { "path": "RecoveryKeyWordBar.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
               ],
             }, {
               "kind": "group",
@@ -890,6 +901,8 @@
         { "path": "UnlockVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountReauthenticationOutcomeTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "QuickUnlockFailureTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "MainCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "RecoveryKeyEntryViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RecoveryKeyViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RecoveryKeyViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RelinkVaultCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -908,6 +921,7 @@
         { "path": "WebDAVErrorLocalizationTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVServerProductDetectorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "WebDAVTypePresetTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "XCTest+AccountAccess.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         {
           "path": "XCTest+Async.swift",
           "target-membership": [

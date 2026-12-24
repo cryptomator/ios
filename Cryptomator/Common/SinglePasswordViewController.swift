@@ -8,6 +8,7 @@
 
 import Combine
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import UIKit
 
 class SinglePasswordViewController: SingleSectionStaticUITableViewController {
@@ -50,6 +51,18 @@ class SinglePasswordViewController: SingleSectionStaticUITableViewController {
 
 	@objc func confirm() {
 		fatalError("not implemented")
+	}
+
+	/// `operation` has to fail with `MasterkeyFileError.invalidPassphrase` for a wrong password.
+	final func checkPassword<T>(accountAccess: VaultAccountAccess, coordinator: Coordinator?, operation: () async throws -> T, onSuccess: (T) -> Void) async {
+		hideIncorrectPasswordError()
+		await check(accountAccess: accountAccess, coordinator: coordinator, operation: operation, onSuccess: onSuccess, showExpectedError: { error in
+			guard case MasterkeyFileError.invalidPassphrase = error else {
+				return false
+			}
+			showIncorrectPasswordError()
+			return true
+		})
 	}
 
 	func showIncorrectPasswordError() {

@@ -14,18 +14,26 @@ class VaultDetailUnlockVaultViewModel: SinglePasswordViewModel {
 		return vault.vaultName
 	}
 
+	let accountAccess: VaultAccountAccess
+
 	private let vault: VaultInfo
 	private let biometryTypeName: String
 	private let passwordManager: VaultPasswordManager
+	private let vaultManager: VaultManager
 
-	init(vault: VaultInfo, biometryTypeName: String, passwordManager: VaultPasswordManager) {
+	init(vault: VaultInfo, biometryTypeName: String, passwordManager: VaultPasswordManager, vaultManager: VaultManager = VaultDBManager.shared, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
 		self.vault = vault
 		self.biometryTypeName = biometryTypeName
 		self.passwordManager = passwordManager
+		self.vaultManager = vaultManager
+		self.accountAccess = VaultAccountAccess(vault: vault, signInStatusManager: signInStatusManager)
 	}
 
-	func unlockVault() throws {
-		try VaultDBCache().verifyPassword(password, forVaultUID: vault.vaultUID)
+	func unlockVault() async throws {
+		let password = password
+		try await accountAccess.perform {
+			try await vaultManager.verifyPassword(password, forVaultUID: vault.vaultUID)
+		}
 		try passwordManager.setPassword(password, forVaultUID: vault.vaultUID)
 	}
 

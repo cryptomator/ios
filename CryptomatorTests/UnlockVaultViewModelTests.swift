@@ -158,7 +158,7 @@ class VaultAccountManagerStub: VaultAccountManager {
 	}
 }
 
-class CloudProviderManagerStub: CloudProviderManager {
+class CloudProviderManagerStub: CloudProviderManager, CloudProviderUpdating {
 	let provider: CloudProvider
 
 	init(provider: CloudProvider = CryptomatorCommonCore.CloudProviderMock()) {
@@ -172,4 +172,6 @@ class CloudProviderManagerStub: CloudProviderManager {
 	func getBackgroundSessionProvider(with accountUID: String, sessionIdentifier: String) throws -> CloudProvider {
 		throw MockError.notMocked
 	}
+
+	func providerShouldUpdate(with accountUID: String) {}
 }

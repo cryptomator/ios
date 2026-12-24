@@ -172,6 +172,28 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 		try await moveVaultAccountToClosure?(account, targetVaultPath)
 	}
 
+	// MARK: - verifyPassword
+
+	var verifyPasswordForVaultUIDThrowableError: Error?
+	var verifyPasswordForVaultUIDCallsCount = 0
+	var verifyPasswordForVaultUIDCalled: Bool {
+		verifyPasswordForVaultUIDCallsCount > 0
+	}
+
+	var verifyPasswordForVaultUIDReceivedArguments: (password: String, vaultUID: String)?
+	var verifyPasswordForVaultUIDReceivedInvocations: [(password: String, vaultUID: String)] = []
+	var verifyPasswordForVaultUIDClosure: ((String, String) async throws -> Void)?
+
+	func verifyPassword(_ password: String, forVaultUID vaultUID: String) async throws {
+		if let error = verifyPasswordForVaultUIDThrowableError {
+			throw error
+		}
+		verifyPasswordForVaultUIDCallsCount += 1
+		verifyPasswordForVaultUIDReceivedArguments = (password: password, vaultUID: vaultUID)
+		verifyPasswordForVaultUIDReceivedInvocations.append((password: password, vaultUID: vaultUID))
+		try await verifyPasswordForVaultUIDClosure?(password, vaultUID)
+	}
+
 	// MARK: - changePassphrase
 
 	var changePassphraseOldPassphraseNewPassphraseForVaultUIDThrowableError: Error?
@@ -192,6 +214,50 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 		changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments = (oldPassphrase: oldPassphrase, newPassphrase: newPassphrase, vaultUID: vaultUID)
 		changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedInvocations.append((oldPassphrase: oldPassphrase, newPassphrase: newPassphrase, vaultUID: vaultUID))
 		try await changePassphraseOldPassphraseNewPassphraseForVaultUIDClosure?(oldPassphrase, newPassphrase, vaultUID)
+	}
+
+	// MARK: - verifyRecoveryKey
+
+	var verifyRecoveryKeyForVaultUIDThrowableError: Error?
+	var verifyRecoveryKeyForVaultUIDCallsCount = 0
+	var verifyRecoveryKeyForVaultUIDCalled: Bool {
+		verifyRecoveryKeyForVaultUIDCallsCount > 0
+	}
+
+	var verifyRecoveryKeyForVaultUIDReceivedArguments: (masterkey: Masterkey, vaultUID: String)?
+	var verifyRecoveryKeyForVaultUIDReceivedInvocations: [(masterkey: Masterkey, vaultUID: String)] = []
+	var verifyRecoveryKeyForVaultUIDClosure: ((Masterkey, String) async throws -> Void)?
+
+	func verifyRecoveryKey(_ masterkey: Masterkey, forVaultUID vaultUID: String) async throws {
+		if let error = verifyRecoveryKeyForVaultUIDThrowableError {
+			throw error
+		}
+		verifyRecoveryKeyForVaultUIDCallsCount += 1
+		verifyRecoveryKeyForVaultUIDReceivedArguments = (masterkey: masterkey, vaultUID: vaultUID)
+		verifyRecoveryKeyForVaultUIDReceivedInvocations.append((masterkey: masterkey, vaultUID: vaultUID))
+		try await verifyRecoveryKeyForVaultUIDClosure?(masterkey, vaultUID)
+	}
+
+	// MARK: - resetPassphrase
+
+	var resetPassphraseMasterkeyNewPassphraseForVaultUIDThrowableError: Error?
+	var resetPassphraseMasterkeyNewPassphraseForVaultUIDCallsCount = 0
+	var resetPassphraseMasterkeyNewPassphraseForVaultUIDCalled: Bool {
+		resetPassphraseMasterkeyNewPassphraseForVaultUIDCallsCount > 0
+	}
+
+	var resetPassphraseMasterkeyNewPassphraseForVaultUIDReceivedArguments: (masterkey: Masterkey, newPassphrase: String, vaultUID: String)?
+	var resetPassphraseMasterkeyNewPassphraseForVaultUIDReceivedInvocations: [(masterkey: Masterkey, newPassphrase: String, vaultUID: String)] = []
+	var resetPassphraseMasterkeyNewPassphraseForVaultUIDClosure: ((Masterkey, String, String) async throws -> Void)?
+
+	func resetPassphrase(masterkey: Masterkey, newPassphrase: String, forVaultUID vaultUID: String) async throws {
+		if let error = resetPassphraseMasterkeyNewPassphraseForVaultUIDThrowableError {
+			throw error
+		}
+		resetPassphraseMasterkeyNewPassphraseForVaultUIDCallsCount += 1
+		resetPassphraseMasterkeyNewPassphraseForVaultUIDReceivedArguments = (masterkey: masterkey, newPassphrase: newPassphrase, vaultUID: vaultUID)
+		resetPassphraseMasterkeyNewPassphraseForVaultUIDReceivedInvocations.append((masterkey: masterkey, newPassphrase: newPassphrase, vaultUID: vaultUID))
+		try await resetPassphraseMasterkeyNewPassphraseForVaultUIDClosure?(masterkey, newPassphrase, vaultUID)
 	}
 
 	// MARK: - addExistingHubVault

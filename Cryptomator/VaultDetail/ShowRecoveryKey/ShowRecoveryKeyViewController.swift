@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCommonCore
-import CryptomatorCryptoLib
 import UIKit
 
 class ShowRecoveryKeyViewController: SinglePasswordViewController {
@@ -50,22 +49,10 @@ class ShowRecoveryKeyViewController: SinglePasswordViewController {
 	}
 
 	private func showRecoveryKey(password: String) async {
-		hideIncorrectPasswordError()
-		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: nil, presentingViewController: self)
-		do {
-			let recoveryKey = try await viewModel.loadRecoveryKey(password: password)
-			await hud.dismiss(animated: true)
+		await checkPassword(accountAccess: viewModel.accountAccess, coordinator: coordinator, operation: {
+			try await viewModel.loadRecoveryKey(password: password)
+		}, onSuccess: { recoveryKey in
 			coordinator?.showRecoveryKey(recoveryKey)
-		} catch MasterkeyFileError.invalidPassphrase {
-			await hud.dismiss(animated: true)
-			showIncorrectPasswordError()
-		} catch where error.isUnauthorizedError {
-			await hud.dismiss(animated: true)
-			let alert = viewModel.accountAccessDeniedAlert
-			await presentAlert(title: alert.title, message: alert.message)
-		} catch {
-			await handleError(error, coordinator: coordinator, progressHUD: hud)
-		}
+		})
 	}
 }

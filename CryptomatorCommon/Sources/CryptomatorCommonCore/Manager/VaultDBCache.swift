@@ -7,7 +7,6 @@
 //
 
 import CryptomatorCloudAccessCore
-import CryptomatorCryptoLib
 import Dependencies
 import Foundation
 import GRDB
@@ -17,14 +16,6 @@ public protocol VaultCache: Sendable {
 	func getCachedVault(withVaultUID vaultUID: String) throws -> CachedVault
 	func refreshVaultCache(for vault: VaultAccount, with provider: CloudProvider) async throws
 	func setMasterkeyFileData(_ data: Data, forVaultUID vaultUID: String, lastModifiedDate: Date?) throws
-}
-
-public extension VaultCache {
-	func verifyPassword(_ password: String, forVaultUID vaultUID: String) throws {
-		let cachedVault = try getCachedVault(withVaultUID: vaultUID)
-		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
-		_ = try masterkeyFile.unlock(passphrase: password)
-	}
 }
 
 public struct CachedVault: Codable, Equatable, Sendable {

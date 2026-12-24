@@ -8,31 +8,90 @@
 
 import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
+import UIKit
 import XCTest
 @testable import Cryptomator
 @testable import CryptomatorCommonCore
 
 @MainActor
 class VaultDetailUnlockVaultViewModelTests: XCTestCase {
-	func testOnlyCorrectPasswordIsSavedForFaceID() throws {
-		let masterkey = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64))
-		let masterkeyFileData = try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: 999, passphrase: "PW", pepper: [UInt8](), scryptCostParam: 2)
-		let vaultAccount = VaultAccount(vaultUID: "Vault1", delegateAccountUID: "1", vaultPath: CloudPath("/Vault"), vaultName: "Vault")
-		let vaultInfo = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox), vaultListPosition: VaultListPosition(id: 1, position: 1, vaultUID: "Vault1"))
-		let passwordManagerMock = CryptomatorCommonCore.VaultPasswordManagerMock()
-		let viewModel = VaultDetailUnlockVaultViewModel(vault: vaultInfo, biometryTypeName: "Face ID", passwordManager: passwordManagerMock)
+	private var vault: VaultInfo!
+	private var vaultManagerMock: VaultManagerMock!
+	private var passwordManagerMock: CryptomatorCommonCore.VaultPasswordManagerMock!
+	private var signInStatusManagerMock: CloudAccountSignInStatusManagerMock!
+	private var viewModel: VaultDetailUnlockVaultViewModel!
 
-		try withCachedVault(vaultAccount, masterkeyFileData: masterkeyFileData) { _ in
-			viewModel.passwordCellViewModel.input.value = "wrong"
-			XCTAssertThrowsError(try viewModel.unlockVault()) { error in
-				XCTAssertEqual(.invalidPassphrase, error as? MasterkeyFileError)
-			}
-			XCTAssertNil(passwordManagerMock.setPasswordForVaultUIDReceivedArguments)
-
-			viewModel.passwordCellViewModel.input.value = "PW"
-			try viewModel.unlockVault()
-			XCTAssertEqual("PW", passwordManagerMock.setPasswordForVaultUIDReceivedArguments?.password)
-			XCTAssertEqual("Vault1", passwordManagerMock.setPasswordForVaultUIDReceivedArguments?.vaultUID)
-		}
+	override func setUp() async throws {
+		try await super.setUp()
+		vault = createDropboxVault()
+		vaultManagerMock = VaultManagerMock()
+		passwordManagerMock = CryptomatorCommonCore.VaultPasswordManagerMock()
+		signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		viewModel = VaultDetailUnlockVaultViewModel(vault: vault, biometryTypeName: "Face ID", passwordManager: passwordManagerMock, vaultManager: vaultManagerMock, signInStatusManager: signInStatusManagerMock)
+		viewModel.passwordCellViewModel.input.value = "PW"
 	}
+
+	func testCheckedPasswordIsSavedForFaceID() async throws {
+		vaultManagerMock.verifyPasswordForVaultUIDClosure = { [unowned self] _, _ in
+			XCTAssertFalse(passwordManagerMock.setPasswordForVaultUIDCalled)
+			await MainActor.run {
+				viewModel.passwordCellViewModel.input.value = "changed meanwhile"
+			}
+		}
+
+		try await viewModel.unlockVault()
+
+		XCTAssertEqual("PW", vaultManagerMock.verifyPasswordForVaultUIDReceivedArguments?.password)
+		XCTAssertEqual("Vault1", vaultManagerMock.verifyPasswordForVaultUIDReceivedArguments?.vaultUID)
+		XCTAssertEqual("PW", passwordManagerMock.setPasswordForVaultUIDReceivedArguments?.password)
+		XCTAssertEqual("Vault1", passwordManagerMock.setPasswordForVaultUIDReceivedArguments?.vaultUID)
+	}
+
+	func testRejectedPasswordIsNotSavedForFaceID() async {
+		vaultManagerMock.verifyPasswordForVaultUIDThrowableError = MasterkeyFileError.invalidPassphrase
+		await XCTAssertThrowsAsyncError(try await viewModel.unlockVault()) { error in
+			XCTAssertEqual(.invalidPassphrase, error as? MasterkeyFileError)
+		}
+		XCTAssertFalse(passwordManagerMock.setPasswordForVaultUIDCalled)
+	}
+
+	func testCheckedPasswordContinues() async throws {
+		let viewController = VaultDetailUnlockVaultViewController(viewModel: viewModel)
+		let coordinator = VaultPasswordVerifyingCoordinatorStub()
+		viewController.coordinator = coordinator
+		let window = try showInWindow(UINavigationController(rootViewController: viewController))
+		defer {
+			window.isHidden = true
+		}
+		viewController.confirm()
+		try await waitUntil { coordinator.verifiedVaultPasswordCallsCount == 1 }
+		XCTAssert(passwordManagerMock.setPasswordForVaultUIDCalled)
+	}
+
+	func testRefusedLoginAsksToSignInAgain() async throws {
+		vaultManagerMock.verifyPasswordForVaultUIDThrowableError = CloudProviderError.unauthorized
+		let viewController = VaultDetailUnlockVaultViewController(viewModel: viewModel)
+		let window = try showInWindow(UINavigationController(rootViewController: viewController))
+		defer {
+			window.isHidden = true
+		}
+		try await assertSignInIsRequested(for: vault, by: viewController, signInStatusManagerMock: signInStatusManagerMock) {
+			viewController.confirm()
+		}
+		XCTAssertFalse(passwordManagerMock.setPasswordForVaultUIDCalled)
+	}
+}
+
+private class VaultPasswordVerifyingCoordinatorStub: Coordinator, VaultPasswordVerifying {
+	var navigationController = UINavigationController()
+	var childCoordinators = [Coordinator]()
+	private(set) var verifiedVaultPasswordCallsCount = 0
+
+	func start() {}
+
+	func verifiedVaultPassword() {
+		verifiedVaultPasswordCallsCount += 1
+	}
+
+	func cancel() {}
 }

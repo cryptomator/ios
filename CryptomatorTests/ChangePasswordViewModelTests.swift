@@ -21,13 +21,13 @@ class ChangePasswordViewModelTests: XCTestCase {
 	private var fileProviderConnectorMock: CryptomatorCommonCore.FileProviderConnectorMock!
 	private var vaultLockingMock: VaultLockingMock!
 	private var viewModel: ChangePasswordViewModel!
-	private var vaultAccount: VaultAccount!
+	private var vault: VaultInfo!
 	private var maintenanceHelperMock: MaintenanceModeHelperMock!
 
 	override func setUp() async throws {
 		try await super.setUp()
 		setupMocks()
-		vaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: UUID().uuidString, vaultPath: CloudPath("/Foo/Bar"), vaultName: "Bar")
+		vault = createDropboxVault(vaultUID: UUID().uuidString)
 	}
 
 	private func setupMocks() {
@@ -76,10 +76,37 @@ class ChangePasswordViewModelTests: XCTestCase {
 			XCTAssertEqual(1, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDCallsCount)
 			XCTAssertEqual("OldPassword", self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.oldPassphrase)
 			XCTAssertEqual(newPassword, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.newPassphrase)
-			XCTAssertEqual(self.vaultAccount.vaultUID, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.vaultUID)
+			XCTAssertEqual(self.vault.vaultUID, self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDReceivedArguments?.vaultUID)
 
 			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(self.vaultAccount.vaultUID)))
+			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(self.vault.vaultUID)))
+			XCTAssertFalse(self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDCalled)
+		})
+	}
+
+	func testChangePasswordWithRecoveryKeyResetsPassphraseOfLockedVault() async throws {
+		let masterkey = try Masterkey.createNew()
+		try await withDependencies({
+			$0.fileProviderConnector = fileProviderConnectorMock
+		}, operation: {
+			self.viewModel = self.createViewModel(authorization: .recoveryKey(masterkey))
+			self.setNewPassword("Password")
+			self.setNewPasswordConfirmation("Password")
+			self.maintenanceHelperMock.enableMaintenanceModeReplyClosure = { $0(nil) }
+			self.maintenanceHelperMock.disableMaintenanceModeReplyClosure = { $0(nil) }
+			self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDClosure = { _, _, vaultUID in
+				XCTAssertTrue(self.maintenanceHelperMock.enableMaintenanceModeReplyCalled)
+				XCTAssertFalse(self.maintenanceHelperMock.disableMaintenanceModeReplyCalled)
+				XCTAssertEqual([NSFileProviderDomainIdentifier(vaultUID)], self.vaultLockingMock.lockedVaults)
+			}
+
+			try await self.viewModel.changePassword()
+
+			let receivedArguments = try XCTUnwrap(self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDReceivedArguments)
+			XCTAssertIdentical(masterkey, receivedArguments.masterkey)
+			XCTAssertEqual("Password", receivedArguments.newPassphrase)
+			XCTAssertEqual(self.vault.vaultUID, receivedArguments.vaultUID)
+			XCTAssertFalse(self.vaultManagerMock.changePassphraseOldPassphraseNewPassphraseForVaultUIDCalled)
 		})
 	}
 
@@ -132,7 +159,7 @@ class ChangePasswordViewModelTests: XCTestCase {
 			}
 
 			XCTAssertEqual(1, self.vaultLockingMock.lockedVaults.count)
-			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(self.vaultAccount.vaultUID)))
+			XCTAssertTrue(self.vaultLockingMock.lockedVaults.contains(NSFileProviderDomainIdentifier(self.vault.vaultUID)))
 			await self.fulfillment(of: [maintenanceModeEnabled, maintenanceModeDisabled], timeout: 5.0, enforceOrder: true)
 		})
 	}
@@ -172,9 +199,9 @@ class ChangePasswordViewModelTests: XCTestCase {
 		}
 	}
 
-	private func createViewModel() -> ChangePasswordViewModel {
-		let domain = NSFileProviderDomain(vaultUID: vaultAccount.vaultUID, displayName: vaultAccount.vaultName)
-		return ChangePasswordViewModel(vaultAccount: vaultAccount, domain: domain, currentPassword: "OldPassword", passwordManagerEntry: .password(vaultName: vaultAccount.vaultName, vaultID: "3F2A"), vaultManager: vaultManagerMock)
+	private func createViewModel(authorization: ChangePasswordAuthorization = .currentPassword("OldPassword")) -> ChangePasswordViewModel {
+		let domain = NSFileProviderDomain(vaultUID: vault.vaultUID, displayName: vault.vaultName)
+		return ChangePasswordViewModel(vault: vault, domain: domain, authorization: authorization, passwordManagerEntry: .password(vaultName: vault.vaultName, vaultID: "3F2A"), vaultManager: vaultManagerMock)
 	}
 
 	private func checkChangePasswordFail(with expectedError: Error) async throws {

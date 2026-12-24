@@ -17,6 +17,7 @@ import XCTest
 class ShowRecoveryKeyViewControllerTests: XCTestCase {
 	private var window: UIWindow!
 	private var navigationController: UINavigationController!
+	private var vault: VaultInfo!
 	private var passwordManagerMock: CryptomatorCommonCore.VaultPasswordManagerMock!
 	private var providerMock: CryptomatorCommonCore.CloudProviderMock!
 	private var signInStatusManagerMock: CryptomatorCommonCore.CloudAccountSignInStatusManagerMock!
@@ -35,9 +36,8 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 		providerMock = CryptomatorCommonCore.CloudProviderMock()
 		signInStatusManagerMock = CryptomatorCommonCore.CloudAccountSignInStatusManagerMock()
 
-		let vaultAccount = VaultAccount(vaultUID: "Vault1", delegateAccountUID: "1", vaultPath: CloudPath("/Vault"), vaultName: "Vault")
-		let vault = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox), vaultListPosition: VaultListPosition(id: 1, position: 1, vaultUID: "Vault1"))
-		let recoveryKeyLoader = RecoveryKeyLoader(vaultCache: vaultCacheMock, vaultAccountManager: VaultAccountManagerStub(vaultAccount: vaultAccount), providerManager: CloudProviderManagerStub(provider: providerMock))
+		vault = createDropboxVault()
+		let recoveryKeyLoader = RecoveryKeyLoader(vaultCache: vaultCacheMock, vaultAccountManager: VaultAccountManagerStub(vaultAccount: vault.vaultAccount), providerManager: CloudProviderManagerStub(provider: providerMock))
 		viewModel = ShowRecoveryKeyViewModel(vault: vault, passwordManager: passwordManagerMock, recoveryKeyLoader: recoveryKeyLoader, signInStatusManager: signInStatusManagerMock, context: LAContextMock())
 
 		navigationController = UINavigationController()
@@ -49,6 +49,7 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 		window.isHidden = true
 		window = nil
 		navigationController = nil
+		vault = nil
 		passwordManagerMock = nil
 		providerMock = nil
 		signInStatusManagerMock = nil
@@ -87,21 +88,12 @@ class ShowRecoveryKeyViewControllerTests: XCTestCase {
 		try await waitUntil { viewModel.showsIncorrectPasswordError && navigationController.presentedViewController == nil }
 		XCTAssertEqual(LocalizedString.getValue("unlockVault.error.incorrectPassword"), footerText(of: viewController))
 
-		var deniedAccountUIDs = [String?]()
-		let subscriber = NotificationCenter.default.publisher(for: .accountAccessWasDenied).sink { deniedAccountUIDs.append($0.object as? String) }
-		defer {
-			subscriber.cancel()
-		}
 		providerMock.downloadFileFromToThrowableError = CloudProviderError.unauthorized
-		viewController.confirm()
-		try await waitUntil { navigationController.presentedViewController is UIAlertController }
-		let alertController = try XCTUnwrap(navigationController.presentedViewController as? UIAlertController)
-		XCTAssertEqual(viewModel.accountAccessDeniedAlert.title, alertController.title)
-		XCTAssertEqual(viewModel.accountAccessDeniedAlert.message, alertController.message)
+		try await assertSignInIsRequested(for: vault, by: viewController, signInStatusManagerMock: signInStatusManagerMock) {
+			viewController.confirm()
+		}
 		XCTAssertFalse(viewModel.showsIncorrectPasswordError)
 		XCTAssertEqual(viewModel.passwordFooterHint, footerText(of: viewController))
-		XCTAssertEqual(["Vault1"], signInStatusManagerMock.markSignInRequiredForVaultUIDReceivedInvocations)
-		XCTAssertEqual(["1"], deniedAccountUIDs)
 	}
 
 	private func footerText(of viewController: ShowRecoveryKeyViewController) -> String? {

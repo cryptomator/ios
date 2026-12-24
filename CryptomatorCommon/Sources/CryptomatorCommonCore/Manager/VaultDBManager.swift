@@ -21,6 +21,7 @@ public enum VaultManagerError: Error {
 	case moveVaultInsideItself
 	case vaultFolderNotFound
 	case hubVaultFolderNotFound
+	case filesMismatch
 }
 
 public enum VaultRelinkNeed: CaseIterable, Sendable {
@@ -60,7 +61,21 @@ public protocol VaultManager: Sendable {
 	func removeVaults(withUIDs vaultUIDs: [String]) async throws
 	func removeAllUnusedFileProviderDomains() async throws
 	func moveVault(account: VaultAccount, to targetVaultPath: CloudPath) async throws
+	/**
+	 Checks the password with the masterkey file in the cloud, or with the cached one if the cloud can't be reached or has no such file.
+
+	 - Throws: `MasterkeyFileError.invalidPassphrase` if the password doesn't unlock that file.
+	 */
+	func verifyPassword(_ password: String, forVaultUID vaultUID: String) async throws
+	/// Keeps the replaced masterkey file next to the new one as a backup.
 	func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws
+	/**
+	 - Throws: `RecoveryKeyError.wrongVault` if the vault config in the cloud is signed with another key.
+	 - Throws: `RecoveryKeyLoaderError.keyNotVerified` if the vault config is unreadable or doesn't belong to a vault with a masterkey file.
+	 */
+	func verifyRecoveryKey(_ masterkey: Masterkey, forVaultUID vaultUID: String) async throws
+	/// Verifies the key like `verifyRecoveryKey(_:forVaultUID:)`. Throws `RecoveryKeyLoaderError.keyNotVerified` instead of replacing a readable masterkey file of another key.
+	func resetPassphrase(masterkey: Masterkey, newPassphrase: String, forVaultUID vaultUID: String) async throws
 	func addExistingHubVault(_ vault: ExistingHubVault) async throws
 	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider
 	/// - Returns: `nil` unless the vault is on S3, the only provider whose folder moves can leave leftovers that refer to the moved folder's directory.
@@ -167,31 +182,35 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	private func uploadMasterkey(_ masterkey: Masterkey, password: String, vaultPath: CloudPath, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
 		let masterkeyData = try exportMasterkey(masterkey, vaultVersion: VaultDBManager.fakeVaultVersion, password: password)
-		return try await uploadMasterkeyFileData(masterkeyData, vaultPath: vaultPath, replaceExisting: false, provider: provider, tmpDirURL: tmpDirURL)
+		return try await uploadMasterkeyFileData(masterkeyData, to: vaultPath.appendingPathComponent("masterkey.cryptomator"), replaceExisting: false, provider: provider, tmpDirURL: tmpDirURL)
 	}
 
-	private func uploadMasterkeyFileData(_ data: Data, vaultPath: CloudPath, replaceExisting: Bool, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
+	private func uploadMasterkeyFileData(_ data: Data, to cloudPath: CloudPath, replaceExisting: Bool, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
 		let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		try data.write(to: localMasterkeyURL)
 		defer {
 			try? FileManager.default.removeItem(at: localMasterkeyURL)
 		}
-		let masterkeyCloudPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
-		return try await provider.uploadFile(from: localMasterkeyURL, to: masterkeyCloudPath, replaceExisting: replaceExisting)
+		return try await provider.uploadFile(from: localMasterkeyURL, to: cloudPath, replaceExisting: replaceExisting)
+	}
+
+	/// Uses the backup name of the other platforms. It contains the hash of the content, so an existing file is either the same backup or one that an interrupted upload cut off.
+	private func uploadMasterkeyFileBackup(_ data: Data, vaultPath: CloudPath, provider: CloudProvider, tmpDirURL: URL) async throws {
+		let hash = SHA256.hash(data: data).prefix(4).map { String(format: "%02X", $0) }.joined()
+		_ = try await uploadMasterkeyFileData(data, to: vaultPath.appendingPathComponent("masterkey.cryptomator.\(hash).bkup"), replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
 	}
 
 	/// An upload can fail after the file has reached the cloud, e.g. when the connection breaks before the response arrives.
-	private func replaceMasterkeyFile(of vaultAccount: VaultAccount, with data: Data, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
+	private func replaceMasterkeyFile(of vaultAccount: VaultAccount, with data: Data, replaceExisting: Bool, provider: CloudProvider, tmpDirURL: URL) async throws {
+		let masterkeyPath = vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator")
 		do {
-			return try await uploadMasterkeyFileData(data, vaultPath: vaultAccount.vaultPath, replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
+			_ = try await uploadMasterkeyFileData(data, to: masterkeyPath, replaceExisting: replaceExisting, provider: provider, tmpDirURL: tmpDirURL)
 		} catch {
 			// Every masterkey file is written with a new salt, so only the uploaded one has the same content.
-			let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
-			guard let metadata = try? await provider.downloadFile(from: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), to: localMasterkeyURL), (try? Data(contentsOf: localMasterkeyURL)) == data else {
+			guard await(try? VaultDBManager.downloadData(at: masterkeyPath, provider: provider)) == data else {
 				throw error
 			}
 			DDLogInfo("The masterkey file of vault \(vaultAccount.vaultUID) has reached the cloud although its upload failed with error: \(error.domainAndCode)")
-			return metadata
 		}
 	}
 
@@ -909,18 +928,105 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	// MARK: - Change Passphrase
 
+	public func verifyPassword(_ password: String, forVaultUID vaultUID: String) async throws {
+		let masterkeyFileData = try await downloadMasterkeyFileDataIfReachable(forVaultUID: vaultUID) ?? vaultCache.getCachedVault(withVaultUID: vaultUID).masterkeyFileData
+		_ = try await VaultDBManager.unlockMasterkeyFile(masterkeyFileData, password: password)
+	}
+
 	public func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
-		let masterkeyFileData = try changePassphrase(masterkeyFileData: cachedVault.masterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase)
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+		let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
+		let masterkeyPath = vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator")
+		guard let currentMasterkeyFileData = try await VaultDBManager.downloadData(at: masterkeyPath, provider: provider) else {
+			throw LocalizedCloudProviderError.itemNotFound(cloudPath: masterkeyPath)
+		}
+		let masterkey = try await VaultDBManager.unlockMasterkeyFile(currentMasterkeyFileData, password: oldPassphrase)
+		do {
+			try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
+		} catch RecoveryKeyError.wrongVault, RecoveryKeyLoaderError.keyNotVerified {
+			throw VaultManagerError.filesMismatch
+		}
+		let masterkeyFileData = try await createMasterkeyFile(from: currentMasterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase)
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
 			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
-		let provider = try LocalizedCloudProviderDecorator(delegate: providerManager.getProvider(with: vaultAccount.delegateAccountUID))
-		let metadata = try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, provider: provider, tmpDirURL: tmpDirURL)
+		try await uploadMasterkeyFileBackup(currentMasterkeyFileData, vaultPath: vaultAccount.vaultPath, provider: provider, tmpDirURL: tmpDirURL)
+		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
+		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+	}
+
+	public func verifyRecoveryKey(_ masterkey: Masterkey, forVaultUID vaultUID: String) async throws {
+		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+		try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID))
+	}
+
+	public func resetPassphrase(masterkey: Masterkey, newPassphrase: String, forVaultUID vaultUID: String) async throws {
+		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+		let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
+		try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
+		let currentMasterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+		if case let .masterkeyFile(version, versionMac) = currentMasterkeyFileData.map(VaultDBManager.parseCachedKey), let version = UInt32(exactly: version), !masterkey.isValidVersionMac(versionMac, for: version) {
+			throw RecoveryKeyLoaderError.keyNotVerified
+		}
+		let masterkeyFileData = try await createMasterkeyFile(from: masterkey, passphrase: newPassphrase)
+		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
+		defer {
+			try? FileManager.default.removeItem(at: tmpDirURL)
+		}
+		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, replaceExisting: currentMasterkeyFileData != nil, provider: provider, tmpDirURL: tmpDirURL)
+		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+	}
+
+	private func downloadMasterkeyFileDataIfReachable(forVaultUID vaultUID: String) async throws -> Data? {
 		do {
-			try postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, masterkeyFileDataLastModifiedDate: metadata.lastModifiedDate, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+			let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+			let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
+			return try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+		} catch where error.isTransientConnectivityError || error.relinkNeed == .folderAccessLost {
+			DDLogInfo("Downloading the masterkey file of vault \(vaultUID) failed, using the cached one instead (\(error.domainAndCode))")
+			return nil
+		}
+	}
+
+	private func verifyVaultConfig(of vaultAccount: VaultAccount, with masterkey: Masterkey, provider: CloudProvider) async throws {
+		let vaultConfigPath = vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator")
+		guard let vaultConfigToken = try await VaultDBManager.downloadData(at: vaultConfigPath, provider: provider) else {
+			throw LocalizedCloudProviderError.itemNotFound(cloudPath: vaultConfigPath)
+		}
+		guard let vaultConfig = VaultDBManager.parseVaultConfigToken(vaultConfigToken)?.config, VaultConfigHelper.getType(for: vaultConfig) == .masterkeyFile else {
+			throw RecoveryKeyLoaderError.keyNotVerified
+		}
+		guard VaultProviderFactory.isSupported(unverifiedVaultConfig: vaultConfig) else {
+			throw VaultProviderFactoryError.unsupportedVaultConfig
+		}
+		guard (try? vaultConfig.verify(rawKey: masterkey.rawKey)) != nil else {
+			throw RecoveryKeyError.wrongVault
+		}
+	}
+
+	@concurrent
+	private static func unlockMasterkeyFile(_ masterkeyFileData: Data, password: String) async throws -> Masterkey {
+		return try MasterkeyFile.withContentFromData(data: masterkeyFileData).unlock(passphrase: password)
+	}
+
+	@concurrent
+	private func createMasterkeyFile(from masterkey: Masterkey, passphrase: String) async throws -> Data {
+		return try exportMasterkey(masterkey, vaultVersion: VaultDBManager.fakeVaultVersion, password: passphrase)
+	}
+
+	@concurrent
+	private func createMasterkeyFile(from masterkeyFileData: Data, oldPassphrase: String, newPassphrase: String) async throws -> Data {
+		return try changePassphrase(masterkeyFileData: masterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase)
+	}
+
+	private func postProcessChangePassphrase(masterkeyFileData: Data, forVaultUID vaultUID: String, newPassphrase: String) {
+		do {
+			// The date in the cloud can already belong to a file that another device has written since. Without a date, the next refresh downloads the file.
+			try vaultCache.setMasterkeyFileData(masterkeyFileData, forVaultUID: vaultUID, lastModifiedDate: nil)
+			if try passwordManager.hasPassword(forVaultUID: vaultUID) {
+				try passwordManager.setPassword(newPassphrase, forVaultUID: vaultUID)
+			}
 		} catch {
 			// The uploaded masterkey file already makes the new password the valid one.
 			DDLogError("Updating the local copies after changing the password of vault \(vaultUID) failed with error: \(error)")
@@ -936,13 +1042,6 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	// MARK: - Internal
-
-	func postProcessChangePassphrase(masterkeyFileData: Data, masterkeyFileDataLastModifiedDate: Date?, forVaultUID vaultUID: String, newPassphrase: String) throws {
-		try vaultCache.setMasterkeyFileData(masterkeyFileData, forVaultUID: vaultUID, lastModifiedDate: masterkeyFileDataLastModifiedDate)
-		if try passwordManager.hasPassword(forVaultUID: vaultUID) {
-			try passwordManager.setPassword(newPassphrase, forVaultUID: vaultUID)
-		}
-	}
 
 	static func getRootDirectoryPath(for cryptor: Cryptor, vaultPath: CloudPath) throws -> CloudPath {
 		let digest = try cryptor.encryptDirId(Data())

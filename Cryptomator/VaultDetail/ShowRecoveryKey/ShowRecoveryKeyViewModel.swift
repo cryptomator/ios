@@ -20,27 +20,18 @@ class ShowRecoveryKeyViewModel: SinglePasswordViewModel {
 		return String(format: LocalizedString.getValue("recoveryKey.password.footer"), vault.vaultName)
 	}
 
-	var accountAccessDeniedAlert: (title: String, message: String) {
-		let providerName = vault.cloudProviderType.localizedString()
-		switch vault.cloudProviderType.accountRecoveryMode {
-		case .editExisting:
-			return (LocalizedString.getValue("vaultList.cell.accountAccessDenied"), String(format: LocalizedString.getValue("vaultDetail.signIn.editAccount.footer"), providerName))
-		case .reauthenticate, .unsupported:
-			return (LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.title"), String(format: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.message"), providerName))
-		}
-	}
+	let accountAccess: VaultAccountAccess
 
 	private let vault: VaultInfo
 	private let passwordManager: VaultPasswordManager
 	private let recoveryKeyLoader: RecoveryKeyLoader
-	private let signInStatusManager: CloudAccountSignInStatusManager
 	private let context: LAContext
 
 	init(vault: VaultInfo, passwordManager: VaultPasswordManager = VaultPasswordKeychainManager(), recoveryKeyLoader: RecoveryKeyLoader = RecoveryKeyLoader(), signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(), context: LAContext = LAContext()) {
 		self.vault = vault
 		self.passwordManager = passwordManager
 		self.recoveryKeyLoader = recoveryKeyLoader
-		self.signInStatusManager = signInStatusManager
+		self.accountAccess = VaultAccountAccess(vault: vault, signInStatusManager: signInStatusManager)
 		self.context = context
 	}
 
@@ -58,13 +49,8 @@ class ShowRecoveryKeyViewModel: SinglePasswordViewModel {
 	}
 
 	func loadRecoveryKey(password: String) async throws -> String {
-		do {
-			return try await recoveryKeyLoader.loadRecoveryKey(forVaultUID: vault.vaultUID, password: password)
-		} catch where error.isUnauthorizedError {
-			DDLogError("Loading the recovery key of vault \(vault.vaultUID) failed with error: \(error)")
-			signInStatusManager.markSignInRequired(forVaultUID: vault.vaultUID)
-			NotificationCenter.default.post(name: .accountAccessWasDenied, object: vault.delegateAccountUID)
-			throw error
+		return try await accountAccess.perform {
+			try await recoveryKeyLoader.loadRecoveryKey(forVaultUID: vault.vaultUID, password: password)
 		}
 	}
 }

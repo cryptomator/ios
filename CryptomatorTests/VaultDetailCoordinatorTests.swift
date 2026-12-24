@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCryptoLib
 import UIKit
 import XCTest
 @testable import Cryptomator
@@ -20,9 +21,7 @@ class VaultDetailCoordinatorTests: XCTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
-		let cloudProviderAccount = CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox)
-		let vaultAccount = VaultAccount(vaultUID: "Vault1", delegateAccountUID: "1", vaultPath: CloudPath("/Vault"), vaultName: "Vault")
-		vaultInfo = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: cloudProviderAccount, vaultListPosition: VaultListPosition(id: 1, position: 1, vaultUID: "Vault1"))
+		vaultInfo = createDropboxVault()
 		navigationController = UnanimatedNavigationController()
 		coordinator = VaultDetailCoordinator(vaultInfo: vaultInfo, navigationController: navigationController)
 		coordinator.start()
@@ -63,6 +62,27 @@ class VaultDetailCoordinatorTests: XCTestCase {
 		XCTAssertEqual(LocalizedString.getValue("unlockVault.error.incorrectPassword"), footerView?.accessibilityLabel)
 	}
 
+	func testResetPasswordReturnsToVaultDetails() throws {
+		coordinator.resetPassword()
+		XCTAssert(navigationController.topViewController is RecoveryKeyEntryViewController)
+
+		let masterkey = try Masterkey.createNew()
+		coordinator.verifiedRecoveryKey(masterkey)
+		coordinator.verifiedRecoveryKey(masterkey)
+		XCTAssertEqual(3, navigationController.viewControllers.count)
+		XCTAssert(navigationController.topViewController is ChangePasswordViewController)
+
+		coordinator.changedPassword()
+		XCTAssertEqual(1, navigationController.viewControllers.count)
+	}
+
+	func testShownRecoveryKeyOnlyMentionsResetForVaultWithConfig() throws {
+		XCTAssertEqual(LocalizedString.getValue("recoveryKey.footer.notResettable"), try shownRecoveryKeyFooter())
+		try withCachedVault(vaultInfo.vaultAccount) { _ in
+			XCTAssertEqual(LocalizedString.getValue("recoveryKey.footer"), try shownRecoveryKeyFooter())
+		}
+	}
+
 	func testPasswordEntryHasIDOfVaultConfig() throws {
 		try withCachedVault(vaultInfo.vaultAccount) { vaultConfig in
 			showChangePasswordScreen()
@@ -71,6 +91,12 @@ class VaultDetailCoordinatorTests: XCTestCase {
 			let userNames = changePasswordViewController.tableView.subviews.compactMap { ($0 as? UITextField)?.text }
 			XCTAssertEqual([PasswordManagerEntry.password(vaultName: "Vault", vaultID: vaultConfig.id).userName], userNames)
 		}
+	}
+
+	private func shownRecoveryKeyFooter() throws -> String {
+		let navigationController = UINavigationController()
+		ShowRecoveryKeyCoordinator(navigationController: navigationController, vault: vaultInfo).showRecoveryKey("ad at assume")
+		return try XCTUnwrap(navigationController.viewControllers.first as? RecoveryKeyViewController).viewModel.footer
 	}
 
 	private func showChangePasswordScreen() {
