@@ -252,6 +252,7 @@
 "vaultDetail.button.moveVault" = "שנה מיקום";
 "vaultDetail.button.removeVault" = "הסרת מרשימת הכספות";
 "vaultDetail.button.renameVault" = "שנה שם";
+"vaultDetail.button.resetPassword" = "איפוס סיסמה";
 "vaultDetail.button.showRecoveryKey" = "הצגת מפתח השחזור";
 "vaultDetail.changePassword.footer" = "יש לבחור סיסמה חזקה הידועה רק לך ולשמור אותה במקום בטוח.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "אם תאפשר %@, סיסמת הכספת תשמר בצרור המפתחות של iOS.";
