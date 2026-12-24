@@ -52,5 +52,6 @@ class VaultDetailUnlockCoordinator: NSObject, Coordinator, VaultPasswordVerifyin
 	func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
 		// User has canceled the authentication by closing the modal via swipe
 		pendingAuthentication.reject(CocoaError(.userCancelled))
+		parentCoordinator?.childDidFinish(self)
 	}
 }

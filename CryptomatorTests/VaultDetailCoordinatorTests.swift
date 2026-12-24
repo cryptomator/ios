@@ -83,6 +83,19 @@ class VaultDetailCoordinatorTests: XCTestCase {
 		}
 	}
 
+	func testSwipingAwayUnlockSheetReleasesIt() async throws {
+		let unlock = Task { try await coordinator.unlockVault(vaultInfo, biometryTypeName: "Face ID") }
+		try await waitUntil { !coordinator.childCoordinators.isEmpty }
+		let unlockCoordinator = try XCTUnwrap(coordinator.childCoordinators.first as? VaultDetailUnlockCoordinator)
+
+		unlockCoordinator.presentationControllerDidDismiss(UIPresentationController(presentedViewController: unlockCoordinator.navigationController, presenting: nil))
+
+		XCTAssert(coordinator.childCoordinators.isEmpty)
+		await XCTAssertThrowsAsyncError(try await unlock.value) { error in
+			XCTAssertEqual(.userCancelled, (error as? CocoaError)?.code)
+		}
+	}
+
 	func testPasswordEntryHasIDOfVaultConfig() throws {
 		try withCachedVault(vaultInfo.vaultAccount) { vaultConfig in
 			showChangePasswordScreen()
