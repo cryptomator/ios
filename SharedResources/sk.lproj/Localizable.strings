@@ -244,7 +244,7 @@
 
 "recoveryKey.title" = "Kľúč pre obnovenie";
 "recoveryKey.description" = "Na obnovenie prístupu k „%@“ je možné použiť nasledujúci kľúč na obnovenie:";
-"recoveryKey.footer" = "Uschovajte si ho na veľmi bezpečnom mieste, napr. v správcovi hesiel alebo vytlačené na papieri. Ak zabudnete heslo, použite tento kľúč v Cryptomator pre počítače na nastavenie nového.";
+"recoveryKey.footer.notResettable" = "Uschovajte si ho na veľmi bezpečnom mieste, napríklad v správcovi hesiel alebo vytlačený na papieri.";
 "recoveryKey.password.footer" = "Zadajte heslo pre „%@“, aby sa zobrazil jeho obnovovací kľúč.";
 "recoveryKey.evaluatePolicy.reason" = "Zobraziť kľúč na obnovenie";
 "recoveryKey.button.show" = "Zobraziť";
@@ -380,6 +380,7 @@
 "vaultDetail.button.relinkVault" = "Vyhľadajte priečinok trezoru";
 "vaultDetail.button.removeVault" = "Odstrániť zo zoznamu trezora";
 "vaultDetail.button.renameVault" = "Premenovať";
+"vaultDetail.button.resetPassword" = "Obnoviť heslo";
 "vaultDetail.button.shareVault" = "Zdielať trezor";
 "vaultDetail.button.signInAgain" = "Prihlásiť sa znova";
 "vaultDetail.button.showRecoveryKey" = "Ukázať kľúč obnovenia";
