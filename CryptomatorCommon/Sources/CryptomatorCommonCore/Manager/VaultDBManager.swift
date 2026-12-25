@@ -493,8 +493,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	public func createVaultProvider(withUID vaultUID: String, masterkey: Masterkey) throws -> CloudProvider {
 		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
-		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
-		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, legacyVaultVersion: masterkeyFile.version)
+		// A Hub vault caches its encrypted vault key in place of a masterkey file.
+		let legacyVaultVersion = try cachedVault.vaultConfigToken == nil ? MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData).version : nil
+		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, legacyVaultVersion: legacyVaultVersion)
 	}
 
 	/// - Parameter legacyVaultVersion: Used only for a vault without a vault configuration. `nil` refuses such a vault.

@@ -400,6 +400,23 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertFalse(masterkeyCacheManagerMock.cacheMasterkeyForVaultUIDCalled)
 	}
 
+	func testCreateVaultProviderFromACachedMasterkeyOpensAHubVault() throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: createVaultConfigToken())
+
+		let decorator = try manager.createVaultProvider(withUID: vaultUID, masterkey: masterkey)
+
+		XCTAssert(decorator is VaultFormat8ProviderDecorator, "Decorator is not a VaultFormat8ProviderDecorator")
+	}
+
+	func testCreateVaultProviderFromACachedMasterkeyOpensALegacyVault() throws {
+		_ = try setupManualUnlockTest(vaultVersion: 7)
+
+		let decorator = try manager.createVaultProvider(withUID: vaultUID, masterkey: masterkey)
+
+		XCTAssert(decorator is VaultFormat7ProviderDecorator, "Decorator is not a VaultFormat7ProviderDecorator")
+	}
+
 	// MARK: - Duplicate Vault prevention
 
 	func testDuplicateCreateNewVault() async throws {
