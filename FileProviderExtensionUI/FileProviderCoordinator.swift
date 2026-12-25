@@ -42,8 +42,12 @@ class FileProviderCoordinator: Coordinator {
 		self.hostViewController = hostViewController
 	}
 
-	func userCancelled() {
-		extensionContext.cancelRequest(withError: NSError(domain: FPUIErrorDomain, code: Int(FPUIExtensionErrorCode.userCancelled.rawValue), userInfo: nil))
+	func endRequest(_ ending: UnlockRequestEnding) {
+		if ending.reloadsVault {
+			extensionContext.completeRequest()
+		} else {
+			extensionContext.cancelRequest(withError: NSError(domain: FPUIErrorDomain, code: Int(FPUIExtensionErrorCode.userCancelled.rawValue), userInfo: nil))
+		}
 	}
 
 	func start() {}
@@ -120,20 +124,16 @@ class FileProviderCoordinator: Coordinator {
 		showError(error, for: viewController, onOKTapped: nil)
 	}
 
-	func done() {
-		extensionContext.completeRequest()
-	}
-
 	func completeUnlock() {
 		#if !ALWAYS_PREMIUM
 		guard SalePromo.shared.shouldShowDecember2026UnlockPromo() else {
-			done()
+			endRequest(.unlocked)
 			return
 		}
 		CryptomatorUserDefaults.shared.december2026UnlockPromoShown = true
 		showSalePromoAlert()
 		#else
-		done()
+		endRequest(.unlocked)
 		#endif
 	}
 
@@ -155,13 +155,13 @@ class FileProviderCoordinator: Coordinator {
 
 	func openCryptomatorApp() {
 		open(URL(string: "cryptomator:")!, onFailure: { [weak self] in
-			self?.userCancelled()
+			self?.endRequest(.canceled)
 		})
 	}
 
 	func showSalePromoAlert() {
 		guard let hostViewController = hostViewController else {
-			done()
+			endRequest(.unlocked)
 			return
 		}
 		let title = "\(SalePromo.december2026Emoji) December Sale!"
@@ -170,11 +170,11 @@ class FileProviderCoordinator: Coordinator {
 		alertController.addAction(UIAlertAction(title: "Learn More", style: .default) { [weak self] _ in
 			guard let self = self else { return }
 			self.open(URL(string: "cryptomator://purchase")!, onFailure: { [weak self] in
-				self?.done()
+				self?.endRequest(.unlocked)
 			})
 		})
 		alertController.addAction(UIAlertAction(title: "Not Now", style: .cancel) { [weak self] _ in
-			self?.done()
+			self?.endRequest(.unlocked)
 		})
 		hostViewController.present(alertController, animated: true)
 	}
@@ -209,9 +209,9 @@ class FileProviderCoordinator: Coordinator {
 				case .fallBackToPassword:
 					showManualLogin(for: domain, unlockError: .defaultLock)
 				case .dismiss, .wrongSavedPassword:
-					done()
+					endRequest(.biometricUnlockDeclined)
 				case .report:
-					reportQuickUnlockFailure(error)
+					reportError(error)
 				}
 			}
 		}
@@ -226,7 +226,7 @@ class FileProviderCoordinator: Coordinator {
 			vaultAccount = try VaultAccountDBManager.shared.getAccount(with: vaultUID)
 			provider = try LocalizedCloudProviderDecorator(delegate: CloudProviderDBManager.shared.getProvider(with: vaultAccount.delegateAccountUID))
 		} catch {
-			handleError(error)
+			reportError(error)
 			return
 		}
 		Task {
@@ -246,14 +246,14 @@ class FileProviderCoordinator: Coordinator {
 						let viewModel = UnlockVaultViewModel(domain: domain, wrongBiometricalPassword: unlockError == .biometricalUnlockWrongPassword)
 						showManualPasswordScreen(viewModel: viewModel)
 					case .unknown:
-						fatalError("TODO: throw error")
+						throw VaultProviderFactoryError.unsupportedVaultConfig
 					}
 				} else {
 					let viewModel = UnlockVaultViewModel(domain: domain, wrongBiometricalPassword: unlockError == .biometricalUnlockWrongPassword)
 					showManualPasswordScreen(viewModel: viewModel)
 				}
 			} catch {
-				handleError(error)
+				reportError(error)
 			}
 		}
 	}
@@ -262,9 +262,9 @@ class FileProviderCoordinator: Coordinator {
 		let child = HubXPCLoginCoordinator(navigationController: navigationController,
 		                                   domain: domain,
 		                                   vaultConfig: vaultConfig,
-		                                   onUnlocked: { [weak self] in self?.done() },
-		                                   onUnlockFailed: { [weak self] error in self?.reportHubUnlockFailure(error) },
-		                                   onErrorAlertDismissed: { [weak self] in self?.done() })
+		                                   onUnlocked: { [weak self] in self?.endRequest(.unlocked) },
+		                                   onUnlockFailed: { [weak self] error in self?.reportError(error) },
+		                                   onCanceled: { [weak self] in self?.endRequest(.canceled) })
 		childCoordinators.append(child)
 		child.start()
 	}
@@ -294,7 +294,7 @@ class FileProviderCoordinator: Coordinator {
 	private func open(_ url: URL, onFailure: @escaping () -> Void) {
 		Task {
 			if await extensionContext.open(url) {
-				userCancelled()
+				endRequest(.canceled)
 			} else {
 				DDLogError("Opening \(url) failed")
 				onFailure()
@@ -302,28 +302,17 @@ class FileProviderCoordinator: Coordinator {
 		}
 	}
 
-	private func handleError(_ error: Error) {
-		guard let hostViewController = hostViewController else {
-			return
-		}
-		handleError(error, for: hostViewController)
-	}
-
 	/**
-	 The quick unlock has nothing on screen, so the alert has to end the request. Otherwise the extension keeps the request open and the user cannot leave the empty screen.
+	 Shows an error that stops the unlock. The alert has to end the request, because there may be nothing else on screen, and the user cannot leave an empty sheet.
 	 */
-	private func reportQuickUnlockFailure(_ error: Error) {
+	private func reportError(_ error: Error) {
 		guard let hostViewController = hostViewController else {
+			DDLogError("Error: \(error)")
+			endRequest(.canceled)
 			return
 		}
 		showError(error, for: hostViewController, onOKTapped: { [weak self] in
-			self?.done()
-		})
-	}
-
-	private func reportHubUnlockFailure(_ error: Error) {
-		showError(error, for: navigationController, onOKTapped: { [weak self] in
-			self?.done()
+			self?.endRequest(.canceled)
 		})
 	}
 

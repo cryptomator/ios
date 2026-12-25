@@ -68,7 +68,7 @@ extension UnlockVaultViewController {
 		Task {
 			let xpc: XPC<VaultUnlocking> = try await fileProviderConnector.getXPC(serviceName: .vaultUnlocking, domain: nil)
 			try? await xpc.proxy.unlockVault(kek: [UInt8]())
-			coordinator?.done()
+			coordinator?.endRequest(.unlocked)
 		}
 	}
 

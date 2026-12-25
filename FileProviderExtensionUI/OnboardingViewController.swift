@@ -38,7 +38,7 @@ class OnboardingViewController: UITableViewController {
 	}
 
 	@objc func done() {
-		coordinator?.userCancelled()
+		coordinator?.endRequest(.canceled)
 	}
 
 	override func numberOfSections(in tableView: UITableView) -> Int {

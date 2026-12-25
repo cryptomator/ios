@@ -51,7 +51,7 @@ final class HubXPCVaultUnlockHandlerTests: XCTestCase {
 		                                             vaultConfig: UnverifiedVaultConfig(token: Data(HubTestFixtures.vaultConfigToken.utf8)),
 		                                             onUnlocked: { XCTFail("Reported a refused unlock as successful") },
 		                                             onUnlockFailed: { reportedErrors.append($0) },
-		                                             onErrorAlertDismissed: { XCTFail("Ended the login without showing the reason") })
+		                                             onCanceled: { XCTFail("Ended the login without showing the reason") })
 		let unlockHandler = withDependencies {
 			$0.hubRepository = HubRepositoryMock()
 		} operation: {

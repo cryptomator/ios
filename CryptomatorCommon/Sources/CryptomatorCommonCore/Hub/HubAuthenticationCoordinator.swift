@@ -38,10 +38,7 @@ public final class HubAuthenticationCoordinator: Coordinator {
 
 	public func start() {
 		guard let hubConfig = vaultConfig.allegedHubConfig else {
-			handleError(HubAuthenticationViewModelError.missingHubConfig, for: navigationController, onOKTapped: { [weak self] in
-				guard let self else { return }
-				parent?.childDidFinish(self)
-			})
+			handleError(HubAuthenticationViewModelError.missingHubConfig, for: navigationController, onOKTapped: { [weak self] in self?.finishAfterErrorMessage() })
 			return
 		}
 		Task { @MainActor in
@@ -57,15 +54,10 @@ public final class HubAuthenticationCoordinator: Coordinator {
 				authState = try await authenticator.authenticate(with: hubConfig)
 			} catch let error as NSError where error.domain == OIDGeneralErrorDomain && error.code == OIDErrorCode.userCanceledAuthorizationFlow.rawValue {
 				// do not show alert if user canceled it on purpose
-				delegate?.userDidCancelHubAuthentication()
-				parent?.childDidFinish(self)
+				finishAfterCancel()
 				return
 			} catch {
-				handleError(error, for: navigationController, onOKTapped: { [weak self] in
-					guard let self else { return }
-					delegate?.userDismissedHubAuthenticationErrorMessage()
-					parent?.childDidFinish(self)
-				})
+				handleError(error, for: navigationController, onOKTapped: { [weak self] in self?.finishAfterErrorMessage() })
 				return
 			}
 			let viewModel = HubAuthenticationViewModel(authState: authState,
@@ -78,9 +70,19 @@ public final class HubAuthenticationCoordinator: Coordinator {
 				return
 			}
 			navigationController.setNavigationBarHidden(false, animated: false)
-			let viewController = HubAuthenticationViewController(viewModel: viewModel)
+			let viewController = HubAuthenticationViewController(viewModel: viewModel, onCancel: { [weak self] in self?.finishAfterCancel() })
 			navigationController.pushViewController(viewController, animated: true)
 		}
+	}
+
+	private func finishAfterCancel() {
+		delegate?.userDidCancelHubAuthentication()
+		parent?.childDidFinish(self)
+	}
+
+	private func finishAfterErrorMessage() {
+		delegate?.userDismissedHubAuthenticationErrorMessage()
+		parent?.childDidFinish(self)
 	}
 
 	@MainActor
@@ -107,8 +109,7 @@ public final class HubAuthenticationCoordinator: Coordinator {
 				trusted.formUnion(untrustedAuthorities)
 				settings.trustedHubAuthorities = trusted
 			} else {
-				delegate?.userDidCancelHubAuthentication()
-				parent?.childDidFinish(self)
+				finishAfterCancel()
 				throw CancellationError()
 			}
 		}
@@ -117,8 +118,7 @@ public final class HubAuthenticationCoordinator: Coordinator {
 	@MainActor
 	private func rejectHostTrust(message: String) async throws -> Never {
 		await showUntrustedHostAlert(message: message)
-		delegate?.userDismissedHubAuthenticationErrorMessage()
-		parent?.childDidFinish(self)
+		finishAfterErrorMessage()
 		throw CancellationError()
 	}
 

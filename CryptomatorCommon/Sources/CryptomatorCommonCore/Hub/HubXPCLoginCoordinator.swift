@@ -14,7 +14,7 @@ public final class HubXPCLoginCoordinator: Coordinator {
 	let vaultConfig: UnverifiedVaultConfig
 	public let onUnlocked: () -> Void
 	public let onUnlockFailed: (Error) -> Void
-	public let onErrorAlertDismissed: () -> Void
+	public let onCanceled: () -> Void
 	@Dependency(\.hubRepository) private var hubRepository
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 
@@ -23,13 +23,13 @@ public final class HubXPCLoginCoordinator: Coordinator {
 	            vaultConfig: UnverifiedVaultConfig,
 	            onUnlocked: @escaping () -> Void,
 	            onUnlockFailed: @escaping (Error) -> Void,
-	            onErrorAlertDismissed: @escaping () -> Void) {
+	            onCanceled: @escaping () -> Void) {
 		self.navigationController = navigationController
 		self.domain = domain
 		self.vaultConfig = vaultConfig
 		self.onUnlocked = onUnlocked
 		self.onUnlockFailed = onUnlockFailed
-		self.onErrorAlertDismissed = onErrorAlertDismissed
+		self.onCanceled = onCanceled
 	}
 
 	public func start() {
@@ -64,10 +64,10 @@ extension HubXPCLoginCoordinator: HubVaultUnlockHandlerDelegate {
 
 extension HubXPCLoginCoordinator: HubAuthenticationCoordinatorDelegate {
 	public func userDidCancelHubAuthentication() {
-		onErrorAlertDismissed()
+		onCanceled()
 	}
 
 	public func userDismissedHubAuthenticationErrorMessage() {
-		onErrorAlertDismissed()
+		onCanceled()
 	}
 }

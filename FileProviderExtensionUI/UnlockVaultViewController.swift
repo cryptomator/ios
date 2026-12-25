@@ -103,7 +103,7 @@ class UnlockVaultViewController: UITableViewController {
 	}
 
 	@objc func cancel() {
-		coordinator?.userCancelled()
+		coordinator?.endRequest(.canceled)
 	}
 
 	func handleError(_ error: Error, hud: ProgressHUD) async {

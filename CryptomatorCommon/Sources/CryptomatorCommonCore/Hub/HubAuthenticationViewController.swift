@@ -9,10 +9,12 @@ import UIKit
  */
 public class HubAuthenticationViewController: UIViewController {
 	private let viewModel: HubAuthenticationViewModel
+	private let onCancel: () -> Void
 	private var cancellables = Set<AnyCancellable>()
 
-	public init(viewModel: HubAuthenticationViewModel) {
+	public init(viewModel: HubAuthenticationViewModel, onCancel: @escaping () -> Void) {
 		self.viewModel = viewModel
+		self.onCancel = onCancel
 		super.init(nibName: nil, bundle: nil)
 	}
 
@@ -30,6 +32,10 @@ public class HubAuthenticationViewController: UIViewController {
 	}
 
 	private func setupToolBar() {
+		if navigationController?.viewControllers.first === self {
+			navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.onCancel() })
+		}
+
 		if let initialState = viewModel.authenticationFlowState {
 			updateToolbar(state: initialState)
 		}

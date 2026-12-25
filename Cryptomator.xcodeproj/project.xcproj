@@ -906,6 +906,7 @@
         { "path": "UnlockVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountReauthenticationOutcomeTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "QuickUnlockFailureTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "UnlockRequestEndingTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MainCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RecoveryKeyEntryViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RecoveryKeyViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -1013,6 +1014,13 @@
         { "path": "VaultAccessErrorViewController.swift", "target-membership": [ "FileProviderExtensionUI/compile-sources" ] },
         {
           "path": "QuickUnlockFailure.swift",
+          "target-membership": [
+            "CryptomatorTests/compile-sources",
+            "FileProviderExtensionUI/compile-sources",
+          ],
+        },
+        {
+          "path": "UnlockRequestEnding.swift",
           "target-membership": [
             "CryptomatorTests/compile-sources",
             "FileProviderExtensionUI/compile-sources",
