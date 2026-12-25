@@ -9,7 +9,7 @@
 import CryptomatorCommonCore
 import UIKit
 
-class TrialExpiredCoordinator: PurchaseCoordinator {
+class TrialExpiredCoordinator: PurchaseSheetCoordinator {
 	override func start() {
 		let purchaseViewController = PurchaseViewController(viewModel: TrialExpiredPurchaseViewModel())
 		purchaseViewController.coordinator = self

@@ -14,7 +14,7 @@ import UIKit
 class CreateNewVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEditAccountBehavior, DefaultAccountSelectionBehavior, Coordinator {
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
-	weak var parentCoordinator: Coordinator?
+	weak var parentCoordinator: AddVaultCoordinator?
 
 	private let vaultName: String
 
@@ -69,8 +69,7 @@ class CreateNewVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEditA
 	}
 
 	func close() {
-		navigationController.dismiss(animated: true)
-		parentCoordinator?.childDidFinish(self)
+		parentCoordinator?.close()
 	}
 
 	// MARK: - LocalFileSystemProvider Flow

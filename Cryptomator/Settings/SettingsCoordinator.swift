@@ -13,7 +13,7 @@ import Foundation
 import StoreKit
 import UIKit
 
-class SettingsCoordinator: NSObject, Coordinator, UIAdaptivePresentationControllerDelegate {
+class SettingsCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationControllerDelegate {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
 	weak var parentCoordinator: MainCoordinator?
@@ -95,6 +95,7 @@ class SettingsCoordinator: NSObject, Coordinator, UIAdaptivePresentationControll
 
 	func showUnlockFullVersion() {
 		let child = SettingsPurchaseCoordinator(navigationController: navigationController)
+		child.parentCoordinator = self
 		childCoordinators.append(child) // TODO: remove missing?
 		child.start()
 	}
@@ -174,6 +175,7 @@ extension SettingsCoordinator: AccountListing, DefaultShowEditAccountBehavior {
 
 private class SettingsPurchaseCoordinator: PurchaseCoordinator, PoppingCloseCoordinator {
 	let oldTopViewController: UIViewController?
+	weak var parentCoordinator: SettingsCoordinator?
 
 	override init(navigationController: UINavigationController) {
 		self.oldTopViewController = navigationController.topViewController
@@ -189,7 +191,7 @@ private class SettingsPurchaseCoordinator: PurchaseCoordinator, PoppingCloseCoor
 	}
 
 	@objc override func doneButtonTapped() {
-		super.close()
+		parentCoordinator?.close()
 	}
 }
 

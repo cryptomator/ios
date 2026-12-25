@@ -11,7 +11,7 @@ import Dependencies
 import Foundation
 import UIKit
 
-class AddVaultCoordinator: NSObject, Coordinator, UIAdaptivePresentationControllerDelegate {
+class AddVaultCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationControllerDelegate {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker

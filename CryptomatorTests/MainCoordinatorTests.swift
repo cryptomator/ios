@@ -6,6 +6,7 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
 import Dependencies
 import UIKit
@@ -113,21 +114,95 @@ class MainCoordinatorTests: XCTestCase {
 	}
 
 	func testSwipingAwaySheetReleasesIt() async throws {
-		for showSheet in [coordinator.addVault, coordinator.showSettings] {
+		for showSheet in [coordinator.addVault, coordinator.showSettings, coordinator.showPurchase, coordinator.showTrialExpired] {
+			try await assertSheetIsReleased(showSheet: {
+				withDependencies {
+					$0.cacheController = CacheControllerMock()
+				} operation: {
+					showSheet()
+				}
+			}, close: { sheetCoordinator in
+				try swipeAway(sheetCoordinator.navigationController)
+			})
+		}
+	}
+
+	func testClosingPurchaseSheetReleasesIt() async throws {
+		for showSheet in [coordinator.showPurchase, coordinator.showTrialExpired] {
+			try await assertSheetIsReleased(showSheet: showSheet) { sheetCoordinator in
+				try XCTUnwrap(sheetCoordinator as? PurchaseCoordinator).close()
+			}
+		}
+	}
+
+	func testFinishingOnboardingReleasesIt() async throws {
+		for isFullVersion in [false, true] {
+			let fullVersionCheckerMock = FullVersionCheckerMock()
+			fullVersionCheckerMock.isFullVersion = isFullVersion
+			try await assertSheetIsReleased(showSheet: {
+				withDependencies {
+					$0.fullVersionChecker = fullVersionCheckerMock
+				} operation: {
+					coordinator.showOnboarding()
+				}
+			}, close: { sheetCoordinator in
+				try XCTUnwrap(sheetCoordinator as? OnboardingCoordinator).showIAP()
+				if !isFullVersion {
+					try XCTUnwrap(sheetCoordinator.childCoordinators.last as? PurchaseCoordinator).close()
+				}
+			})
+		}
+	}
+
+	func testClosingFullVersionScreenReleasesSettings() async throws {
+		try await assertSheetIsReleased(showSheet: {
 			withDependencies {
 				$0.cacheController = CacheControllerMock()
 			} operation: {
-				showSheet()
+				coordinator.showSettings()
 			}
-			weak let sheetCoordinator = coordinator.childCoordinators.last
-			weak let sheet = sheetCoordinator?.navigationController
-			try await waitForTransition(of: XCTUnwrap(sheet))
+		}, close: { sheetCoordinator in
+			try XCTUnwrap(sheetCoordinator as? SettingsCoordinator).showUnlockFullVersion()
+			try XCTUnwrap(sheetCoordinator.childCoordinators.last as? PurchaseCoordinator).doneButtonTapped()
+		})
+	}
 
-			try swipeAway(XCTUnwrap(sheet))
-
-			XCTAssert(coordinator.childCoordinators.isEmpty)
-			try await waitUntil { sheetCoordinator == nil && sheet == nil }
+	func testCancelingFolderChooserReleasesAddVault() async throws {
+		try await assertSheetIsReleased(showSheet: coordinator.addVault) { sheetCoordinator in
+			try XCTUnwrap(sheetCoordinator as? AddVaultCoordinator).setVaultName("Vault")
+			let createNewVault = try XCTUnwrap(sheetCoordinator.childCoordinators.last as? CreateNewVaultCoordinator)
+			createNewVault.proceedWithValidatedAccount(provider: createProvider(), account: vault.cloudProviderAccount)
+			try XCTUnwrap(createNewVault.childCoordinators.last as? FolderChoosing).close()
 		}
+	}
+
+	func testClosingSuccessScreenReleasesAddVault() async throws {
+		try await assertSheetIsReleased(showSheet: coordinator.addVault) { sheetCoordinator in
+			try XCTUnwrap(sheetCoordinator as? AddVaultCoordinator).openExistingVault()
+			let openExistingVault = try XCTUnwrap(sheetCoordinator.childCoordinators.last as? OpenExistingVaultCoordinator)
+			openExistingVault.proceedWithValidatedAccount(provider: createProvider(), account: vault.cloudProviderAccount)
+			let vaultInstalling = try XCTUnwrap(openExistingVault.childCoordinators.last as? VaultInstalling & Coordinator)
+			vaultInstalling.showSuccessfullyAddedVault(withName: "Vault", vaultUID: vault.vaultUID)
+			try XCTUnwrap(vaultInstalling.childCoordinators.last as? AddVaultSuccessCoordinator).done()
+		}
+	}
+
+	private func assertSheetIsReleased(showSheet: () -> Void, close: (Coordinator) throws -> Void, file: StaticString = #filePath, line: UInt = #line) async throws {
+		showSheet()
+		weak let sheetCoordinator = coordinator.childCoordinators.last
+		weak let sheet = sheetCoordinator?.navigationController
+		try await waitForTransition(of: XCTUnwrap(sheet, file: file, line: line))
+
+		try close(XCTUnwrap(sheetCoordinator, file: file, line: line))
+
+		XCTAssertFalse(coordinator.childCoordinators.contains { $0 === sheetCoordinator }, file: file, line: line)
+		try await waitUntil({ sheetCoordinator == nil && sheet == nil }, file: file, line: line)
+	}
+
+	private func createProvider() -> CloudProvider {
+		let provider = CryptomatorCommonCore.CloudProviderMock()
+		provider.fetchItemListForFolderAtWithPageTokenReturnValue = CloudItemList(items: [], nextPageToken: nil)
+		return provider
 	}
 
 	private func moveVaultInList() {

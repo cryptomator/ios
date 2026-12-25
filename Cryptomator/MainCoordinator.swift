@@ -10,6 +10,10 @@ import CryptomatorCommonCore
 import StoreKit
 import UIKit
 
+protocol SheetCoordinator: Coordinator {
+	var parentCoordinator: MainCoordinator? { get set }
+}
+
 class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	var navigationController: UINavigationController = BaseNavigationController()
 	var childCoordinators = [Coordinator]()
@@ -40,36 +44,22 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	func showOnboarding() {
 		let modalNavigationController = OnboardingNavigationController()
 		modalNavigationController.isModalInPresentation = true
-		let child = OnboardingCoordinator(navigationController: modalNavigationController)
-		childCoordinators.append(child)
-		navigationController.topViewController?.present(modalNavigationController, animated: true)
-		child.start()
+		showSheet(OnboardingCoordinator(navigationController: modalNavigationController))
 	}
 
 	func showTrialExpired() {
 		let modalNavigationController = TrialExpiredNavigationController()
-		let child = TrialExpiredCoordinator(navigationController: modalNavigationController)
-		childCoordinators.append(child)
-		navigationController.topViewController?.present(modalNavigationController, animated: true)
-		child.start()
+		showSheet(TrialExpiredCoordinator(navigationController: modalNavigationController))
 	}
 
 	func addVault() {
 		let modalNavigationController = BaseNavigationController()
-		let child = AddVaultCoordinator(navigationController: modalNavigationController)
-		child.parentCoordinator = self
-		childCoordinators.append(child)
-		navigationController.topViewController?.present(modalNavigationController, animated: true)
-		child.start()
+		showSheet(AddVaultCoordinator(navigationController: modalNavigationController))
 	}
 
 	func showSettings() {
 		let modalNavigationController = BaseNavigationController()
-		let child = SettingsCoordinator(navigationController: modalNavigationController)
-		child.parentCoordinator = self
-		childCoordinators.append(child)
-		navigationController.topViewController?.present(modalNavigationController, animated: true)
-		child.start()
+		showSheet(SettingsCoordinator(navigationController: modalNavigationController))
 	}
 
 	func showVaultDetail(for vaultInfo: VaultInfo) {
@@ -86,10 +76,7 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	/// Temporarily added for December 2026 Sale
 	func showPurchase() {
 		let modalNavigationController = BaseNavigationController()
-		let child = PurchaseCoordinator(navigationController: modalNavigationController)
-		childCoordinators.append(child)
-		navigationController.topViewController?.present(modalNavigationController, animated: true)
-		child.start()
+		showSheet(PurchaseSheetCoordinator(navigationController: modalNavigationController))
 	}
 
 	// MARK: - UINavigationControllerDelegate
@@ -107,6 +94,13 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	}
 
 	// MARK: - Internal
+
+	private func showSheet(_ child: some SheetCoordinator) {
+		child.parentCoordinator = self
+		childCoordinators.append(child)
+		navigationController.topViewController?.present(child.navigationController, animated: true)
+		child.start()
+	}
 
 	private func hideVaultDetail() {
 		rootViewController.showDetailViewController(EmptyDetailViewController(), sender: nil)

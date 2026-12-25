@@ -12,12 +12,13 @@ import Foundation
 import StoreKit
 import UIKit
 
-class PurchaseCoordinator: Coordinator {
+class PurchaseCoordinator: NSObject, Coordinator {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
 
 	init(navigationController: UINavigationController) {
 		self.navigationController = navigationController
+		super.init()
 	}
 
 	func start() {
@@ -75,7 +76,6 @@ class PurchaseCoordinator: Coordinator {
 
 	func close() {
 		navigationController.dismiss(animated: true)
-//		parentCoordinator?.childDidFinish(self)
 	}
 
 	func getUpgradeCoordinator() -> PurchaseCoordinator {
@@ -120,5 +120,25 @@ class PurchaseCoordinator: Coordinator {
 		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
 		alertController.preferredAction = okAction
 		navigationController.present(alertController, animated: true)
+	}
+}
+
+class PurchaseSheetCoordinator: PurchaseCoordinator, SheetCoordinator, UIAdaptivePresentationControllerDelegate {
+	weak var parentCoordinator: MainCoordinator?
+
+	override init(navigationController: UINavigationController) {
+		super.init(navigationController: navigationController)
+		navigationController.presentationController?.delegate = self
+	}
+
+	override func close() {
+		super.close()
+		parentCoordinator?.childDidFinish(self)
+	}
+
+	// MARK: - UIAdaptivePresentationControllerDelegate
+
+	func presentationControllerDidDismiss(_: UIPresentationController) {
+		parentCoordinator?.childDidFinish(self)
 	}
 }

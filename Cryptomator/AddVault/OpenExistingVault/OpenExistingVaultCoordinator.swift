@@ -69,7 +69,6 @@ class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEd
 	}
 
 	func close() {
-		navigationController.dismiss(animated: true)
 		parentCoordinator?.close()
 	}
 

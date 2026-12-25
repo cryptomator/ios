@@ -13,7 +13,7 @@ import UIKit
 class AddVaultSuccessCoordinator: AddVaultSuccesing, Coordinator {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
-	weak var parentCoordinator: Coordinator?
+	weak var parentCoordinator: FolderChoosing?
 
 	private let title: String
 	private let vaultName: String
@@ -37,8 +37,7 @@ class AddVaultSuccessCoordinator: AddVaultSuccesing, Coordinator {
 	// MARK: - AddVaultSuccesing
 
 	func done() {
-		parentCoordinator?.childDidFinish(self)
-		navigationController.dismiss(animated: true)
+		parentCoordinator?.close()
 	}
 
 	func showFilesApp(forVaultUID vaultUID: String) {
