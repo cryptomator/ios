@@ -9,7 +9,7 @@
 import CryptomatorCloudAccessCore
 import Foundation
 
-extension WebDAVError: LocalizedError {
+extension WebDAVError: @retroactive LocalizedError {
 	public var errorDescription: String? {
 		switch self {
 		case let .httpError(statusCode: statusCode):

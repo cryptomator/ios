@@ -9,7 +9,7 @@
 import CryptomatorCloudAccessCore
 import Foundation
 
-extension VaultProviderFactoryError: LocalizedError {
+extension VaultProviderFactoryError: @retroactive LocalizedError {
 	public var errorDescription: String? {
 		switch self {
 		case .unsupportedVaultConfig:

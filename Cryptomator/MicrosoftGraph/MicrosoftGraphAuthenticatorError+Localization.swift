@@ -10,7 +10,7 @@ import CryptomatorCloudAccess
 import CryptomatorCommonCore
 import Foundation
 
-extension MicrosoftGraphAuthenticatorError: LocalizedError {
+extension MicrosoftGraphAuthenticatorError: @retroactive LocalizedError {
 	public var errorDescription: String? {
 		switch self {
 		case .missingAccountIdentifier:

@@ -10,7 +10,7 @@ import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
 
-extension SharePointURLValidationError: LocalizedError {
+extension SharePointURLValidationError: @retroactive LocalizedError {
 	public var errorDescription: String? {
 		switch self {
 		case .emptyURL:

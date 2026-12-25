@@ -9,7 +9,7 @@
 import CryptomatorCloudAccessCore
 import Foundation
 
-extension WebDAVAuthenticatorError: LocalizedError {
+extension WebDAVAuthenticatorError: @retroactive LocalizedError {
 	public var errorDescription: String? {
 		switch self {
 		case .unsupportedProtocol:
