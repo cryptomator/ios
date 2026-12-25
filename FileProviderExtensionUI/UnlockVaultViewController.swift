@@ -86,7 +86,7 @@ class UnlockVaultViewController: UITableViewController {
 
 	@objc func unlock() {
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: LocalizedString.getValue("unlockVault.progress"), presentingViewController: self)
+		hud.show(text: LocalizedString.getValue("unlockVault.progress"), presentingViewController: self)
 		Task {
 			do {
 				try await viewModel.unlock(withPassword: passwordCell.textField.text ?? "", storePasswordInKeychain: enableBiometricalUnlockSwitch.isOn)

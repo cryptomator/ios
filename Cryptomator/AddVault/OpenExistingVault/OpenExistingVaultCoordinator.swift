@@ -141,8 +141,7 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 
 	private func downloadAndProcessExistingLegacyVault(_ vaultItem: VaultItem) {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("addVault.openExistingVault.downloadVault.progress")
-		hud.show(presentingViewController: navigationController)
+		hud.show(text: LocalizedString.getValue("addVault.openExistingVault.downloadVault.progress"), presentingViewController: navigationController)
 		Task {
 			do {
 				let downloadedMasterkeyFile = try await VaultDBManager.shared.downloadMasterkeyFile(delegateAccountUID: account.accountUID, vaultItem: vaultItem)
@@ -168,8 +167,7 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 
 	private func downloadAndProcessExistingVault(_ vaultItem: VaultItem) {
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("addVault.openExistingVault.downloadVault.progress")
-		hud.show(presentingViewController: navigationController)
+		hud.show(text: LocalizedString.getValue("addVault.openExistingVault.downloadVault.progress"), presentingViewController: navigationController)
 		Task {
 			do {
 				let downloadedVaultConfig = try await VaultDBManager.shared.getUnverifiedVaultConfig(delegateAccountUID: account.accountUID, vaultItem: vaultItem)

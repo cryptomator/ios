@@ -55,7 +55,7 @@ class MoveVaultViewController: ChooseFolderViewController {
 			return
 		}
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: LocalizedString.getValue("vaultDetail.moveVault.progress"), presentingViewController: self)
+		hud.show(text: LocalizedString.getValue("vaultDetail.moveVault.progress"), presentingViewController: self)
 		do {
 			try await viewModel.moveVault()
 			await hud.transformToSelfDismissingSuccess()

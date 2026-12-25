@@ -95,7 +95,7 @@ class WebDAVAuthenticationViewController: UIViewController {
 
 	func showHUD() {
 		hud = ProgressHUD()
-		hud?.showLoadingIndicator(text: LocalizedString.getValue("common.hud.authenticating"), presentingViewController: self)
+		hud?.show(text: LocalizedString.getValue("common.hud.authenticating"), presentingViewController: self)
 	}
 
 	private func showUntrustedCertificateAlert(certificate: TLSCertificate, url: URL) {

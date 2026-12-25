@@ -32,8 +32,7 @@ extension Coordinator where Self: DefaultAccountSelectionBehavior & AccountListi
 
 	private func validateAndProceed(with account: AccountInfo) {
 		let hud = ProgressHUD()
-		hud.text = nil
-		hud.show(presentingViewController: navigationController)
+		hud.show(text: nil, presentingViewController: navigationController)
 
 		Task {
 			let provider: CloudProvider

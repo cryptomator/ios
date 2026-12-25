@@ -26,7 +26,7 @@ class CreateNewVaultPasswordViewController: NewPasswordViewController<CreateNewV
 			return
 		}
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.createNewVault.progress"), presentingViewController: self)
+		hud.show(text: LocalizedString.getValue("addVault.createNewVault.progress"), presentingViewController: self)
 		Task {
 			do {
 				let recoveryKey = try await usePassword(progressHUD: hud) {

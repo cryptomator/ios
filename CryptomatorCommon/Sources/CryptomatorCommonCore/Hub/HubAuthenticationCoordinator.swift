@@ -165,7 +165,7 @@ public final class HubAuthenticationCoordinator: Coordinator {
 	private func showProgressHUD() {
 		assert(progressHUD == nil, "showProgressHUD called although one is already shown")
 		progressHUD = ProgressHUD()
-		progressHUD?.showLoadingIndicator(text: nil, presentingViewController: navigationController)
+		progressHUD?.show(text: nil, presentingViewController: navigationController)
 	}
 
 	private func hideProgressHUD() async {

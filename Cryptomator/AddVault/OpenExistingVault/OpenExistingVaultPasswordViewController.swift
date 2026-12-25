@@ -24,7 +24,7 @@ class OpenExistingVaultPasswordViewController: SinglePasswordViewController {
 
 	override func confirm() {
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: LocalizedString.getValue("addVault.openExistingVault.progress"), presentingViewController: self)
+		hud.show(text: LocalizedString.getValue("addVault.openExistingVault.progress"), presentingViewController: self)
 		Task {
 			do {
 				let password = viewModel.password

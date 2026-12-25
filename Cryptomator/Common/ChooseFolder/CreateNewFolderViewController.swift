@@ -58,7 +58,7 @@ class CreateNewFolderViewController: SingleSectionStaticUITableViewController {
 
 	@objc func createButtonClicked() {
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: LocalizedString.getValue("chooseFolder.createNewFolder.progress"), presentingViewController: self)
+		hud.show(text: LocalizedString.getValue("chooseFolder.createNewFolder.progress"), presentingViewController: self)
 		Task {
 			do {
 				let folderPath = try await viewModel.createFolder()

@@ -39,7 +39,7 @@ class ChangePasswordViewController: NewPasswordViewController<ChangePasswordSect
 
 	private func userConfirmedPassword() async {
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: LocalizedString.getValue("changePassword.progress"), presentingViewController: self)
+		hud.show(text: LocalizedString.getValue("changePassword.progress"), presentingViewController: self)
 
 		do {
 			try await usePassword(progressHUD: hud) {

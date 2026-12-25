@@ -52,7 +52,7 @@ class RelinkVaultCoordinator: NSObject, PoppingCloseCoordinator {
 		Task {
 			let presentingViewController = await navigationController.settledPresentingViewController()
 			let hud = ProgressHUD()
-			hud.showLoadingIndicator(text: LocalizedString.getValue("relinkVault.progress"), presentingViewController: presentingViewController)
+			hud.show(text: LocalizedString.getValue("relinkVault.progress"), presentingViewController: presentingViewController)
 			do {
 				let target = try await checkFolder()
 				try await relink(target)

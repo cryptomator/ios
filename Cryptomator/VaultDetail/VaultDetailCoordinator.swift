@@ -94,8 +94,7 @@ class VaultDetailCoordinator: Coordinator {
 			}
 			let presentingViewController = await navigationController.settledPresentingViewController()
 			let hud = ProgressHUD()
-			hud.text = nil
-			hud.show(presentingViewController: presentingViewController)
+			hud.show(text: nil, presentingViewController: presentingViewController)
 			await hud.transformToSelfDismissingSuccess()
 		}
 	}

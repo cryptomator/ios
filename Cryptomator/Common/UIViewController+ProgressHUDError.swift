@@ -28,7 +28,7 @@ extension UIViewController {
 			return
 		}
 		let hud = ProgressHUD()
-		hud.showLoadingIndicator(text: nil, presentingViewController: self)
+		hud.show(text: nil, presentingViewController: self)
 		do {
 			let result = try await operation()
 			await hud.dismiss(animated: true)

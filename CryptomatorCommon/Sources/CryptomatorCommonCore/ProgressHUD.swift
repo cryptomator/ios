@@ -12,15 +12,6 @@ import UIKit
 public class ProgressHUD {
 	static var minimumDisplayTime: TimeInterval = 1.0
 
-	public var text: String? {
-		get {
-			return hud.text
-		}
-		set {
-			hud.text = newValue
-		}
-	}
-
 	private lazy var hud: HUDController = {
 		let hud = HUDController()
 		hud.modalPresentationStyle = .overFullScreen
@@ -32,15 +23,10 @@ public class ProgressHUD {
 
 	public init() {}
 
-	public func show(presentingViewController: UIViewController, animated: Bool = true) {
+	public func show(text: String?, presentingViewController: UIViewController) {
+		hud.text = text
 		displayTimestamp = CFAbsoluteTimeGetCurrent()
-		presentingViewController.present(hud, animated: animated)
-	}
-
-	public func showLoadingIndicator(text: String?, presentingViewController: UIViewController) {
-		self.text = text
-		show(presentingViewController: presentingViewController)
-		hud.showLoadingIndicator()
+		presentingViewController.present(hud, animated: true)
 	}
 
 	public func showSuccess() async {
@@ -81,14 +67,9 @@ public class ProgressHUD {
 
 private class HUDController: UIViewController {
 	var text: String? {
-		get {
-			return textLabel.text
-		}
-		set {
-			if newValue == nil {
-				textLabel.isHidden = true
-			}
-			textLabel.text = newValue
+		didSet {
+			textLabel.isHidden = text?.isEmpty ?? true
+			textLabel.text = text
 		}
 	}
 
@@ -195,12 +176,6 @@ private class HUDController: UIViewController {
 		hideAllIndicators()
 		successIndicator.isHidden = false
 		await successIndicator.startAnimation()
-	}
-
-	func showLoadingIndicator() {
-		textLabel.isHidden = textLabel.text?.isEmpty ?? true
-		hideAllIndicators()
-		loadingIndicator.isHidden = false
 	}
 
 	private func hideAllIndicators() {

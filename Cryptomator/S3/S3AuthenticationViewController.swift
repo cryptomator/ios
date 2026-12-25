@@ -41,7 +41,6 @@ class S3AuthenticationViewController: UIViewController {
 		}.store(in: &subscriptions)
 
 		let hud = ProgressHUD()
-		hud.text = LocalizedString.getValue("common.hud.authenticating")
 		viewModel.$loginState.sink { [weak self] state in
 			switch state {
 			case let .error(error):
@@ -50,7 +49,7 @@ class S3AuthenticationViewController: UIViewController {
 				}
 			case .verifyingCredentials:
 				guard let self = self else { return }
-				hud.show(presentingViewController: self)
+				hud.show(text: LocalizedString.getValue("common.hud.authenticating"), presentingViewController: self)
 			case let .loggedIn(credential):
 				Task {
 					await hud.dismiss(animated: true)
