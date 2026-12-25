@@ -1,5 +1,5 @@
 {
-  "originHash" : "d309406dc080e27ac2a1f01061d9e5ee72c10c664726288fbbda99006e44691d",
+  "originHash" : "8579bd536dce16ea3f4f9375b51cf1ee8790e7018910f2afce1b3c606597f217",
   "pins" : [
     {
       "identity" : "appauth-ios",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cloud-access-swift.git",
       "state" : {
-        "revision" : "978d03d5a736df46b63b06dadb36245542d9cf95",
-        "version" : "5.2.2"
+        "revision" : "c84860332983737766ef110db28b309ae9da0c3b",
+        "version" : "5.2.4"
       }
     },
     {
