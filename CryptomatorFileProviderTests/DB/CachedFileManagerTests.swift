@@ -70,6 +70,9 @@ class CachedFileManagerTests: CacheTestCase {
 		try manager.removeCachedFile(for: XCTUnwrap(metadata.id))
 		XCTAssertNil(try manager.getLocalCachedFileInfo(for: XCTUnwrap(metadata.id)))
 		XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+		XCTAssertEqual(1, try inMemoryDB.read { try EvictedVersion.fetchCount($0) })
+		XCTAssertNoThrow(try metadataManager.removeItemMetadata(with: XCTUnwrap(metadata.id)), "The remembered version would keep the row of a deleted item")
+		XCTAssertEqual(0, try inMemoryDB.read { try EvictedVersion.fetchCount($0) }, "Kept the version of a deleted item")
 	}
 
 	func testRemoveCachedFileForPendingUpload() throws {
@@ -308,6 +311,21 @@ class CachedFileManagerTests: CacheTestCase {
 		assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: tree.folderID))
 
 		try assertComplete(tree)
+	}
+
+	/// An earlier version turned a file into the folder while an editor had it open, and the editor's save can't be registered anymore.
+	func testRemoveContentsRemovesNothingWhileTheFolderHoldsAnUnreportedEditOfItsOwn() throws {
+		let tree = try createFolderTree()
+		let url = tmpDirURL.appendingPathComponent("Former File")
+		try Data("Edit".utf8).write(to: url)
+		try manager.cacheLocalFileInfo(for: tree.folderID, localURL: url, lastModifiedDate: nil)
+		try setCachingDateBackByAnHour(for: tree.folderID)
+
+		assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: tree.folderID))
+
+		try assertComplete(tree)
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: tree.folderID))
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
 	}
 
 	/// An editor holds the coordination while the file already passed the first check.

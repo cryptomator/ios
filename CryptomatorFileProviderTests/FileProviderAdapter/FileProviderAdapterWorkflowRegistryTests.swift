@@ -25,11 +25,13 @@ class FileProviderAdapterWorkflowRegistryTests: FileProviderAdapterTestCase {
 	func testUploadsForTheSameItemStayRegisteredUntilEachFinishes() async throws {
 		let localURL = tmpDirectory.appendingPathComponent("upload.txt")
 		try Data("Upload content".utf8).write(to: localURL)
-		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: localURL, lastModifiedDate: nil)
+		let cloudDate = Date(timeIntervalSince1970: 10)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: localURL, lastModifiedDate: cloudDate)
 		let uploadsStarted = [XCTestExpectation(description: "First upload started"), XCTestExpectation(description: "Second upload started")]
 		let uploadCompletions = [OneShotSignal<Void>(), OneShotSignal<Void>()]
 		let uploadCount = OSAllocatedUnfairLock(initialState: 0)
 		let provider = CloudProviderErrorMock()
+		provider.reportFiles(from: cloudDate)
 		provider.uploadFileResponse = { localURL, cloudPath, _ in
 			let index = uploadCount.withLock { count in
 				defer { count += 1 }
@@ -37,7 +39,7 @@ class FileProviderAdapterWorkflowRegistryTests: FileProviderAdapterTestCase {
 			}
 			uploadsStarted[index].fulfill()
 			try await uploadCompletions[index].value
-			return try CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: Data(contentsOf: localURL).count)
+			return try CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: cloudDate, size: Data(contentsOf: localURL).count)
 		}
 		let adapter = createAdapter(provider: provider)
 		let taskRecord = UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())

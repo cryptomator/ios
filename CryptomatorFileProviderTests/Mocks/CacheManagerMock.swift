@@ -102,6 +102,10 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		try removeCachedFileForClosure?(id)
 	}
 
+	// MARK: - forgetReplacedVersion
+
+	func forgetReplacedVersion(for id: Int64, at url: URL) throws {}
+
 	// MARK: - removeContents
 
 	var removeContentsOfFolderWithIDThrowableError: Error?

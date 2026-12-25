@@ -19,6 +19,27 @@ struct RegisteredUpload {
 	let itemMetadata: ItemMetadata
 }
 
+struct FinishedTransfer {
+	let cloudItemMetadata: CloudItemMetadata
+	let uploadedSize: Int?
+	let contentHash: String
+
+	/// `nil` if the sizes differ, because the cloud's metadata may describe another version then.
+	var uploadedCloudDate: Date? {
+		return uploadedSize == cloudItemMetadata.size ? cloudItemMetadata.lastModifiedDate : nil
+	}
+}
+
+enum CloudFileAdoption {
+	case adopted
+	/// Another attempt replaced the record, or the record or the item is gone.
+	case attemptIsNoLongerCurrent
+	/// Another item holds the name, so the file counts as that item's.
+	case nameIsTaken
+	/// A pending deletion hides the item, or another upload of it changed the recorded hash in the meantime, so the hash no longer proves whose file it is.
+	case heldBack
+}
+
 /// Each record belongs to one attempt to upload the item. A save starts a new attempt, so that an upload which still runs for an earlier one can tell that the item's record and cached file are no longer its own.
 protocol UploadTaskManager: Sendable {
 	/// Records a save as a new attempt, in place of the item's earlier one. When it is refused, the earlier attempt keeps its record and the item its status.
@@ -26,7 +47,7 @@ protocol UploadTaskManager: Sendable {
 	/**
 	 Starts a new attempt to upload the cached file, for a retry or for a save that was never registered. Which file that is comes from the database, because a save can register another one after the caller looked.
 
-	 Returns `nil` and changes nothing when nothing is left to upload. That is the case when the item or its cached file's entry is gone. It is also the case when the item has neither a record nor an unregistered save, and was uploaded in the meantime or only waits for its move.
+	 Returns `nil` and changes nothing when nothing is left to upload. That is the case when the item or its cached file's entry is gone, or when the item is no file. It is also the case when the item has neither a record nor an unregistered save, and was uploaded in the meantime or only waits for its move.
 	 */
 	func restartUpload(forItemWithID id: Int64) throws -> RegisteredUpload?
 	/// Like `restartUpload(forItemWithID:)`, but returns `nil` as well when the record is gone or belongs to another attempt.
@@ -40,20 +61,36 @@ protocol UploadTaskManager: Sendable {
 	/**
 	 Stores what the cloud reports about the uploaded file and releases the attempt.
 
-	 When the sizes differ, the cloud's metadata may describe another version, so the cached file stays but counts as outdated. When another attempt replaced the record, that record, the cached file and the status it implies stay. That attempt's edit then counts as based on the uploaded version, or on an unknown one if the sizes differ.
+	 When the sizes differ, the cloud's metadata may describe another version, so the cached file stays but counts as outdated. When another attempt replaced the record, that record, the cached file and the status it implies stay. That attempt's edit then counts as based on the uploaded version, but on an unknown date if the sizes differ.
+
+	 A placeholder doesn't claim the file if another item holds its name by now. It gets a name collision instead if the record still belongs to this attempt. A placeholder doesn't claim the file either if another attempt replaced the record and met a name collision in the meantime.
 
 	 Returns `nil` when the item is gone.
 	 */
-	func finishUpload(of taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, uploadedSize: Int?) throws -> ItemMetadata?
+	func finishUpload(of taskRecord: UploadTaskRecord, transfer: FinishedTransfer) throws -> ItemMetadata?
 	/**
 	 Records the failure unless another attempt replaced the record or the record is gone.
 
-	 - Parameter cloudItemMetadata: The metadata of the uploaded file when only the bookkeeping failed. It is stored in any case, because the next upload has to be allowed to replace that file.
+	 A name collision makes the file a placeholder, because what holds its name in the cloud belongs to another item.
+
+	 - Parameter finishedTransfer: The upload when only its bookkeeping failed. The item's edit then counts as based on the uploaded version, also when another attempt replaced the record, because the next upload has to be allowed to replace that file. Nothing of it is stored for a placeholder that `finishUpload(of:transfer:)` wouldn't let claim the file.
 	 - Returns: The item's current row, or `nil` when the item is gone.
 	 */
-	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, cloudItemMetadata: CloudItemMetadata?) throws -> ItemMetadata?
-	/// Records a failure that belongs to no attempt, such as a save that could not be registered. It counts as a new attempt, so that the success of a running upload does not erase it. Returns `nil` when the item is gone.
-	func recordFailure(forItemWithID id: Int64, error: NSError) throws -> ItemMetadata?
+	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, finishedTransfer: FinishedTransfer?) throws -> ItemMetadata?
+	/**
+	 Records a failure that belongs to no attempt. It counts as a new attempt, so that the success of a running upload does not erase it. A name collision makes the file a placeholder here as well. Returns `nil` when the item is gone.
+
+	 - Parameter savedFileURL: The file of a save that could not be registered, which Retry then sends. `nil` if there is none.
+	 */
+	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata?
+	/// Stores the hash of what a placeholder's attempt is about to send. Returns `false` and changes nothing when the record is gone, belongs to another attempt or no longer holds the expected hash.
+	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool
+	/// Takes back the hash of a file that the cloud refused. Applies to a later attempt as well, because a save in between inherits the hash.
+	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String, forItemWithID id: Int64) throws
+	/// Whether another item has the item's parent and name, or has a pending move that starts there. A placeholder counts only for its pending move. A pending deletion makes no difference.
+	func isNameHeldByAnotherItem(forItemWithID id: Int64) throws -> Bool
+	/// Makes the cloud's file the placeholder's own, after its contents turned out to be those that an earlier attempt sent.
+	func adoptCloudFile(for taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, contentHash: String) throws -> CloudFileAdoption
 	func getTaskRecord(for id: Int64) throws -> UploadTaskRecord?
 	func getCorrespondingTaskRecords(ids: [Int64]) throws -> [UploadTaskRecord?]
 	func removeTaskRecord(for id: Int64) throws
@@ -105,12 +142,12 @@ final class UploadTaskDBManager: UploadTaskManager {
 		}
 	}
 
-	static func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?, comparesWithCloud: Bool = false, in db: Database) throws -> RegisteredUpload {
+	static func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?, in db: Database) throws -> RegisteredUpload {
 		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
 			throw DBManagerError.missingItemMetadata
 		}
-		// First, because the cached file's entry still holds the date of the cloud version that the edit is based on.
-		let upload = try startAttempt(UUID(), for: itemMetadata, comparesWithCloud: comparesWithCloud, db)
+		// First, because the cached file's entry still describes the cloud version that the edit is based on.
+		let upload = try startAttempt(UUID(), for: itemMetadata, savedFileURL: localURL, db)
 		try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate, in: db)
 		return upload
 	}
@@ -131,7 +168,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 	}
 
 	private func restartUpload(forItemWithID id: Int64, _ db: Database) throws -> RegisteredUpload? {
-		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id), var cachedFile = try LocalCachedFileInfo.fetchOne(db, key: id) else {
+		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id), itemMetadata.type == .file, var cachedFile = try LocalCachedFileInfo.fetchOne(db, key: id) else {
 			return nil
 		}
 		let editDate = try cachedFile.unreportedEditDate(ofFileAt: cachedFile.localURL)
@@ -141,7 +178,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 				return nil
 			}
 		}
-		let upload = try Self.startAttempt(UUID(), for: itemMetadata, comparesWithCloud: true, db)
+		let upload = try Self.startAttempt(UUID(), for: itemMetadata, savedFileURL: cachedFile.localURL, db)
 		// The upload also sends a save that was never registered, so that save must no longer count as unreported.
 		if let editDate = editDate {
 			cachedFile.localLastModifiedDate = editDate
@@ -150,23 +187,17 @@ final class UploadTaskDBManager: UploadTaskManager {
 		return upload
 	}
 
-	/**
-	 Inserts the record rather than updating an existing one, because the maintenance mode refuses only an insert.
-
-	 The new attempt takes over what the earlier one's edit is based on. It also compares with the cloud if the earlier one had to or failed, because the cloud can have changed since.
-	 */
-	private static func startAttempt(_ attemptID: UUID?, for itemMetadata: ItemMetadata, comparesWithCloud: Bool = false, _ db: Database) throws -> RegisteredUpload {
+	/// Inserts the record rather than updating an existing one, because the maintenance mode refuses only an insert. The new attempt takes over what the earlier one's edit is based on.
+	private static func startAttempt(_ attemptID: UUID?, for itemMetadata: ItemMetadata, savedFileURL: URL?, _ db: Database) throws -> RegisteredUpload {
 		guard let id = itemMetadata.id else {
 			throw DBManagerError.nonSavedItemMetadata
 		}
 		let taskRecord: UploadTaskRecord
-		let previousTaskRecord = try UploadTaskRecord.fetchOne(db, key: id)
-		if let previousTaskRecord = previousTaskRecord {
-			let comparesWithCloud = comparesWithCloud || previousTaskRecord.comparesWithCloud || previousTaskRecord.uploadErrorCode != nil
-			taskRecord = UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID, comparesWithCloud: comparesWithCloud, baseCloudDate: previousTaskRecord.baseCloudDate)
+		if let previousTaskRecord = try UploadTaskRecord.fetchOne(db, key: id) {
+			taskRecord = UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID, baseCloudDate: previousTaskRecord.baseCloudDate, baseContentHash: previousTaskRecord.baseContentHash)
 			try previousTaskRecord.delete(db)
 		} else {
-			taskRecord = try UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID, comparesWithCloud: comparesWithCloud, baseCloudDate: cachedCloudDate(forItemWithID: id, db))
+			taskRecord = try makeFirstTaskRecord(forItemWithID: id, isPlaceholderItem: itemMetadata.isPlaceholderItem, savedFileURL: savedFileURL, attemptID: attemptID, db)
 		}
 		try taskRecord.insert(db)
 		itemMetadata.statusCode = .isUploading
@@ -174,8 +205,20 @@ final class UploadTaskDBManager: UploadTaskManager {
 		return RegisteredUpload(taskRecord: taskRecord, itemMetadata: itemMetadata)
 	}
 
-	private static func cachedCloudDate(forItemWithID id: Int64, _ db: Database) throws -> Date? {
-		return try LocalCachedFileInfo.fetchOne(db, key: id)?.lastModifiedDate
+	/**
+	 Takes the version that the cached file's entry describes as the one that the edit is based on, unless the edit can be based on another one. Without a date and a hash, the upload downloads the cloud's version and keeps it as a copy, unless it equals the edit.
+
+	 A placeholder has no version in the cloud, so a cloud version in its entry can only be another item's.
+
+	 - Parameter savedFileURL: The file that holds the edit. An editor that kept the file open during a rename saves under its old name. `nil` if it is unknown, which leaves the version unknown as well.
+	 */
+	private static func makeFirstTaskRecord(forItemWithID id: Int64, isPlaceholderItem: Bool, savedFileURL: URL?, attemptID: UUID?, _ db: Database) throws -> UploadTaskRecord {
+		var taskRecord = UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), attemptID: attemptID)
+		if !isPlaceholderItem, let savedFileURL = savedFileURL, let cachedFile = try LocalCachedFileInfo.fetchOne(db, key: id), !cachedFile.replacedAnotherVersion, cachedFile.describesFile(at: savedFileURL) {
+			taskRecord.baseCloudDate = cachedFile.lastModifiedDate
+			taskRecord.baseContentHash = cachedFile.contentHash
+		}
+		return taskRecord
 	}
 
 	func claimUpload(forItemWithID id: Int64) throws -> RegisteredUpload? {
@@ -187,22 +230,28 @@ final class UploadTaskDBManager: UploadTaskManager {
 				if currentTaskRecord.uploadErrorCode == nil {
 					return RegisteredUpload(taskRecord: currentTaskRecord, itemMetadata: itemMetadata)
 				}
-				return try Self.startAttempt(currentTaskRecord.attemptID, for: itemMetadata, db)
+				return try Self.startAttempt(currentTaskRecord.attemptID, for: itemMetadata, savedFileURL: nil, db)
 			}
 		} catch let error as DatabaseError where error.message == "Maintenance Mode" {
 			return nil
 		}
 	}
 
-	func finishUpload(of taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, uploadedSize: Int?) throws -> ItemMetadata? {
+	func finishUpload(of taskRecord: UploadTaskRecord, transfer: FinishedTransfer) throws -> ItemMetadata? {
 		return try database.write { db in
 			guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
 				return nil
 			}
-			itemMetadata.setCloudColumns(from: cloudItemMetadata)
-			let uploadedCloudDate = uploadedSize == cloudItemMetadata.size ? cloudItemMetadata.lastModifiedDate : nil
-			if var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), !currentTaskRecord.isSameAttempt(as: taskRecord) {
-				currentTaskRecord.baseCloudDate = uploadedCloudDate
+			let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem)
+			guard try Self.mayClaimFile(sentBy: taskRecord, currentTaskRecord: currentTaskRecord, itemMetadata, db) else {
+				if let currentTaskRecord = currentTaskRecord, currentTaskRecord.isSameAttempt(as: taskRecord) {
+					try Self.recordFailure(NSFileProviderError(.filenameCollision) as NSError, on: currentTaskRecord, of: itemMetadata, db)
+				}
+				return itemMetadata
+			}
+			itemMetadata.setCloudColumns(from: transfer.cloudItemMetadata)
+			if var currentTaskRecord = currentTaskRecord, !currentTaskRecord.isSameAttempt(as: taskRecord) {
+				currentTaskRecord.setBase(to: transfer)
 				try currentTaskRecord.update(db)
 				itemMetadata.statusCode = currentTaskRecord.itemStatus
 			} else {
@@ -210,7 +259,9 @@ final class UploadTaskDBManager: UploadTaskManager {
 				try UploadTaskRecord.deleteOne(db, key: taskRecord.correspondingItem)
 				if var cachedFile = try LocalCachedFileInfo.fetchOne(db, key: taskRecord.correspondingItem) {
 					// Leaves `localLastModifiedDate` alone, because moving it forward would hide a save that was not reported yet.
-					cachedFile.lastModifiedDate = uploadedCloudDate
+					cachedFile.lastModifiedDate = transfer.uploadedCloudDate
+					cachedFile.contentHash = transfer.contentHash
+					cachedFile.replacedAnotherVersion = false
 					try cachedFile.update(db)
 				}
 			}
@@ -219,37 +270,127 @@ final class UploadTaskDBManager: UploadTaskManager {
 		}
 	}
 
-	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, cloudItemMetadata: CloudItemMetadata?) throws -> ItemMetadata? {
+	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, finishedTransfer: FinishedTransfer?) throws -> ItemMetadata? {
 		return try database.write { db in
 			guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
 				return nil
 			}
-			if let cloudItemMetadata = cloudItemMetadata {
-				itemMetadata.setCloudColumns(from: cloudItemMetadata)
+			var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem)
+			if let finishedTransfer = finishedTransfer, try Self.mayClaimFile(sentBy: taskRecord, currentTaskRecord: currentTaskRecord, itemMetadata, db) {
+				itemMetadata.setCloudColumns(from: finishedTransfer.cloudItemMetadata)
+				try itemMetadata.update(db)
+				currentTaskRecord?.setBase(to: finishedTransfer)
+				try currentTaskRecord?.update(db)
 			}
-			if var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), currentTaskRecord.isSameAttempt(as: taskRecord) {
-				currentTaskRecord.setError(error)
-				try currentTaskRecord.update(db)
-				itemMetadata.statusCode = .uploadError
+			if let currentTaskRecord = currentTaskRecord, currentTaskRecord.isSameAttempt(as: taskRecord) {
+				try Self.recordFailure(error, on: currentTaskRecord, of: itemMetadata, db)
 			}
-			try itemMetadata.update(db)
 			return itemMetadata
 		}
 	}
 
-	func recordFailure(forItemWithID id: Int64, error: NSError) throws -> ItemMetadata? {
+	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata? {
 		return try database.write { db in
 			guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
 				return nil
 			}
-			var taskRecord = try UploadTaskRecord.fetchOne(db, key: id) ?? UploadTaskRecord(correspondingItem: id, uploadStartedAt: Date(), baseCloudDate: Self.cachedCloudDate(forItemWithID: id, db))
+			var taskRecord = try UploadTaskRecord.fetchOne(db, key: id) ?? Self.makeFirstTaskRecord(forItemWithID: id, isPlaceholderItem: itemMetadata.isPlaceholderItem, savedFileURL: savedFileURL, attemptID: nil, db)
 			taskRecord.attemptID = UUID()
-			taskRecord.setError(error)
-			// Updates an existing record, which works in maintenance mode as well.
-			try taskRecord.save(db)
-			itemMetadata.statusCode = .uploadError
-			try itemMetadata.update(db)
+			try Self.recordFailure(error, on: taskRecord, of: itemMetadata, db)
+			// Retry sends the file that the entry describes. A file that is missing can't take the place of one that waits for its upload.
+			if let savedFileURL = savedFileURL, FileManager.default.fileExists(atPath: savedFileURL.path), try LocalCachedFileInfo.fetchOne(db, key: id)?.describesFile(at: savedFileURL) != true {
+				try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: savedFileURL, lastModifiedDate: nil, in: db)
+			}
 			return itemMetadata
+		}
+	}
+
+	/// A folder's row stands for the folder in the cloud, even if an earlier version made it out of a file, so only a file becomes a placeholder.
+	private static func recordFailure(_ error: NSError, on taskRecord: UploadTaskRecord, of itemMetadata: ItemMetadata, _ db: Database) throws {
+		var taskRecord = taskRecord
+		taskRecord.setError(error)
+		itemMetadata.statusCode = .uploadError
+		if taskRecord.failed(with: .filenameCollision), itemMetadata.type == .file {
+			taskRecord.baseContentHash = UploadTaskRecord.collidedContentHash
+			itemMetadata.isPlaceholderItem = true
+			itemMetadata.isMaybeOutdated = false
+		}
+		// Updates the record if it exists, which works in maintenance mode as well. Only a first record is refused then.
+		try taskRecord.save(db)
+		try itemMetadata.update(db)
+	}
+
+	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool {
+		return try database.write { db in
+			guard var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), currentTaskRecord.isSameAttempt(as: taskRecord), currentTaskRecord.baseContentHash == expectedContentHash else {
+				return false
+			}
+			currentTaskRecord.baseContentHash = contentHash
+			try currentTaskRecord.update(db)
+			return true
+		}
+	}
+
+	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String, forItemWithID id: Int64) throws {
+		try database.write { db in
+			guard var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id), currentTaskRecord.baseContentHash == contentHash else {
+				return
+			}
+			currentTaskRecord.baseContentHash = earlierContentHash
+			try currentTaskRecord.update(db)
+		}
+	}
+
+	func isNameHeldByAnotherItem(forItemWithID id: Int64) throws -> Bool {
+		return try database.read { db in
+			guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
+				return false
+			}
+			return try Self.isNameHeldByAnotherItem(than: itemMetadata, db)
+		}
+	}
+
+	private static func isNameHeldByAnotherItem(than itemMetadata: ItemMetadata, _ db: Database) throws -> Bool {
+		let namesakes = try ItemMetadataDBManager.childrenOfFolder(parentID: itemMetadata.parentID, matching: [itemMetadata.name], includingPendingDeletions: true, database: db)
+		if namesakes.contains(where: { $0.id != itemMetadata.id && !$0.isPlaceholderItem && $0.name == itemMetadata.name }) {
+			return true
+		}
+		// The cloud still holds an item under its old name until its move ran.
+		return try ReparentTaskRecord
+			.filter(ReparentTaskRecord.Columns.oldParentID == itemMetadata.parentID)
+			.fetchAll(db)
+			.contains { $0.correspondingItem != itemMetadata.id && $0.sourceCloudPath.lastPathComponent == itemMetadata.name }
+	}
+
+	/// A later attempt that met a name collision disproves the claim of an earlier one whose success arrives late. If the earlier one started after that collision, its claim stands, because the later one only inherited the hash. An attempt's own success stands as well, because the collision can come from an old adapter that sent the same attempt.
+	private static func mayClaimFile(sentBy taskRecord: UploadTaskRecord, currentTaskRecord: UploadTaskRecord?, _ itemMetadata: ItemMetadata, _ db: Database) throws -> Bool {
+		if itemMetadata.isPlaceholderItem, let currentTaskRecord = currentTaskRecord, !currentTaskRecord.isSameAttempt(as: taskRecord), currentTaskRecord.baseContentHash == UploadTaskRecord.collidedContentHash, taskRecord.baseContentHash != UploadTaskRecord.collidedContentHash {
+			return false
+		}
+		return try mayOwnCloudFile(itemMetadata, db)
+	}
+
+	/// An item that already owns its cloud file keeps it.
+	private static func mayOwnCloudFile(_ itemMetadata: ItemMetadata, _ db: Database) throws -> Bool {
+		return try !itemMetadata.isPlaceholderItem || !isNameHeldByAnotherItem(than: itemMetadata, db)
+	}
+
+	func adoptCloudFile(for taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, contentHash: String) throws -> CloudFileAdoption {
+		return try database.write { db in
+			guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db), var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), currentTaskRecord.isSameAttempt(as: taskRecord) else {
+				return .attemptIsNoLongerCurrent
+			}
+			guard try Self.mayOwnCloudFile(itemMetadata, db) else {
+				return .nameIsTaken
+			}
+			guard currentTaskRecord.baseContentHash == contentHash, try !DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf: taskRecord.correspondingItem, in: db) else {
+				return .heldBack
+			}
+			itemMetadata.setCloudColumns(from: cloudItemMetadata)
+			try itemMetadata.update(db)
+			currentTaskRecord.baseCloudDate = cloudItemMetadata.lastModifiedDate
+			try currentTaskRecord.update(db)
+			return .adopted
 		}
 	}
 
@@ -324,10 +465,19 @@ final class UploadTaskDBManager: UploadTaskManager {
 }
 
 private extension ItemMetadata {
+	/// Clears the outdated flag too, because a listing that began before the upload would otherwise remove the row.
 	func setCloudColumns(from cloudItemMetadata: CloudItemMetadata) {
 		isPlaceholderItem = false
+		isMaybeOutdated = false
 		size = cloudItemMetadata.size
 		lastModifiedDate = cloudItemMetadata.lastModifiedDate
+	}
+}
+
+extension UploadTaskRecord {
+	mutating func setBase(to transfer: FinishedTransfer) {
+		baseCloudDate = transfer.uploadedCloudDate
+		baseContentHash = transfer.contentHash
 	}
 }
 

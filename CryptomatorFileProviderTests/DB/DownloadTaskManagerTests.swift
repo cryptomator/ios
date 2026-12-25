@@ -124,7 +124,6 @@ class DownloadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual("Edit", try String(contentsOf: item.localURL, encoding: .utf8))
 		XCTAssertEqual(registeredUpload.attemptID, try uploadTaskManager.getTaskRecord(for: item.id)?.attemptID)
 		XCTAssertNotNil(registeredUpload.attemptID)
-		XCTAssert(registeredUpload.comparesWithCloud, "The edit would overwrite the newer cloud version")
 		XCTAssertEqual(baseCloudDate, registeredUpload.baseCloudDate)
 		XCTAssertEqual(.isUploading, finishedDownload.itemMetadata.statusCode)
 		XCTAssertEqual(.isUploading, try getRow(item).statusCode)
@@ -152,8 +151,132 @@ class DownloadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual(expectedStatus, try getRow(item).statusCode, file: file, line: line)
 		let uploadTaskRecord = try XCTUnwrap(uploadTaskManager.getTaskRecord(for: item.id), file: file, line: line)
 		XCTAssertEqual(attemptID, uploadTaskRecord.attemptID, file: file, line: line)
-		XCTAssert(uploadTaskRecord.comparesWithCloud, "The edit would overwrite the newer cloud version", file: file, line: line)
 		XCTAssertEqual(Date(timeIntervalSince1970: 1), try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.lastModifiedDate, file: file, line: line)
+	}
+
+	func testReplacingDownloadRemembersTheReplacedVersion() throws {
+		let cases = [
+			("OLDER", false, true),
+			(nil, false, true),
+			("OLDER", true, true),
+			(downloadedContentHash, true, false)
+		]
+		for (contentHash, wasMarked, isMarked) in cases {
+			let item = try cacheItem()
+			try write("Old", to: item.localURL)
+			try cachedFileManager.cacheLocalFileInfo(for: item.id, localURL: item.localURL, lastModifiedDate: nil)
+			try inMemoryDB.write { db in
+				_ = try LocalCachedFileInfo.filter(key: item.id).updateAll(db, LocalCachedFileInfo.Columns.contentHash.set(to: contentHash), LocalCachedFileInfo.Columns.replacedAnotherVersion.set(to: wasMarked))
+			}
+
+			try assertPublished(finishReplacingDownload(of: item), of: item)
+
+			XCTAssertEqual(isMarked, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "\(String(describing: contentHash)), \(wasMarked)")
+		}
+	}
+
+	/// After a rename, an editor can still hold the file under its old name, and the entry describes a later one or is gone.
+	func testDownloadOverAFileThatTheEntryDoesNotDescribeReplacesAnUnknownVersion() throws {
+		for evictsTheLaterFile in [false, true] {
+			let item = try cacheItem()
+			try write("Old", to: item.localURL)
+			let laterURL = item.localURL.deletingLastPathComponent().appendingPathComponent("New Name")
+			try write("Downloaded", to: laterURL)
+			try inMemoryDB.write { db in
+				try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: item.id, localLastModifiedDate: Date(), localURL: laterURL, contentHash: downloadedContentHash).insert(db)
+			}
+			if evictsTheLaterFile {
+				try cachedFileManager.removeCachedFile(for: item.id)
+			}
+
+			try assertPublished(finishReplacingDownload(of: item), of: item)
+
+			XCTAssertEqual(true, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "A save of the old version would replace the downloaded one")
+		}
+	}
+
+	func testEvictedVersionCountsOnlyUntilTheFileIsCachedAgain() throws {
+		let item = try cacheItem()
+		func cacheAndEvict(lastModifiedDate: Date) throws {
+			try write("Old", to: item.localURL)
+			try inMemoryDB.write { db in
+				try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: item.id, localLastModifiedDate: Date(), localURL: item.localURL, contentHash: downloadedContentHash).insert(db)
+			}
+			try cachedFileManager.removeCachedFile(for: item.id)
+		}
+		try cacheAndEvict(lastModifiedDate: Date(timeIntervalSince1970: 1))
+		// An editor that saves under another name leaves an entry without a download.
+		try inMemoryDB.write { db in
+			try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: item.id, localLastModifiedDate: Date(), localURL: item.localURL, contentHash: downloadedContentHash).insert(db)
+		}
+		try write("Saved", to: item.localURL)
+		try setModificationDate(Date().addingTimeInterval(-60), of: item.localURL)
+
+		try assertPublished(finishReplacingDownload(of: item), of: item)
+		XCTAssertEqual(false, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "Compared with the version before the save")
+
+		try cachedFileManager.removeCachedFile(for: item.id)
+		try cacheAndEvict(lastModifiedDate: cloudDate)
+		_ = try finishFirstDownload(of: item)
+		XCTAssertEqual(false, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "Kept the version of the first eviction")
+	}
+
+	/// An editor can still hold the version whose cached file is gone.
+	func testFirstDownloadAfterAnEvictionRemembersTheReplacedVersion() throws {
+		let cases = [
+			(Date(timeIntervalSince1970: 1), cloudDate, false, true),
+			(nil, cloudDate, false, true),
+			(nil, nil, false, true),
+			(cloudDate, cloudDate, true, true),
+			(cloudDate, cloudDate, false, false)
+		]
+		let evictions: [(String, (Int64) throws -> Void)] = [
+			("removed download", { try self.cachedFileManager.removeCachedFile(for: $0) }),
+			("cleared cache", { _ in try self.cachedFileManager.clearCache() })
+		]
+		for (description, evict) in evictions {
+			for (evictedDate, downloadedDate, wasMarked, isMarked) in cases {
+				let item = try cacheItem()
+				try write("Old", to: item.localURL)
+				try inMemoryDB.write { db in
+					try LocalCachedFileInfo(lastModifiedDate: evictedDate, correspondingItem: item.id, localLastModifiedDate: Date(), localURL: item.localURL, contentHash: downloadedContentHash, replacedAnotherVersion: wasMarked).insert(db)
+				}
+				try evict(item.id)
+
+				_ = try finishFirstDownload(of: item, lastModifiedDate: downloadedDate)
+
+				let message = "\(description): \(String(describing: evictedDate)), \(String(describing: downloadedDate)), \(wasMarked)"
+				let cachedFile = try XCTUnwrap(cachedFileManager.getLocalCachedFileInfo(for: item.id))
+				XCTAssertEqual(isMarked, cachedFile.replacedAnotherVersion, message)
+				XCTAssertEqual(downloadedDate, cachedFile.lastModifiedDate, message)
+				XCTAssertEqual(isMarked ? downloadedContentHash : nil, cachedFile.contentHash, "\(message): only the date tells that it is the evicted version")
+				XCTAssertNil(try inMemoryDB.read { try EvictedVersion.fetchOne($0, key: item.id) }, "\(description): a later download would compare with this version again")
+			}
+		}
+	}
+
+	/// After a rename, the first download under the new name takes the place of the version that an editor can still hold.
+	func testFirstDownloadUnderANewNameRemembersTheReplacedVersion() throws {
+		for (contentHash, isMarked) in [("OLDER", true), (nil, true), (downloadedContentHash, false)] {
+			let item = try cacheItem()
+			let oldURL = item.localURL.deletingLastPathComponent().appendingPathComponent("Old Name")
+			try write("Old", to: oldURL)
+			try inMemoryDB.write { db in
+				try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: item.id, localLastModifiedDate: Date(), localURL: oldURL, contentHash: contentHash).insert(db)
+			}
+
+			try assertPublished(finishFirstDownload(of: item), of: item)
+
+			XCTAssertEqual(isMarked, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, String(describing: contentHash))
+		}
+	}
+
+	func testFirstDownloadReplacesNothing() throws {
+		let item = try cacheItem()
+
+		_ = try finishFirstDownload(of: item)
+
+		XCTAssertEqual(false, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion)
 	}
 
 	func testFailedReplacementLeavesFileAndRowsAsTheyWere() throws {
@@ -163,7 +286,7 @@ class DownloadTaskManagerTests: CacheTestCase {
 		try cachedFileManager.cacheLocalFileInfo(for: item.id, localURL: item.localURL, lastModifiedDate: cachedDate)
 		let taskRecord = DownloadTaskRecord(correspondingItem: item.id, replaceExisting: true, localURL: item.localURL)
 
-		XCTAssertThrowsError(try manager.finishDownload(taskRecord, downloadedFileURL: tmpDirURL.appendingPathComponent("Missing"), lastModifiedDate: cloudDate))
+		XCTAssertThrowsError(try manager.finishDownload(taskRecord, downloadedFileURL: tmpDirURL.appendingPathComponent("Missing"), lastModifiedDate: cloudDate, contentHash: nil))
 
 		XCTAssertEqual("Old", try String(contentsOf: item.localURL, encoding: .utf8))
 		XCTAssertEqual(cachedDate, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.lastModifiedDate)
@@ -192,14 +315,20 @@ class DownloadTaskManagerTests: CacheTestCase {
 		try assertPublished(finishedDownload, of: item)
 	}
 
-	func testFirstDownloadKeepsTheRecordOfANameCollision() throws {
-		let item = try cacheItem(statusCode: .uploadError)
-		try inMemoryDB.insertUploadTaskRecord(for: getRow(item), error: NSFileProviderError(.filenameCollision) as NSError)
+	func testFirstDownloadKeepsTheFailedRecordOfAPlaceholder() throws {
+		for code in [NSFileProviderError.filenameCollision, .serverUnreachable] {
+			let item = try cacheItem(statusCode: .uploadError, isPlaceholderItem: true)
+			try inMemoryDB.insertUploadTaskRecord(for: getRow(item), error: NSFileProviderError(code) as NSError)
+			try inMemoryDB.write { db in
+				_ = try UploadTaskRecord.filter(key: item.id).updateAll(db, UploadTaskRecord.Columns.baseContentHash.set(to: UploadTaskRecord.collidedContentHash))
+			}
 
-		let finishedDownload = try finishFirstDownload(of: item)
+			let finishedDownload = try finishFirstDownload(of: item)
 
-		XCTAssertEqual(.uploadError, finishedDownload.itemMetadata.statusCode)
-		XCTAssertEqual(true, try uploadTaskManager.getTaskRecord(for: item.id)?.failed(with: .filenameCollision), "A deletion would remove another item's cloud file")
+			XCTAssertEqual(UploadTaskRecord.collidedContentHash, try uploadTaskManager.getTaskRecord(for: item.id)?.baseContentHash)
+			XCTAssertEqual(.uploadError, finishedDownload.itemMetadata.statusCode, "A listing would leave the cloud's file out")
+			XCTAssertEqual(true, try uploadTaskManager.getTaskRecord(for: item.id)?.failed(with: code), "A later attempt would forget which cloud file can be its own")
+		}
 	}
 
 	func testFirstDownloadKeepsAnEditUnderTheItemsOldName() throws {
@@ -222,6 +351,7 @@ class DownloadTaskManagerTests: CacheTestCase {
 			let cachedFile = try XCTUnwrap(cachedFileManager.getLocalCachedFileInfo(for: item.id))
 			XCTAssertEqual(oldURL, cachedFile.localURL)
 			XCTAssertEqual(saveDate, cachedFile.lastModifiedDate)
+			XCTAssertNil(cachedFile.contentHash, "The entry describes the edited file, not the downloaded one")
 		}
 	}
 
@@ -298,10 +428,11 @@ class DownloadTaskManagerTests: CacheTestCase {
 	func testFinishDownloadOfARemovedItemReturnsNil() throws {
 		let taskRecord = DownloadTaskRecord(correspondingItem: 99, replaceExisting: false, localURL: tmpDirURL.appendingPathComponent("File"))
 
-		XCTAssertNil(try manager.finishDownload(taskRecord, downloadedFileURL: taskRecord.localURL, lastModifiedDate: nil))
+		XCTAssertNil(try manager.finishDownload(taskRecord, downloadedFileURL: taskRecord.localURL, lastModifiedDate: nil, contentHash: nil))
 	}
 
 	private let cloudDate = Date(timeIntervalSince1970: 10)
+	private let downloadedContentHash = "DOWNLOADED"
 
 	private struct TestItem {
 		let id: Int64
@@ -309,8 +440,8 @@ class DownloadTaskManagerTests: CacheTestCase {
 		let localURL: URL
 	}
 
-	private func cacheItem(named name: String = "File", statusCode: ItemStatus = .isUploaded) throws -> TestItem {
-		let itemMetadata = ItemMetadata(name: "\(UUID().uuidString) \(name)", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: cloudDate, statusCode: statusCode, isPlaceholderItem: false)
+	private func cacheItem(named name: String = "File", statusCode: ItemStatus = .isUploaded, isPlaceholderItem: Bool = false) throws -> TestItem {
+		let itemMetadata = ItemMetadata(name: "\(UUID().uuidString) \(name)", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: cloudDate, statusCode: statusCode, isPlaceholderItem: isPlaceholderItem)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		let id = try XCTUnwrap(itemMetadata.id)
 		let itemDirectory = tmpDirURL.appendingPathComponent("\(id)", isDirectory: true)
@@ -340,13 +471,17 @@ class DownloadTaskManagerTests: CacheTestCase {
 		let downloadedFileURL = item.localURL.createCollisionURL()
 		try write("Downloaded", to: downloadedFileURL)
 		let taskRecord = DownloadTaskRecord(correspondingItem: item.id, replaceExisting: true, localURL: item.localURL)
-		return try XCTUnwrap(manager.finishDownload(taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: cloudDate))
+		return try XCTUnwrap(manager.finishDownload(taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: cloudDate, contentHash: downloadedContentHash))
 	}
 
 	private func finishFirstDownload(of item: TestItem) throws -> FinishedDownload {
+		return try finishFirstDownload(of: item, lastModifiedDate: cloudDate)
+	}
+
+	private func finishFirstDownload(of item: TestItem, lastModifiedDate: Date?) throws -> FinishedDownload {
 		try write("Downloaded", to: item.localURL)
 		let taskRecord = DownloadTaskRecord(correspondingItem: item.id, replaceExisting: false, localURL: item.localURL)
-		return try XCTUnwrap(manager.finishDownload(taskRecord, downloadedFileURL: item.localURL, lastModifiedDate: cloudDate))
+		return try XCTUnwrap(manager.finishDownload(taskRecord, downloadedFileURL: item.localURL, lastModifiedDate: lastModifiedDate, contentHash: downloadedContentHash))
 	}
 
 	private func assertPublished(_ finishedDownload: FinishedDownload, of item: TestItem, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -359,6 +494,7 @@ class DownloadTaskManagerTests: CacheTestCase {
 		XCTAssertNil(try uploadTaskManager.getTaskRecord(for: item.id), file: file, line: line)
 		let cachedFile = try XCTUnwrap(cachedFileManager.getLocalCachedFileInfo(for: item.id), file: file, line: line)
 		XCTAssertEqual(cloudDate, cachedFile.lastModifiedDate, file: file, line: line)
+		XCTAssertEqual(downloadedContentHash, cachedFile.contentHash, file: file, line: line)
 		XCTAssertEqual(item.localURL, cachedFile.localURL, file: file, line: line)
 	}
 

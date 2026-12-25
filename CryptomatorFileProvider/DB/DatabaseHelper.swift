@@ -278,7 +278,56 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				table.add(column: "baseCloudDate", .date)
 			}
 		}
+		migrator.registerMigration("v9") { db in
+			try db.alter(table: "cachedFiles") { table in
+				table.add(column: "contentHash", .text)
+				table.add(column: "replacedAnotherVersion", .boolean).notNull().defaults(to: false)
+			}
+			try db.alter(table: "uploadTasks") { table in
+				table.add(column: "baseContentHash", .text)
+				table.drop(column: "comparesWithCloud")
+			}
+			try db.create(table: "evictedVersions") { table in
+				table.column("correspondingItem", .integer).primaryKey().references("itemMetadata", onDelete: .cascade)
+				table.column("lastModifiedDate", .date)
+			}
+			try markCollisionFailedFilesAsPlaceholders(db)
+			try endActiveUploadsOfFolders(db)
+		}
 		return migrator
+	}
+
+	/// Earlier versions let a listing hand the row of a failed import to the cloud file it collided with, and a deletion of the import would then delete that file.
+	private static func markCollisionFailedFilesAsPlaceholders(_ db: Database) throws {
+		let collision: StatementArguments = [NSFileProviderErrorDomain, NSFileProviderError.filenameCollision.rawValue]
+		try db.execute(sql: """
+		UPDATE itemMetadata
+		SET isPlaceholderItem = 1, isMaybeOutdated = 0, statusCode = 'uploadError'
+		WHERE type = 'file'
+		  AND id IN (SELECT correspondingItem FROM uploadTasks WHERE uploadErrorDomain = ? AND uploadErrorCode = ?)
+		""", arguments: collision)
+		try db.execute(sql: """
+		UPDATE uploadTasks
+		SET baseContentHash = ''
+		WHERE uploadErrorDomain = ? AND uploadErrorCode = ?
+		  AND correspondingItem IN (SELECT id FROM itemMetadata WHERE type = 'file')
+		""", arguments: collision)
+	}
+
+	/// Earlier versions could turn a file with a waiting upload into a folder. Nothing may upload that folder, and a record without an error counts as a running upload, which would block the maintenance mode.
+	private static func endActiveUploadsOfFolders(_ db: Database) throws {
+		try db.execute(sql: """
+		UPDATE itemMetadata
+		SET statusCode = 'isUploaded'
+		WHERE type != 'file'
+		  AND id IN (SELECT correspondingItem FROM uploadTasks WHERE uploadErrorCode IS NULL)
+		""")
+		try db.execute(sql: """
+		UPDATE uploadTasks
+		SET lastFailedUploadDate = ?, uploadErrorDomain = ?, uploadErrorCode = ?
+		WHERE uploadErrorCode IS NULL
+		  AND correspondingItem IN (SELECT id FROM itemMetadata WHERE type != 'file')
+		""", arguments: [Date(), NSFileProviderErrorDomain, NSFileProviderError.noSuchItem.rawValue])
 	}
 
 	private static func openSharedDatabase(at databaseURL: URL, fileCoordinator: NSFileCoordinator) throws -> DatabasePool {

@@ -96,6 +96,33 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 		XCTAssertNil(downloadTaskManagerMock.lastOnURLSessionTaskCreation, "Created a download")
 	}
 
+	/// The bytes of an interrupted import can be missing, and another item can hold its name in the cloud.
+	func testStartProvidingItemOfAPlaceholderWithoutAFileDownloadsNothing() async {
+		itemMetadata.isPlaceholderItem = true
+		metadataManagerMock.store(itemMetadata)
+		await assertStartProvidingItemFails(with: .noSuchItem, adapter: adapter)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "Handed over another item's file")
+	}
+
+	/// Until its upload is confirmed, the local file can be the only one that holds the import's bytes.
+	func testStartProvidingItemOfAPlaceholderProvidesItsLocalFile() async throws {
+		try Data("Import".utf8).write(to: url)
+		defer {
+			// Without the full version, the provided file is immutable.
+			try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+		}
+		for statusCode in [ItemStatus.isUploading, .uploadError] {
+			itemMetadata.isPlaceholderItem = true
+			itemMetadata.statusCode = statusCode
+			metadataManagerMock.store(itemMetadata)
+
+			try await adapter.startProvidingItem(at: url)
+
+			XCTAssertEqual("Import", try String(contentsOf: url, encoding: .utf8))
+			XCTAssertNil(downloadTaskManagerMock.lastOnURLSessionTaskCreation, "Created a download")
+		}
+	}
+
 	func testStartProvidingItemWithRootContainerKeepsTheWorkingSet() async throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: true))
@@ -293,6 +320,37 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		XCTAssertFalse(coordinatedURLs.withLock { $0.map(\.path) }.contains(url.path), "Coordinated the live URL inside startProvidingItem, which can deadlock")
 	}
 
+	/// An app that edits the older version in place triggers the download when it saves.
+	func testSaveRightAfterTheDownloadIsUploadedAfterTheCopyOfTheCloudVersion() async throws {
+		try cacheLocalFile(at: url)
+		try await open(url)
+		XCTAssertEqual("Cloud", try String(contentsOf: url, encoding: .utf8))
+
+		try write("Edit", to: url)
+		adapter.itemChanged(at: url)
+		await adapter.awaitWorkflows()
+
+		try assertEditUploadedAfterTheCopyOfTheCloudVersion()
+	}
+
+	/// The app read the downloaded version before, so its save is based on that. The second server reports no dates, so each access downloads.
+	func testSaveAfterAnotherAccessNeedsNoCopy() async throws {
+		for cloudDate in [Date(timeIntervalSince1970: 10), nil] {
+			uploads.withLock { $0.removeAll() }
+			downloadRelease.fulfill(())
+			try cacheLocalFile(at: url)
+			stubCloudVersion("Cloud", lastModifiedDate: cloudDate)
+			try await adapter.startProvidingItem(at: url)
+			try await adapter.startProvidingItem(at: url)
+
+			try write("Edit", to: url)
+			adapter.itemChanged(at: url)
+			await adapter.awaitWorkflows()
+
+			XCTAssertEqual(["Edit"], uploads.withLock { $0.map(\.content) }, "Date: \(String(describing: cloudDate))")
+		}
+	}
+
 	func testFailedUploadUnderneathOffersRetryAgain() async throws {
 		try cacheLocalFile(at: url)
 		try write("Edit", to: url)
@@ -313,7 +371,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		try assertEditUploadedAfterTheCopyOfTheCloudVersion()
 	}
 
-	func testSaveUnderTheOldNameDuringAFirstDownloadUploadsWithoutACopy() async throws {
+	func testSaveUnderTheOldNameDuringAFirstDownloadIsUploadedAfterTheCopyOfTheCloudVersion() async throws {
 		let oldURL = url.deletingLastPathComponent().appendingPathComponent("Old Name")
 		try cacheLocalFile(at: oldURL)
 
@@ -322,10 +380,10 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			self.adapter.itemChanged(at: oldURL)
 		})
 
-		XCTAssertEqual(["Edit"], uploads.withLock { $0.map(\.content) })
-		XCTAssertEqual([cloudPath], uploads.withLock { $0.map(\.cloudPath) })
+		XCTAssertEqual(["Cloud", "Edit"], uploads.withLock { $0.map(\.content) })
+		XCTAssertEqual([copyPath, cloudPath], uploads.withLock { $0.map(\.cloudPath) })
 		XCTAssertEqual("Edit", try String(contentsOf: oldURL, encoding: .utf8))
-		XCTAssert(try getSiblings().isEmpty, "Copied a version that is no conflict")
+		XCTAssert(try getSiblings().isEmpty, "Imported the cloud version locally")
 	}
 
 	func testDownloadNextToAnEditUnderTheOldNameGivesWayToANewerCloudVersion() async throws {
@@ -344,7 +402,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 
 		XCTAssertEqual("Newer", try String(contentsOf: url, encoding: .utf8))
-		XCTAssertEqual(1, uploads.withLock { $0.count }, "Took the earlier download for an edit")
+		XCTAssertEqual(["Cloud", "Edit"], uploads.withLock { $0.map(\.content) }, "Took the earlier download for an edit")
 		XCTAssert(try getSiblings().isEmpty)
 		XCTAssertEqual(url, try cachedFileManager.getLocalCachedFileInfo(for: itemID)?.localURL)
 	}
@@ -456,9 +514,11 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			try await uploadRelease.value
 			return response
 		}
+		try cachedFileManager.cacheLocalFileInfo(for: itemID, localURL: url, lastModifiedDate: Date(timeIntervalSince1970: 10))
 		try write("First save", to: url)
 		adapter.itemChanged(at: url)
 		await fulfillment(of: [uploadStarted], timeout: 120.0)
+		stubCloudVersion("First save", lastModifiedDate: Date(timeIntervalSince1970: 20))
 
 		try write("Second save", to: url)
 		adapter.itemChanged(at: url)
@@ -500,7 +560,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		try XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind", file: file, line: line)
 	}
 
-	private func stubCloudVersion(_ content: String, lastModifiedDate: Date) {
+	private func stubCloudVersion(_ content: String, lastModifiedDate: Date?) {
 		provider.fetchItemMetadataResponse = { cloudPath in
 			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: lastModifiedDate, size: content.utf8.count)
 		}

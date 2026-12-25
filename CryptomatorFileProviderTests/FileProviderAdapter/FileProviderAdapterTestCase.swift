@@ -315,7 +315,7 @@ extension FileProviderAdapterType {
 
 extension UploadTaskRecord: Equatable {
 	public static func == (lhs: UploadTaskRecord, rhs: UploadTaskRecord) -> Bool {
-		lhs.correspondingItem == rhs.correspondingItem && lhs.lastFailedUploadDate == rhs.lastFailedUploadDate && lhs.uploadErrorCode == rhs.uploadErrorCode && lhs.uploadErrorDomain == rhs.uploadErrorDomain && lhs.uploadStartedAt == rhs.uploadStartedAt && lhs.attemptID == rhs.attemptID && lhs.comparesWithCloud == rhs.comparesWithCloud && lhs.baseCloudDate == rhs.baseCloudDate
+		lhs.correspondingItem == rhs.correspondingItem && lhs.lastFailedUploadDate == rhs.lastFailedUploadDate && lhs.uploadErrorCode == rhs.uploadErrorCode && lhs.uploadErrorDomain == rhs.uploadErrorDomain && lhs.uploadStartedAt == rhs.uploadStartedAt && lhs.attemptID == rhs.attemptID && lhs.baseCloudDate == rhs.baseCloudDate && lhs.baseContentHash == rhs.baseContentHash
 	}
 }
 

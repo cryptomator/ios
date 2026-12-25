@@ -12,6 +12,8 @@ import GRDB
 
 struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	static let databaseTableName = "uploadTasks"
+	/// The `baseContentHash` of a placeholder once a name collision was recorded. No file has this hash.
+	static let collidedContentHash = ""
 
 	let correspondingItem: Int64
 	var lastFailedUploadDate: Date?
@@ -20,10 +22,14 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	var uploadStartedAt: Date?
 	/// `nil` only for an attempt that an app version without attempt IDs started.
 	var attemptID: UUID?
-	/// Whether the upload has to compare the cloud's version with `baseCloudDate` before it sends the edit.
-	var comparesWithCloud = false
-	/// The date of the cloud version that the edit is based on. `nil` if it is unknown, which counts as another version than the cloud's.
+	/// The date of the cloud version that the edit is based on. `nil` if it is unknown. The upload then compares the contents instead.
 	var baseCloudDate: Date?
+	/**
+	 For a file that is in the cloud, the hash of the version that the edit is based on. `nil` if it is unknown.
+
+	 For a placeholder, the hash of what an attempt was about to send. It is the only proof that a file which is already in the cloud is the item's own. `nil` if no attempt got that far. `collidedContentHash` once a name collision was recorded, because the name belonged to something else then. Such an item never takes a file that is already in the cloud for its own.
+	 */
+	var baseContentHash: String?
 	var failedWithError: Error? {
 		guard let errorCode = uploadErrorCode, let errorDomain = uploadErrorDomain else {
 			return nil
@@ -54,7 +60,7 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	}
 
 	enum Columns: String, ColumnExpression {
-		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt, attemptID, comparesWithCloud, baseCloudDate
+		case correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt, attemptID, baseCloudDate, baseContentHash
 	}
 }
 
@@ -66,8 +72,8 @@ extension UploadTaskRecord: PersistableRecord {
 		container[Columns.uploadErrorDomain] = uploadErrorDomain
 		container[Columns.uploadStartedAt] = uploadStartedAt
 		container[Columns.attemptID] = attemptID
-		container[Columns.comparesWithCloud] = comparesWithCloud
 		container[Columns.baseCloudDate] = baseCloudDate
+		container[Columns.baseContentHash] = baseContentHash
 	}
 }
 

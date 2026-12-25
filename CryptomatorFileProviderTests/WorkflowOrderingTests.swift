@@ -206,7 +206,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		_ = try await permitHolder.value
 		let item = try await queuedUpload.value
 		XCTAssertNil(item.uploadingError)
-		let uploadedSize = uploadTaskManagerMock.finishUploadReceivedInvocations.first { $0.taskRecord.correspondingItem == 3 }?.uploadedSize
+		let uploadedSize = uploadTaskManagerMock.finishUploadReceivedInvocations.first { $0.taskRecord.correspondingItem == 3 }?.transfer.uploadedSize
 		XCTAssertEqual("changed while queued".utf8.count, uploadedSize, "Read the file's size before the upload held its permit")
 		XCTAssertEqual(localURL, cachedFileManagerMock.cachedLocalFileInfo[3]?.localURL)
 		XCTAssertTrue(FileManager.default.fileExists(atPath: localURL.path))
@@ -223,7 +223,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		}
 
 		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
-		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/x"))))
+		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/x/y"))))
 
 		await fulfillment(of: [uploadReached], timeout: 120.0)
 		await XCTAssertThrowsAsyncError(try await deletion.value)

@@ -806,6 +806,52 @@ class MetadataManagerTests: XCTestCase {
 		XCTAssertEqual(listedMetadata.id, try manager.getCachedMetadata(for: CloudPath("/Report.pdf"))?.id, "A path lookup prefers the item that reached the cloud", file: file, line: line)
 	}
 
+	func testListedItemClaimsNoRowOfAnotherType() throws {
+		for listedName in ["Report", "REPORT"] {
+			for (cachedType, listedType) in [(.file, .folder), (.folder, .file)] as [(CloudItemType, CloudItemType)] {
+				let cached = try cacheItem(named: "Report", type: cachedType)
+				try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+
+				let listed = try cacheItem(named: listedName, type: listedType)
+
+				XCTAssertNotEqual(cached.id, listed.id)
+				let cachedRow = try XCTUnwrap(manager.getCachedMetadata(for: XCTUnwrap(cached.id)))
+				XCTAssertEqual(cachedType, cachedRow.type)
+				XCTAssert(cachedRow.isMaybeOutdated)
+				try manager.removeItemMetadata(with: XCTUnwrap(cached.id))
+				try manager.removeItemMetadata(with: XCTUnwrap(listed.id))
+			}
+		}
+	}
+
+	/// Vault format 6 allows a file and a folder of one name.
+	func testPathLookupLeadsThroughTheFolderBesideAFileOfItsName() throws {
+		let file = try cacheItem(named: "Report", type: .file)
+		let folder = try cacheItem(named: "Report", type: .folder)
+		let child = try cacheItem(named: "Child", type: .file, parentID: XCTUnwrap(folder.id))
+		XCTAssertLessThan(try XCTUnwrap(file.id), try XCTUnwrap(folder.id))
+
+		XCTAssertEqual(child.id, try manager.getCachedMetadata(for: CloudPath("/Report/Child"))?.id, "An import into the folder would miss the existing child")
+	}
+
+	func testFolderLookupPassesOverAFileOfTheSameName() throws {
+		let file = try cacheItem(named: "Report", type: .file)
+		XCTAssertNil(try manager.getCachedFolderMetadata(for: CloudPath("/Report")))
+
+		let folder = try cacheItem(named: "Report", type: .folder)
+		XCTAssertLessThan(try XCTUnwrap(file.id), try XCTUnwrap(folder.id))
+		XCTAssertEqual(folder.id, try manager.getCachedFolderMetadata(for: CloudPath("/Report"))?.id)
+	}
+
+	func testMatchingChildrenLeaveOutAPendingDeletion() throws {
+		let folder = try cacheItem(named: "PHOTOS", type: .folder)
+		let deleted = try cacheItem(named: "Photos", type: .file)
+		_ = try cacheItem(named: "Photos", type: .file, parentID: XCTUnwrap(folder.id))
+		_ = try deletionTaskManager.createTask(for: deleted, cloudPath: CloudPath("/Photos"))
+
+		XCTAssertEqual([folder.id], try manager.getCachedMetadata(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, matching: ["photos"]).map(\.id))
+	}
+
 	func testListingWaitsForFolderBeingCreated() throws {
 		try assertListingWaitsForPlaceholderBeingCreated(type: .folder, listedName: "Photos")
 	}

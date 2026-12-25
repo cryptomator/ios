@@ -620,7 +620,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		let uploadTaskRecord: UploadTaskRecord
 		do {
-			guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: convertFileProviderItemIdentifierToInt64(itemIdentifier)) else {
+			// Earlier versions could turn a file into a folder while an editor still had it open.
+			guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: convertFileProviderItemIdentifierToInt64(itemIdentifier)), itemMetadata.type == .file else {
 				throw NSFileProviderError(.noSuchItem)
 			}
 			// The recovery at the unlock has usually registered the save that unlocked the vault, and that save's upload can even be finished by now.
@@ -808,10 +809,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 - Returns: `false` if the failure could not be recorded.
 	 */
 	@discardableResult
-	private nonisolated func recordUploadFailure(ofItemWithID id: Int64) -> Bool {
+	private nonisolated func recordUploadFailure(ofItemWithID id: Int64, savedFileURL: URL? = nil) -> Bool {
 		do {
 			// Without metadata there is no task record left to mark, because deleting the item cascades to it.
-			if let itemMetadata = try uploadTaskManager.recordFailure(forItemWithID: id, error: NSFileProviderError(.noSuchItem) as NSError) {
+			if let itemMetadata = try uploadTaskManager.recordFailure(forItemWithID: id, savedFileURL: savedFileURL, error: NSFileProviderError(.noSuchItem) as NSError) {
 				signalUploadFailure(of: itemMetadata)
 			}
 			return true
@@ -824,7 +825,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/// Leaves the record of a later attempt alone, because this failure says nothing about that attempt.
 	private nonisolated func recordUploadFailure(of taskRecord: UploadTaskRecord, error: Error = NSFileProviderError(.noSuchItem)) {
 		do {
-			guard let itemMetadata = try uploadTaskManager.recordFailure(of: taskRecord, error: error as NSError, cloudItemMetadata: nil) else {
+			guard let itemMetadata = try uploadTaskManager.recordFailure(of: taskRecord, error: error as NSError, finishedTransfer: nil) else {
 				return
 			}
 			signalUploadFailure(of: itemMetadata)
@@ -872,14 +873,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			return try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: itemMetadata)
 		} catch {
-			keepRetry(ofItemWithID: itemMetadata.id!)
+			keepRetry(ofItemWithID: itemMetadata.id!, savedFileURL: localURL)
 			throw error
 		}
 	}
 
 	/// For an item without a record, the maintenance mode refuses both the registration and the record of its failure. Such an item is marked as uploading instead, which offers Retry as well. An item with a record keeps the status that belongs to it.
-	private nonisolated func keepRetry(ofItemWithID id: Int64) {
-		guard !recordUploadFailure(ofItemWithID: id) else {
+	private nonisolated func keepRetry(ofItemWithID id: Int64, savedFileURL: URL) {
+		guard !recordUploadFailure(ofItemWithID: id, savedFileURL: savedFileURL) else {
 			return
 		}
 		do {
@@ -1125,7 +1126,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 When the item left the position it was deleted at, the record also hid the other item that holds that position, so its folder is listed again once the record is gone. A folder is listed again too, because Files dropped its contents together with it.
 
-	 Also resumes the interrupted and connectivity-failed uploads in and below the item, because stuck upload recovery skips them while the item is hidden.
+	 Also fails the interrupted creations and resumes the interrupted and connectivity-failed uploads in and below the item, because stuck upload recovery skips them while the item is hidden.
 	 */
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
 		do {
@@ -1144,6 +1145,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		} catch {
 			DDLogError("Restoring item \(itemIdentifier) after its failed deletion failed with error: \(error)")
 		}
+		failInterruptedCreations(inside: taskRecord.correspondingItem)
 		rescheduleInterruptedUploads(inside: taskRecord.correspondingItem)
 	}
 
@@ -1221,11 +1223,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// Lists the folder again, because Files removed the item in an earlier run. Also fails the creations in and below the item, which stuck upload recovery skipped while it was hidden.
+	/// Lists the folder again, because Files removed the item in an earlier run.
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterInterruptedDeletion taskRecord: DeletionTaskRecord) {
 		restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
 		notificator?.requestRelist(of: [convertIDToItemIdentifier(taskRecord.parentID)])
-		failInterruptedCreations(inside: taskRecord.correspondingItem)
 	}
 
 	private nonisolated func rescheduleInterruptedUploads(inside itemID: Int64) {
@@ -1372,9 +1373,14 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	func startProvidingItemWithLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		let isCurrent = try await localFileIsCurrent(with: identifier)
-		if !isCurrent {
-			try await startProvidingItemWithOutdatedLocalFile(identifier: identifier, url: url)
+		guard try await localFileIsCurrent(with: identifier) else {
+			return try await startProvidingItemWithOutdatedLocalFile(identifier: identifier, url: url)
+		}
+		do {
+			try cachedFileManager.forgetReplacedVersion(for: convertFileProviderItemIdentifierToInt64(identifier), at: url)
+		} catch {
+			// The next save can then only cost an unneeded copy.
+			DDLogError("startProvidingItem - forgetting the replaced version of identifier: \(identifier) failed with \(error.domainAndCode)")
 		}
 	}
 
@@ -1433,6 +1439,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private typealias Download = (workflow: Workflow<FileProviderItem>, taskRecord: DownloadTaskRecord)
 
 	private func createDownload(of itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
+		// Until an upload confirms it, what the cloud holds at a placeholder's path can be another item's.
+		guard !itemMetadata.isPlaceholderItem else {
+			throw NSFileProviderError(.noSuchItem)
+		}
 		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
 		let workflow = workflowFactory.createWorkflow(for: task, onEditKept: { self.uploadFile(taskRecord: $0, itemIdentifier: identifier) })
 		return (workflow, task.taskRecord)
@@ -1653,15 +1663,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		if cloudPath == CloudPath("/") {
 			return .rootContainer
 		}
+		// The lookup goes up the parents until it reaches the root, which a relative path or one that leads above the root never does.
+		guard cloudPath.isAbsolute, !cloudPath.pathComponents.contains("..") else {
+			throw NSFileProviderError(.noSuchItem)
+		}
 		let parentCloudPath = cloudPath.deletingLastPathComponent()
 		let parentItemIdentifier: NSFileProviderItemIdentifier
-		if let parentItemMetadata = try itemMetadataManager.getCachedMetadata(for: parentCloudPath) {
+		// A file cached under the parent's path doesn't count, because a folder can have taken its name in the cloud.
+		if let parentItemMetadata = try itemMetadataManager.getCachedFolderMetadata(for: parentCloudPath) {
 			parentItemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: parentItemMetadata.id!)
 		} else {
 			parentItemIdentifier = try await getItemIdentifier(for: parentCloudPath)
 		}
 		try await enumerateItemsExtensively(for: parentItemIdentifier)
-		guard let metadata = try itemMetadataManager.getCachedMetadata(for: cloudPath) else {
+		guard let metadata = try itemMetadataManager.getCachedFolderMetadata(for: cloudPath) ?? itemMetadataManager.getCachedMetadata(for: cloudPath) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: metadata.id!)

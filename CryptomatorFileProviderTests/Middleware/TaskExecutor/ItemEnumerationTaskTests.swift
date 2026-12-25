@@ -581,6 +581,182 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: outdatedID))
 	}
 
+	func testFolderInPlaceOfAnEditedFileShowsBoth() async throws {
+		let folder = CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .folder, lastModifiedDate: nil, size: nil)
+		let file = CloudItemMetadata(name: "Other", cloudPath: CloudPath("/Other"), itemType: .file, lastModifiedDate: nil, size: nil)
+		for (description, pages, folderIsKnown) in [
+			("one page", [[file, folder]], false),
+			("folder on the first page", [[folder], [file]], false),
+			("folder on the last page", [[file], [folder]], false),
+			("known folder", [[folder, file]], true)
+		] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+			let fileID = try cacheItem(named: "Report", type: .file, parentID: rootID, in: itemMetadataManager)
+			let folderID = folderIsKnown ? try cacheItem(named: "Report", type: .folder, parentID: rootID, in: itemMetadataManager) : nil
+			try database.insertUploadTaskRecord(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID)), error: NSFileProviderError(.serverUnreachable) as NSError)
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: pages), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			for listing in ["first listing", "next listing"] {
+				let itemsPerPage = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: pages.count)
+
+				for items in itemsPerPage {
+					XCTAssertEqual(items.count, Set(items.map(\.itemIdentifier)).count, "\(description), \(listing): reported an ID twice")
+				}
+				let lastItems = try XCTUnwrap(itemsPerPage.last)
+				let fileItem = try XCTUnwrap(lastItems.first { $0.metadata.id == fileID }, "\(description), \(listing)")
+				XCTAssertEqual(.file, fileItem.metadata.type)
+				XCTAssertEqual(NSFileProviderError(.filenameCollision) as NSError, fileItem.uploadingError as NSError?, "\(description), \(listing)")
+				XCTAssertEqual(true, fileItem.userInfo?["enableRetryFailedUploadAction"] as? Bool, "\(description), \(listing)")
+				let folderItem = try XCTUnwrap(itemsPerPage.joined().first { $0.metadata.type == .folder }, "\(description), \(listing)")
+				if let folderID = folderID {
+					XCTAssertEqual(folderID, folderItem.metadata.id)
+				}
+			}
+			XCTAssertEqual(true, try itemMetadataManager.getCachedMetadata(for: fileID)?.isPlaceholderItem, "\(description): a deletion of the file would take the folder with it")
+		}
+	}
+
+	/// Vault format 6 allows a file and a folder of one name.
+	func testFileAndFolderOfOneNameKeepTheirRows() async throws {
+		let folder = CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .folder, lastModifiedDate: nil, size: nil)
+		let file = CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .file, lastModifiedDate: nil, size: nil)
+		for pages in [[[file, folder]], [[folder, file]], [[file], [folder]], [[folder], [file]]] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let fileID = try cacheItem(named: "Report", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, in: itemMetadataManager)
+			_ = try UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager).recordFailure(forItemWithID: fileID, savedFileURL: nil, error: NSFileProviderError(.serverUnreachable) as NSError)
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: pages), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			let firstItems = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: pages.count).joined()
+			let nextItems = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: pages.count).joined()
+
+			// The last page repeats a file that holds an unsent edit.
+			XCTAssertEqual(2, Set(firstItems.map(\.itemIdentifier)).count)
+			XCTAssertEqual([.file, .folder], Set(firstItems.map(\.metadata.type)))
+			XCTAssertEqual(firstItems.map(\.itemIdentifier), nextItems.map(\.itemIdentifier))
+			let fileItem = try XCTUnwrap(firstItems.first { $0.metadata.id == fileID })
+			XCTAssertEqual(.file, fileItem.metadata.type)
+			XCTAssertEqual(NSFileProviderError(.serverUnreachable) as NSError, fileItem.uploadingError as NSError?, "The file still has its own cloud file")
+			XCTAssertFalse(fileItem.metadata.isPlaceholderItem)
+		}
+	}
+
+	func testFolderInPlaceOfAnUneditedFileRemains() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let fileID = try cacheItem(named: "Report", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, in: itemMetadataManager)
+		let folder = CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .folder, lastModifiedDate: nil, size: nil)
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: [[folder]]), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+		let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined()
+
+		XCTAssertEqual([.folder], items.map(\.metadata.type))
+		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: fileID))
+	}
+
+	func testFileInPlaceOfAFolderRemovesTheFolderWithItsChildren() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let folderID = try cacheItem(named: "Report", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, in: itemMetadataManager)
+		let childID = try cacheItem(named: "Child", type: .file, parentID: folderID, in: itemMetadataManager)
+		let file = CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .file, lastModifiedDate: nil, size: nil)
+		let reportedIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: [[file]]), reportingTo: reportedIDs)
+
+		let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined()
+
+		XCTAssertEqual([.file], items.map(\.metadata.type))
+		XCTAssertEqual([[childID, folderID]], reportedIDs.withLock { $0 })
+	}
+
+	/// A folder that waits for a file below it isn't in the cloud either.
+	func testEditedFileBesideAFolderThatIsGoneAsWellKeepsItsUpload() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let fileID = try cacheItem(named: "Report", type: .file, parentID: rootID, in: itemMetadataManager)
+		let folderID = try cacheItem(named: "Report", type: .folder, parentID: rootID, in: itemMetadataManager)
+		let childID = try cacheItem(named: "Child", type: .file, parentID: folderID, in: itemMetadataManager)
+		for id in [fileID, childID] {
+			try database.insertUploadTaskRecord(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: id)), error: NSFileProviderError(.serverUnreachable) as NSError)
+		}
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: [[]]), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+		let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined()
+
+		XCTAssertEqual([NSFileProviderError(.serverUnreachable) as NSError], items.map { $0.uploadingError as NSError? })
+		XCTAssertEqual(false, try itemMetadataManager.getCachedMetadata(for: fileID)?.isPlaceholderItem)
+	}
+
+	/// Earlier versions could turn a file into a folder and leave its cached file.
+	func testParentOfAFormerFileIsListedOnceItsFolderIsGone() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let folderID = try cacheItem(named: "Report", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, in: itemMetadataManager)
+		let localURL = tmpDirectory.appendingPathComponent("Report")
+		try Data("Content".utf8).write(to: localURL)
+		try await database.write { db in
+			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: folderID, localLastModifiedDate: Date(), localURL: localURL).insert(db)
+		}
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: [[]]), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+		let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined()
+
+		XCTAssert(items.isEmpty)
+		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: folderID))
+		XCTAssertFalse(FileManager.default.fileExists(atPath: localURL.path), "Left a decrypted file behind")
+	}
+
+	func testRefreshOfAFileThatIsNoLongerItsOwnCachesNothing() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		for (cloudType, isPlaceholderItem) in [(.folder, false), (.file, true)] as [(CloudItemType, Bool)] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let fileID = try cacheItem(named: "Report", type: .file, parentID: rootID, in: itemMetadataManager)
+			let taskMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID))
+			if isPlaceholderItem {
+				_ = try UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager).recordFailure(forItemWithID: fileID, savedFileURL: nil, error: NSFileProviderError(.filenameCollision) as NSError)
+			}
+			let provider = CloudProviderErrorMock()
+			provider.fetchItemMetadataResponse = { cloudPath in
+				CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: cloudType, lastModifiedDate: nil, size: nil)
+			}
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			await XCTAssertThrowsAsyncError(try await taskExecutor.fetchItemMetadata(fileMetadata: taskMetadata, fileCloudPath: CloudPath("/Report"))) { error in
+				XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+			}
+			XCTAssertEqual([fileID], try itemMetadataManager.getCachedMetadata(withParentID: rootID, matching: ["Report"]).map(\.id))
+		}
+	}
+
+	private func createListingProvider(pages: [[CloudItemMetadata]]) -> CloudProviderErrorMock {
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, pageToken in
+			let index = pageToken.flatMap { Int($0) } ?? 0
+			return CloudItemList(items: pages[index], nextPageToken: index + 1 < pages.count ? String(index + 1) : nil)
+		}
+		return provider
+	}
+
+	private func listRoot(with taskExecutor: ItemEnumerationTaskExecutor, itemMetadataManager: ItemMetadataManager, pageCount: Int) async throws -> [[FileProviderItem]] {
+		let rootMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
+		var pages = [FileProviderItemList]()
+		for _ in 0 ..< pageCount {
+			try await pages.append(enumerate(rootMetadata, after: pages.last, with: taskExecutor))
+		}
+		return pages.map(\.items)
+	}
+
 	func testCleanUpReportsTheRemovalsCommittedBeforeOneFailed() throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		try metadataManagerMock.cacheMetadata([
@@ -603,9 +779,8 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		let folderID = try cacheItem(named: "Outdated Folder", type: .folder, parentID: rootID, in: itemMetadataManager)
 		let childID = try cacheItem(named: "Child", type: .file, parentID: folderID, in: itemMetadataManager)
-		// `cachedFiles` has no cascade, so this row makes the database refuse the removal of the folder's own row.
 		try database.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: folderID, localLastModifiedDate: Date(), localURL: URL(fileURLWithPath: "/Folder")).insert(db)
+			try db.execute(sql: "CREATE TRIGGER refuseFolderRemoval BEFORE DELETE ON itemMetadata WHEN OLD.id = \(folderID) BEGIN SELECT RAISE(ABORT, 'Refused'); END")
 		}
 		try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
 		let reportedIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
