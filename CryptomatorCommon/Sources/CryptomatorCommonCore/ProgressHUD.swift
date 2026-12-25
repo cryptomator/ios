@@ -29,10 +29,6 @@ public class ProgressHUD {
 		presentingViewController.present(hud, animated: true)
 	}
 
-	public func showSuccess() async {
-		await hud.showSuccess()
-	}
-
 	public func dismiss(animated: Bool) async {
 		await waitForMinimumDisplayTime()
 		await withCheckedContinuation { continuation in
@@ -180,31 +176,6 @@ private class HUDController: UIViewController {
 
 	private func hideAllIndicators() {
 		indicatorContainerView.subviews.forEach { $0.isHidden = true }
-	}
-
-	private func addSuccessIndicatorView() {
-		containerView.addSubview(successIndicator)
-		NSLayoutConstraint.activate([
-			successIndicator.centerYAnchor.constraint(equalTo: containerView.centerYAnchor),
-			successIndicator.heightAnchor.constraint(equalToConstant: 20),
-			successIndicator.widthAnchor.constraint(equalToConstant: 20),
-			successIndicator.leadingAnchor.constraint(equalTo: containerView.safeAreaLayoutGuide.leadingAnchor, constant: 32),
-			successIndicator.trailingAnchor.constraint(equalTo: containerView.safeAreaLayoutGuide.trailingAnchor, constant: -32)
-		])
-	}
-
-	private func addLoadingIndicatorViewWithText() {
-		containerView.addSubview(textLabel)
-		containerView.addSubview(loadingIndicator)
-		NSLayoutConstraint.activate([
-			textLabel.topAnchor.constraint(equalTo: containerView.safeAreaLayoutGuide.topAnchor, constant: 16),
-			textLabel.trailingAnchor.constraint(equalTo: containerView.safeAreaLayoutGuide.trailingAnchor, constant: -32),
-			textLabel.bottomAnchor.constraint(equalTo: containerView.safeAreaLayoutGuide.bottomAnchor, constant: -16),
-
-			loadingIndicator.centerYAnchor.constraint(equalTo: containerView.centerYAnchor),
-			loadingIndicator.leadingAnchor.constraint(equalTo: containerView.safeAreaLayoutGuide.leadingAnchor, constant: 32),
-			loadingIndicator.trailingAnchor.constraint(equalTo: textLabel.leadingAnchor, constant: -32)
-		])
 	}
 }
 
