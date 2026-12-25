@@ -76,7 +76,18 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 				createdURLSessionTask.withLock { $0 }?.cancel()
 			}
 		}
-		return try downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudItemMetadata.lastModifiedDate, downloadDestination: downloadDestination)
+		let contentHash = await getContentHash(ofFileAt: downloadDestination, for: taskRecord)
+		return try downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudItemMetadata.lastModifiedDate, contentHash: contentHash, downloadDestination: downloadDestination)
+	}
+
+	/// Doesn't throw, because without a hash the next save can only cost an unneeded copy, while a failed download would leave its file behind.
+	private func getContentHash(ofFileAt url: URL, for taskRecord: DownloadTaskRecord) async -> String? {
+		do {
+			return try await url.contentHash()
+		} catch {
+			DDLogError("Download: hashing the file of item \(taskRecord.correspondingItem) failed with \(error.domainAndCode)")
+			return nil
+		}
 	}
 
 	/**
@@ -92,10 +103,10 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	 - Postcondition: If an overwriting download fails or keeps an edit, the file at `downloadDestination` is removed, unless the removal fails.
 	 - Returns: A `FileProviderItem` for the item's current row with its cached file info and the error of its upload, if there is one.
 	 */
-	func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, downloadDestination: URL) throws -> FileProviderItem {
+	func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, contentHash: String?, downloadDestination: URL) throws -> FileProviderItem {
 		let finishedDownload: FinishedDownload
 		do {
-			guard let result = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate) else {
+			guard let result = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate, contentHash: contentHash) else {
 				throw NSFileProviderError(.noSuchItem)
 			}
 			finishedDownload = result

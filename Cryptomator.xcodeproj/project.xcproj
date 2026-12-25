@@ -540,6 +540,7 @@
         { "path": "RootFileProviderItem.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "SessionTaskRegistrator.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "UnlockMonitor.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+        { "path": "URL+ContentHash.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "URL+NameCollisionExtension.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "VaultMoveLeftoverLock.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         {
@@ -571,6 +572,7 @@
             { "path": "DeletionTaskRecord.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DownloadTaskDBManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DownloadTaskRecord.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+            { "path": "EvictedVersion.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "ItemEnumerationTaskDBManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "ItemEnumerationTaskRecord.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "ItemMetadata.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },

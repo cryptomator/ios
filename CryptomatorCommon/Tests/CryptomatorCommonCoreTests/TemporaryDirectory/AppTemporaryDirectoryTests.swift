@@ -40,6 +40,22 @@ class AppTemporaryDirectoryTests: XCTestCase {
 		XCTAssert(FileManager.default.fileExists(atPath: youngFolder.path))
 	}
 
+	/// A cached file is immutable without the full version, and so is its copy.
+	func testPurgeDeletesImmutableFiles() throws {
+		let oldFolder = try createFolder(in: folder, date: oldDate, childDate: oldDate)
+		let childName = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: oldFolder.path).first)
+		let childPath = oldFolder.appendingPathComponent(childName).path
+		try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: childPath)
+		defer {
+			// Otherwise `tearDown` can't remove the folder of a failed test.
+			try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: childPath)
+		}
+
+		AppTemporaryDirectory.purge(folder: folder, now: now)
+
+		XCTAssertFalse(FileManager.default.fileExists(atPath: oldFolder.path))
+	}
+
 	func testPurgeKeepsFreshFolderHoldingOldFile() throws {
 		let freshFolder = try createFolder(in: folder, date: now, childDate: oldDate)
 		AppTemporaryDirectory.purge(folder: folder, now: now)

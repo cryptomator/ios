@@ -887,6 +887,24 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(true, item.userInfo?["enableRetryWaitingUploadAction"] as? Bool)
 	}
 
+	/// An editor that kept the file open during a rename saves under the old name.
+	func testFailedRegistrationOfASaveUnderTheOldNameLeavesItsBaseUnknown() throws {
+		metadataManagerMock.cachedMetadata[itemID] = ItemMetadata(id: itemID, name: "New.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let newURL = tmpDirectory.appendingPathComponent("/\(itemID)/New.txt")
+		cachedFileManagerMock.cachedLocalFileInfo[itemID] = LocalCachedFileInfo(lastModifiedDate: Date(timeIntervalSince1970: 1), correspondingItem: itemID, localLastModifiedDate: Date(), localURL: newURL, contentHash: "NEW")
+		uploadTaskManagerMock.registerUploadThrowableError = MockError.notMocked
+
+		for (savedFileURL, isBaseKnown) in [(newURL, true), (newURL.deletingLastPathComponent().appendingPathComponent("Old.txt"), false)] {
+			try uploadTaskManagerMock.removeTaskRecord(for: itemID)
+
+			adapter.itemChanged(at: savedFileURL)
+
+			let taskRecord = try XCTUnwrap(uploadTaskManagerMock.taskRecords[itemID])
+			XCTAssertNotNil(taskRecord.uploadErrorCode)
+			XCTAssertEqual(isBaseKnown, taskRecord.baseContentHash != nil, savedFileURL.lastPathComponent)
+		}
+	}
+
 	// MARK: Replace Existing
 
 	func testReplaceExisting() async throws {

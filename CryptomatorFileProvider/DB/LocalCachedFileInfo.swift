@@ -16,9 +16,17 @@ struct LocalCachedFileInfo: Decodable, FetchableRecord, TableRecord {
 	let correspondingItem: Int64
 	var localLastModifiedDate: Date
 	let localURL: URL
+	/// The hash of the cloud version that the file was downloaded from or uploaded as. `nil` if it is unknown.
+	var contentHash: String?
+	/**
+	 Whether the download of the file may have taken the place of another version that an app can still hold. `false` again once another access was given the downloaded file, or once an edit of it was uploaded.
+
+	 The system provides the file before an app writes a save, so the download that this triggers can replace the version that the save is based on.
+	 */
+	var replacedAnotherVersion = false
 
 	enum Columns: String, ColumnExpression {
-		case lastModifiedDate, correspondingItem, localLastModifiedDate, localURL
+		case lastModifiedDate, correspondingItem, localLastModifiedDate, localURL, contentHash, replacedAnotherVersion
 	}
 }
 
@@ -28,6 +36,8 @@ extension LocalCachedFileInfo: PersistableRecord {
 		container[Columns.correspondingItem] = correspondingItem
 		container[Columns.localLastModifiedDate] = localLastModifiedDate
 		container[Columns.localURL] = localURL
+		container[Columns.contentHash] = contentHash
+		container[Columns.replacedAnotherVersion] = replacedAnotherVersion
 	}
 }
 
@@ -63,6 +73,15 @@ extension LocalCachedFileInfo {
 			return nil
 		}
 		return modificationDate
+	}
+
+	/**
+	 A rename leaves the item's file under its old name, while the entry can describe a later one under the new name. The entry says nothing about the version of the other file.
+
+	 Compares the names rather than the URLs, because a URL comparison tells the NFD spelling of an iOS file URL apart from the NFC one. The folder is always the item's own.
+	 */
+	func describesFile(at url: URL) -> Bool {
+		return localURL.lastPathComponent == url.lastPathComponent
 	}
 
 	func isCurrentVersion(lastModifiedDateInCloud: Date?) -> Bool {

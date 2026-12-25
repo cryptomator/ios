@@ -36,6 +36,27 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertNotNil(lastModifiedDate)
 		XCTAssertEqual(cloudProviderMock.lastModifiedDate[cloudPath.path], lastModifiedDate)
 		try assertPersisted(itemMetadata, statusCode: .isUploaded)
+		let contentHash = try await localURL.contentHash()
+		XCTAssertEqual([contentHash], downloadTaskManagerMock.finishDownloadReceivedInvocations.map(\.contentHash))
+	}
+
+	func testDownloadWhoseFileCannotBeHashedIsPublishedWithoutAHash() async throws {
+		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
+		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
+		let provider = CloudProviderErrorMock()
+		provider.downloadFileResponse = { cloudPath, localURL in
+			try Data("Content".utf8).write(to: localURL)
+			try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: localURL.path)
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
+		}
+		let downloadTask = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: localURL), itemMetadata: itemMetadata, cloudPath: CloudPath("/File 1"), onURLSessionTaskCreation: nil)
+		try Data("Old".utf8).write(to: localURL)
+
+		_ = try await createTaskExecutor(provider: provider).execute(task: downloadTask)
+
+		XCTAssertEqual([nil], downloadTaskManagerMock.finishDownloadReceivedInvocations.map(\.contentHash))
+		XCTAssertEqual(["localItem.txt"], try FileManager.default.contentsOfDirectory(atPath: tmpDirectory.path), "Left a decrypted file behind")
 	}
 
 	func testDownloadFileForwardsTaskCreationHookToProvider() async throws {
@@ -205,7 +226,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		try Data("Downloaded".utf8).write(to: downloadDestination)
 		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: localURL)
 
-		let item = try createTaskExecutor(provider: cloudProviderMock).downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudDate, downloadDestination: downloadDestination)
+		let item = try createTaskExecutor(provider: cloudProviderMock).downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudDate, contentHash: nil, downloadDestination: downloadDestination)
 
 		XCTAssertEqual("Downloaded", try String(contentsOf: localURL, encoding: .utf8))
 		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path))
@@ -222,7 +243,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		downloadTaskManagerMock.finishDownloadThrowableError = CloudTaskTestError.correctPassthrough
 		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: localURL)
 
-		XCTAssertThrowsError(try createTaskExecutor(provider: cloudProviderMock).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, downloadDestination: downloadDestination))
+		XCTAssertThrowsError(try createTaskExecutor(provider: cloudProviderMock).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, contentHash: nil, downloadDestination: downloadDestination))
 
 		XCTAssertEqual("Old", try String(contentsOf: localURL, encoding: .utf8))
 		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path))
@@ -241,7 +262,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let item = try createTaskExecutor(provider: cloudProviderMock, onEditKept: { _ in
 			XCTFail("Handed over an edit that already has an upload")
-		}).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, downloadDestination: downloadDestination)
+		}).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, contentHash: nil, downloadDestination: downloadDestination)
 
 		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path), "Left a decrypted file behind")
 		XCTAssertEqual(uploadError, item.uploadingError as NSError?, "Files offers no Retry without the error")

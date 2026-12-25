@@ -246,6 +246,10 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		// The row is left out of the reconciler's pool while its deletion is pending, so caching would insert a second row.
 		try refuseHiddenItem(fileMetadata)
+		// Neither a folder that took the name nor the file that a failed import collided with is the item's own.
+		guard cloudItem.itemType == fileMetadata.type, try itemMetadataManager.getCachedMetadata(for: fileMetadata.id!)?.isPlaceholderItem == false else {
+			throw CloudProviderError.itemNotFound
+		}
 		let fileProviderItemMetadata = ItemMetadata(item: cloudItem, withParentID: fileMetadata.parentID)
 		try itemMetadataManager.cacheMetadata(fileProviderItemMetadata)
 		assert(fileProviderItemMetadata.id == fileMetadata.id)
@@ -270,6 +274,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			}
 		}
 		try forEachBatch({ try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID, afterID: $0, limit: $1) }, { outdatedItems in
+			var keptFiles = [ItemMetadata]()
 			for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
 				do {
 					try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
@@ -278,9 +283,27 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 				} catch CachedFileManagerError.fileHasUnsyncedEdits {
 					// TODO: A folder which contains files with unsynced edits shouldn't be just "ignored". They will never successfully sync and need a recovery strategy.
 					DDLogError("Removing outdated item \(outdatedItem.id!) with type \(outdatedItem.type) failed due to having unsynced edits")
+					if outdatedItem.type == .file {
+						keptFiles.append(outdatedItem)
+					}
 				}
 			}
+			try recordNameCollisions(of: keptFiles, inFolder: parentID)
 		})
+	}
+
+	/// Without the collision, the upload or the deletion of a file whose name a folder took would act on that folder.
+	private func recordNameCollisions(of files: [ItemMetadata], inFolder parentID: Int64) throws {
+		guard !files.isEmpty else {
+			return
+		}
+		let namesakes = try itemMetadataManager.getCachedMetadata(withParentID: parentID, matching: files.map(\.name))
+		// A row that is still flagged isn't in the cloud either.
+		let takenNames = Set(namesakes.filter { $0.type != .file && !$0.isPlaceholderItem && !$0.isMaybeOutdated }.map(\.name))
+		for file in files where takenNames.contains(file.name) {
+			DDLogInfo("Item \(file.id!) keeps its unsent edit beside a folder that took its name")
+			_ = try uploadTaskManager.recordFailure(forItemWithID: file.id!, savedFileURL: nil, error: NSFileProviderError(.filenameCollision) as NSError)
+		}
 	}
 
 	/**

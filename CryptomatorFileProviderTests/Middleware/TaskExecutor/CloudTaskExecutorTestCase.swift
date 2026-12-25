@@ -211,7 +211,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 			var unmatchedMetadata = [ItemMetadata]()
 			for metadata in itemMetadataList {
-				if let sameName = firstClaimableByName(metadata.name, in: cachedChildren) {
+				if let sameName = firstClaimableByName(for: metadata, in: cachedChildren) {
 					overwrite(sameName, with: metadata)
 				} else {
 					unmatchedMetadata.append(metadata)
@@ -221,15 +221,15 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			for metadata in unmatchedMetadata {
 				let lowercasedName = metadata.name.lowercased()
 				let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == lowercasedName }
-				if let sameName = firstClaimableByName(metadata.name, in: cachedChildren) {
+				if let sameName = firstClaimableByName(for: metadata, in: cachedChildren) {
 					overwrite(sameName, with: metadata)
 				} else if !deferringPlaceholders.isEmpty {
 					deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
-					if let caseSibling = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
+					if let caseSibling = firstClaimableByCase(for: metadata, in: cachedChildren) {
 						caseSibling.isMaybeOutdated = false
 						recordSnapshot(of: caseSibling)
 					}
-				} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(named: metadata.name, in: cachedChildren) {
+				} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(for: metadata, in: cachedChildren) {
 					overwrite(claimed, with: metadata)
 				} else {
 					insert(metadata)
@@ -243,13 +243,13 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return cachedChildren.filter { $0.isPlaceholderItem && $0.statusCode != .uploadError && !failedUploadItemIDs.contains($0.id!) }
 		}
 
-		private func firstClaimableByName(_ name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
-			return cachedChildren.first { !$0.isPlaceholderItem && $0.name == name }
+		private func firstClaimableByName(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+			return cachedChildren.first { !$0.isPlaceholderItem && $0.type == metadata.type && $0.name == metadata.name }
 		}
 
-		private func firstClaimableByCase(named name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
-			let lowercasedName = name.lowercased()
-			return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.name.lowercased() == lowercasedName }
+		private func firstClaimableByCase(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+			let lowercasedName = metadata.name.lowercased()
+			return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.type == metadata.type && $0.name.lowercased() == lowercasedName }
 		}
 
 		/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`.
@@ -292,6 +292,15 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func getCachedMetadata(for cloudPath: CloudPath) throws -> ItemMetadata? {
+			return try resolveMetadata(for: cloudPath, foldersOnly: false)
+		}
+
+		func getCachedFolderMetadata(for cloudPath: CloudPath) throws -> ItemMetadata? {
+			return try resolveMetadata(for: cloudPath, foldersOnly: true)
+		}
+
+		/// Mirrors `ItemMetadataDBManager.resolveMetadata(for:foldersOnly:database:)`.
+		private func resolveMetadata(for cloudPath: CloudPath, foldersOnly: Bool) throws -> ItemMetadata? {
 			let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 			if cloudPath == CloudPath("/") {
 				return cachedMetadata[rootID]
@@ -299,8 +308,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			var currentID = rootID
 			var current: ItemMetadata?
 			let components = cloudPath.pathComponents.dropFirst()
-			for component in components {
-				guard let child = try childOfFolder(parentID: currentID, name: String(component)) else {
+			for (index, component) in components.enumerated() {
+				guard let child = try childOfFolder(parentID: currentID, name: String(component), foldersOnly: foldersOnly || index < components.count - 1) else {
 					return nil
 				}
 				currentID = child.id!
@@ -316,9 +325,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 				.map { $0.value }
 		}
 
-		/// Mirrors `ItemMetadataDBManager.childOfFolder(parentID:name:database:)`.
-		private func childOfFolder(parentID: Int64, name: String) throws -> ItemMetadata? {
-			let allChildren = visibleChildrenOfFolder(parentID: parentID)
+		/// Mirrors `ItemMetadataDBManager.childOfFolder(parentID:name:foldersOnly:database:)`.
+		private func childOfFolder(parentID: Int64, name: String, foldersOnly: Bool) throws -> ItemMetadata? {
+			let allChildren = visibleChildrenOfFolder(parentID: parentID).filter { !foldersOnly || $0.type == .folder }
 			let children = allChildren.filter { !$0.isPlaceholderItem } + allChildren.filter { $0.isPlaceholderItem }
 			if let exactMatch = children.first(where: { $0.name == name }) {
 				return exactMatch
@@ -355,6 +364,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		private func page(of metadataList: [ItemMetadata], afterID: Int64?, limit: Int) -> [ItemMetadata] {
 			return Array(metadataList.filter { $0.id! > afterID ?? 0 }.prefix(limit))
+		}
+
+		func getCachedMetadata(withParentID parentID: Int64, matching names: [String]) throws -> [ItemMetadata] {
+			let lowercasedNames = Set(names.map { $0.lowercased() })
+			return visibleChildrenOfFolder(parentID: parentID).filter { lowercasedNames.contains($0.name.lowercased()) }
 		}
 
 		func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws {
@@ -482,6 +496,12 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedLocalFileInfo[identifier] = LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: identifier, localLastModifiedDate: Date(), localURL: localURL)
 		}
 
+		func forgetReplacedVersion(for identifier: Int64, at url: URL) throws {
+			if cachedLocalFileInfo[identifier]?.describesFile(at: url) == true {
+				cachedLocalFileInfo[identifier]?.replacedAnotherVersion = false
+			}
+		}
+
 		func removeCachedFile(for identifier: Int64) throws {
 			if let error = removeCachedFileThrowableError {
 				throw error
@@ -549,6 +569,13 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 			self.downloadFileReceivedOnTaskCreation = onTaskCreation
 			return try await response(cloudPath, localURL)
+		}
+
+		/// Lets the check before an upload find the version with this date at every path.
+		func reportFiles(from lastModifiedDate: Date) {
+			self.fetchItemMetadataResponse = { cloudPath in
+				CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: lastModifiedDate, size: nil)
+			}
 		}
 
 		/// Behaves like a cloud provider, which ends a running download only when its `URLSessionTask` is cancelled.
@@ -798,7 +825,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removedTasks = [DownloadTaskRecord]()
 		var lastOnURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?
 		var finishDownloadThrowableError: Error?
-		var finishDownloadReceivedInvocations = [(taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?)]()
+		var finishDownloadReceivedInvocations = [(taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?, contentHash: String?)]()
 		/// Replaces the publication of the downloaded file.
 		var finishDownloadClosure: ((DownloadTaskRecord, URL) throws -> FinishedDownload?)?
 		weak var cachedFileManager: CachedFileManagerMock?
@@ -818,11 +845,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		/// Publishes every download. The tests of the real manager cover what it keeps.
-		func finishDownload(_ taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?) throws -> FinishedDownload? {
+		func finishDownload(_ taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?, contentHash: String?) throws -> FinishedDownload? {
 			if let error = finishDownloadThrowableError {
 				throw error
 			}
-			finishDownloadReceivedInvocations.append((taskRecord: taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate))
+			finishDownloadReceivedInvocations.append((taskRecord: taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate, contentHash: contentHash))
 			if let finishDownloadClosure = finishDownloadClosure {
 				return try finishDownloadClosure(taskRecord, downloadedFileURL)
 			}
@@ -976,6 +1003,7 @@ final class CloudStub: Sendable {
 		var createdPaths = [CloudPath]()
 		var uploadCount = 0
 		var reportsDates = true
+		var reportsOtherSizes = false
 		var onRequest: (@Sendable (String) async throws -> Void)?
 	}
 
@@ -1009,7 +1037,21 @@ final class CloudStub: Sendable {
 				}
 				state.files[cloudPath] = File(content: content, lastModifiedDate: state.reportsDates ? Date(timeIntervalSince1970: 1000 + TimeInterval(state.uploadCount)) : nil)
 			}
-			return try metadata(at: cloudPath)
+			let metadata = try metadata(at: cloudPath)
+			guard state.withLock({ $0.reportsOtherSizes }) else {
+				return metadata
+			}
+			return CloudItemMetadata(name: metadata.name, cloudPath: cloudPath, itemType: .file, lastModifiedDate: metadata.lastModifiedDate, size: content.utf8.count + 1)
+		}
+		provider.fetchItemListResponse = { [unowned self] cloudPath, _ in
+			try await receive("list \(cloudPath.path)")
+			let paths = state.withLock { $0.files.keys.filter { $0.deletingLastPathComponent() == cloudPath } }
+			return try CloudItemList(items: paths.sorted { $0.path < $1.path }.map(metadata(at:)))
+		}
+		provider.deleteFileResponse = { [unowned self] cloudPath in
+			try await receive("delete \(cloudPath.path)")
+			_ = try metadata(at: cloudPath)
+			self[cloudPath] = nil
 		}
 	}
 
@@ -1033,6 +1075,11 @@ final class CloudStub: Sendable {
 
 	func stopReportingDates() {
 		state.withLock { $0.reportsDates = false }
+	}
+
+	/// As if another version was written right after each upload.
+	func reportOtherSizes() {
+		state.withLock { $0.reportsOtherSizes = true }
 	}
 
 	/// Runs `handler` before each request is answered. An error that it throws becomes the answer.

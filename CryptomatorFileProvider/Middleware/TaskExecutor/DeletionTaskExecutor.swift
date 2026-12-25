@@ -71,9 +71,9 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	}
 
 	/**
-	 While the placeholder flag is set, any cloud object at the path belongs to another item, because only the item's own upload or folder creation clears the flag.
+	 While the placeholder flag is set, a cloud object at the path can belong to another item, because only the item's own upload or folder creation clears the flag.
 
-	 An upload that failed on a name collision counts too, because no upload of an item that owns its cloud file fails that way. It covers a failed import whose flag an older build's listing cleared.
+	 A recorded name collision counts too. It covers a failed import that an earlier version turned into a folder's row, which has no flag.
 	 */
 	private func neverReachedTheCloud(_ itemMetadata: ItemMetadata) throws -> Bool {
 		if itemMetadata.isPlaceholderItem {

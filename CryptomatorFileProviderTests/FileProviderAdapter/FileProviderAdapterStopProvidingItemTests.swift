@@ -16,6 +16,7 @@ import XCTest
 class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 	private let itemID: Int64 = 2
 	private let content = Data("File content".utf8)
+	private let cloudDate = Date(timeIntervalSince1970: 10)
 	private lazy var itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: itemID)
 	private lazy var url = tmpDirectory.appendingPathComponent("\(itemID)/File 1")
 
@@ -80,6 +81,7 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		let uploadStarted = XCTestExpectation(description: "Upload started")
 		let uploadCompletion = OneShotSignal<Void>()
 		let provider = CloudProviderErrorMock()
+		provider.reportFiles(from: cloudDate)
 		provider.uploadFileResponse = { localURL, cloudPath, _ in
 			uploadStarted.fulfill()
 			try await uploadCompletion.value
@@ -109,6 +111,7 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 		let uploadFinished = XCTestExpectation(description: "Upload finished")
 		let uploadCompletion = OneShotSignal<Void>()
 		let provider = CloudProviderErrorMock()
+		provider.reportFiles(from: cloudDate)
 		provider.uploadFileResponse = { localURL, cloudPath, _ in
 			uploadStarted.fulfill()
 			try await uploadCompletion.value
@@ -140,7 +143,7 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 	private func startUpload(with adapter: FileProviderAdapter) throws {
 		let uploadURL = tmpDirectory.appendingPathComponent("upload.txt")
 		try content.write(to: uploadURL)
-		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: uploadURL, lastModifiedDate: nil)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: itemID, localURL: uploadURL, lastModifiedDate: cloudDate)
 		let taskRecord = UploadTaskRecord(correspondingItem: itemID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
 		adapter.uploadFile(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 	}

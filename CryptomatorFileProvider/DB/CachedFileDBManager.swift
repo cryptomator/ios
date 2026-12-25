@@ -15,12 +15,14 @@ protocol CachedFileManager: Sendable {
 	func getLocalCachedFileInfo(for id: Int64) throws -> LocalCachedFileInfo?
 	func getLocalCachedFileInfo(forIds ids: [Int64]) throws -> [LocalCachedFileInfo?]
 	func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws
+	/// Called when an access is given the file at the URL as it is, because a save that follows is then based on that file. Changes nothing if the item's entry describes another file, or while the file may hold an edit that was never reported, because that edit can be older than this access.
+	func forgetReplacedVersion(for id: Int64, at url: URL) throws
 	/// Throws `fileHasUnsyncedEdits` and removes nothing when the item has an upload task record or its file may hold an edit that was never reported.
 	func removeCachedFile(for id: Int64) throws
 	/**
-	 Removes everything below the folder together with the cached files, but leaves the folder's own row in place.
+	 Removes everything below the folder together with the cached files, but leaves the folder's own row in place. The folder has a cached file of its own if an earlier version turned a file into it, and that one is removed as well.
 
-	 Throws `fileHasUnsyncedEdits` when any item below the folder has an upload task record or its file may hold an edit that was never reported. No row is removed then, but if a file was saved only during the removal, the files before it can be gone already.
+	 Throws `fileHasUnsyncedEdits` when the folder or any item below the folder has an upload task record or its file may hold an edit that was never reported. No row is removed then, but if a file was saved only during the removal, the files before it can be gone already.
 
 	 - Returns: The ids of the removed rows.
 	 */
@@ -163,6 +165,39 @@ final class CachedFileDBManager: CachedFileManager {
 		try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: localURL).save(db)
 	}
 
+	static func cacheDownloadedFileInfo(of taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, contentHash: String?, in db: Database) throws {
+		let id = taskRecord.correspondingItem
+		var contentHash = contentHash
+		let replacedAnotherVersion: Bool
+		if let entry = try LocalCachedFileInfo.fetchOne(db, key: id), !taskRecord.replaceExisting || entry.describesFile(at: taskRecord.localURL) {
+			// The entry's own mark doesn't count, because this download is itself another access that is given the file.
+			replacedAnotherVersion = entry.contentHash == nil || entry.contentHash != contentHash
+		} else if taskRecord.replaceExisting {
+			// Nothing tells which version the file held.
+			replacedAnotherVersion = true
+		} else if let evictedVersion = try EvictedVersion.fetchOne(db, key: id) {
+			replacedAnotherVersion = !evictedVersion.lastModifiedDate.isSameCloudVersion(as: lastModifiedDate)
+			if !replacedAnotherVersion {
+				// A provider can read the date before a change and the contents after it. With the hash of those contents, an edit of the evicted version would replace them.
+				contentHash = nil
+			}
+		} else {
+			replacedAnotherVersion = false
+		}
+		try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: taskRecord.localURL, contentHash: contentHash, replacedAnotherVersion: replacedAnotherVersion).save(db)
+		try EvictedVersion.deleteOne(db, key: id)
+	}
+
+	func forgetReplacedVersion(for id: Int64, at url: URL) throws {
+		try database.write { db in
+			guard var entry = try LocalCachedFileInfo.fetchOne(db, key: id), entry.replacedAnotherVersion, entry.describesFile(at: url), try !entry.mayHoldUnreportedEdit(at: entry.localURL) else {
+				return
+			}
+			entry.replacedAnotherVersion = false
+			try entry.update(db)
+		}
+	}
+
 	func removeCachedFile(for id: Int64) throws {
 		return try database.write { db in
 			guard try UploadTaskRecord.fetchOne(db, key: id) == nil else {
@@ -171,9 +206,15 @@ final class CachedFileDBManager: CachedFileManager {
 			guard let entry = try LocalCachedFileInfo.fetchOne(db, key: id) else {
 				return
 			}
-			try entry.delete(db)
-			try removeFile(of: entry)
+			try evict(entry, db)
 		}
+	}
+
+	private func evict(_ entry: LocalCachedFileInfo, _ db: Database) throws {
+		// Between two versions, nothing tells which one an app still holds.
+		try EvictedVersion(correspondingItem: entry.correspondingItem, lastModifiedDate: entry.replacedAnotherVersion ? nil : entry.lastModifiedDate).save(db)
+		try entry.delete(db)
+		try removeFile(of: entry)
 	}
 
 	/// The files go last, so that a refused row removal costs none of them. When a file cannot be removed, the rows stay, and the next call skips the files that are already gone.
@@ -192,8 +233,8 @@ final class CachedFileDBManager: CachedFileManager {
 			""", arguments: [id, id])
 			let entries = try LocalCachedFileInfo.fetchAll(db, sql: """
 			\(ItemMetadata.withSubtree)
-			SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree WHERE id != ?)
-			""", arguments: [id, id])
+			SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
+			""", arguments: [id])
 			guard try !entries.contains(where: { try $0.mayHoldUnreportedEdit(at: $0.localURL) }) else {
 				throw CachedFileManagerError.fileHasUnsyncedEdits
 			}
@@ -217,8 +258,7 @@ final class CachedFileDBManager: CachedFileManager {
 			let entries = try fetchEvictableEntries(db)
 			for entry in entries {
 				try? db.inSavepoint({
-					try entry.delete(db)
-					try removeFile(of: entry)
+					try evict(entry, db)
 					return .commit
 				})
 			}
