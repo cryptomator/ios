@@ -6,10 +6,9 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
-import FileProvider
 import Foundation
 
 public struct FileProviderItemList: Sendable {
 	public let items: [FileProviderItem]
-	public let nextPageToken: NSFileProviderPage?
+	public let nextPageToken: String?
 }

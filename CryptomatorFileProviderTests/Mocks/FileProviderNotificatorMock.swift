@@ -31,6 +31,8 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 
 	private var underlyingCurrentContainerSyncAnchor: Data!
 
+	var isListedWorkingSetEmpty = false
+
 	// MARK: - invalidatedWorkingSet
 
 	var invalidatedWorkingSetCallsCount = 0
@@ -77,21 +79,69 @@ final class FileProviderNotificatorTypeMock: FileProviderNotificatorType, @unche
 
 	// MARK: - containerChanges
 
-	var containerChangesForSinceLimitCallsCount = 0
-	var containerChangesForSinceLimitCalled: Bool {
-		containerChangesForSinceLimitCallsCount > 0
+	var containerChangesForSinceListingAnchorLimitCallsCount = 0
+	var containerChangesForSinceListingAnchorLimitCalled: Bool {
+		containerChangesForSinceListingAnchorLimitCallsCount > 0
 	}
 
-	var containerChangesForSinceLimitReceivedArguments: (containerIdentifier: NSFileProviderItemIdentifier, anchorData: Data, limit: Int?)?
-	var containerChangesForSinceLimitReceivedInvocations: [(containerIdentifier: NSFileProviderItemIdentifier, anchorData: Data, limit: Int?)] = []
-	var containerChangesForSinceLimitReturnValue: ContainerChanges!
-	var containerChangesForSinceLimitClosure: ((NSFileProviderItemIdentifier, Data, Int?) -> ContainerChanges)?
+	var containerChangesForSinceListingAnchorLimitReceivedArguments: (containerIdentifier: NSFileProviderItemIdentifier, anchorData: Data, listingAnchor: Data?, limit: Int?)?
+	var containerChangesForSinceListingAnchorLimitReceivedInvocations: [(containerIdentifier: NSFileProviderItemIdentifier, anchorData: Data, listingAnchor: Data?, limit: Int?)] = []
+	var containerChangesForSinceListingAnchorLimitReturnValue: ContainerChanges!
+	var containerChangesForSinceListingAnchorLimitClosure: ((NSFileProviderItemIdentifier, Data, Data?, Int?) -> ContainerChanges)?
 
-	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges {
-		containerChangesForSinceLimitCallsCount += 1
-		containerChangesForSinceLimitReceivedArguments = (containerIdentifier: containerIdentifier, anchorData: anchorData, limit: limit)
-		containerChangesForSinceLimitReceivedInvocations.append((containerIdentifier: containerIdentifier, anchorData: anchorData, limit: limit))
-		return containerChangesForSinceLimitClosure.map({ $0(containerIdentifier, anchorData, limit) }) ?? containerChangesForSinceLimitReturnValue
+	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, listingAnchor: Data?, limit: Int?) -> ContainerChanges {
+		containerChangesForSinceListingAnchorLimitCallsCount += 1
+		containerChangesForSinceListingAnchorLimitReceivedArguments = (containerIdentifier: containerIdentifier, anchorData: anchorData, listingAnchor: listingAnchor, limit: limit)
+		containerChangesForSinceListingAnchorLimitReceivedInvocations.append((containerIdentifier: containerIdentifier, anchorData: anchorData, listingAnchor: listingAnchor, limit: limit))
+		return containerChangesForSinceListingAnchorLimitClosure.map({ $0(containerIdentifier, anchorData, listingAnchor, limit) }) ?? containerChangesForSinceListingAnchorLimitReturnValue
+	}
+
+	// MARK: - anchor
+
+	var anchorContinuingAtReturnValue: Data?
+	var anchorContinuingAtClosure: ((Data, Int?) -> Data?)?
+
+	func anchor(_ base: Data, continuingAt nextPage: Int?) -> Data? {
+		return anchorContinuingAtClosure.map({ $0(base, nextPage) }) ?? anchorContinuingAtReturnValue
+	}
+
+	// MARK: - isCurrent
+
+	var isCurrentReturnValue: Bool!
+	var isCurrentClosure: ((Data) -> Bool)?
+
+	func isCurrent(_ anchor: Data) -> Bool {
+		return isCurrentClosure.map({ $0(anchor) }) ?? isCurrentReturnValue
+	}
+
+	// MARK: - keepPageToken
+
+	var keepPageTokenReceivedInvocations: [String] = []
+	var keepPageTokenReturnValue: Int!
+	var keepPageTokenClosure: ((String) -> Int)?
+
+	func keepPageToken(_ pageToken: String) -> Int {
+		keepPageTokenReceivedInvocations.append(pageToken)
+		return keepPageTokenClosure.map({ $0(pageToken) }) ?? keepPageTokenReturnValue
+	}
+
+	// MARK: - pageToken
+
+	var pageTokenForReturnValue: String?
+	var pageTokenForClosure: ((Int) -> String?)?
+
+	func pageToken(for number: Int) -> String? {
+		return pageTokenForClosure.map({ $0(number) }) ?? pageTokenForReturnValue
+	}
+
+	// MARK: - listingMayBeIncomplete
+
+	var listingMayBeIncompleteOfReceivedInvocations: [NSFileProviderItemIdentifier] = []
+	var listingMayBeIncompleteOfClosure: ((NSFileProviderItemIdentifier) -> Void)?
+
+	func listingMayBeIncomplete(of containerIdentifier: NSFileProviderItemIdentifier) {
+		listingMayBeIncompleteOfReceivedInvocations.append(containerIdentifier)
+		listingMayBeIncompleteOfClosure?(containerIdentifier)
 	}
 
 	// MARK: - expireContainerChanges

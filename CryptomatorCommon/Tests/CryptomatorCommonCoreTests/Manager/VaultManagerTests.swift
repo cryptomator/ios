@@ -45,6 +45,7 @@ private final class VaultManagerMock: VaultDBManager, @unchecked Sendable {
 class CloudProviderManagerMock: CloudProviderDBManager, @unchecked Sendable {
 	let webDAVCredentialManagerMock: WebDAVCredentialManagerMock
 	var getProviderError: Error?
+	private(set) var backgroundSessionIdentifiers = [String]()
 	private let provider: CloudProvider
 
 	init(provider: CloudProvider, accountManager: CloudProviderAccountDBManager) {
@@ -58,6 +59,11 @@ class CloudProviderManagerMock: CloudProviderDBManager, @unchecked Sendable {
 		if let getProviderError {
 			throw getProviderError
 		}
+		return provider
+	}
+
+	override func getBackgroundSessionProvider(with accountUID: String, sessionIdentifier: String) throws -> CloudProvider {
+		backgroundSessionIdentifiers.append(sessionIdentifier)
 		return provider
 	}
 }
@@ -362,6 +368,36 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(vaultUID, masterkeyCacheManagerMock.cacheMasterkeyForVaultUIDReceivedArguments?.vaultUID)
 		let passedMasterkey = try XCTUnwrap(masterkeyCacheManagerMock.cacheMasterkeyForVaultUIDReceivedArguments?.masterkey)
 		XCTAssertEqual(masterkey.rawKey, passedMasterkey.rawKey)
+	}
+
+	/// Only that provider keeps the pages of a listing at 500 items, small enough for the extension's memory.
+	func testManualUnlocksUseTheBackgroundSessionProviderOfTheVault() throws {
+		let kek = try setupManualUnlockTest(vaultVersion: 8)
+		_ = try manager.manualUnlockVault(withUID: vaultUID, kek: kek)
+		XCTAssertEqual([vaultUID], providerManager.backgroundSessionIdentifiers)
+
+		_ = try manager.manualUnlockVault(withUID: vaultUID, rawKey: masterkey.rawKey)
+		XCTAssertEqual([vaultUID, vaultUID], providerManager.backgroundSessionIdentifiers)
+	}
+
+	/// A Hub vault caches its encrypted vault key in place of a masterkey file.
+	func testManualUnlockWithARawKeyDoesNotReadTheMasterkeyFile() throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: createVaultConfigToken())
+
+		let decorator = try manager.manualUnlockVault(withUID: vaultUID, rawKey: masterkey.rawKey)
+
+		XCTAssert(decorator is VaultFormat8ProviderDecorator, "Decorator is not a VaultFormat8ProviderDecorator")
+	}
+
+	func testManualUnlockWithARawKeyRefusesALegacyVault() throws {
+		masterkeyCacheHelperMock.shouldCacheMasterkeyForVaultUIDReturnValue = true
+		_ = try setupManualUnlockTest(vaultVersion: 7)
+
+		XCTAssertThrowsError(try manager.manualUnlockVault(withUID: vaultUID, rawKey: masterkey.rawKey)) { error in
+			XCTAssertEqual(.vaultFolderNotFound, error as? VaultManagerError)
+		}
+		XCTAssertFalse(masterkeyCacheManagerMock.cacheMasterkeyForVaultUIDCalled)
 	}
 
 	// MARK: - Duplicate Vault prevention

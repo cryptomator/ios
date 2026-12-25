@@ -13,10 +13,21 @@ import Foundation
 public protocol FileProviderNotificatorType: FileProviderItemUpdateDelegate {
 	var currentSyncAnchor: Data { get }
 	var currentContainerSyncAnchor: Data { get }
+	/// Whether the system was last handed the empty working set of a locked vault. If not, a change request to the locked vault expires the anchor, so that no names stay behind. The anchor can't tell, because the system reads it before the listing that it belongs to.
+	var isListedWorkingSetEmpty: Bool { get set }
 	func invalidatedWorkingSet()
 	func getItemIdentifiersToDeleteFromWorkingSet() -> [NSFileProviderItemIdentifier]
 	func popUpdateWorkingSetItems() -> [NSFileProviderItem]
-	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges
+	func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, listingAnchor: Data?, limit: Int?) -> ContainerChanges
+	/// Returns `base` as the answer to a change request. It goes on with the kept page token of the given number, or with the ordinary changes without one. Returns `nil` if `base` is unreadable or from another epoch.
+	func anchor(_ base: Data, continuingAt nextPage: Int?) -> Data?
+	/// Whether the vault was neither locked nor unlocked since the anchor was handed out.
+	func isCurrent(_ anchor: Data) -> Bool
+	/// Keeps the token of a listing's next page until the changes expire or enough newer tokens replaced it, and returns the number that stands for it in anchors and page data. The system limits both to 500 bytes, and a page token can be a whole URL.
+	func keepPageToken(_ pageToken: String) -> Int
+	func pageToken(for number: Int) -> String?
+	/// Makes an enumerator without a listing of its own list the folder, because the folder's listing ended before its last page or was begun by another enumerator.
+	func listingMayBeIncomplete(of containerIdentifier: NSFileProviderItemIdentifier)
 	func expireContainerChanges()
 	func trackListing(of containerIdentifier: NSFileProviderItemIdentifier)
 	func relistTrackedContainers()
@@ -25,6 +36,8 @@ public protocol FileProviderNotificatorType: FileProviderItemUpdateDelegate {
 public enum ContainerChanges {
 	case expired
 	case changes([NSFileProviderItem], anchor: Data)
+	/// The folder's listing ended before its last page, and the page of `pageToken` comes next. `anchor` still stands for that page, so the anchor after it has to come from `anchor(_:continuingAt:)`.
+	case rest(pageToken: String, anchor: Data)
 }
 
 /// @unchecked Sendable: state confined to `queue`
@@ -38,6 +51,10 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	private var floor: UInt64 = 0
 	private var changeLog = [ChangeLogEntry]()
 	private var trackedContainerIdentifiers = Set<NSFileProviderItemIdentifier>()
+	private var incompleteContainerIdentifiers = Set<NSFileProviderItemIdentifier>()
+	private static let pageTokenCapacity = 512
+	private var pageTokens = [Int: String]()
+	private var lastPageTokenNumber = 0
 
 	/**
 	 The current sync anchor of the working set. Folders and file subscriptions use `currentContainerSyncAnchor` instead.
@@ -60,12 +77,13 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 
 	public var currentContainerSyncAnchor: Data {
 		let anchor = queue.sync {
-			return ContainerSyncAnchor(epoch: epoch, generation: generation)
+			return ContainerSyncAnchor(epoch: epoch, generation: generation, nextPage: nil, isAnswer: false)
 		}
 		return Self.encode(anchor)
 	}
 
 	private(set) var currentAnchor: SyncAnchor
+	private var listedWorkingSetIsEmpty = false
 	private let queue = DispatchQueue(label: "FileProviderNotificator", attributes: .concurrent)
 	private let manager: EnumerationSignaling
 
@@ -74,8 +92,17 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		self.currentAnchor = .initial
 	}
 
+	public var isListedWorkingSetEmpty: Bool {
+		get {
+			return queue.sync { listedWorkingSetIsEmpty }
+		}
+		set {
+			queue.sync(flags: .barrier) { listedWorkingSetIsEmpty = newValue }
+		}
+	}
+
 	public func invalidatedWorkingSet() {
-		let anchor = SyncAnchor(invalidated: true, date: Date())
+		let anchor = SyncAnchor(date: Date())
 		DDLogDebug("Invalidated Working Set new anchor -> \(anchor)")
 		setSyncAnchor(to: anchor)
 		queue.sync(flags: .barrier) {
@@ -106,11 +133,13 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	 Reads the container's changes since `anchorData` without consuming them, because several enumerators can read the same container.
 
 	 A folder receives the updates of its children and those that `signalUpdate(for:alsoNotifying:)` also addressed to it. A file subscription receives only the updates of its own item. Each arrives as the item's latest snapshot.
+
+	 - Parameter listingAnchor: Where the reader's own listing goes on. It replaces an anchor that is no answer to an earlier request, because the system asks with the anchor it got before the listing's first page. That one is foreign when the first page unlocked the vault, and too new when the reader resumed the listing of another one.
 	 */
-	public func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, limit: Int?) -> ContainerChanges {
+	public func containerChanges(for containerIdentifier: NSFileProviderItemIdentifier, since anchorData: Data, listingAnchor: Data?, limit: Int?) -> ContainerChanges {
 		do {
-			let (items, anchor) = try queue.sync {
-				let anchor = try readableAnchor(from: anchorData)
+			return try queue.sync {
+				let anchor = try readableAnchor(from: anchorData, listingAnchor: listingAnchor, containerIdentifier: containerIdentifier)
 				var latestSnapshots = [NSFileProviderItemIdentifier: NSFileProviderItem]()
 				var changedItemIdentifiers = Set<NSFileProviderItemIdentifier>()
 				for entry in changeLog where entry.generation > anchor.generation {
@@ -126,25 +155,73 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 						}
 					}
 				}
+				if let nextPage = anchor.nextPage {
+					guard let pageToken = pageTokens[nextPage] else {
+						throw ContainerChangesExpiry.pageTokenDropped
+					}
+					return .rest(pageToken: pageToken, anchor: Self.encode(anchor))
+				}
 				if let limit = limit, changedItemIdentifiers.count > limit {
 					throw ContainerChangesExpiry.overLimit
 				}
-				return (changedItemIdentifiers.compactMap { latestSnapshots[$0] }, ContainerSyncAnchor(epoch: epoch, generation: generation))
+				let currentAnchor = ContainerSyncAnchor(epoch: epoch, generation: generation, nextPage: nil, isAnswer: true)
+				return .changes(changedItemIdentifiers.compactMap { latestSnapshots[$0] }, anchor: Self.encode(currentAnchor))
 			}
-			return .changes(items, anchor: Self.encode(anchor))
 		} catch {
 			DDLogInfo("Changes of \(containerIdentifier) expired: \(error)")
 			return .expired
 		}
 	}
 
-	/// Drops the logged changes and expires every container anchor handed out so far. Call it whenever the vault locks or unlocks, so that no reader receives a snapshot logged before.
+	public func anchor(_ base: Data, continuingAt nextPage: Int?) -> Data? {
+		guard let base = anchorOfCurrentEpoch(from: base) else {
+			return nil
+		}
+		return Self.encode(ContainerSyncAnchor(epoch: base.epoch, generation: base.generation, nextPage: nextPage, isAnswer: true))
+	}
+
+	public func isCurrent(_ anchor: Data) -> Bool {
+		return anchorOfCurrentEpoch(from: anchor) != nil
+	}
+
+	private func anchorOfCurrentEpoch(from anchorData: Data) -> ContainerSyncAnchor? {
+		guard let anchor = try? decodeAnchor(anchorData), anchor.epoch == queue.sync(execute: { epoch }) else {
+			return nil
+		}
+		return anchor
+	}
+
+	/// Uses no number twice while the process runs, so that a number whose token was dropped can't stand for another page.
+	public func keepPageToken(_ pageToken: String) -> Int {
+		return queue.sync(flags: .barrier) {
+			lastPageTokenNumber += 1
+			pageTokens[lastPageTokenNumber] = pageToken
+			pageTokens[lastPageTokenNumber - Self.pageTokenCapacity] = nil
+			return lastPageTokenNumber
+		}
+	}
+
+	public func pageToken(for number: Int) -> String? {
+		return queue.sync {
+			return pageTokens[number]
+		}
+	}
+
+	public func listingMayBeIncomplete(of containerIdentifier: NSFileProviderItemIdentifier) {
+		queue.sync(flags: .barrier) {
+			_ = incompleteContainerIdentifiers.insert(containerIdentifier)
+		}
+	}
+
+	/// Drops the logged changes and the kept page tokens, and expires every container anchor handed out so far. Call it whenever the vault locks or unlocks, so that no reader receives a snapshot logged before.
 	public func expireContainerChanges() {
 		queue.sync(flags: .barrier) {
 			epoch = UUID()
 			generation = 0
 			floor = 0
 			changeLog.removeAll()
+			pageTokens.removeAll()
+			incompleteContainerIdentifiers.removeAll()
 		}
 	}
 
@@ -168,9 +245,14 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	}
 
 	/// Must run on `queue`.
-	private func readableAnchor(from anchorData: Data) throws -> ContainerSyncAnchor {
-		guard let anchor = try? JSONDecoder().decode(ContainerSyncAnchor.self, from: anchorData) else {
-			throw ContainerChangesExpiry.unreadable
+	private func readableAnchor(from anchorData: Data, listingAnchor: Data?, containerIdentifier: NSFileProviderItemIdentifier) throws -> ContainerSyncAnchor {
+		var anchor = try decodeAnchor(anchorData)
+		if !anchor.isAnswer {
+			if let listingAnchor = listingAnchor {
+				anchor = try decodeAnchor(listingAnchor)
+			} else if incompleteContainerIdentifiers.contains(containerIdentifier) {
+				throw ContainerChangesExpiry.incompleteListing
+			}
 		}
 		guard anchor.epoch == epoch else {
 			throw ContainerChangesExpiry.foreignEpoch
@@ -180,6 +262,13 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 		}
 		guard anchor.generation >= floor else {
 			throw ContainerChangesExpiry.belowFloor
+		}
+		return anchor
+	}
+
+	private func decodeAnchor(_ anchorData: Data) throws -> ContainerSyncAnchor {
+		guard let anchor = try? JSONDecoder().decode(ContainerSyncAnchor.self, from: anchorData) else {
+			throw ContainerChangesExpiry.unreadable
 		}
 		return anchor
 	}
@@ -266,7 +355,7 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	private func signalEnumerator(for containerItemIdentifiers: [NSFileProviderItemIdentifier]) {
 		DDLogDebug("Signal enumerator for: \(containerItemIdentifiers)")
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-			self.setSyncAnchor(to: SyncAnchor(invalidated: false, date: Date()))
+			self.setSyncAnchor(to: SyncAnchor(date: Date()))
 			for containerItemIdentifier in containerItemIdentifiers {
 				self.manager.signalEnumerator(for: containerItemIdentifier) { error in
 					if let error = error {
@@ -321,21 +410,23 @@ public protocol EnumerationSignaling {
 extension NSFileProviderManager: EnumerationSignaling {}
 
 public struct SyncAnchor: Codable {
-	/// Indicates if since the last call of `enumerateChanges(for:from:)` the enumeration cache of the Files app was invalidated with a `.syncAnchorExpired` error.
-	public let invalidated: Bool
 	/// The creation date of the sync anchor
 	public let date: Date
 }
 
 extension SyncAnchor {
 	static var initial: SyncAnchor {
-		return SyncAnchor(invalidated: false, date: Date())
+		return SyncAnchor(date: Date())
 	}
 }
 
 struct ContainerSyncAnchor: Codable {
 	let epoch: UUID
 	let generation: UInt64
+	/// The number of the kept token of the listing's next page, for a listing that ended before its last page.
+	let nextPage: Int?
+	/// Whether the anchor says where its reader goes on, unlike one that `currentContainerSyncAnchor` handed out.
+	let isAnswer: Bool
 }
 
 private struct ChangeLogEntry {
@@ -353,6 +444,8 @@ private enum ContainerChangesExpiry: Error {
 	case foreignEpoch
 	case future
 	case belowFloor
+	case incompleteListing
 	case relistRequested
+	case pageTokenDropped
 	case overLimit
 }

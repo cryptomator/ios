@@ -8,8 +8,10 @@
 
 import CocoaLumberjackSwift
 import FileProvider
+import Foundation
+import os
 
-/// @unchecked Sendable: every stored property is an immutable `let`
+/// @unchecked Sendable: every stored property is an immutable `let`, and `listingState` guards its own state
 public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchecked Sendable {
 	private let enumeratedItemIdentifier: NSFileProviderItemIdentifier
 	private let notificator: FileProviderNotificatorType
@@ -18,6 +20,16 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	private let adapterProvider: FileProviderAdapterProviding
 	private let localURLProvider: LocalURLProviderType
 	private let taskRegistrator: SessionTaskRegistrator
+	private let listingState = OSAllocatedUnfairLock(initialState: ListingState())
+	/// The system stops asking for pages once a listing holds 10,000 items, so a listing goes on only while another page of 500 still fits.
+	private static let maxItemCountBeforeNextPage = 9500
+
+	private struct ListingState {
+		/// The anchor of the listing that this enumerator began.
+		var start: Data?
+		/// Where the finished listing goes on when the system asks for changes.
+		var anchor: Data?
+	}
 
 	public convenience init(enumeratedItemIdentifier: NSFileProviderItemIdentifier, notificator: FileProviderNotificatorType, domain: NSFileProviderDomain, dbPath: URL, localURLProvider: LocalURLProviderType, taskRegistrator: SessionTaskRegistrator) {
 		self.init(enumeratedItemIdentifier: enumeratedItemIdentifier,
@@ -66,39 +78,113 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 		 - inform the observer that you are finished with this page
 		 */
 
-		var pageToken: String?
-		if page != NSFileProviderPage.initialPageSortedByDate as NSFileProviderPage, page != NSFileProviderPage.initialPageSortedByName as NSFileProviderPage {
-			pageToken = String(data: page.rawValue, encoding: .utf8)
-		}
-		DDLogDebug("enumerateItems called for identifier: \(enumeratedItemIdentifier) - initialPage \(pageToken == nil)")
+		let isInitialPage = page == NSFileProviderPage.initialPageSortedByDate as NSFileProviderPage || page == NSFileProviderPage.initialPageSortedByName as NSFileProviderPage
+		DDLogDebug("enumerateItems called for identifier: \(enumeratedItemIdentifier) - initialPage \(isInitialPage)")
 		// nonisolated(unsafe): fileproviderd observer, used sequentially by a single closure until it finishes enumerating
 		nonisolated(unsafe) let observer = observer
-		adapterProvider.unlockMonitor.execute { [pageToken] in
+		adapterProvider.unlockMonitor.execute {
 			let adapter: FileProviderAdapterType
 			do {
-				adapter = try self.adapterProvider.getAdapter(forDomain: self.domain, dbPath: self.dbPath, delegate: self.localURLProvider, notificator: self.notificator, taskRegistrator: self.taskRegistrator)
+				adapter = try self.getAdapter()
 			} catch {
 				self.handleEnumerateItemsError(error, for: observer)
 				return
 			}
+			var listingPage: ListingPage?
 			if self.enumeratedItemIdentifier != .workingSet {
 				self.notificator.trackListing(of: self.enumeratedItemIdentifier)
+				// Only after `getAdapter()`, because it can unlock the vault, which expires every earlier anchor. It also throws after a lock between two pages, which has to be reported as a locked vault rather than as an expired page.
+				listingPage = isInitialPage ? self.beginListing() : self.resumeListing(at: page)
+				guard listingPage != nil else {
+					DDLogInfo("enumerateItems got a page of an earlier listing for identifier: \(self.enumeratedItemIdentifier)")
+					observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+					return
+				}
 			}
-			Task { @MainActor in
+			Task { @MainActor [listingPage] in
 				do {
-					let itemList = try await adapter.enumerateItems(for: self.enumeratedItemIdentifier, withPageToken: pageToken)
+					let itemList = try await adapter.enumerateItems(for: self.enumeratedItemIdentifier, withPageToken: listingPage?.pageToken)
 					DDLogDebug("enumerateItems returned \(itemList.items.count) items for identifier: \(self.enumeratedItemIdentifier)")
-					observer.didEnumerate(itemList.items)
-					observer.finishEnumerating(upTo: itemList.nextPageToken)
+					self.deliver(itemList, of: listingPage, to: observer)
 				} catch let error as NSFileProviderError where error.code == .notAuthenticated {
 					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the sign-in error.
 					self.handleEnumerateItemsError(error, for: observer)
 				} catch {
-					DDLogError("enumerateItems failed with: \(error) for identifier: \(self.enumeratedItemIdentifier)")
+					DDLogError("enumerateItems failed with: \(error.domainAndCode) for identifier: \(self.enumeratedItemIdentifier)")
 					observer.finishEnumeratingWithError(error)
 				}
 			}
 		}
+	}
+
+	private func getAdapter() throws -> FileProviderAdapterType {
+		return try adapterProvider.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProvider, notificator: notificator, taskRegistrator: taskRegistrator)
+	}
+
+	private func beginListing() -> ListingPage {
+		let start = notificator.currentContainerSyncAnchor
+		listingState.withLock { $0 = ListingState(start: start) }
+		return ListingPage(start: start, deliveredItemCount: 0, pageToken: nil)
+	}
+
+	/// Returns `nil` when the page is unreadable, the vault was locked since the listing began, or the page's token was dropped.
+	private func resumeListing(at page: NSFileProviderPage) -> ListingPage? {
+		// The epoch as well as the token, because the numbers of the tokens start over with the process.
+		guard let pageData = ListingPageData(page), notificator.isCurrent(pageData.start), let pageToken = notificator.pageToken(for: pageData.nextPage) else {
+			return nil
+		}
+		if listingState.withLock({ $0.start }) != pageData.start {
+			notificator.listingMayBeIncomplete(of: enumeratedItemIdentifier)
+		}
+		return ListingPage(start: pageData.start, deliveredItemCount: pageData.deliveredItemCount, pageToken: pageToken)
+	}
+
+	/// Hands over the items only while the vault stays unlocked, and those of a listing page only if it wasn't locked since the listing began.
+	private func deliver(_ itemList: FileProviderItemList, of listingPage: ListingPage?, to observer: NSFileProviderEnumerationObserver) {
+		var nextPage: NSFileProviderPage?
+		var isExpired = false
+		let isUnlocked = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			if let listingPage = listingPage {
+				guard notificator.isCurrent(listingPage.start) else {
+					isExpired = true
+					return
+				}
+				nextPage = finish(listingPage, with: itemList)
+			} else {
+				notificator.isListedWorkingSetEmpty = false
+			}
+			observer.didEnumerate(itemList.items)
+		}
+		guard isUnlocked else {
+			handleEnumerateItemsError(adapterProvider.unlockMonitor.getUnlockError(forVaultUID: domain.identifier.rawValue), for: observer)
+			return
+		}
+		guard !isExpired else {
+			DDLogInfo("enumerateItems expired during the fetch for identifier: \(enumeratedItemIdentifier)")
+			observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+			return
+		}
+		observer.finishEnumerating(upTo: nextPage)
+	}
+
+	/// Returns the next page to ask for, or `nil` when the listing ends. If the cloud has more pages then, they follow as changes.
+	private func finish(_ listingPage: ListingPage, with itemList: FileProviderItemList) -> NSFileProviderPage? {
+		let deliveredItemCount = listingPage.deliveredItemCount + itemList.items.count
+		let nextPage = keepNextPageToken(of: itemList)
+		if let nextPage = nextPage, deliveredItemCount <= Self.maxItemCountBeforeNextPage {
+			return ListingPageData(start: listingPage.start, deliveredItemCount: deliveredItemCount, nextPage: nextPage).page
+		}
+		if let nextPage = nextPage {
+			DDLogInfo("enumerateItems ended the listing after \(deliveredItemCount) items for identifier: \(enumeratedItemIdentifier), the rest follows as changes from page \(nextPage)")
+			notificator.listingMayBeIncomplete(of: enumeratedItemIdentifier)
+		}
+		let anchor = notificator.anchor(listingPage.start, continuingAt: nextPage)
+		listingState.withLock { $0.anchor = anchor }
+		return nil
+	}
+
+	private func keepNextPageToken(of itemList: FileProviderItemList) -> Int? {
+		return itemList.nextPageToken.map(notificator.keepPageToken)
 	}
 
 	public func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
@@ -129,10 +215,10 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 
 		let adapter: FileProviderAdapterType
 		do {
-			adapter = try adapterProvider.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProvider, notificator: notificator, taskRegistrator: taskRegistrator)
+			adapter = try getAdapter()
 		} catch {
-			if workingSetSyncAnchor.invalidated {
-				DDLogDebug("Working set for \(domain.displayName) is already invalidated -> return empty array")
+			if notificator.isListedWorkingSetEmpty {
+				DDLogDebug("Working set for \(domain.displayName) is already empty -> return empty array")
 				observer.finishEnumeratingChanges(upTo: anchor, moreComing: false)
 			} else {
 				DDLogDebug("Invalidate working set because the vault \(domain.displayName) is locked")
@@ -144,34 +230,105 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 			invalidateWorkingSet(observer: observer)
 			return
 		}
-		let itemsDelete = notificator.getItemIdentifiersToDeleteFromWorkingSet()
-		DDLogDebug("Remove \(itemsDelete.count) items from the working set")
+		let isUnlocked = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			let itemsDelete = notificator.getItemIdentifiersToDeleteFromWorkingSet()
+			DDLogDebug("Remove \(itemsDelete.count) items from the working set")
 
-		let itemsUpdate = notificator.popUpdateWorkingSetItems()
-		DDLogDebug("Updated \(itemsUpdate.count) items from the working set")
-		observer.didDeleteItems(withIdentifiers: itemsDelete)
-		observer.didUpdate(itemsUpdate)
+			let itemsUpdate = notificator.popUpdateWorkingSetItems()
+			DDLogDebug("Updated \(itemsUpdate.count) items from the working set")
+			notificator.isListedWorkingSetEmpty = false
+			observer.didDeleteItems(withIdentifiers: itemsDelete)
+			observer.didUpdate(itemsUpdate)
+		}
+		guard isUnlocked else {
+			DDLogDebug("Invalidate working set because the vault \(domain.displayName) was locked during the request")
+			invalidateWorkingSet(observer: observer)
+			return
+		}
 		observer.finishEnumeratingChanges(upTo: currentSyncAnchor, moreComing: false)
 	}
 
 	/// The change log keeps decrypted names after the vault locks, so they are read and handed to the observer only while the vault stays unlocked.
 	private func enumerateContainerChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
 		let limit = Self.changeLimit(for: observer)
-		var currentAnchor: Data?
+		var changes = ContainerChanges.expired
 		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
-			guard case let .changes(items, changesAnchor) = notificator.containerChanges(for: enumeratedItemIdentifier, since: anchor.rawValue, limit: limit) else {
-				return
+			changes = notificator.containerChanges(for: enumeratedItemIdentifier, since: anchor.rawValue, listingAnchor: listingState.withLock { $0.anchor }, limit: limit)
+			if case let .changes(items, _) = changes {
+				DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) delivered: \(items.map(\.itemIdentifier.rawValue))")
+				observer.didUpdate(items)
 			}
-			DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) delivered: \(items.map(\.itemIdentifier.rawValue))")
-			observer.didUpdate(items)
-			currentAnchor = changesAnchor
 		}
-		guard let currentAnchor = currentAnchor else {
-			DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) expired")
-			observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+		switch changes {
+		case .expired:
+			expireContainerChanges(for: observer)
+		case let .changes(_, anchor):
+			observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(anchor), moreComing: false)
+		case let .rest(pageToken, anchor):
+			enumerateRest(for: observer, from: anchor, withPageToken: pageToken)
+		}
+	}
+
+	private func expireContainerChanges(for observer: NSFileProviderChangeObserver) {
+		DDLogDebug("Enumerate changes for: \(enumeratedItemIdentifier.rawValue) expired")
+		observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+	}
+
+	// MARK: Rest of a Listing
+
+	/// Delivers one page of a listing that ended before its last page. The system asks for the next one by itself, and for the ordinary changes after the last one.
+	private func enumerateRest(for observer: NSFileProviderChangeObserver, from anchor: Data, withPageToken pageToken: String) {
+		let adapter: FileProviderAdapterType
+		do {
+			// Unlike an ordinary change request, it counts as a use of the vault, as the pages of a listing do.
+			adapter = try getAdapter()
+		} catch {
+			expireContainerChanges(for: observer)
 			return
 		}
-		observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(currentAnchor), moreComing: false)
+		// nonisolated(unsafe): fileproviderd observer, used only by this task from here on
+		nonisolated(unsafe) let observer = observer
+		Task { @MainActor in
+			do {
+				let itemList = try await adapter.enumerateItems(for: self.enumeratedItemIdentifier, withPageToken: pageToken)
+				self.deliverRest(itemList, from: anchor, to: observer)
+			} catch {
+				self.handleEnumerateRestError(error, from: anchor, for: observer)
+			}
+		}
+	}
+
+	private func deliverRest(_ itemList: FileProviderItemList, from anchor: Data, to observer: NSFileProviderChangeObserver) {
+		var nextAnchor: Data?
+		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			nextAnchor = notificator.anchor(anchor, continuingAt: keepNextPageToken(of: itemList))
+			if nextAnchor != nil {
+				observer.didUpdate(itemList.items)
+			}
+		}
+		guard let nextAnchor = nextAnchor else {
+			expireContainerChanges(for: observer)
+			return
+		}
+		DDLogInfo("Enumerate the rest of: \(enumeratedItemIdentifier.rawValue) delivered \(itemList.items.count) items, goes on from: \(String(describing: try? JSONDecoder().decode(ContainerSyncAnchor.self, from: nextAnchor)))")
+		observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(nextAnchor), moreComing: true)
+	}
+
+	private func handleEnumerateRestError(_ error: Error, from anchor: Data, for observer: NSFileProviderChangeObserver) {
+		DDLogError("Enumerate the rest of: \(enumeratedItemIdentifier.rawValue) failed with: \(error.domainAndCode)")
+		var isCurrent = false
+		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			isCurrent = notificator.isCurrent(anchor)
+		}
+		guard isCurrent else {
+			expireContainerChanges(for: observer)
+			return
+		}
+		if (error as? NSFileProviderError)?.code == .notAuthenticated {
+			observer.finishEnumeratingWithError(ErrorWrapper.wrapError(error, domain: domain))
+		} else {
+			observer.finishEnumeratingWithError(error)
+		}
 	}
 
 	/// The system enforces at most 100 times the suggested batch size, so more changes than that expire the anchor instead.
@@ -198,13 +355,14 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	/**
 	 Handle errors from `enumerateItems(for:, startingAt:)` calls.
 
-	 If this gets called for a working set enumerator, it reports an empty working set, so that recently accessed items cannot be found in the global Siri search or in Recents while the vault is locked. Invalidating the working set cache with `NSFileProviderErrorSyncAnchorExpired` is left to `enumerateChanges(for:from:)`, which does so when it finds the vault locked.
+	 If this gets called for a working set enumerator, it reports an empty working set, so that recently accessed items cannot be found in the global Siri search or in Recents while the vault is locked. Invalidating the working set cache with `NSFileProviderErrorSyncAnchorExpired` is left to `enumerateChanges(for:from:)`, which does so when it finds the vault locked, unless the system was last handed this empty working set.
 
 	 For all other enumerators the error gets wrapped and reported without delay, because the Files app keeps showing the vault's cached listing until it arrives.
 	 */
 	private func handleEnumerateItemsError(_ error: Error, for observer: NSFileProviderEnumerationObserver) {
 		guard enumeratedItemIdentifier != .workingSet else {
 			DDLogDebug("enumerateItems failed with: \(error) -> return empty working set array")
+			notificator.isListedWorkingSetEmpty = true
 			observer.didEnumerate([])
 			observer.finishEnumerating(upTo: nil)
 			return
@@ -216,5 +374,33 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	private func invalidateWorkingSet(observer: NSFileProviderChangeObserver) {
 		notificator.invalidatedWorkingSet()
 		observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired))
+	}
+}
+
+private struct ListingPage {
+	/// The anchor from before the first page, so that no change since then is lost.
+	let start: Data
+	let deliveredItemCount: Int
+	let pageToken: String?
+}
+
+/// The page data that the system hands back for the next page of a listing.
+struct ListingPageData: Codable {
+	let start: Data
+	let deliveredItemCount: Int
+	/// The number of the kept page token.
+	let nextPage: Int
+
+	var page: NSFileProviderPage {
+		return NSFileProviderPage((try? JSONEncoder().encode(self)) ?? Data())
+	}
+}
+
+extension ListingPageData {
+	init?(_ page: NSFileProviderPage) {
+		guard let pageData = try? JSONDecoder().decode(ListingPageData.self, from: page.rawValue) else {
+			return nil
+		}
+		self = pageData
 	}
 }

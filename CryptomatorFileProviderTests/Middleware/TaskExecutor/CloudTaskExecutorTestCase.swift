@@ -32,6 +32,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		metadataManagerMock = MetadataManagerMock()
 		cachedFileManagerMock = CachedFileManagerMock()
 		cachedFileManagerMock.metadataManager = metadataManagerMock
+		metadataManagerMock.cachedFileItemIDs = { [weak cachedFileManagerMock] in
+			Set(cachedFileManagerMock?.cachedLocalFileInfo.keys.map { $0 } ?? [])
+		}
 		uploadTaskManagerMock = UploadTaskManagerMock()
 		uploadTaskManagerMock.metadataManager = metadataManagerMock
 		uploadTaskManagerMock.cachedFileManager = cachedFileManagerMock
@@ -121,6 +124,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var hasPendingDeletionOnItemOrAncestorOf: ((Int64) throws -> Bool)?
 		/// The upload task records, which the real manager reads from `uploadTasks`.
 		var uploadTaskRecords: () -> [UploadTaskRecord] = { [] }
+		/// The items with a cached file, which the real manager reads from `cachedFiles`.
+		var cachedFileItemIDs: () -> Set<Int64> = { [] }
 		/**
 		 Field values as they were at the moment of the write.
 
@@ -177,7 +182,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:database:)`, including its pool, which leaves out rows whose deletion is pending, and its deferral to placeholders being created.
 		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64) -> Set<Int64> {
-			var cachedChildren = childrenOfFolder(parentID: parentID).filter { !pendingDeletionItemIDs().contains($0.id!) }
+			var cachedChildren = visibleChildrenOfFolder(parentID: parentID)
 			let placeholdersBeingCreated = placeholdersBeingCreated(among: cachedChildren)
 			var deferringPlaceholderIDs = Set<Int64>()
 
@@ -313,7 +318,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		/// Mirrors `ItemMetadataDBManager.childOfFolder(parentID:name:database:)`.
 		private func childOfFolder(parentID: Int64, name: String) throws -> ItemMetadata? {
-			let allChildren = childrenOfFolder(parentID: parentID).filter { !pendingDeletionItemIDs().contains($0.id!) }
+			let allChildren = visibleChildrenOfFolder(parentID: parentID)
 			let children = allChildren.filter { !$0.isPlaceholderItem } + allChildren.filter { $0.isPlaceholderItem }
 			if let exactMatch = children.first(where: { $0.name == name }) {
 				return exactMatch
@@ -334,8 +339,22 @@ class CloudTaskExecutorTestCase: XCTestCase {
 				.map { $0.value }
 		}
 
-		func getCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
-			return childrenOfFolder(parentID: parentID)
+		func getVisibleCachedMetadata(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
+			return page(of: visibleChildrenOfFolder(parentID: parentID), afterID: afterID, limit: limit)
+		}
+
+		func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
+			let itemIDs = cachedFileItemIDs().union(uploadTaskRecords().map { $0.correspondingItem })
+			return page(of: visibleChildrenOfFolder(parentID: parentID).filter { $0.type == .file && itemIDs.contains($0.id!) }, afterID: afterID, limit: limit)
+		}
+
+		private func visibleChildrenOfFolder(parentID: Int64) -> [ItemMetadata] {
+			let pendingDeletionItemIDs = pendingDeletionItemIDs()
+			return childrenOfFolder(parentID: parentID).filter { !pendingDeletionItemIDs.contains($0.id!) }
+		}
+
+		private func page(of metadataList: [ItemMetadata], afterID: Int64?, limit: Int) -> [ItemMetadata] {
+			return Array(metadataList.filter { $0.id! > afterID ?? 0 }.prefix(limit))
 		}
 
 		func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws {
@@ -344,12 +363,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 		}
 
-		func getMaybeOutdatedItems(withParentID parentID: Int64) throws -> [ItemMetadata] {
-			var result = [ItemMetadata]()
-			for metadata in cachedMetadata.values where metadata.isMaybeOutdated && metadata.parentID == parentID {
-				result.append(metadata)
-			}
-			return result
+		func getMaybeOutdatedItems(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
+			return page(of: childrenOfFolder(parentID: parentID).filter { $0.isMaybeOutdated }, afterID: afterID, limit: limit)
 		}
 
 		func removeItemMetadata(with identifier: Int64) throws {
@@ -358,20 +373,16 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata] {
-			return try ids.map { try getCachedMetadata(for: $0)! }
+			return try ids.compactMap { try getCachedMetadata(for: $0) }
 		}
 
-		func getAllCachedMetadata(inside parent: ItemMetadata) throws -> [ItemMetadata] {
-			let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
-			if parent.id == rootID {
-				return cachedMetadata.values.filter { $0.id != rootID }
-			}
-			var result = [ItemMetadata]()
-			var queue: [Int64] = [parent.id!]
+		func getIDsOfDescendants(ofFolderWithID id: Int64) throws -> [Int64] {
+			var result = [Int64]()
+			var queue = [id]
 			while let current = queue.first {
 				queue.removeFirst()
 				for metadata in cachedMetadata.values where metadata.parentID == current && metadata.id != current {
-					result.append(metadata)
+					result.append(metadata.id!)
 					queue.append(metadata.id!)
 				}
 			}
@@ -484,17 +495,17 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
-			guard let metadataManager = metadataManager, let folder = metadataManager.cachedMetadata[id] else {
+			guard let metadataManager = metadataManager, metadataManager.cachedMetadata[id] != nil else {
 				return []
 			}
-			let descendants = try metadataManager.getAllCachedMetadata(inside: folder)
-			for descendant in descendants where descendant.type == .file {
-				try removeCachedFile(for: descendant.id!)
+			let descendantIDs = try metadataManager.getIDsOfDescendants(ofFolderWithID: id)
+			for descendantID in descendantIDs where metadataManager.cachedMetadata[descendantID]?.type == .file {
+				try removeCachedFile(for: descendantID)
 			}
-			for descendant in descendants {
-				try metadataManager.removeItemMetadata(with: descendant.id!)
+			for descendantID in descendantIDs {
+				try metadataManager.removeItemMetadata(with: descendantID)
 			}
-			return descendants.map { $0.id! }
+			return descendantIDs
 		}
 
 		func getLocalCacheSizeInBytes() throws -> Int {
@@ -666,8 +677,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard let metadataManager = metadataManager, let itemMetadata = metadataManager.cachedMetadata[taskRecord.correspondingItem] else {
 				return [taskRecord.correspondingItem]
 			}
-			let descendants = itemMetadata.type == .folder ? try metadataManager.getAllCachedMetadata(inside: itemMetadata) : []
-			let removedIDs = ([itemMetadata] + descendants).map { $0.id! }
+			let descendantIDs = itemMetadata.type == .folder ? try metadataManager.getIDsOfDescendants(ofFolderWithID: taskRecord.correspondingItem) : []
+			let removedIDs = [taskRecord.correspondingItem] + descendantIDs
 			for removedID in removedIDs {
 				metadataManager.cachedMetadata[removedID] = nil
 			}
