@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Entrez un nouveau mot de passe.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirmez le nouveau mot de passe.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmer le mot de passe ?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANT: Si vous oubliez votre mot de passe, il n'y aura aucun moyen de récupérer vos données.";
 "addVault.createNewVault.password.error.emptyPassword" = "Le mot de passe ne peut pas être vide.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Les mots de passe ne sont pas identiques.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Le mot de passe doit contenir au moins 8 caractères.";
@@ -112,7 +111,10 @@
 "fileProvider.error.defaultLock.title" = "Déverrouillage requis";
 "fileProvider.error.defaultLock.message" = "Pour accéder et afficher le contenu de votre coffre, il doit être déverrouillé.";
 "fileProvider.error.credentialMissing.text" = "Les identifiants pour le compte de votre coffre \"%@\" sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Modifier le compte\".";
+"fileProvider.error.operationRunning.text" = "Votre coffre «%@» est en cours de déplacement ou de modification et ne peut être déverrouillé que lorsque ce sera terminé. Si le Cryptomator a été fermé entre-temps, ouvrez-le une fois.";
 "fileProvider.error.unlockButton" = "Déverrouiller";
+"fileProvider.error.unsyncedEdits" = "Ce fichier contient des modifications qui ne sont pas encore envoyées, donc il reste sur cet appareil.";
+"fileProvider.error.vaultDatabase" = "Les données de ce coffre sur cet appareil n'ont pas pu être ouvertes. Veuillez réessayer.";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
 "fileProvider.fileImporting.error.missingPremium" = "Débloquez la version complète dans l'application Cryptomator pour obtenir un accès en écriture à vos coffres.";
@@ -173,6 +175,8 @@
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Le dossier sélectionné n'est pas un coffre. Veuillez réessayer avec un dossier différent.";
 "localFileSystemAuthentication.info.footer" = "Les fournisseurs de fichiers qui sont grisés ne permettent pas de sélectionner des dossiers en entier. Ce n'est pas une limitation de Cryptomator.";
 
+"maintenanceModeError.operationRunning" = "Le coffre-fort est en cours de changement";
+"maintenanceModeError.operationRunning.reason" = "Ce coffre est en cours de déplacement ou de modification. Il pourra être déverrouillé à nouveau lorsque cela est terminé.";
 "maintenanceModeError.runningCloudTask" = "L'opération ne peut pas être effectuée car d'autres opérations en arrière-plan pour ce coffre doivent d'abord se terminer. Veuillez réessayer plus tard.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Les permissions nécessaires pour accéder aux ressources n'ont pas pu être obtenues. Essayez d'utiliser un autre compte.";
@@ -224,6 +228,24 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Licence à vie activée";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Pour arrêter les frais d'abonnement futurs, veuillez annuler votre abonnement annuel.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gérer l'abonnement";
+
+"recoveryKey.title" = "Clé de récupération";
+"recoveryKey.footer" = "Gardez-la dans un endroit très sécurisé, par exemple dans un gestionnaire de mots de passe ou imprimée sur papier. Si vous oubliez votre mot de passe, vous pouvez utiliser cette clé pour en définir une nouvelle.";
+"recoveryKey.footer.notResettable" = "Gardez-la dans un endroit très sécurisé, par exemple dans un gestionnaire de mots de passe ou imprimé sur papier.";
+"recoveryKey.button.show" = "Montrer";
+"recoveryKey.button.save" = "Enregistrer dans le Gestionnaire de mots de passe";
+"recoveryKey.button.copy" = "Copier";
+"recoveryKey.button.print" = "Imprimer";
+"recoveryKey.saved.footer" = "La clé de récupération est dans votre gestionnaire de mots de passe, à moins que vous ayez refusé de l'enregistrer.";
+"recoveryKey.saveFailed.alert.title" = "Clé de récupération non sauvegardée";
+"recoveryKey.saveFailed.alert.message" = "La clé de récupération n'a pas pu être enregistrée dans votre gestionnaire de mots de passe. Copiez ou imprimez-la à la place.";
+"recoveryKey.saveReminder.alert.message" = "Vous n'avez pas enregistré, copié ou imprimé votre clé de récupération. Si vous oubliez votre mot de passe, vous ne pourrez pas récupérer l'accès à votre coffre sans lui.";
+"recoveryKey.saveReminder.alert.continue" = "Continuer";
+"recoveryKey.error.unknownWord" = "«%@» n'est pas un mot clé de récupération. Vérifiez l'orthographe.";
+"recoveryKey.error.invalid" = "Cette clé de récupération n'est pas valide. Vérifiez que les 44 mots sont là et dans le bon ordre.";
+"recoveryKey.error.wrongVault" = "Cette clé de récupération ne correspond pas à ce coffre.";
+
+"resetPassword.header.recoveryKey.title" = "Entrez la clé de récupération.";
 
 "settings.title" = "Paramètres";
 "settings.aboutCryptomator" = "À propos de Cryptomator";
@@ -288,6 +310,7 @@
 "s3Authentication.error.invalidCredentials" = "Identifiants incorrects.";
 "s3Authentication.error.invalidEndpoint" = "La destination fournie ne correspond pas au format d'une URL.";
 "s3Authentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
+"s3Authentication.error.serverUnreachable" = "Le serveur n'a pas pu être atteint. Vérifiez l'adresse du serveur et votre connexion Internet.";
 
 "trialStatus.active" = "Actif";
 "trialStatus.expired" = "Expiré";
@@ -325,7 +348,9 @@
 "vaultDetail.button.moveVault" = "Déplacer";
 "vaultDetail.button.removeVault" = "Retirer de la Liste des Coffres";
 "vaultDetail.button.renameVault" = "Renommer";
+"vaultDetail.button.resetPassword" = "Réinitialiser le mot de passe";
 "vaultDetail.button.shareVault" = "Partager le coffre";
+"vaultDetail.button.showRecoveryKey" = "Montrer la clé de récupération";
 "vaultDetail.shareVault.footer" = "Collaborez en toute sécurité avec votre équipe en utilisant Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Sélectionnez un mot de passe fort pour votre coffre que vous seul connaissez et conservez-le dans un endroit sûr.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Si vous activez %@, votre mot de passe de coffre sera stocké dans le trousseau iOS.";
@@ -350,6 +375,7 @@
 "vaultList.remove.alert.title" = "Supprimer le coffre?";
 "vaultList.remove.alert.message" = "Cela ne supprimera que le coffre de la liste des coffres. Aucune donnée chiffrée ne sera supprimée. Vous pourrez ré-ajouter le coffre plus tard.";
 "vaultList.cell.credentialMissing" = "Identifiants manquants";
+"vaultManager.error.filesMismatch" = "Le mot de passe ne peut pas être modifié, car les fichiers du coffre ne sont pas identiques. Ils peuvent être endommagés ou appartenir à un autre coffre.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "La configuration de ce coffre n'est pas prise en charge. Veuillez vous assurer d'utiliser la version la plus récente de Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "La version du coffre %ld n'est pas prise en charge. Ce coffre a été créé avec une version plus ancienne ou plus récente de Cryptomator.";
@@ -361,6 +387,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Cette adresse n'est pas un dossier WebDAV. Vérifiez l'adresse ou choisissez votre fournisseur parmi les services WebDAV, dans la liste des services cloud.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
 "webDAVAuthentication.hint.disroot" = "Utilisez votre nom d'utilisateur Disroot, ou votre adresse e-mail si vous utilisez votre propre domaine. Si l'authentification à deux facteurs est activée, créez un mot de passe de l'application et utilisez-le au lieu du mot de passe de votre compte.";
+"webDAVAuthentication.hint.fastmail" = "Utilisez l'adresse e-mail avec laquelle vous vous êtes inscrit. Créez un mot de passe d'application avec accès aux fichiers (WebDAV) dans votre compte Fastmail et utilisez-le au lieu du mot de passe de votre compte.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Si l'authentification à deux facteurs est activée, ajoutez un deux-points et le code à usage unique actuel à votre mot de passe, par exemple motdepasse:123456. Le code est valide pendant 30 minutes.";
 "webDAVAuthentication.hint.hiDriveStrato" = "Si l'authentification à deux facteurs est activée, ajoutez un deux-points et le code unique actuel à votre mot de passe, par exemple motdepasse:123456. Le code expire après 60 minutes d'inactivité.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive n'offre plus WebDAV aux nouveaux utilisateurs. Si votre compte a encore accès à WebDAV, utilisez la clé d'accès WebDAV de votre compte Icedrive comme mot de passe.";

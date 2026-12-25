@@ -11,6 +11,9 @@
 "addVault.createNewVault.chooseCloud.header" = "Gde Cryptomator da skladišti šifrovane datoteke vašeg sefa?";
 "addVault.openExistingVault.title" = "Otvori postojeći sef";
 "fileProvider.error.unlockButton" = "Otključaj";
+"recoveryKey.button.show" = "Prikaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Štampaj";
 
 "unlockVault.button.unlock" = "Otključaj";
 

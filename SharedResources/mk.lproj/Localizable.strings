@@ -41,5 +41,8 @@
 "addVault.createNewVault.chooseFolder.error.vaultNameCollision" = "\"%@\" веќе постои на оваа локација. Изберете друго име за сефот или нова локација.";
 "addVault.openExistingVault.title" = "Отвори постоечки сеф";
 "fileProvider.error.unlockButton" = "Отклучи";
+"recoveryKey.button.show" = "Покажи";
+"recoveryKey.button.copy" = "Копирај";
+"recoveryKey.button.print" = "Печати";
 
 "unlockVault.button.unlock" = "Отклучи";

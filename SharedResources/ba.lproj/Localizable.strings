@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Яңы серһүҙ яҙығыҙ.";
 "addVault.createNewVault.password.confirmPassword.header" = "Яңы серһүҙҙе раҫлағыҙ.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Серһүҙҙе раҫлайһығыҙмы?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "МӨҺИМ: әгәр серһүҙҙе онотһағыҙ, уны тергеҙеү ысулы юҡ.";
 "addVault.createNewVault.password.error.emptyPassword" = "Серһүҙ буш була алмай.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Серһүҙҙәр тап килмәй.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Серһүҙ кәмендә 8 билдәнән торорға тейеш.";
@@ -142,7 +141,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Һаҡлағыс каталогы һайла";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Һайланған каталог һаҡлағыс түгел. Зинһар, икенсе каталог менән ҡабатлап ҡарағыҙ.";
 "localFileSystemAuthentication.info.footer" = "Һоро төҫтәге файл провайдерҙары «каталогтар йыйыуҙы» хупламай. Был Cryptomator сикләүе түгел.";
-
 "maintenanceModeError.runningCloudTask" = "Ғәмәлде башҡарып булмай сөнки башта был һаҡлағыстың башҡа ғәмәлдәре тамамланырға тейеш. Һуңыраҡ ҡабатлап ҡарағыҙ.";
 
 "nameValidation.error.endsWithPeriod" = "Нөктә менән тамамланған исемде ҡулланырға ярамай. Икенсе исем һайлағыҙ.";
@@ -185,6 +183,10 @@
 "purchase.unlockedFullVersion.message" = "Хәҙер һеҙ Cryptomator-ҙың тулы версияһын ҡуллана алаһығыҙ. Хәйерле шифрлауҙар!";
 "purchase.unlockedFullVersion.title" = "Рәхмәт";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Яҙылыуҙар менән идара итеү";
+"recoveryKey.button.show" = "Күрһәт";
+"recoveryKey.button.copy" = "Күсермәһен ал";
+"recoveryKey.button.print" = "Баҫтыр";
+"recoveryKey.saveReminder.alert.continue" = "Дауам ит";
 
 "settings.title" = "Көйләүҙәр";
 "settings.aboutCryptomator" = "Cryptomator тураһында";
@@ -259,6 +261,8 @@
 "vaultDetail.button.moveVault" = "Күсер";
 "vaultDetail.button.removeVault" = "Һаҡлағыс исемлегенән алып ташла";
 "vaultDetail.button.renameVault" = "Исемен үҙгәрт";
+"vaultDetail.button.resetPassword" = "Серһүҙҙе яңырт";
+"vaultDetail.button.showRecoveryKey" = "Ҡайтарыу асҡысын ҡарау";
 "vaultDetail.changePassword.footer" = "Һаҡлағысығыҙ өсөн үҙегеҙ генә белгән көслө серһүҙ һайлағыҙ һәм уны хәүефһеҙ урында тотоғоҙ.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Әгәр һеҙ %@ ғәмәлдә булһа, һеҙҙең һаҡлағыс серһүҙегеҙ iOS-тың асҡыс сылбырында һаҡланасаҡ.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Һаҡлағыс пароле, %@ аутентиклауы уңышһыҙ булғанда ғына кәрәк буласаҡ.";

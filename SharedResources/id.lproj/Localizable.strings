@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Masukkan kata sandi baru.";
 "addVault.createNewVault.password.confirmPassword.header" = "Konfirmasi kata sandi baru.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Konfirmasi Kata Sandi?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "PENTING: Jika Anda lupa kata sandi, tidak ada cara untuk memulihkan data Anda.";
 "addVault.createNewVault.password.error.emptyPassword" = "Kata Sandi tidak boleh kosong.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Kata Sandi tidak sama.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Kata Sandi minimal harus 8 karakter.";
@@ -146,7 +145,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Pilih Folder Vault";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Folder yang dipilih bukanlah sebuah vault. Silahkan coba lagi dengan folder berbeda.";
 "localFileSystemAuthentication.info.footer" = "Penyedia layanan file yang berwarna abu-abu tidak mendukung \"pilih folder\". Ini bukan merupakan limitasi dari Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Operasi tidak dapat dilakukan karena operasi di background lainnya untuk vault ini harus diselesaikan terlebih dahulu. Silakan coba lagi nanti.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Izin yang diperlukan untuk mengakses sumber daya tidak bisa diperoleh. Harap coba memakai akun lain.";
@@ -191,6 +189,12 @@
 "purchase.unlockedFullVersion.message" = "Sekarang Anda bisa menggunakan Cryptomator versi lengkap. Selamat berenkripsi ria!";
 "purchase.unlockedFullVersion.title" = "Terima Kasih";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Atur Langganan";
+
+"recoveryKey.title" = "Kunci Pemulihan";
+"recoveryKey.button.show" = "Tampilkan";
+"recoveryKey.button.copy" = "Salin";
+"recoveryKey.button.print" = "Cetak";
+"recoveryKey.saveReminder.alert.continue" = "Lanjut";
 
 "settings.title" = "Pengaturan";
 "settings.aboutCryptomator" = "Tentang Cryptomator";
@@ -281,7 +285,9 @@
 "vaultDetail.button.moveVault" = "Pindah";
 "vaultDetail.button.removeVault" = "Hapus dari Daftar Vault";
 "vaultDetail.button.renameVault" = "Ganti nama";
+"vaultDetail.button.resetPassword" = "Atur Ulang Kata Sandi";
 "vaultDetail.button.shareVault" = "Bagikan Vault";
+"vaultDetail.button.showRecoveryKey" = "Tampilkan Kunci Pemulihan";
 "vaultDetail.changePassword.footer" = "Pilih kata sandi vault yang kuat yang mana hanya Anda yang tahu dan simpan di tempat yang aman.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Jika diaktifkan %@, kata sandi vault akan di dimpan di iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Kata Sandi vault hanya dibutuhkan jika otentikasi %@ gagal.";

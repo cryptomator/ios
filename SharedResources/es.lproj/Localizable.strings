@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Ingrese una contraseña nueva.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirme la contraseña nueva.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "¿Confirmar contraseña?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANTE: si olvida su contraseña no habrá manera de recuperar los datos.";
 "addVault.createNewVault.password.error.emptyPassword" = "La contraseña no puede estar vacía.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Las contraseñas no coinciden.";
 "addVault.createNewVault.password.error.tooShortPassword" = "La contraseña debe contener al menos 8 caracteres.";
@@ -163,7 +162,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Seleccionar carpeta de la bóveda";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "La carpeta seleccionada no es una bóveda. Intente de nuevo con una carpeta diferente.";
 "localFileSystemAuthentication.info.footer" = "Los proveedores de archivos que están en gris no admiten \"seleccionar carpetas\". Esto no es una limitación de Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "La operación no puede realizarse porque otras operaciones en segundo plano para esta bóveda deben finalizar primero. Intente de nuevo más tarde.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "No se han podido obtener los permisos necesarios para acceder a los recursos. Por favor, intente usar una cuenta diferente.";
@@ -214,6 +212,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Licencia vitalicia activada";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Para detener futuros cargos de suscripción, por favor cancele su suscripción anual.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gestionar suscripción";
+
+"recoveryKey.title" = "Clave de recuperación";
+"recoveryKey.button.show" = "Mostrar";
+"recoveryKey.button.copy" = "Copiar";
+"recoveryKey.button.print" = "Imprimir";
+"recoveryKey.saveReminder.alert.continue" = "Continuar";
 
 "settings.title" = "Configuración";
 "settings.aboutCryptomator" = "Acerca de Cryptomator";
@@ -319,7 +323,9 @@
 "vaultDetail.button.moveVault" = "Mover";
 "vaultDetail.button.removeVault" = "Eliminar de la lista de la bóveda";
 "vaultDetail.button.renameVault" = "Renombrar";
+"vaultDetail.button.resetPassword" = "Restablecer contraseña";
 "vaultDetail.button.shareVault" = "Compartir bóveda";
+"vaultDetail.button.showRecoveryKey" = "Mostrar clave de recuperación";
 "vaultDetail.shareVault.footer" = "Colabore de forma segura con su equipo usando Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Seleccione una contraseña segura para su bóveda que solo conozca usted y manténgala en un lugar seguro.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Si activa %@, su contraseña de la bóveda se almacenará en el llavero de iOS.";

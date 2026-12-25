@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Inserisci una nuova password.";
 "addVault.createNewVault.password.confirmPassword.header" = "Conferma la nuova password.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confermare la Password?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANTE: Se dimentichi la tua password, non c'è moto di recuperare i tuoi dati.";
 "addVault.createNewVault.password.error.emptyPassword" = "La password non può essere vuota.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Le password non corrispondono.";
 "addVault.createNewVault.password.error.tooShortPassword" = "La password deve contenere almeno 8 caratteri.";
@@ -163,7 +162,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Seleziona Cartella della Cassaforte";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "La cartella selezionata non è una cassaforte. Riprova con una cartella diversa.";
 "localFileSystemAuthentication.info.footer" = "I fornitori di file ingrigiti non supportano le \"cartelle di selezione\". Questa non è una limitazione di Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "L'operazione non può essere eseguita perché altre operazioni in background per questa cassaforte devono prima terminare. Riprova più tardi.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Non è stato possibile ottenere i permessi necessari per accedere alle risorse. Prova a utilizzare un altro account.";
@@ -214,6 +212,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Licenza a Vita Attivata";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Per interrompere i futuri costi di licenza, annulla la licenza annuale.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gestisci Abbonamento";
+
+"recoveryKey.title" = "Chiave di recupero";
+"recoveryKey.button.show" = "Visualizza";
+"recoveryKey.button.copy" = "Copia";
+"recoveryKey.button.print" = "Stampa";
+"recoveryKey.saveReminder.alert.continue" = "Continua";
 
 "settings.title" = "Impostazioni";
 "settings.aboutCryptomator" = "Su Cryptomator";
@@ -319,7 +323,9 @@
 "vaultDetail.button.moveVault" = "Sposta";
 "vaultDetail.button.removeVault" = "Rimuovi dalla Lista della Cassaforte";
 "vaultDetail.button.renameVault" = "Rinomina";
+"vaultDetail.button.resetPassword" = "Reimposta Password";
 "vaultDetail.button.shareVault" = "Condividi cassaforte";
+"vaultDetail.button.showRecoveryKey" = "Mostra Chiave Di Recupero";
 "vaultDetail.shareVault.footer" = "Collabora in modo sicuro con il tuo team utilizzando Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Scegli una password sicura per la cassaforte e conservala in un posto sicuro.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Se abiliti %@, la password della cassaforte sarà memorizzata nel portachiavi iOS.";

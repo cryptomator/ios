@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Εισάγετε ένα νέο κωδικό.";
 "addVault.createNewVault.password.confirmPassword.header" = "Επιβεβαιώστε το νέο κωδικό.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Επιβεβαίωση κωδικού;";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ΣΗΜΑΝΤΙΚΟ: Εάν ξεχάσετε τον κωδικό πρόσβασής σας, δεν υπάρχει τρόπος να ανακτήσετε τα δεδομένα σας.";
 "addVault.createNewVault.password.error.emptyPassword" = "Ο κωδικός πρόσβασης δεν μπορεί να είναι κενός.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Οι κωδικοί δεν ταιριάζουν.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Ο κωδικός πρόσβασης πρέπει να περιέχει τουλάχιστον 8 χαρακτήρες.";
@@ -146,7 +145,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Επιλογή Φακέλου Κρύπτης";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Ο επιλεγμένος φάκελος δεν είναι κρύπτη. Παρακαλώ προσπαθήστε ξανά με διαφορετικό φάκελο.";
 "localFileSystemAuthentication.info.footer" = "Οι πάροχοι αρχείων που είναι γκριζαρισμένοι δεν υποστηρίζουν \"επιλογή φακέλων\". Αυτό δεν είναι περιορισμός του Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Η λειτουργία δεν μπορεί να εκτελεστεί επειδή άλλες λειτουργίες στο παρασκήνιο αυτής της κρύπτης πρέπει να τελειώσουν πρώτα. Παρακαλώ δοκιμάστε ξανά αργότερα.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Τα απαραίτητα δικαιώματα πρόσβασης στους πόρους δεν μπόρεσαν να αποκτηθούν. Παρακαλώ δοκιμάστε να χρησιμοποιήσετε διαφορετικό λογαριασμό.";
@@ -191,6 +189,12 @@
 "purchase.unlockedFullVersion.message" = "Τώρα μπορείτε να χρησιμοποιήσετε την πλήρη έκδοση του Cryptomator. Καλή κρυπτογράφηση!";
 "purchase.unlockedFullVersion.title" = "Σας Ευχαριστούμε";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Διαχείριση Συνδρομής";
+
+"recoveryKey.title" = "Κλειδί Ανάκτησης";
+"recoveryKey.button.show" = "Εμφάνιση";
+"recoveryKey.button.copy" = "Αντιγραφή";
+"recoveryKey.button.print" = "Εκτύπωση";
+"recoveryKey.saveReminder.alert.continue" = "Συνέχεια";
 
 "settings.title" = "Ρυθμίσεις";
 "settings.aboutCryptomator" = "Σχετικά με το Cryptomator";
@@ -281,7 +285,9 @@
 "vaultDetail.button.moveVault" = "Μετακίνηση";
 "vaultDetail.button.removeVault" = "Κατάργηση από την Λίστα Κρύπτης";
 "vaultDetail.button.renameVault" = "Μετονομασία";
+"vaultDetail.button.resetPassword" = "Επαναφορά Κωδικού Πρόσβασης";
 "vaultDetail.button.shareVault" = "Κοινή χρήση Κρύπτης";
+"vaultDetail.button.showRecoveryKey" = "Εμφάνιση Κλειδιού Ανάκτησης";
 "vaultDetail.changePassword.footer" = "Επιλέξτε έναν ισχυρό κωδικό πρόσβασης για την κρύπτη σας που μόνο εσείς γνωρίζετε και φυλάξτε τον σε ασφαλές μέρος.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Εάν ενεργοποιήσετε το %@, ο κωδικός πρόσβασης της κρύπτη σας θα αποθηκευτεί στο iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Ο κωδικός πρόσβασης του Vault σας θα απαιτείται μόνο εάν αποτύχει η ταυτοποίηση %@.";

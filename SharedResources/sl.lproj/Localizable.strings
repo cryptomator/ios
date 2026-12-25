@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Vnesite novo geslo.";
 "addVault.createNewVault.password.confirmPassword.header" = "Potrdite novo geslo.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potrditev gesla?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "POMEMBNO: Če pozabite geslo, ni nobene možnosti za obnovitev vaših podatkov.";
 "addVault.createNewVault.password.error.emptyPassword" = "Geslo ne sme biti prazno.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Gesli se ne ujemata.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Geslo mora vsebovati vsaj 8 znakov.";
@@ -141,7 +140,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Izberite mapo s trezorjem";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Izbrana mapa ni trezor. Prosimo, poskusite ponovno z drugo mapo.";
 "localFileSystemAuthentication.info.footer" = "Ponudniki datotek, ki so osivljeni, ne podpirajo \"izbire map\". To ni omejitev Cryptomatorja.";
-
 "maintenanceModeError.runningCloudTask" = "Operacije ni bilo mogoče izvesti, ker se druge operacije v ozadju za ta trezor še niso zaključile. Prosimo, poskusite kasneje.";
 
 "nameValidation.error.endsWithPeriod" = "Ne morete uporabiti imena, ki se zaključi s piko. Prosimo, izberite drugo ime.";
@@ -183,6 +181,10 @@
 "purchase.title" = "Odkleni polno različico";
 "purchase.unlockedFullVersion.message" = "Sedaj lahko uporabljate polno različico Cryptomatorja. Veselo šifriranje!";
 "purchase.unlockedFullVersion.title" = "Hvala Vam";
+"recoveryKey.button.show" = "Prikaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Natisni";
+"recoveryKey.saveReminder.alert.continue" = "Nadaljuj";
 
 "settings.title" = "Nastavitve";
 "settings.aboutCryptomator" = "O aplikaciji Cryptomator";

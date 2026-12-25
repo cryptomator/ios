@@ -52,7 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Zadajte nové heslo.";
 "addVault.createNewVault.password.confirmPassword.header" = "Porvrďte nové heslo.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potvrdiť heslo?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "Dôležité: Ak zabudnete Vaše heslo, neexistuje spôsob na obnovu dát.";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "DÔLEŽITÉ: Ak zabudnete heslo, dáta môžete obnoviť iba pomocou obnovovacieho kľúča.";
 "addVault.createNewVault.password.error.emptyPassword" = "Heslo nemôže byť prázdne.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Heslá sa nezhodujú.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Heslo musí obsahovať aspoň 8 znakov.";
@@ -128,6 +128,7 @@
 "fileProvider.error.moveLeftoverLock" = "Súbor „%@“ nie je možné odstrániť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Odstránenie priečinkov by mohlo vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.moveLeftoverLock.move" = "Súbor „%@“ nie je možné premenovať ani presunúť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Zmena priečinkov by mohla vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.unlockButton" = "Odomknúť";
+"fileProvider.error.vaultDatabase" = "Dáta z tohto trezoru na tomto zariadení sa nepodarilo otvoriť. Skúste to znova.";
 "fileProvider.clearFileFromCache.title" = "Vymazať súbor z Cache";
 "fileProvider.clearFileFromCache.message" = "Toto odstráni lokálny súbor iba z Vašeho zariadenia a neodstráni súbor v cloude.";
 "fileProvider.fileImporting.error.missingPremium" = "Odomknite plnú verziu aplikácie Cryptomator pre získanie prístupu zápisu do Vašich trezorov.";
@@ -187,7 +188,6 @@
 "localFileSystemAuthentication.info.footer" = "Poskytovatelia súborov ktorí sú vyšedený nepodporujú \"zber adresárov\". Toto nie je limitácia Cryptomator-om.";
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
-
 "maintenanceModeError.runningCloudTask" = "Operáciu nie je možné vykonať pretože iné operácie na pozadí v tomto trezore musia skončit prvé. Prosím skúste neskôr.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Nepodarilo sa získať potrebné povolenia na prístup k zdrojom. Skúste použiť iný účet.";
@@ -240,6 +240,26 @@
 "purchase.lifetime.hasSubscription.hint" = "Zrušiť vaše predplatné po zakúpení aby ste sa vyhli dvojitej platbe.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Celoživotné predplatné je aktivované";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Spravovať predplatné";
+
+"recoveryKey.title" = "Kľúč pre obnovenie";
+"recoveryKey.description" = "Na obnovenie prístupu k „%@“ je možné použiť nasledujúci kľúč na obnovenie:";
+"recoveryKey.footer.notResettable" = "Uschovajte si ho na veľmi bezpečnom mieste, napríklad v správcovi hesiel alebo vytlačený na papieri.";
+"recoveryKey.password.footer" = "Zadajte heslo pre „%@“, aby sa zobrazil jeho obnovovací kľúč.";
+"recoveryKey.evaluatePolicy.reason" = "Zobraziť kľúč na obnovenie";
+"recoveryKey.button.show" = "Zobraziť";
+"recoveryKey.button.save" = "Uložiť v Správcovi hesiel";
+"recoveryKey.button.copy" = "Kopírovať";
+"recoveryKey.button.copied" = "Skopírované";
+"recoveryKey.button.print" = "Tlač";
+"recoveryKey.saved.footer" = "Kľúč na obnovenie sa nachádza vo vašom správcovi hesiel, pokiaľ ste ho neodmietli uložiť.";
+"recoveryKey.copied.footer" = "Skopírovaný kľúč na obnovenie bude po 5 minútach odstránený zo schránky.";
+"recoveryKey.saveFailed.alert.title" = "Obnovovací kľúč nebol uložený";
+"recoveryKey.saveFailed.alert.message" = "Obnovovací kľúč sa nepodarilo uložiť do vášho správcu hesiel. Namiesto toho si ho skopírujte alebo vytlačte.";
+"recoveryKey.saveReminder.alert.title" = "Bol uložený kľúč na obnovenie?";
+"recoveryKey.saveReminder.alert.message" = "Svoj obnovovací kľúč ste si neuložili, neskopírovali ani nevytlačili. Ak zabudnete heslo, bez neho nebudete môcť získať späť prístup k svojmu trezoru.";
+"recoveryKey.saveReminder.alert.continue" = "Pokračovať";
+"recoveryKey.error.keyNotVerified" = "Cryptomator nedokázal overiť, či obnovovací kľúč patrí tomuto trezoru. Súbory trezoru môžu byť poškodené alebo patria inému trezoru.";
+"recoveryKey.printout.heading" = "Obnovovací kľúč Cryptomator\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "Prepojiť tento priečinok";
 "relinkVault.detectedVault.text" = "Cryptomator zistil trezor „%@“.\nChcete prepojiť svoj trezor s týmto priečinkom?";
@@ -310,6 +330,7 @@
 "s3Authentication.error.invalidAccountID" = "ID účtu je neplatné.";
 "s3Authentication.error.invalidRegion" = "Región je neplatný.";
 "s3Authentication.error.invalidEndpointName" = "Názov koncového bodu je neplatný.";
+"s3Authentication.error.serverUnreachable" = "Server sa nepodarilo spojiť. Skontrolujte adresu servera a internetové pripojenie.";
 "s3Authentication.hint.akamai" = "Názov koncového bodu nájdete v detailoch vášho kontajnera, pred doménou .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Vytvorte aplikačný kľúč a použite jeho ID kľúča ako prístupový kľúč a jeho applicationKey ako tajný kľúč. Hlavný aplikačný kľúč nefunguje.";
 "s3Authentication.hint.cloudflareR2" = "Vytvorte token rozhrania R2 API na získanie prístupového kľúča a tajného kľúča. Kontajnery s jurisdikciou potrebujú namiesto toho pripojenie S3.";
@@ -358,8 +379,10 @@
 "vaultDetail.button.relinkVault" = "Vyhľadajte priečinok trezoru";
 "vaultDetail.button.removeVault" = "Odstrániť zo zoznamu trezora";
 "vaultDetail.button.renameVault" = "Premenovať";
+"vaultDetail.button.resetPassword" = "Obnoviť heslo";
 "vaultDetail.button.shareVault" = "Zdielať trezor";
 "vaultDetail.button.signInAgain" = "Prihlásiť sa znova";
+"vaultDetail.button.showRecoveryKey" = "Ukázať kľúč obnovenia";
 "vaultDetail.changePassword.footer" = "Zvoľte silné heslo pre Váš trezor, také ktoré viete len Vy a uchovajte ho na bezpečnom mieste.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ak povolíte %@, Vaše heslo trezorova bude uchované v iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Vaše trezorové heslo bude požadované iba ak %@ autentikácia zlyhá.";
@@ -378,6 +401,7 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "Úložisko bolo presunuté, ale niektoré z jeho súborov sa nepodarilo odstrániť z priečinka „%@“. Tento priečinok môžete odstrániť vo svojom cloudovom úložisku.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator zdetekoval existujúci trezor na tejto lokalite.\n V prípade vytvorenia nového trezoru sa prosím vráťte späť a zvoľte iný adresár.";
 "vaultDetail.moveVault.progress" = "Presúvanie…";
+"vaultDetail.recoveryKey.footer" = "Ak zabudnete heslo, obnovovací kľúč je jediný spôsob, ako znovu získať prístup k trezoru.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Vyhľadajte priečinok trezoru, aby ste k nemu znova získali prístup.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Vyhľadajte priečinok trezoru, aby ste k nemu znova získali prístup.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Priečinok úložiska sa nenašiel. Možno bol presunutý alebo premenovaný. Ak chcete k tomuto úložisku Hubu znova získať prístup, odstráňte ho zo zoznamu úložiska a znova ho pridajte z nového umiestnenia.";
@@ -411,6 +435,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Táto adresa nie je priečinok WebDAV. Skontrolujte adresu alebo vyberte svojho poskytovateľa zo služieb WebDAV v zozname cloudových služieb.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Ak je povolené dvojfaktorové overenie, vytvorte heslo aplikácie a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.disroot" = "Použite svoje používateľské meno Disroot alebo svoju e-mailovú adresu, ak používate vlastnú doménu. Ak je povolené dvojfaktorové overenie, vytvorte si heslo aplikácie a používajte ho namiesto hesla k účtu.";
+"webDAVAuthentication.hint.fastmail" = "Použite e-mailovú adresu, s ktorou ste sa zaregistrovali. Vytvorte si heslo aplikácie s prístupom k súborom (WebDAV) vo svojom účte Fastmail a používajte ho namiesto hesla k účtu.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu dvojbodku a aktuálny jednorazový kód, napr. heslo: 123456. Kód je platný 30 minút.";
 "webDAVAuthentication.hint.hiDriveStrato" = "Ak je povolené dvojfaktorové overenie, pridajte k heslu dvojbodku a aktuálny jednorazový kód, napr. heslo: 123456. Platnosť kódu vyprší po 60 minútach nečinnosti.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive už neponúka WebDAV novým používateľom. Ak váš účet stále má prístup k WebDAV, použite ako heslo prístupový kľúč WebDAV z vášho účtu Icedrive.";

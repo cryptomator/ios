@@ -52,7 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Введіть новий пароль.";
 "addVault.createNewVault.password.confirmPassword.header" = "Підтвердіть новий пароль.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Підтвердити пароль?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ВАЖЛИВО: Якщо ви забудете свій пароль, відновити дані буде неможливо.";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "ВАЖЛИВО: якщо ви забудете пароль, відновити дані можна буде лише за допомогою ключа відновлення.";
 "addVault.createNewVault.password.error.emptyPassword" = "Поле «Пароль» не може бути порожнім.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Паролі не збігаються.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Пароль повинен містити принаймні 8 символів.";
@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Потрібно розблокувати";
 "fileProvider.error.defaultLock.message" = "Щоб отримати доступ та переглянути вміст сховища, його потрібно розблокувати.";
 "fileProvider.error.credentialMissing.text" = "На цьому пристрої відсутні облікові дані облікового запису сховища «%@». Таке може статися, наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Редагувати обліковий запис».";
+"fileProvider.error.operationRunning.text" = "Сховище «%@» переміщується або змінюється. Його не можна розблокувати, доки цей процес не завершиться. Якщо тим часом Cryptomator було закрито, відкрийте його ще раз.";
 "fileProvider.error.unauthorized.signIn.text" = "Доступ до вашого сховища «%@» заборонено. Відкрийте Cryptomator, виберіть сховище та натисніть «Увійти знову» або «Редагувати обліковий запис».";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator втратив доступ до папки вашого сховища «%@», наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
 "fileProvider.error.vaultFolderNotFound.text" = "Не вдалося знайти папку вашого сховища «%@». Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
@@ -128,6 +129,8 @@
 "fileProvider.error.moveLeftoverLock" = "Не вдалося видалити «%@», оскільки під час попереднього переміщення в цьому сховищі деякі файли могли залишитися в хмарному сховищі. Видалення папок може призвести до втрати файлів переміщеної папки. Відкрийте сховище в Cryptomator, щоб дізнатися, що робити далі.";
 "fileProvider.error.moveLeftoverLock.move" = "Не вдалося перейменувати або перемістити «%@», оскільки під час попереднього переміщення в цьому сховищі деякі файли могли залишитися в хмарному сховищі. Зміна папок може призвести до втрати файлів переміщеної папки. Відкрийте сховище в Cryptomator, щоб дізнатися, що робити далі.";
 "fileProvider.error.unlockButton" = "Розблокувати";
+"fileProvider.error.unsyncedEdits" = "Цей файл містить зміни, які ще не завантажено, тому він залишається на цьому пристрої.";
+"fileProvider.error.vaultDatabase" = "Не вдалося відкрити дані сховища на цьому пристрої. Спробуйте ще раз.";
 "fileProvider.clearFileFromCache.title" = "Очистити файл з кешу";
 "fileProvider.clearFileFromCache.message" = "Це лише видаляє локальний файл з вашого пристрою, але не видаляє його з хмари.";
 "fileProvider.fileImporting.error.missingPremium" = "Розблокуйте повну версію в програмі Cryptomator, щоб отримати доступ для запису до своїх сховищ.";
@@ -193,6 +196,8 @@
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator втратив доступ до папки сховища, наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
 
+"maintenanceModeError.operationRunning" = "Сховище змінюється";
+"maintenanceModeError.operationRunning.reason" = "Це сховище переміщується або змінюється. Його можна буде знову розблокувати після завершення цього процесу.";
 "maintenanceModeError.runningCloudTask" = "Операцію неможливо виконати, оскільки спочатку мають завершитися інші фонові операції для цього сховища. Будь ласка, спробуйте пізніше.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Не вдалося отримати необхідні дозволи для доступу до ресурсів. Будь ласка, спробуйте використати інший обліковий запис.";
@@ -249,10 +254,36 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Щоб припинити подальше списання коштів, будь ласка, скасуйте свою річну підписку.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Керувати підпискою";
 
+"recoveryKey.title" = "Ключ відновлення";
+"recoveryKey.description" = "Цей ключ відновлення можна використати, щоб повернути доступ до «%@»:";
+"recoveryKey.footer" = "Зберігайте його в надійному місці, наприклад у менеджері паролів або роздрукованим на папері. Якщо ви забудете пароль, за допомогою цього ключа зможете встановити новий.";
+"recoveryKey.footer.notResettable" = "Зберігайте його в надійному місці, наприклад у менеджері паролів або роздрукованим на папері.";
+"recoveryKey.password.footer" = "Введіть пароль для «%@», щоб показати ключ відновлення.";
+"recoveryKey.evaluatePolicy.reason" = "Показати ключ відновлення";
+"recoveryKey.button.show" = "Показати";
+"recoveryKey.button.save" = "Зберегти в менеджері паролів";
+"recoveryKey.button.copy" = "Копіювати";
+"recoveryKey.button.copied" = "Скопійовано";
+"recoveryKey.button.print" = "Друкувати";
+"recoveryKey.saved.footer" = "Ключ відновлення вже у вашому менеджері паролів, якщо ви не відмовилися його зберегти.";
+"recoveryKey.copied.footer" = "Скопійований ключ відновлення буде видалено з буфера обміну через 5 хвилин.";
+"recoveryKey.saveFailed.alert.title" = "Ключ відновлення не збережено";
+"recoveryKey.saveFailed.alert.message" = "Не вдалося зберегти ключ відновлення в менеджері паролів. Натомість скопіюйте або роздрукуйте його.";
+"recoveryKey.saveReminder.alert.title" = "Ключ відновлення збережено?";
+"recoveryKey.saveReminder.alert.message" = "Ви не зберегли, не скопіювали й не роздрукували ключ відновлення. Якщо ви забудете пароль, без нього ви не зможете повернути доступ до сховища.";
+"recoveryKey.saveReminder.alert.continue" = "Продовжити";
+"recoveryKey.error.keyNotVerified" = "Cryptomator не зміг перевірити, чи належить ключ відновлення цьому сховищу. Можливо, його файли пошкоджені або належать іншому сховищу.";
+"recoveryKey.error.unknownWord" = "«%@» не є словом із ключа відновлення. Перевірте правильність написання.";
+"recoveryKey.error.invalid" = "Цей ключ відновлення недійсний. Переконайтеся, що всі 44 слова вказано в правильному порядку.";
+"recoveryKey.error.wrongVault" = "Цей ключ відновлення не відповідає цьому сховищу.";
+"recoveryKey.printout.heading" = "Ключ відновлення Cryptomator\n«%@»";
+
 "relinkVault.detectedVault.relink" = "Прив’язати цю папку";
 "relinkVault.detectedVault.text" = "Cryptomator виявив сховище «%@».\nБажаєте прив’язати сховище до цієї папки?";
 "relinkVault.error.differentVault" = "Вибрана папка містить інше сховище. Якщо ви хочете використовувати сховище в цій папці, видаліть це сховище зі списку та додайте його знову.";
 "relinkVault.progress" = "Прив’язування…";
+
+"resetPassword.header.recoveryKey.title" = "Введіть ключ відновлення.";
 
 "settings.title" = "Налаштування";
 "settings.aboutCryptomator" = "Про Cryptomator";
@@ -328,6 +359,8 @@
 "s3Authentication.error.invalidAccountID" = "Недійсний ідентифікатор облікового запису.";
 "s3Authentication.error.invalidRegion" = "Недійсний регіон.";
 "s3Authentication.error.invalidEndpointName" = "Недійсна назва кінцевої точки.";
+"s3Authentication.error.serverUnreachable" = "Не вдалося під’єднатися до сервера. Перевірте адресу сервера та інтернет-з’єднання.";
+"s3Authentication.error.bucketNotFound" = "Не вдалося знайти кошик «%@». Перевірте назву кошика та адресу сервера.";
 "s3Authentication.hint.akamai" = "Назву кінцевої точки (endpoint) можна знайти в параметрах вашого сховища (bucket) — це частина адреси перед «.linodeobjects.com».";
 "s3Authentication.hint.backblazeB2" = "Створіть ключ застосунку (Application Key) і використовуйте його keyID як ключ доступу (Access Key), а applicationKey — як секретний ключ (Secret Key). Головний ключ застосунку (Master Application Key) не підтримується.";
 "s3Authentication.hint.cloudflareR2" = "Створіть API-токен R2, щоб отримати ключ доступу (Access Key) і секретний ключ (Secret Key). Для сховищ (buckets), прив’язаних до певної юрисдикції, натомість потрібне підключення S3.";
@@ -380,8 +413,10 @@
 "vaultDetail.button.relinkVault" = "Знайти папку сховища";
 "vaultDetail.button.removeVault" = "Вилучити зі списку сховищ";
 "vaultDetail.button.renameVault" = "Перейменувати";
+"vaultDetail.button.resetPassword" = "Скинути пароль";
 "vaultDetail.button.shareVault" = "Поділитися сховищем";
 "vaultDetail.button.signInAgain" = "Увійти знову";
+"vaultDetail.button.showRecoveryKey" = "Показати ключ відновлення";
 "vaultDetail.shareVault.footer" = "Співпрацюйте безпечно зі своєю командою, використовуючи Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Виберіть надійний пароль для свого сховища, який знатимете лише ви, і зберігайте його в безпечному місці.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Якщо ви ввімкнете «%@», пароль вашого сховища буде збережено у зв’язці ключів iOS.";
@@ -401,6 +436,7 @@
 "vaultDetail.moveVault.alert.sourceRemaining" = "Сховище переміщено, але деякі його файли не вдалося видалити з «%@». Ви можете видалити цю папку зі свого хмарного сховища.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator виявив наявне сховище в цьому розташуванні.\nЩоб перемістити своє сховище, будь ласка, поверніться та оберіть іншу папку.";
 "vaultDetail.moveVault.progress" = "Переміщення…";
+"vaultDetail.recoveryKey.footer" = "Якщо ви забудете пароль, ключ відновлення — єдиний спосіб повернути доступ до сховища.";
 "vaultDetail.relinkVault.folderAccessLost.footer" = "Cryptomator втратив доступ до папки сховища, наприклад, після налаштування нового iPhone. Знайдіть папку сховища, щоб знову отримати доступ до нього.";
 "vaultDetail.relinkVault.folderNotFound.footer" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Знайдіть папку сховища, щоб знову отримати доступ до нього.";
 "vaultDetail.relinkVault.hubVaultFolderNotFound.footer" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Щоб знову отримати доступ до цього сховища Hub, видаліть його зі списку та додайте знову з нового розташування.";
@@ -423,6 +459,7 @@
 
 "vaultManager.error.vaultFolderNotFound" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
 "vaultManager.error.hubVaultFolderNotFound" = "Не вдалося знайти папку сховища. Можливо, її було переміщено або перейменовано. Відкрийте Cryptomator, видаліть сховище зі списку та додайте його знову з нового розташування.";
+"vaultManager.error.filesMismatch" = "Не вдалося змінити пароль, оскільки файли сховища не належать до одного набору. Можливо, вони пошкоджені або належать іншому сховищу.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Конфігурація сховища не підтримується. Переконайтеся, що ви використовуєте останню версію Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Версія сховища %ld не підтримується. Це сховище було створено за допомогою старішої або новішої версії Cryptomator.";
@@ -434,6 +471,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Ця адреса не є папкою WebDAV. Перевірте адресу або виберіть свого постачальника зі списку сервісів WebDAV у переліку хмарних сервісів.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Якщо увімкнено двофакторну автентифікацію, створіть пароль додатку й використовуйте його замість пароля облікового запису.";
 "webDAVAuthentication.hint.disroot" = "Використовуйте своє ім’я користувача Disroot або адресу електронної пошти, якщо у вас власний домен. Якщо увімкнено двофакторну автентифікацію, створіть пароль додатку й використовуйте його замість пароля облікового запису.";
+"webDAVAuthentication.hint.fastmail" = "Вкажіть електронну адресу, з якою ви реєструвалися. Створіть у своєму обліковому записі Fastmail пароль додатку з доступом до Files (WebDAV) і використовуйте його замість пароля облікового запису.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Якщо увімкнено двофакторну автентифікацію, додайте до пароля двокрапку та поточний одноразовий код, наприклад «password:123456». Код дійсний протягом 30 хвилин.";
 "webDAVAuthentication.hint.hiDriveStrato" = "Якщо увімкнено двофакторну автентифікацію, додайте до пароля двокрапку та поточний одноразовий код, наприклад «password:123456». Термін дії коду спливає після 60 хвилин бездіяльності.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive більше не надає доступ до WebDAV новим користувачам. Якщо ваш обліковий запис усе ще має доступ до WebDAV, використовуйте ключ доступу WebDAV зі свого облікового запису Icedrive як пароль.";

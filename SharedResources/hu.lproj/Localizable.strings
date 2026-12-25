@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Adjon meg egy új jelszót.";
 "addVault.createNewVault.password.confirmPassword.header" = "Erősítse meg az új jelszót.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Jelszó megerősítése?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "FONTOS: Ha elfelejti a jelszavát, nincs mód az adatok helyreállítására.";
 "addVault.createNewVault.password.error.emptyPassword" = "A jelszó nem lehet üres.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "A jelszavak nem egyeznek.";
 "addVault.createNewVault.password.error.tooShortPassword" = "A jelszónak legalább 8 karaktert kell tartalmaznia.";
@@ -163,7 +162,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Válassza ki a titkosított tároló mappáját";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "A kiválasztott mappa nem titkosított tároló. Kérjük, próbálja meg újra egy másik mappával.";
 "localFileSystemAuthentication.info.footer" = "A szürkén megjelenő fájlszolgáltatók nem támogatják a \"mappák kiválasztását\". Ez nem a Cryptomator korlátozása.";
-
 "maintenanceModeError.runningCloudTask" = "A művelet nem hajtható végre, mert először be kell fejeződniük az adott tárolóhoz tartozó egyéb háttérműveleteknek. Kérjük, próbálja meg később újra.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Az erőforrásokhoz való hozzáféréshez szükséges engedélyeket nem sikerült megszerezni. Kérjük, próbálkozzon egy másik fiókkal.";
@@ -214,6 +212,13 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Élethosszig tartó licenc aktiválva";
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "Ha nem szeretne a jövőben előfizetési díjakat fizetni, kérjük, mondja le éves előfizetését.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Előfizetés kezelése";
+
+"recoveryKey.title" = "Helyreállítási kulcs";
+"recoveryKey.footer.notResettable" = "Tartsa egy nagyon biztonságos helyen, pl. jelszókezelőben vagy papíron kinyomtatva.";
+"recoveryKey.button.show" = "Megmutatás";
+"recoveryKey.button.copy" = "Másolás";
+"recoveryKey.button.print" = "Nyomtatás";
+"recoveryKey.saveReminder.alert.continue" = "Tovább";
 
 "settings.title" = "Beállítások";
 "settings.aboutCryptomator" = "A Cryptomator névjegye";
@@ -328,7 +333,9 @@
 "vaultDetail.button.moveVault" = "Áthelyezés";
 "vaultDetail.button.removeVault" = "Eltávolítás a titkosított tárolók listájáról";
 "vaultDetail.button.renameVault" = "Átnevezés";
+"vaultDetail.button.resetPassword" = "Jelszó visszaállítása";
 "vaultDetail.button.shareVault" = "Titkosított tároló megosztása";
+"vaultDetail.button.showRecoveryKey" = "Visszaállítási kulcs mutatása";
 "vaultDetail.shareVault.footer" = "Működjön együtt biztonságosan a csapatával a Cryptomator Hub segítségével.";
 "vaultDetail.changePassword.footer" = "Válasszon egy erős jelszót a tárolójához, amelyet csak Ön ismer, és őrizze meg biztonságos helyen.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ha engedélyezi a következőt: %@, a titkosított tároló jelszava az iOS kulcstartóban lesz tárolva.";
