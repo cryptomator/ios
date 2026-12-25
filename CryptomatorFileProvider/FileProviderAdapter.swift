@@ -159,7 +159,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 Performs an enumeration on the item.
 
-	 On a folder, this contains all items within that folder. If the `CloudProvider` supports it, only page enumeration is performed and a `pageToken` is returned.
+	 On a folder, this contains the items within that folder. If the `CloudProvider` lists it in pages, or its cached list is longer than a page, only one page is returned, with a `nextPageToken` for the next one.
 
 	 If an enumeration is performed on a file, only its metadata is refreshed.
 
@@ -709,7 +709,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			placeholders = try itemMetadataManager.getUnfinishedPlaceholdersWithoutUploadTask()
 			if let itemID = itemID, !placeholders.isEmpty {
-				let subtreeIDs = try Set(getItemAndDescendants(ofItemWithID: itemID).compactMap(\.id))
+				let subtreeIDs = try Set(getIDsOfItemAndDescendants(ofItemWithID: itemID))
 				placeholders = placeholders.filter { subtreeIDs.contains($0.id!) }
 			}
 		} catch {
@@ -1160,7 +1160,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
 		let itemID = itemMetadata.id!
 		let cloudPath = try itemMetadataManager.getCloudPath(for: itemID)
-		let descendantIDs = try itemMetadata.type == .folder ? itemMetadataManager.getAllCachedMetadata(inside: itemMetadata).map { $0.id! } : []
+		let descendantIDs = try itemMetadata.type == .folder ? itemMetadataManager.getIDsOfDescendants(ofFolderWithID: itemID) : []
 		// Before the record, so that an adapter created meanwhile never finds a record that is not registered. A claim held elsewhere belongs to a deletion or confirmation still running for the item, and Files has to keep the item, which `noSuchItem` would make it drop.
 		guard InFlightDeletions.shared.claim(itemID: itemID, in: domainIdentifier) else {
 			throw FileProviderAdapterError.deletionInProgress
@@ -1230,11 +1230,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	private nonisolated func rescheduleInterruptedUploads(inside itemID: Int64) {
 		do {
-			let subtree = try getItemAndDescendants(ofItemWithID: itemID)
-			guard !subtree.isEmpty else {
+			let subtreeIDs = try Set(getIDsOfItemAndDescendants(ofItemWithID: itemID))
+			guard !subtreeIDs.isEmpty else {
 				return
 			}
-			let subtreeIDs = Set(subtree.compactMap(\.id))
 			// Matched in memory rather than looked up per item, because a subtree can hold more items than SQLite binds parameters in one statement.
 			let taskRecords = try (uploadTaskManager.getActiveUploadTaskRecords() + uploadTaskManager.getRetryableUploadTaskRecords()).filter { subtreeIDs.contains($0.correspondingItem) }
 			// An item that another pending deletion still hides is left to that deletion's restore.
@@ -1246,12 +1245,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	private nonisolated func getItemAndDescendants(ofItemWithID itemID: Int64) throws -> [ItemMetadata] {
+	private nonisolated func getIDsOfItemAndDescendants(ofItemWithID itemID: Int64) throws -> [Int64] {
 		guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: itemID) else {
 			return []
 		}
-		let descendants = try itemMetadata.type == .folder ? itemMetadataManager.getAllCachedMetadata(inside: itemMetadata) : []
-		return [itemMetadata] + descendants
+		let descendantIDs = try itemMetadata.type == .folder ? itemMetadataManager.getIDsOfDescendants(ofFolderWithID: itemID) : []
+		return [itemID] + descendantIDs
 	}
 
 	// MARK: Move Leftover Lock
@@ -1673,7 +1672,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		var pageToken: String?
 		repeat {
 			let itemList = try await enumerateItems(for: identifier, withPageToken: pageToken)
-			pageToken = itemList.nextPageToken.flatMap { String(data: $0.rawValue, encoding: .utf8) }
+			pageToken = itemList.nextPageToken
 		} while pageToken != nil
 	}
 

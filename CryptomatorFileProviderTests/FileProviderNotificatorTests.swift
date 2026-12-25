@@ -77,7 +77,6 @@ class FileProviderNotificatorTests: XCTestCase {
 
 	func testInvalidatedWorkingSet() {
 		let initialSyncAnchor = notificator.currentAnchor
-		XCTAssertFalse(initialSyncAnchor.invalidated)
 		notificator.updateWorkingSetItems(updatedItems)
 		notificator.removeItemsFromWorkingSet(with: deleteItemIdentifiers)
 		notificator.invalidatedWorkingSet()
@@ -86,7 +85,6 @@ class FileProviderNotificatorTests: XCTestCase {
 		XCTAssertFalse(enumerationSignalingMock.signalEnumeratorForCompletionHandlerCalled)
 		let updatedSyncAnchor = notificator.currentAnchor
 		XCTAssert(initialSyncAnchor.date < updatedSyncAnchor.date)
-		XCTAssert(updatedSyncAnchor.invalidated)
 	}
 
 	func testRefreshWorkingSet() throws {
@@ -183,13 +181,13 @@ class FileProviderNotificatorTests: XCTestCase {
 	}
 
 	func testUnreadableForeignAndFutureAnchorsExpire() throws {
-		let legacyAnchor = try JSONEncoder().encode(SyncAnchor(invalidated: false, date: Date()))
+		let legacyAnchor = try JSONEncoder().encode(SyncAnchor(date: Date()))
 		let foreignAnchor = FileProviderNotificator(manager: enumerationSignalingMock).currentContainerSyncAnchor
 		let currentAnchor = try JSONDecoder().decode(ContainerSyncAnchor.self, from: notificator.currentContainerSyncAnchor)
-		let futureAnchor = try JSONEncoder().encode(ContainerSyncAnchor(epoch: currentAnchor.epoch, generation: currentAnchor.generation + 1))
+		let futureAnchor = try JSONEncoder().encode(ContainerSyncAnchor(epoch: currentAnchor.epoch, generation: currentAnchor.generation + 1, nextPage: nil, isAnswer: false))
 
 		for anchor in [legacyAnchor, Data("garbage".utf8), foreignAnchor, futureAnchor] {
-			assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, limit: nil))
+			assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, listingAnchor: nil, limit: nil))
 		}
 	}
 
@@ -198,7 +196,7 @@ class FileProviderNotificatorTests: XCTestCase {
 		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
 
 		notificator.expireContainerChanges()
-		assertExpired(notificator.containerChanges(for: .rootContainer, since: earlierAnchor, limit: nil))
+		assertExpired(notificator.containerChanges(for: .rootContainer, since: earlierAnchor, listingAnchor: nil, limit: nil))
 		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: notificator.currentContainerSyncAnchor)).items.isEmpty)
 	}
 
@@ -207,9 +205,9 @@ class FileProviderNotificatorTests: XCTestCase {
 		for id in Int64(2) ... 1002 {
 			notificator.signalUpdate(for: makeItem(id: id, type: .file, parentID: rootID))
 		}
-		let floorAnchor = try JSONEncoder().encode(ContainerSyncAnchor(epoch: initialAnchor.epoch, generation: initialAnchor.generation + 1))
+		let floorAnchor = try JSONEncoder().encode(ContainerSyncAnchor(epoch: initialAnchor.epoch, generation: initialAnchor.generation + 1, nextPage: nil, isAnswer: false))
 
-		try assertExpired(notificator.containerChanges(for: .rootContainer, since: JSONEncoder().encode(initialAnchor), limit: nil))
+		try assertExpired(notificator.containerChanges(for: .rootContainer, since: JSONEncoder().encode(initialAnchor), listingAnchor: nil, limit: nil))
 		XCTAssertEqual(1000, try XCTUnwrap(changes(of: .rootContainer, since: floorAnchor)).items.count)
 		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: notificator.currentContainerSyncAnchor)).items.isEmpty)
 	}
@@ -220,7 +218,7 @@ class FileProviderNotificatorTests: XCTestCase {
 			notificator.signalUpdate(for: makeItem(id: id, type: .file, parentID: rootID))
 		}
 
-		assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, limit: 2))
+		assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, listingAnchor: nil, limit: 2))
 		XCTAssertEqual(3, try XCTUnwrap(changes(of: .rootContainer, since: anchor, limit: 3)).items.count)
 	}
 
@@ -228,7 +226,7 @@ class FileProviderNotificatorTests: XCTestCase {
 		let anchor = notificator.currentContainerSyncAnchor
 		notificator.requestRelist(of: [identifier(2)])
 
-		assertExpired(notificator.containerChanges(for: identifier(2), since: anchor, limit: nil))
+		assertExpired(notificator.containerChanges(for: identifier(2), since: anchor, listingAnchor: nil, limit: nil))
 		XCTAssertNotNil(changes(of: identifier(3), since: anchor))
 		XCTAssertNotNil(changes(of: identifier(2), since: notificator.currentContainerSyncAnchor))
 	}
@@ -245,6 +243,103 @@ class FileProviderNotificatorTests: XCTestCase {
 
 		notificator.signalUpdate(for: file)
 		XCTAssertEqual([identifier(3)], try XCTUnwrap(changes(of: identifier(2), since: anchor)).items.map(\.itemIdentifier))
+	}
+
+	// MARK: Rest of a Listing
+
+	func testAnchorWithANextPageReturnsItsTokenUntilTheTokenIsDropped() throws {
+		let start = notificator.currentContainerSyncAnchor
+		let restAnchor = try XCTUnwrap(notificator.anchor(start, continuingAt: notificator.keepPageToken("Page 20")))
+
+		for _ in 1 ... 2 {
+			let rest = try XCTUnwrap(rest(of: .rootContainer, since: restAnchor))
+			XCTAssertEqual("Page 20", rest.pageToken)
+			XCTAssertEqual(restAnchor, rest.anchor)
+		}
+		for number in 1 ... 511 {
+			_ = notificator.keepPageToken("\(number)")
+		}
+		XCTAssertNotNil(rest(of: .rootContainer, since: restAnchor))
+		_ = notificator.keepPageToken("512")
+		assertExpired(notificator.containerChanges(for: .rootContainer, since: restAnchor, listingAnchor: nil, limit: nil))
+	}
+
+	func testPageTokensEndWithTheEpochAndTheirNumbersAreNotReused() {
+		let number = notificator.keepPageToken("Page")
+		XCTAssertEqual("Page", notificator.pageToken(for: number))
+
+		notificator.expireContainerChanges()
+
+		XCTAssertNil(notificator.pageToken(for: number))
+		XCTAssertNotEqual(number, notificator.keepPageToken("Page"))
+	}
+
+	func testAnchorOfAnotherEpochHasNoContinuation() {
+		let start = notificator.currentContainerSyncAnchor
+		XCTAssertNotNil(notificator.anchor(start, continuingAt: nil))
+		XCTAssert(notificator.isCurrent(start))
+		XCTAssertNil(notificator.anchor(Data("garbage".utf8), continuingAt: nil))
+		XCTAssertFalse(notificator.isCurrent(Data("garbage".utf8)))
+
+		notificator.expireContainerChanges()
+
+		XCTAssertNil(notificator.anchor(start, continuingAt: nil))
+		XCTAssertFalse(notificator.isCurrent(start))
+	}
+
+	func testListingAnchorReplacesOnlyAnAnchorThatIsNoAnswer() throws {
+		let foreignAnchor = FileProviderNotificator(manager: enumerationSignalingMock).currentContainerSyncAnchor
+		let listingAnchor = try XCTUnwrap(notificator.anchor(notificator.currentContainerSyncAnchor, continuingAt: nil))
+		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
+		let laterAnchor = notificator.currentContainerSyncAnchor
+
+		let changesSinceForeignAnchor = try XCTUnwrap(changes(of: .rootContainer, since: foreignAnchor, listingAnchor: listingAnchor))
+		XCTAssertEqual([identifier(2)], changesSinceForeignAnchor.items.map(\.itemIdentifier))
+		XCTAssertEqual([identifier(2)], try XCTUnwrap(changes(of: .rootContainer, since: laterAnchor, listingAnchor: listingAnchor)).items.map(\.itemIdentifier))
+		XCTAssert(try XCTUnwrap(changes(of: .rootContainer, since: changesSinceForeignAnchor.anchor, listingAnchor: listingAnchor)).items.isEmpty)
+	}
+
+	func testReaderWithoutAListingExpiresOnlyForAFolderWhoseListingMayBeIncomplete() throws {
+		let anchor = notificator.currentContainerSyncAnchor
+		let answer = try XCTUnwrap(changes(of: .rootContainer, since: anchor)).anchor
+		notificator.listingMayBeIncomplete(of: .rootContainer)
+
+		assertExpired(notificator.containerChanges(for: .rootContainer, since: anchor, listingAnchor: nil, limit: nil))
+		XCTAssertNotNil(changes(of: .rootContainer, since: anchor, listingAnchor: answer))
+		XCTAssertNotNil(changes(of: .rootContainer, since: answer))
+		XCTAssertNotNil(changes(of: identifier(2), since: anchor))
+
+		notificator.expireContainerChanges()
+		XCTAssertNotNil(changes(of: .rootContainer, since: notificator.currentContainerSyncAnchor))
+	}
+
+	func testChangesLoggedDuringTheRestFollowAfterIt() throws {
+		let start = notificator.currentContainerSyncAnchor
+		notificator.signalUpdate(for: makeItem(id: 2, type: .file, parentID: rootID))
+		let restAnchor = try XCTUnwrap(notificator.anchor(start, continuingAt: notificator.keepPageToken("Last")))
+		let anchorAfterRest = try XCTUnwrap(notificator.anchor(XCTUnwrap(rest(of: .rootContainer, since: restAnchor)).anchor, continuingAt: nil))
+		notificator.signalUpdate(for: makeItem(id: 3, type: .file, parentID: rootID))
+
+		XCTAssertEqual([identifier(2), identifier(3)], try XCTUnwrap(changes(of: .rootContainer, since: anchorAfterRest)).items.map(\.itemIdentifier).sorted())
+	}
+
+	func testRelistRequestDuringTheRestExpiresOnlyThatFolder() throws {
+		let restAnchor = try XCTUnwrap(notificator.anchor(notificator.currentContainerSyncAnchor, continuingAt: notificator.keepPageToken("Page")))
+		notificator.requestRelist(of: [identifier(2)])
+
+		XCTAssertNotNil(rest(of: .rootContainer, since: restAnchor))
+		assertExpired(notificator.containerChanges(for: identifier(2), since: restAnchor, listingAnchor: nil, limit: nil))
+	}
+
+	func testAnchorAndPageDataStayBelowTheSystemLimitWithALongPageToken() throws {
+		for id in Int64(2) ... 1002 {
+			notificator.signalUpdate(for: makeItem(id: id, type: .file, parentID: rootID))
+		}
+		let start = notificator.currentContainerSyncAnchor
+		let number = notificator.keepPageToken(String(repeating: "t", count: 2000))
+
+		XCTAssertLessThan(try XCTUnwrap(notificator.anchor(start, continuingAt: number)).count, 500)
+		XCTAssertLessThan(ListingPageData(start: start, deliveredItemCount: 9500, nextPage: number).page.rawValue.count, 500)
 	}
 
 	func testRelistRequestWakesEachNamedContainerOnce() {
@@ -321,8 +416,15 @@ class FileProviderNotificatorTests: XCTestCase {
 		return FileProviderItem(metadata: ItemMetadata(id: id, name: "\(id)", type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false), domainIdentifier: .test)
 	}
 
-	private func changes(of containerIdentifier: NSFileProviderItemIdentifier, since anchor: Data, limit: Int? = nil) -> (items: [FileProviderItem], anchor: Data)? {
-		guard case let .changes(items, currentAnchor) = notificator.containerChanges(for: containerIdentifier, since: anchor, limit: limit) else {
+	private func rest(of containerIdentifier: NSFileProviderItemIdentifier, since anchor: Data) -> (pageToken: String, anchor: Data)? {
+		guard case let .rest(pageToken, anchor) = notificator.containerChanges(for: containerIdentifier, since: anchor, listingAnchor: nil, limit: nil) else {
+			return nil
+		}
+		return (pageToken: pageToken, anchor: anchor)
+	}
+
+	private func changes(of containerIdentifier: NSFileProviderItemIdentifier, since anchor: Data, listingAnchor: Data? = nil, limit: Int? = nil) -> (items: [FileProviderItem], anchor: Data)? {
+		guard case let .changes(items, currentAnchor) = notificator.containerChanges(for: containerIdentifier, since: anchor, listingAnchor: listingAnchor, limit: limit) else {
 			return nil
 		}
 		return (items: items.compactMap { $0 as? FileProviderItem }, anchor: currentAnchor)

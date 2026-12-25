@@ -37,8 +37,10 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let signInStatusManager: CloudAccountSignInStatusManager
+	private let folderScans: FolderScans
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 	private let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
+	private static let batchSize = 500
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
@@ -50,6 +52,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     itemEnumerationTaskManager: ItemEnumerationTaskManager,
 	     deleteItemHelper: DeleteItemHelper,
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
+	     folderScans: FolderScans = .shared,
 	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
 	     onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
@@ -62,6 +65,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.deleteItemHelper = deleteItemHelper
 		self.signInStatusManager = signInStatusManager
+		self.folderScans = folderScans
 		self.onItemsRemoved = onItemsRemoved
 		self.onListingDeferred = onListingDeferred
 	}
@@ -80,6 +84,11 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		let itemMetadata = enumerationTask.itemMetadata
 		let cloudPath = enumerationTask.cloudPath
 		try refuseHiddenItem(itemMetadata)
+		let pageToken = try enumerationTask.taskRecord.pageToken.map(ListingPageToken.init)
+		// Before the placeholder check, because the folder's creation can finish between two pages of its cached list.
+		if case let .cached(afterID) = pageToken {
+			return try buildCachedItemList(folderMetadata: itemMetadata, afterID: afterID)
+		}
 		// The cloud knows nothing about an item whose creation failed or never ran, so its local rows are all there is. The root
 		// is excluded, because its row carries the placeholder flag from the initial migration.
 		if itemMetadata.isPlaceholderItem, itemMetadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
@@ -87,8 +96,12 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		switch itemMetadata.type {
 		case .folder:
-			let taskRecord = enumerationTask.taskRecord
-			return try await fetchItemList(folderMetadata: itemMetadata, folderCloudPath: cloudPath, pageToken: taskRecord.pageToken)
+			guard case let .cloud(scanID, token) = pageToken else {
+				return try await fetchFirstPage(folderMetadata: itemMetadata, folderCloudPath: cloudPath)
+			}
+			let itemList = try await provider.fetchItemList(forFolderAt: cloudPath, withPageToken: token)
+			try refuseHiddenItem(itemMetadata)
+			return try cacheAndBuildItemList(from: itemList, folderMetadata: itemMetadata, scanID: scanID)
 		case .file:
 			return try await fetchItemMetadata(fileMetadata: itemMetadata, fileCloudPath: cloudPath)
 		default:
@@ -97,43 +110,53 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 	}
 
-	func fetchItemList(folderMetadata: ItemMetadata, folderCloudPath: CloudPath, pageToken: String?) async throws -> FileProviderItemList {
+	private func fetchFirstPage(folderMetadata: ItemMetadata, folderCloudPath: CloudPath) async throws -> FileProviderItemList {
+		let folderID = folderMetadata.id!
+		let scanID = UUID().uuidString
+		let previousOwner = folderScans.owner(ofFolderWithID: folderID, in: domainIdentifier)
 		do {
-			let itemList = try await provider.fetchItemList(forFolderAt: folderCloudPath, withPageToken: pageToken)
+			let itemList = try await provider.fetchItemList(forFolderAt: folderCloudPath, withPageToken: nil)
 			try refuseHiddenItem(folderMetadata)
-			if pageToken == nil {
-				// Only a first page proves that the cloud accepted the credential, because a continuation page can come from a cache.
-				signInStatusManager.clearSignInRequired(forVaultUID: domainIdentifier.rawValue)
-				try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: folderMetadata.id!)
+			// Only a first page proves that the cloud accepted the credential, because a continuation page can come from a cache.
+			signInStatusManager.clearSignInRequired(forVaultUID: domainIdentifier.rawValue)
+			// Another scan that flagged the rows during the fetch can have seen newer items than this page holds.
+			if folderScans.takeOwnership(ofFolderWithID: folderID, in: domainIdentifier, for: scanID, from: previousOwner) {
+				try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: folderID)
 			}
-
-			var metadataList = [ItemMetadata]()
-			for cloudItem in itemList.items {
-				let fileProviderItemMetadata = ItemMetadata(item: cloudItem, withParentID: folderMetadata.id!)
-				metadataList.append(fileProviderItemMetadata)
-			}
-			metadataList = try filterOutWaitingReparentTasks(parentID: folderMetadata.id!, for: metadataList)
-			metadataList = try filterOutWaitingDeletionTasks(parentID: folderMetadata.id!, for: metadataList)
-			let deferringPlaceholderIDs = try itemMetadataManager.cacheMetadata(metadataList)
-			// An item left uncached has no id to show it by. The placeholder whose creation it waits for is appended below and stands in for it.
-			metadataList.removeAll { $0.id == nil }
-			if !deferringPlaceholderIDs.isEmpty {
-				onListingDeferred?(deferringPlaceholderIDs)
-			}
-			let reparentMetadata = try getReparentMetadata(for: folderMetadata.id!)
-			let placeholderMetadata = try itemMetadataManager.getPlaceholderMetadata(withParentID: folderMetadata.id!)
-			try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: reparentMetadata + placeholderMetadata))
-			let nextPage = itemList.nextPageToken.map { NSFileProviderPage(Data($0.utf8)) }
-			if nextPage == nil {
-				let keptMetadata = try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderMetadata.id!)
-				try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: keptMetadata))
-				try itemMetadataManager.setLastEnumeratedAt(Date(), forItemWithID: folderMetadata.id!)
-			}
-			let items = try FileProviderItem.items(from: metadataList, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
-			return FileProviderItemList(items: items, nextPageToken: nextPage)
-		} catch let error where error.isNoInternetConnectionError && pageToken == nil {
+			return try cacheAndBuildItemList(from: itemList, folderMetadata: folderMetadata, scanID: scanID)
+		} catch let error where error.isNoInternetConnectionError {
 			return try buildOfflineItemList(folderMetadata: folderMetadata, folderCloudPath: folderCloudPath, originalError: error)
 		}
+	}
+
+	private func cacheAndBuildItemList(from itemList: CloudItemList, folderMetadata: ItemMetadata, scanID: String) throws -> FileProviderItemList {
+		let folderID = folderMetadata.id!
+		var metadataList = itemList.items.map { ItemMetadata(item: $0, withParentID: folderID) }
+		metadataList = try filterOutWaitingReparentTasks(parentID: folderID, for: metadataList)
+		metadataList = try filterOutWaitingDeletionTasks(parentID: folderID, for: metadataList)
+		let deferringPlaceholderIDs = try itemMetadataManager.cacheMetadata(metadataList)
+		// An item left uncached has no id to show it by. The placeholder whose creation it waits for is appended below and stands in for it.
+		metadataList.removeAll { $0.id == nil }
+		if !deferringPlaceholderIDs.isEmpty {
+			onListingDeferred?(deferringPlaceholderIDs)
+		}
+		let reparentMetadata = try getReparentMetadata(for: folderID)
+		let placeholderMetadata = try itemMetadataManager.getPlaceholderMetadata(withParentID: folderID)
+		try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: reparentMetadata + placeholderMetadata))
+		let nextPageToken = itemList.nextPageToken.map { ListingPageToken.cloud(scanID: scanID, token: $0) }
+		if nextPageToken == nil {
+			if folderScans.owner(ofFolderWithID: folderID, in: domainIdentifier) == scanID {
+				try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderID)
+			}
+			try metadataList.append(contentsOf: getFilesWithUnsentEdit(inFolder: folderID, excluding: Set(metadataList.compactMap(\.id))))
+			try itemMetadataManager.setLastEnumeratedAt(Date(), forItemWithID: folderID)
+		}
+		return try buildItemList(from: metadataList, nextPageToken: nextPageToken)
+	}
+
+	private func buildItemList(from metadataList: [ItemMetadata], nextPageToken: ListingPageToken?) throws -> FileProviderItemList {
+		let items = try FileProviderItem.items(from: metadataList, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
+		return FileProviderItemList(items: items, nextPageToken: nextPageToken?.stringValue)
 	}
 
 	private func buildOfflineItemList(folderMetadata: ItemMetadata, folderCloudPath: CloudPath, originalError: Error) throws -> FileProviderItemList {
@@ -156,14 +179,15 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		if itemMetadata.type == .folder {
 			return try buildCachedItemList(folderMetadata: itemMetadata)
 		}
-		let items = try FileProviderItem.items(from: [itemMetadata], domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
-		return FileProviderItemList(items: items, nextPageToken: nil)
+		return try buildItemList(from: [itemMetadata], nextPageToken: nil)
 	}
 
-	private func buildCachedItemList(folderMetadata: ItemMetadata) throws -> FileProviderItemList {
-		let cachedMetadata = try filterOutItemsWithDeletionRecord(from: itemMetadataManager.getCachedMetadata(withParentID: folderMetadata.id!))
-		let items = try FileProviderItem.items(from: cachedMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
-		return FileProviderItemList(items: items, nextPageToken: nil)
+	private func buildCachedItemList(folderMetadata: ItemMetadata, afterID: Int64? = nil) throws -> FileProviderItemList {
+		// The extra row tells whether another page follows.
+		let cachedMetadata = try itemMetadataManager.getVisibleCachedMetadata(withParentID: folderMetadata.id!, afterID: afterID, limit: Self.batchSize + 1)
+		let pageMetadata = Array(cachedMetadata.prefix(Self.batchSize))
+		let hasNextPage = cachedMetadata.count > pageMetadata.count
+		return try buildItemList(from: pageMetadata, nextPageToken: hasNextPage ? .cached(afterID: pageMetadata.last!.id!) : nil)
 	}
 
 	func getReparentMetadata(for parentID: Int64) throws -> [ItemMetadata] {
@@ -184,12 +208,12 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	 A placeholder whose creation failed hides nothing, because the cloud item of its name belongs to another item.
 	 */
 	func filterOutWaitingDeletionTasks(parentID: Int64, for itemMetadata: [ItemMetadata]) throws -> [ItemMetadata] {
-		let pendingDeletionItemIDs = try Set(deletionTaskManager.getAllTaskRecords().map { $0.correspondingItem })
+		let pendingDeletionItemIDs = try deletionTaskManager.getAllTaskRecords().map { $0.correspondingItem }
 		guard !pendingDeletionItemIDs.isEmpty else {
 			return itemMetadata
 		}
-		let hiddenNames = try Set(itemMetadataManager.getCachedMetadata(withParentID: parentID)
-			.filter { pendingDeletionItemIDs.contains($0.id!) && !($0.isPlaceholderItem && $0.statusCode == .uploadError) }
+		let hiddenNames = try Set(itemMetadataManager.getCachedMetadata(forIDs: pendingDeletionItemIDs)
+			.filter { $0.parentID == parentID && !($0.isPlaceholderItem && $0.statusCode == .uploadError) }
 			.map { $0.name })
 		return itemMetadata.filter { element in
 			!hiddenNames.contains(element.name)
@@ -231,19 +255,13 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		return FileProviderItemList(items: [item], nextPageToken: nil)
 	}
 
-	/// - Returns: The files that stay because they hold an unsent edit. A folder that stays for a file below it is left out, because the cloud can't list it.
-	@discardableResult
-	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64) throws -> [ItemMetadata] {
-		let outdatedItems = try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID)
-		guard !outdatedItems.isEmpty else {
-			return []
-		}
+	/// Leaves a file in place that holds an unsent edit, and a folder with such a file below it.
+	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64) throws {
 		// Keeps a row whose deletion is pending, or that holds one below it, because removing it would take the deleted item's row along. Without that row, the deletion deletes nothing in the cloud and cannot restore the item if the cloud delete fails.
 		let pendingDeletionItemIDs = try deletionTaskManager.getIDsOfChildrenHoldingAPendingDeletion(inFolder: parentID)
 		// Keeps a row whose move is pending, because the cloud lists it under its new name only once the move ran.
 		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
 		let pendingItemIDs = pendingDeletionItemIDs.union(pendingMoveItemIDs)
-		var keptFiles = [ItemMetadata]()
 		var removedItemIDs = [Int64]()
 		// Reports the removals already committed when a later one ends the loop with an error.
 		defer {
@@ -251,23 +269,77 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 				onItemsRemoved?(removedItemIDs)
 			}
 		}
-		for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
-			do {
-				try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
-				try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)
-				removedItemIDs.append(outdatedItem.id!)
-			} catch CachedFileManagerError.fileHasUnsyncedEdits {
-				// TODO: A folder which contains files with unsynced edits shouldn't be just "ignored". They will never successfully sync and need a recovery strategy.
-				DDLogError("Removing outdated item \(outdatedItem.id!) with type \(outdatedItem.type) failed due to having unsynced edits")
-				if outdatedItem.type == .file {
-					keptFiles.append(outdatedItem)
+		try forEachBatch({ try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID, afterID: $0, limit: $1) }, { outdatedItems in
+			for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
+				do {
+					try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
+					try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)
+					removedItemIDs.append(outdatedItem.id!)
+				} catch CachedFileManagerError.fileHasUnsyncedEdits {
+					// TODO: A folder which contains files with unsynced edits shouldn't be just "ignored". They will never successfully sync and need a recovery strategy.
+					DDLogError("Removing outdated item \(outdatedItem.id!) with type \(outdatedItem.type) failed due to having unsynced edits")
 				}
 			}
+		})
+	}
+
+	/**
+	 Returns the folder's files that a clean-up leaves in place although the cloud may no longer list them, by the condition under which `CachedFileManager.removeCachedFile(for:)` refuses.
+
+	 Doesn't ask whether a file is flagged as maybe outdated, because an older listing that overlaps this one can have cleared the flag. A file that the cloud still lists can therefore be among them.
+	 */
+	private func getFilesWithUnsentEdit(inFolder folderID: Int64, excluding listedItemIDs: Set<Int64>) throws -> [ItemMetadata] {
+		var filesWithUnsentEdit = [ItemMetadata]()
+		try forEachBatch({ try itemMetadataManager.getFilesWithLocalContent(withParentID: folderID, afterID: $0, limit: $1) }, { files in
+			// The cached files come first, because an edit registered in between moves their date on and gets its upload task record in the same write.
+			let cachedFiles = try cachedFileManager.getLocalCachedFileInfo(for: files)
+			let taskRecords = try uploadTaskManager.getTaskRecords(for: files)
+			for (file, (taskRecord, cachedFile)) in zip(files, zip(taskRecords, cachedFiles)) where !listedItemIDs.contains(file.id!) {
+				if let taskRecord = taskRecord {
+					// The row of a failed upload can say uploaded, which would hide Retry.
+					file.statusCode = taskRecord.itemStatus
+					filesWithUnsentEdit.append(file)
+				} else if let cachedFile = cachedFile, (try? cachedFile.mayHoldUnreportedEdit(at: cachedFile.localURL)) != false {
+					filesWithUnsentEdit.append(file)
+				}
+			}
+		})
+		return filesWithUnsentEdit
+	}
+
+	/// Keeps only one batch of rows in memory, because the extension's memory doesn't hold all rows of a big folder.
+	private func forEachBatch(_ fetchBatch: (_ afterID: Int64?, _ limit: Int) throws -> [ItemMetadata], _ body: ([ItemMetadata]) throws -> Void) throws {
+		var batch = try fetchBatch(nil, Self.batchSize)
+		while let lastID = batch.last?.id {
+			try body(batch)
+			batch = try fetchBatch(lastID, Self.batchSize)
 		}
-		// The row of a failed upload can say uploaded, which would hide Retry.
-		for (keptFile, taskRecord) in try zip(keptFiles, uploadTaskManager.getTaskRecords(for: keptFiles)) {
-			keptFile.statusCode = taskRecord?.itemStatus ?? keptFile.statusCode
+	}
+}
+
+/// What a page of a folder's listing hands over to the next one. Its string is opaque to everyone who passes it on.
+enum ListingPageToken: Equatable {
+	/// `scanID` tells the last page whether its listing may remove outdated rows, see `FolderScans`.
+	case cloud(scanID: String, token: String)
+	case cached(afterID: Int64)
+
+	init(_ string: String) throws {
+		let components = string.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+		if components.count == 3, components[0] == "cloud" {
+			self = .cloud(scanID: components[1], token: components[2])
+		} else if components.count == 2, components[0] == "cached", let afterID = Int64(components[1]) {
+			self = .cached(afterID: afterID)
+		} else {
+			throw CloudProviderError.pageTokenInvalid
 		}
-		return keptFiles
+	}
+
+	var stringValue: String {
+		switch self {
+		case let .cloud(scanID, token):
+			return "cloud:\(scanID):\(token)"
+		case let .cached(afterID):
+			return "cached:\(afterID)"
+		}
 	}
 }

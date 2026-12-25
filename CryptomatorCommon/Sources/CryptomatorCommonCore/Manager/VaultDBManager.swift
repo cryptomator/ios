@@ -480,38 +480,25 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
 		let masterkey = try masterkeyFile.unlock(kek: kek)
-		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, masterkeyFile: masterkeyFile)
+		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, legacyVaultVersion: masterkeyFile.version)
 	}
 
 	public func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider {
 		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
-
-		guard let vaultConfigToken = cachedVault.vaultConfigToken else {
-			throw VaultManagerError.vaultFolderNotFound
-		}
-		let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
-		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
-		let provider = try providerManager.getProvider(with: vaultAccount.delegateAccountUID)
 		let masterkey = try Masterkey.createFromRaw(rawKey: rawKey)
-		let decorator = try VaultProviderFactory.createVaultProvider(from: unverifiedVaultConfig,
-		                                                             masterkey: masterkey,
-		                                                             vaultPath: vaultAccount.vaultPath,
-		                                                             with: provider)
-		if masterkeyCacheHelper.shouldCacheMasterkey(forVaultUID: vaultUID) {
-			try masterkeyCacheManager.cacheMasterkey(masterkey, forVaultUID: vaultUID)
-		}
-		return decorator
+		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, legacyVaultVersion: nil)
 	}
 
 	public func createVaultProvider(withUID vaultUID: String, masterkey: Masterkey) throws -> CloudProvider {
 		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
-		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, masterkeyFile: masterkeyFile)
+		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, legacyVaultVersion: masterkeyFile.version)
 	}
 
-	private func createVaultProvider(cachedVault: CachedVault, masterkey: Masterkey, masterkeyFile: MasterkeyFile) throws -> CloudProvider {
+	/// - Parameter legacyVaultVersion: Used only for a vault without a vault configuration. `nil` refuses such a vault.
+	private func createVaultProvider(cachedVault: CachedVault, masterkey: Masterkey, legacyVaultVersion: Int?) throws -> CloudProvider {
 		let vaultUID = cachedVault.vaultUID
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
 		// it's important to use the vaultUID as background URLSession identifier to avoid identifier collisions
@@ -520,8 +507,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		if let vaultConfigToken = cachedVault.vaultConfigToken {
 			let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
 			decorator = try VaultProviderFactory.createVaultProvider(from: unverifiedVaultConfig, masterkey: masterkey, vaultPath: vaultAccount.vaultPath, with: provider)
+		} else if let legacyVaultVersion = legacyVaultVersion {
+			decorator = try VaultProviderFactory.createLegacyVaultProvider(from: masterkey, vaultVersion: legacyVaultVersion, vaultPath: vaultAccount.vaultPath, with: provider)
 		} else {
-			decorator = try VaultProviderFactory.createLegacyVaultProvider(from: masterkey, vaultVersion: masterkeyFile.version, vaultPath: vaultAccount.vaultPath, with: provider)
+			throw VaultManagerError.vaultFolderNotFound
 		}
 		if masterkeyCacheHelper.shouldCacheMasterkey(forVaultUID: vaultUID) {
 			try masterkeyCacheManager.cacheMasterkey(masterkey, forVaultUID: vaultUID)

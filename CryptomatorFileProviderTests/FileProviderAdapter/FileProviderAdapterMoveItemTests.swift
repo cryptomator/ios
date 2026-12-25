@@ -777,14 +777,14 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		// Stands in for a download that finished before the move was admitted and signalled the item at its source afterwards. The source reader has read the item there.
 		let initialAnchor = notificator.currentContainerSyncAnchor
 		notificator.signalUpdate(for: FileProviderItem(metadata: ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false), domainIdentifier: .test))
-		guard case let .changes(_, sourceReaderAnchor) = notificator.containerChanges(for: .rootContainer, since: initialAnchor, limit: nil) else {
+		guard case let .changes(_, sourceReaderAnchor) = notificator.containerChanges(for: .rootContainer, since: initialAnchor, listingAnchor: nil, limit: nil) else {
 			return XCTFail("The source reader's anchor expired")
 		}
 
 		_ = try await adapter.reparentItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID), toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID))
 		await adapter.awaitWorkflows()
 
-		guard case let .changes(items, _) = notificator.containerChanges(for: .rootContainer, since: sourceReaderAnchor, limit: nil) else {
+		guard case let .changes(items, _) = notificator.containerChanges(for: .rootContainer, since: sourceReaderAnchor, listingAnchor: nil, limit: nil) else {
 			return XCTFail("The source reader's anchor expired")
 		}
 		XCTAssertEqual([folderID], items.compactMap { ($0 as? FileProviderItem)?.metadata.parentID })

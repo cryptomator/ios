@@ -32,15 +32,16 @@ protocol ItemMetadataManager: Sendable {
 	func getPlaceholderMetadata(withParentID parentID: Int64) throws -> [ItemMetadata]
 	/// Returns the placeholders that count as being created but have no upload task record, which is why no stuck upload recovery resumes them.
 	func getUnfinishedPlaceholdersWithoutUploadTask() throws -> [ItemMetadata]
-	func getCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata]
+	/// Returns the folder's children ordered by id, without those whose deletion is pending. `afterID` goes on after a row that an earlier call returned.
+	func getVisibleCachedMetadata(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
+	/// Returns the folder's files that have an upload task record or a cached file, ordered by id, without those whose deletion is pending.
+	func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws
-	func getMaybeOutdatedItems(withParentID parentID: Int64) throws -> [ItemMetadata]
+	/// Returns the flagged children ordered by id. Those that a clean-up leaves in place stay flagged, so a caller goes on after the last id rather than reading from the start again.
+	func getMaybeOutdatedItems(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	func removeItemMetadata(with id: Int64) throws
 	func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata]
-	/**
-	 Returns every descendant of the given folder, walking the `parentID` chain downward (deep, not just direct children).
-	 */
-	func getAllCachedMetadata(inside parent: ItemMetadata) throws -> [ItemMetadata]
+	func getIDsOfDescendants(ofFolderWithID id: Int64) throws -> [Int64]
 	/// Returns the items that have a `favoriteRank` or `tagData`, except those that a pending deletion hides.
 	func getAllCachedMetadataInsideWorkingSet() throws -> [ItemMetadata]
 	func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws
@@ -128,11 +129,22 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func getCachedMetadata(withParentID parentId: Int64) throws -> [ItemMetadata] {
+	func getVisibleCachedMetadata(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
 		return try database.read { db in
-			return try ItemMetadata
-				.filter(ItemMetadata.Columns.parentID == parentId && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-				.fetchAll(db)
+			return try Self.visibleChildren(ofFolderWithID: parentID)
+				.fetchPage(db, afterID: afterID, limit: limit)
+		}
+	}
+
+	func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
+		return try database.read { db in
+			return try Self.visibleChildren(ofFolderWithID: parentID)
+				.filter(ItemMetadata.Columns.type == CloudItemType.file)
+				.filter(sql: """
+				(EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)
+				OR EXISTS (SELECT 1 FROM cachedFiles WHERE cachedFiles.correspondingItem = itemMetadata.id))
+				""")
+				.fetchPage(db, afterID: afterID, limit: limit)
 		}
 	}
 
@@ -145,11 +157,11 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func getMaybeOutdatedItems(withParentID parentId: Int64) throws -> [ItemMetadata] {
+	func getMaybeOutdatedItems(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
 		try database.read { db in
 			return try ItemMetadata
-				.filter(ItemMetadata.Columns.parentID == parentId && ItemMetadata.Columns.isMaybeOutdated)
-				.fetchAll(db)
+				.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.isMaybeOutdated)
+				.fetchPage(db, afterID: afterID, limit: limit)
 		}
 	}
 
@@ -165,17 +177,9 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func getAllCachedMetadata(inside parent: ItemMetadata) throws -> [ItemMetadata] {
-		precondition(parent.type == .folder)
-		guard let parentID = parent.id else {
-			throw DBManagerError.nonSavedItemMetadata
-		}
+	func getIDsOfDescendants(ofFolderWithID id: Int64) throws -> [Int64] {
 		return try database.read { db in
-			let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
-			if parentID == rootID {
-				return try ItemMetadata.filter(ItemMetadata.Columns.id != rootID).fetchAll(db)
-			}
-			return try ItemMetadata.fetchAll(db, sql: """
+			return try Int64.fetchAll(db, sql: """
 			WITH RECURSIVE descendants(id, depth) AS (
 				SELECT id, 1 FROM itemMetadata WHERE parentID = ? AND id != parentID
 				UNION ALL
@@ -184,8 +188,8 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 				JOIN descendants d ON m.parentID = d.id
 				WHERE d.depth < \(ItemMetadata.maxSubtreeDepth)
 			)
-			SELECT * FROM itemMetadata WHERE id IN (SELECT id FROM descendants)
-			""", arguments: [parentID])
+			SELECT DISTINCT id FROM descendants
+			""", arguments: [id])
 		}
 	}
 
@@ -263,23 +267,41 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	}
 
 	/**
-	 Returns every child of the folder, ordered by id so that case-only duplicate siblings resolve to a stable row.
+	 Returns the folder's children whose name is one of `names`, exactly or by case alone, ordered by id so that case-only duplicate siblings resolve to a stable row.
 
-	 A row whose deletion is pending is left out, so that neither a path lookup nor the reconciler hands its id to a new item of the same name.
+	 By default, a row whose deletion is pending is left out, so that neither a path lookup nor the reconciler hands its id to a new item of the same name.
 
-	 Callers match names in Swift rather than SQL: `==` on `String` treats canonically equivalent (NFC/NFD) spellings as equal, whereas SQLite compares bytes and its `NOCASE` collation folds ASCII only. Narrowing this to a `WHERE name = ?` would break that equivalence.
+	 Names are matched in Swift rather than SQL: `==` on `String` treats canonically equivalent (NFC/NFD) spellings as equal, whereas SQLite compares bytes and its `NOCASE` collation folds ASCII only. Narrowing this to a `WHERE name = ?` would break that equivalence. Only the matching rows are loaded in full, because the extension's memory doesn't hold all rows of a big folder.
 	 */
-	private func childrenOfFolder(parentID: Int64, database: Database) throws -> [ItemMetadata] {
-		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+	static func childrenOfFolder(parentID: Int64, matching names: [String], includingPendingDeletions: Bool = false, database: Database) throws -> [ItemMetadata] {
+		let exactNames = Set(names)
+		let lowercasedNames = Set(names.map { $0.lowercased() })
+		let children = includingPendingDeletions ? children(ofFolderWithID: parentID) : visibleChildren(ofFolderWithID: parentID)
+		var matchingIDs = [Int64]()
+		let rows = try Row.fetchCursor(database, children.select(ItemMetadata.Columns.id, ItemMetadata.Columns.name))
+		while let row = try rows.next() {
+			let name: String = row[1]
+			if exactNames.contains(name) || lowercasedNames.contains(name.lowercased()) {
+				matchingIDs.append(row[0])
+			}
+		}
 		return try ItemMetadata
-			.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.id != rootID)
-			.filter(sql: "NOT EXISTS (SELECT 1 FROM deletionTasks WHERE deletionTasks.correspondingItem = itemMetadata.id)")
+			.filter(keys: matchingIDs)
 			.order(ItemMetadata.Columns.id)
 			.fetchAll(database)
 	}
 
+	private static func children(ofFolderWithID parentID: Int64) -> QueryInterfaceRequest<ItemMetadata> {
+		return ItemMetadata.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+	}
+
+	private static func visibleChildren(ofFolderWithID parentID: Int64) -> QueryInterfaceRequest<ItemMetadata> {
+		return children(ofFolderWithID: parentID)
+			.filter(sql: "NOT EXISTS (SELECT 1 FROM deletionTasks WHERE deletionTasks.correspondingItem = itemMetadata.id)")
+	}
+
 	private func childOfFolder(parentID: Int64, name: String, database: Database) throws -> ItemMetadata? {
-		let allChildren = try childrenOfFolder(parentID: parentID, database: database)
+		let allChildren = try Self.childrenOfFolder(parentID: parentID, matching: [name], database: database)
 		// An item that reached the cloud wins over a placeholder of the same name, which a listing never claims.
 		let children = allChildren.filter { !$0.isPlaceholderItem } + allChildren.filter { $0.isPlaceholderItem }
 		// Exact spelling wins, so both case-only siblings stay reachable.
@@ -351,7 +373,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	 */
 	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, database: Database) throws -> Set<Int64> {
 		assert(itemMetadataList.allSatisfy { $0.parentID == parentID })
-		var cachedChildren = try childrenOfFolder(parentID: parentID, database: database)
+		var cachedChildren = try Self.childrenOfFolder(parentID: parentID, matching: itemMetadataList.map { $0.name }, database: database)
 		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, inFolder: parentID, database: database)
 		var deferringPlaceholderIDs = Set<Int64>()
 
@@ -423,5 +445,15 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	private func firstClaimableByCase(named name: String, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
 		let lowercasedName = name.lowercased()
 		return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.name.lowercased() == lowercasedName }
+	}
+}
+
+private extension QueryInterfaceRequest<ItemMetadata> {
+	func fetchPage(_ database: Database, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
+		let request = afterID.map { filter(ItemMetadata.Columns.id > $0) } ?? self
+		return try request
+			.order(ItemMetadata.Columns.id)
+			.limit(limit)
+			.fetchAll(database)
 	}
 }

@@ -544,7 +544,7 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 	}
 
 	private func getSiblings() throws -> [ItemMetadata] {
-		return try itemMetadataManager.getCachedMetadata(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue).filter { $0.id != itemID }
+		return try itemMetadataManager.getVisibleCachedMetadata(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue).filter { $0.id != itemID }
 	}
 }
 
