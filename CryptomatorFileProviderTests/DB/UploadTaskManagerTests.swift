@@ -491,7 +491,7 @@ class UploadTaskManagerTests: CacheTestCase {
 
 	func testMigrationMakesOnlyCollisionFailedFilesPlaceholders() throws {
 		let database = try DatabaseQueue()
-		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v8")
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
 		let collision = NSFileProviderError(.filenameCollision) as NSError
 		let collidedFile = try insertLegacyItem(type: .file, error: collision, isMaybeOutdated: true, in: database)
 		let unreachableFile = try insertLegacyItem(type: .file, error: uploadError, in: database)
@@ -514,13 +514,11 @@ class UploadTaskManagerTests: CacheTestCase {
 		XCTAssertFalse(collided.row.isMaybeOutdated, "The next listing would remove the only copy of the import")
 		XCTAssertEqual(.uploadError, collided.row.statusCode)
 		XCTAssertEqual("", collided.record.baseContentHash)
-		XCTAssertEqual(cloudDate, collided.record.baseCloudDate)
 		for id in [unreachableFile, timedOutFile, activeFile, collidedFolder, unreachableFolder] {
 			let state = try getState(of: id)
 			XCTAssertFalse(state.row.isPlaceholderItem)
 			XCTAssertEqual(.isUploading, state.row.statusCode)
 			XCTAssertNil(state.record.baseContentHash)
-			XCTAssertEqual(cloudDate, state.record.baseCloudDate)
 		}
 		let active = try getState(of: activeFolder)
 		XCTAssert(active.record.failed(with: .noSuchItem))
@@ -535,7 +533,7 @@ class UploadTaskManagerTests: CacheTestCase {
 		let itemMetadata = ItemMetadata(name: UUID().uuidString, type: type, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false, isCandidateForCacheCleanup: isMaybeOutdated)
 		try database.write { db in
 			try itemMetadata.insert(db)
-			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, comparesWithCloud, baseCloudDate) VALUES (?, ?, ?, ?, ?, ?)", arguments: [itemMetadata.id, error.map { _ in Date() }, error?.code, error?.domain, true, cloudDate])
+			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain) VALUES (?, ?, ?, ?)", arguments: [itemMetadata.id, error.map { _ in Date() }, error?.code, error?.domain])
 		}
 		return try XCTUnwrap(itemMetadata.id)
 	}

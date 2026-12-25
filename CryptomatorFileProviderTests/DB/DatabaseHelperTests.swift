@@ -35,18 +35,15 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
-	/// The other pool is ahead at the first two of the missing migrations.
-	func testMigrationSucceedsWhenAnotherPoolAddsEveryColumnFirst() throws {
-		try assertMigrationSucceeds(from: "v5", whileAnotherPoolWrites: [{ db in
+	/// The first run fails at recording v5, the second at a column that the other pool has already added for v6.
+	func testMigrationSucceedsWhenAnotherPoolIsAheadTwice() throws {
+		try assertMigrationSucceeds(from: "v4", whileAnotherPoolWrites: [{ db in
+			try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v5')")
+		}, { db in
 			try db.alter(table: "uploadTasks") { table in
 				table.add(column: "attemptID", .blob)
 			}
 			try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v6')")
-		}, { db in
-			try db.alter(table: "maintenanceMode") { table in
-				table.add(column: "operationID", .text)
-			}
-			try db.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v7')")
 		}])
 	}
 
@@ -58,7 +55,7 @@ class DatabaseHelperTests: XCTestCase {
 	}
 
 	func testPermanentlyFailingMigrationRunsOnce() throws {
-		let (database, runCount) = try createDatabase(migratedUpTo: "v6")
+		let (database, runCount) = try createDatabase(migratedUpTo: "v5")
 		try addOperationIDColumn(to: database)
 
 		XCTAssertThrowsError(try DatabaseHelper.migrate(database)) { error in
@@ -69,7 +66,7 @@ class DatabaseHelperTests: XCTestCase {
 
 	/// The first run applies one migration and then fails at the next.
 	func testMigrationThatFailsPermanentlyAfterProgressEnds() throws {
-		let (database, runCount) = try createDatabase(migratedUpTo: "v5")
+		let (database, runCount) = try createDatabase(migratedUpTo: "v4")
 		try addOperationIDColumn(to: database)
 
 		XCTAssertThrowsError(try DatabaseHelper.migrate(database)) { error in
@@ -80,7 +77,7 @@ class DatabaseHelperTests: XCTestCase {
 
 	/// Every run would wait for the busy timeout.
 	func testMigrationOfALockedDatabaseRunsOnce() throws {
-		let (database, runCount) = try createDatabase(migratedUpTo: "v6")
+		let (database, runCount) = try createDatabase(migratedUpTo: "v5")
 		let otherPool = try DatabasePool(path: database.path)
 
 		try otherPool.write { _ in
@@ -93,7 +90,7 @@ class DatabaseHelperTests: XCTestCase {
 
 	/// The error ends up in the log that users can export.
 	func testFailedMigrationKeepsItemNamesOutOfItsError() throws {
-		let (database, _) = try createDatabase(migratedUpTo: "v6")
+		let (database, _) = try createDatabase(migratedUpTo: "v5")
 		try database.writeWithoutTransaction { db in
 			try db.execute(sql: "PRAGMA foreign_keys = OFF")
 			try db.execute(sql: "INSERT INTO itemMetadata (name, type, parentID, statusCode, isPlaceholderItem, isMaybeOutdated) VALUES ('Secret.txt', 'file', 999, 'isUploaded', 0, 0)")

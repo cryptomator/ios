@@ -76,7 +76,7 @@ class MaintenanceManagerTests: XCTestCase {
 	/// An earlier app version can leave the maintenance mode enabled before the update adds the column.
 	func testMissingIDDisablesOnlyMaintenanceModeFromAnEarlierVersion() throws {
 		let database = try DatabaseQueue()
-		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v6")
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
 		try database.write { db in
 			try db.execute(sql: "INSERT INTO maintenanceMode (id, flag) VALUES (1, 1)")
 		}

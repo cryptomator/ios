@@ -265,27 +265,15 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 		migrator.registerMigration("v6") { db in
 			try db.alter(table: "uploadTasks") { table in
 				table.add(column: "attemptID", .blob)
+				table.add(column: "baseCloudDate", .date)
+				table.add(column: "baseContentHash", .text)
 			}
-		}
-		migrator.registerMigration("v7") { db in
 			try db.alter(table: "maintenanceMode") { table in
 				table.add(column: "operationID", .text)
 			}
-		}
-		migrator.registerMigration("v8") { db in
-			try db.alter(table: "uploadTasks") { table in
-				table.add(column: "comparesWithCloud", .boolean).notNull().defaults(to: false)
-				table.add(column: "baseCloudDate", .date)
-			}
-		}
-		migrator.registerMigration("v9") { db in
 			try db.alter(table: "cachedFiles") { table in
 				table.add(column: "contentHash", .text)
 				table.add(column: "replacedAnotherVersion", .boolean).notNull().defaults(to: false)
-			}
-			try db.alter(table: "uploadTasks") { table in
-				table.add(column: "baseContentHash", .text)
-				table.drop(column: "comparesWithCloud")
 			}
 			try db.create(table: "evictedVersions") { table in
 				table.column("correspondingItem", .integer).primaryKey().references("itemMetadata", onDelete: .cascade)

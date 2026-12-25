@@ -942,12 +942,12 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		/// An import whose upload failed on a name collision, and whose flag a listing of an earlier version cleared.
 		static func migratedCollision(of content: String, localURL: URL) throws -> DatabaseFixture {
 			let database = try DatabaseQueue()
-			try DatabaseHelper.makeMigrator().migrate(database, upTo: "v8")
+			try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
 			let itemMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
 			try Data(content.utf8).write(to: localURL)
 			try database.write { db in
 				try itemMetadata.insert(db)
-				try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, attemptID) VALUES (?, ?, ?, ?, ?)", arguments: [itemMetadata.id, Date(), NSFileProviderError.filenameCollision.rawValue, NSFileProviderErrorDomain, UUID()])
+				try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain) VALUES (?, ?, ?, ?)", arguments: [itemMetadata.id, Date(), NSFileProviderError.filenameCollision.rawValue, NSFileProviderErrorDomain])
 				try db.execute(sql: "INSERT INTO cachedFiles (correspondingItem, localLastModifiedDate, localURL) VALUES (?, ?, ?)", arguments: [itemMetadata.id, Date(), localURL])
 			}
 			try DatabaseHelper.migrate(database)
