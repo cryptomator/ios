@@ -210,6 +210,6 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		let isFolder = typeIdentifier == kUTTypeFolder as String
 		return ["enableRetryWaitingUploadAction": uploadingError == nil && isUploading && !isFolder,
 		        "enableRetryFailedUploadAction": uploadingError != nil && !isFolder,
-		        "enableEvictFileFromCacheAction": !isUploading && !isDownloading && isDownloaded && !isFolder]
+		        "enableEvictFileFromCacheAction": isUploaded && !isDownloading && isDownloaded && !isFolder]
 	}
 }

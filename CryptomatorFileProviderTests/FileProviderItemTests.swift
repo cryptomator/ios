@@ -151,6 +151,12 @@ class FileProviderItemTests: XCTestCase {
 		XCTAssertFalse(userInfo["enableEvictFileFromCacheAction"] as? Bool ?? true)
 	}
 
+	func testEvictFileFromCacheActionDisabledForFailedUpload() throws {
+		let item = try createLocallyCachedFileProviderItem(with: .uploadError)
+		let userInfo = try XCTUnwrap(item.userInfo)
+		XCTAssertFalse(userInfo["enableEvictFileFromCacheAction"] as? Bool ?? true)
+	}
+
 	func testEvictFileFromCacheActionDisabledForNotCachedFile() throws {
 		let cloudPath = CloudPath("/test")
 		let metadata = ItemMetadata(id: 2, name: "test", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isDownloading, isPlaceholderItem: false)
