@@ -62,11 +62,6 @@ class RecoveryKeyFieldCell: TableViewCell, UITextViewDelegate {
 		])
 	}
 
-	@available(*, unavailable)
-	required init?(coder: NSCoder) {
-		fatalError("init(coder:) has not been implemented")
-	}
-
 	override func configure(with viewModel: TableViewCellViewModel) {
 		super.configure(with: viewModel)
 		guard let viewModel = viewModel as? RecoveryKeyFieldCellViewModel else {
