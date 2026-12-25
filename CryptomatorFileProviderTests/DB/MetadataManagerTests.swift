@@ -369,7 +369,7 @@ class MetadataManagerTests: XCTestCase {
 		// Simulates an enumeration that reports only the renamed spelling.
 		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
 		let renamed = ItemMetadata(name: "Foo.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try manager.cacheMetadata(renamed)
+		try manager.cacheMetadata([renamed])
 
 		XCTAssertEqual(originalID, renamed.id)
 		let children = try manager.getVisibleCachedMetadata(withParentID: rootID)
@@ -421,22 +421,84 @@ class MetadataManagerTests: XCTestCase {
 		XCTAssertEqual(variantFirst.knownID, variantFirst.ids["report.txt"])
 	}
 
-	func testCacheMetadataClaimsAnOutdatedRowOnlyOnce() throws {
+	func testCompetingListedSpellingsGetRowsOfTheirOwn() throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		let known = ItemMetadata(name: "REPORT.TXT", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try manager.cacheMetadata(known)
 		let knownID = try XCTUnwrap(known.id)
 		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
 
-		// Neither reported spelling matches exactly, so both are candidates for the one outdated row.
+		// Neither reported spelling matches exactly, so nothing tells which of them the outdated row belongs to.
 		let first = ItemMetadata(name: "Report.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let second = ItemMetadata(name: "report.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try manager.cacheMetadata([first, second])
 
-		XCTAssertNotEqual(first.id, second.id)
-		let children = try manager.getVisibleCachedMetadata(withParentID: rootID)
-		XCTAssertEqual(["Report.txt", "report.txt"], children.map { $0.name }.sorted())
-		XCTAssertTrue([first.id, second.id].contains(knownID))
+		XCTAssertEqual(3, Set([knownID, first.id, second.id]).count)
+		let knownRow = try XCTUnwrap(manager.getCachedMetadata(for: knownID))
+		XCTAssertEqual("REPORT.TXT", knownRow.name)
+		XCTAssert(knownRow.isMaybeOutdated, "The clean-up has to remove it")
+	}
+
+	func testListedItemClaimsNoneOfSeveralRowsThatShareItsNameByCase() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		for listedNames in [["REPORT"], ["REPORT", "report"]] {
+			let uppercase = try cacheItem(named: "Report", type: .file)
+			let lowercase = try cacheItem(named: "report", type: .file)
+			try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+			let listed = listedNames.map { ItemMetadata(name: $0, type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false) }
+
+			try manager.cacheMetadata(listed)
+
+			XCTAssertEqual("Report", try manager.getCachedMetadata(for: XCTUnwrap(uppercase.id))?.name, "\(listedNames)")
+			XCTAssertEqual("report", try manager.getCachedMetadata(for: XCTUnwrap(lowercase.id))?.name, "\(listedNames)")
+			for child in try manager.getVisibleCachedMetadata(withParentID: rootID) {
+				try manager.removeItemMetadata(with: XCTUnwrap(child.id))
+			}
+		}
+	}
+
+	func testOneNameListedInTwoCanonicalFormsClaimsTheOutdatedRow() throws {
+		let known = try cacheItem(named: "caf\u{e9}", type: .file)
+		try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let listed = ["Caf\u{e9}", "Cafe\u{301}"].map { ItemMetadata(name: $0, type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false) }
+
+		try manager.cacheMetadata(listed)
+
+		XCTAssertEqual([known.id, known.id], listed.map(\.id))
+	}
+
+	func testOnlyClaimTakesOverAnOutdatedRowByCase() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let claim = CaseMatching.claim(hasItemLookupFailures: false)
+		for caseMatching in [.wait, claim, .insert] {
+			let known = try cacheItem(named: "report", type: .file)
+			let knownID = try XCTUnwrap(known.id)
+			try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+			let renamed = ItemMetadata(name: "Report", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+			let unrelated = ItemMetadata(name: "Other", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+			let result = try manager.cacheListedMetadata([renamed, unrelated], caseMatching: caseMatching)
+
+			XCTAssertNotNil(unrelated.id, "\(caseMatching)")
+			let knownRow = try XCTUnwrap(manager.getCachedMetadata(for: knownID))
+			switch caseMatching {
+			case .wait:
+				XCTAssertEqual(["Report"], result.waitingMetadata.map(\.name))
+				XCTAssertNil(renamed.id)
+			case .claim:
+				XCTAssert(result.waitingMetadata.isEmpty)
+				XCTAssertEqual(knownID, renamed.id)
+			case .insert:
+				XCTAssert(result.waitingMetadata.isEmpty)
+				XCTAssertNotNil(renamed.id)
+				XCTAssertNotEqual(knownID, renamed.id)
+			}
+			XCTAssertEqual(caseMatching == claim ? "Report" : "report", knownRow.name)
+			XCTAssertEqual(caseMatching != claim, knownRow.isMaybeOutdated)
+			for child in try manager.getVisibleCachedMetadata(withParentID: rootID) {
+				try manager.removeItemMetadata(with: XCTUnwrap(child.id))
+			}
+		}
 	}
 
 	func testCacheMetadataMergesCanonicallyEquivalentNamesWithinOneBatch() throws {
@@ -465,20 +527,22 @@ class MetadataManagerTests: XCTestCase {
 
 	func testCacheMetadataDoesNotClaimAcrossDottedAndDotlessI() throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
-		let uppercase = ItemMetadata(name: "I.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let lowercase = ItemMetadata(name: "i.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try manager.cacheMetadata([uppercase, lowercase])
-		try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
-
 		// Lowercasing turns "İ" into "i" plus a combining dot and keeps "ı" dotless, so the lowercased comparison matches neither to "I.txt" or "i.txt".
-		let dotless = ItemMetadata(name: "ı.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let dotted = ItemMetadata(name: "İ.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try manager.cacheMetadata([dotless, dotted])
+		for (cachedName, listedName) in [("I.txt", "ı.txt"), ("I.txt", "İ.txt"), ("i.txt", "ı.txt"), ("i.txt", "İ.txt")] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let manager = ItemMetadataDBManager(database: database)
+			let cached = ItemMetadata(name: cachedName, type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+			try manager.cacheMetadata([cached])
+			try manager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
 
-		XCTAssertEqual(4, Set([uppercase.id, lowercase.id, dotless.id, dotted.id]).count)
-		XCTAssertEqual(["I.txt", "i.txt", "ı.txt", "İ.txt"].sorted(), try manager.getVisibleCachedMetadata(withParentID: rootID).map { $0.name }.sorted())
-		XCTAssertEqual(dotless.id, try manager.getCachedMetadata(for: CloudPath("/ı.txt"))?.id)
-		XCTAssertEqual(dotted.id, try manager.getCachedMetadata(for: CloudPath("/İ.txt"))?.id)
+			let listed = ItemMetadata(name: listedName, type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+			try manager.cacheMetadata([listed])
+
+			XCTAssertEqual([cachedName, listedName].sorted(), try manager.getVisibleCachedMetadata(withParentID: rootID).map { $0.name }.sorted())
+			XCTAssertEqual(cached.id, try manager.getCachedMetadata(for: CloudPath("/\(cachedName)"))?.id)
+			XCTAssertEqual(listed.id, try manager.getCachedMetadata(for: CloudPath("/\(listedName)"))?.id)
+		}
 	}
 
 	func testCacheMetadataDoesNotClaimAcrossSharpSAndDoubleS() throws {
@@ -490,7 +554,7 @@ class MetadataManagerTests: XCTestCase {
 
 		// Lowercasing keeps "ß" while "SS" becomes "ss", so the lowercased comparison never matches the two spellings.
 		let doubleS = ItemMetadata(name: "STRASSE.txt", type: .file, size: 100, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try manager.cacheMetadata(doubleS)
+		try manager.cacheMetadata([doubleS])
 
 		XCTAssertNotEqual(sharpSID, doubleS.id)
 		XCTAssertEqual("Straße.txt", try manager.getCachedMetadata(for: sharpSID)?.name)
@@ -728,7 +792,7 @@ class MetadataManagerTests: XCTestCase {
 		try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		let listedMetadata = ItemMetadata(name: "Notes.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 
-		try manager.cacheMetadata(listedMetadata)
+		try manager.cacheMetadata([listedMetadata])
 
 		XCTAssertNotEqual(deletedMetadata.id, listedMetadata.id)
 		XCTAssertEqual("notes.txt", try manager.getCachedMetadata(for: XCTUnwrap(deletedMetadata.id))?.name)
@@ -812,7 +876,8 @@ class MetadataManagerTests: XCTestCase {
 				let cached = try cacheItem(named: "Report", type: cachedType)
 				try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 
-				let listed = try cacheItem(named: listedName, type: listedType)
+				let listed = ItemMetadata(name: listedName, type: listedType, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+				try manager.cacheMetadata([listed])
 
 				XCTAssertNotEqual(cached.id, listed.id)
 				let cachedRow = try XCTUnwrap(manager.getCachedMetadata(for: XCTUnwrap(cached.id)))
@@ -952,6 +1017,12 @@ extension ItemMetadata: Comparable {
 }
 
 extension ItemMetadataManager {
+	/// Caches the items like the last page of a listing.
+	@discardableResult
+	func cacheMetadata(_ metadataList: [ItemMetadata]) throws -> Set<Int64> {
+		return try cacheListedMetadata(metadataList, caseMatching: .claim(hasItemLookupFailures: false)).deferringPlaceholderIDs
+	}
+
 	func getVisibleCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {
 		return try getVisibleCachedMetadata(withParentID: parentID, afterID: nil, limit: .max)
 	}

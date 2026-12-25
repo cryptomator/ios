@@ -12,10 +12,9 @@ import Foundation
 import GRDB
 
 protocol ItemMetadataManager: Sendable {
+	/// Never takes over a row by case.
 	func cacheMetadata(_ metadata: ItemMetadata) throws
-	/// Returns the ids of the placeholders whose creation runs and whose name a listed item shares, also by case alone. That item is left uncached with a `nil` id, because until the creation ends it can be the placeholder's own item.
-	@discardableResult
-	func cacheMetadata(_ metadataList: [ItemMetadata]) throws -> Set<Int64>
+	func cacheListedMetadata(_ metadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult
 	/// Resolves the cloud path by walking the `parentID` chain to root.
 	func getCloudPath(for id: Int64) throws -> CloudPath
 	/**
@@ -40,6 +39,7 @@ protocol ItemMetadataManager: Sendable {
 	func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	/// Returns the children whose name equals one of the names, also by case alone, except those whose own deletion is pending.
 	func getCachedMetadata(withParentID parentID: Int64, matching names: [String]) throws -> [ItemMetadata]
+	/// Leaves out an item whose move is pending, because the cloud lists it under its new name only once the move ran, and another item must not take over its row by case meanwhile.
 	func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws
 	/// Returns the flagged children ordered by id. Those that a clean-up leaves in place stay flagged, so a caller goes on after the last id rather than reading from the start again.
 	func getMaybeOutdatedItems(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
@@ -65,6 +65,36 @@ extension ItemMetadataManager {
 	}
 }
 
+/// What happens to a listed item when no row matches its name exactly, but an outdated row of its type matches it by case.
+enum CaseMatching: Equatable {
+	/// Leaves the item uncached, because a later page can still list the row's own item.
+	case wait
+	/// Lets the item take over the row, unless another row or listed name shares the name by case too. If the listing lacked an item whose lookup failed, a row that can belong to that item is left alone as well.
+	case claim(hasItemLookupFailures: Bool)
+	/// Gives the item a row of its own.
+	case insert
+
+	func allowsClaiming(_ row: ItemMetadata) -> Bool {
+		guard case let .claim(hasItemLookupFailures) = self else {
+			return false
+		}
+		return !(hasItemLookupFailures && row.canHaveShortenedName)
+	}
+}
+
+/// A listed item that waits for a placeholder's creation or for the listing's last page is left uncached with a `nil` id.
+struct ListingCacheResult {
+	/// The placeholders whose creation runs and whose name a listed item shares, also by case alone. Until the creation ends, that item can be the placeholder's own.
+	var deferringPlaceholderIDs = Set<Int64>()
+	/// The listed items that `CaseMatching.wait` left uncached.
+	var waitingMetadata = [ItemMetadata]()
+
+	mutating func formUnion(_ other: ListingCacheResult) {
+		deferringPlaceholderIDs.formUnion(other.deferringPlaceholderIDs)
+		waitingMetadata.append(contentsOf: other.waitingMetadata)
+	}
+}
+
 final class ItemMetadataDBManager: ItemMetadataManager {
 	private let database: DatabaseWriter
 
@@ -73,19 +103,18 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	}
 
 	func cacheMetadata(_ metadata: ItemMetadata) throws {
-		try cacheMetadata([metadata])
+		_ = try cacheListedMetadata([metadata], caseMatching: .insert)
 	}
 
-	@discardableResult
-	func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws -> Set<Int64> {
+	func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult {
 		// Sorted because `Dictionary` iteration order is unspecified, and it decides which folder's rows get the lower ids.
 		let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
 		return try database.write { db in
-			var deferringPlaceholderIDs = Set<Int64>()
+			var result = ListingCacheResult()
 			for (parentID, siblings) in itemMetadataListByParentID {
-				try deferringPlaceholderIDs.formUnion(reconcile(siblings, inFolder: parentID, database: db))
+				try result.formUnion(reconcile(siblings, inFolder: parentID, caseMatching: caseMatching, database: db))
 			}
-			return deferringPlaceholderIDs
+			return result
 		}
 	}
 
@@ -169,6 +198,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		_ = try database.write { db in
 			try ItemMetadata
 				.filter(ItemMetadata.Columns.parentID == parentId && !ItemMetadata.Columns.isPlaceholderItem)
+				.filter(sql: "NOT EXISTS (SELECT 1 FROM reparentTasks WHERE reparentTasks.correspondingItem = itemMetadata.id)")
 				.updateAll(db, ItemMetadata.Columns.isMaybeOutdated.set(to: true))
 		}
 	}
@@ -382,65 +412,72 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	 Names are compared case-sensitively: `Cryptor.encryptFileName(_:dirId:encoding:)` derives a different ciphertext name per case, so case-only siblings are two distinct cloud items. It precomposes to NFC first, so canonically equivalent (NFC/NFD) spellings share one ciphertext name and must resolve to a single item — including two spellings carried by the same listing, which is why freshly inserted rows join the pool.
 
-	 A row that no reported item matches exactly may instead be claimed by a case-insensitive match, but only while it is still flagged as maybe outdated. That flag separates a case-only rename, where the old spelling is gone and the row should keep its id, tag data and favorite rank, from two case variants coexisting, where each is its own item. An incoming placeholder never claims by case, because an item the user is creating right now must not adopt the identity of an existing row.
+	 An item that no row matches exactly can match a row by case instead, but only while that row is still flagged as maybe outdated. That flag separates a case-only rename, where the old spelling is gone and the row should keep its id, tag data and favorite rank, from two case variants coexisting, where each is its own item. The flag alone doesn't prove that the old spelling is gone as long as the listing has more pages, so `caseMatching` tells whether the item waits, claims the row or gets a row of its own.
+
+	 A row is claimed by case only if no other child and no other unmatched name in the list shares its type and its name by case. Among several spellings, nothing tells which one the row's item has now, and a save would replace another file if the wrong one took the row. Each of them therefore gets a row of its own.
 
 	 A row is only claimed by an item of its type, because a file that holds an unsent edit must not become the folder that took its name. The row stays flagged as maybe outdated, and the listed item gets a row of its own.
 
 	 A placeholder row is never claimed, neither by name nor by case, because only its own upload or folder creation can tell that it reached the cloud. While that creation runs, a listed item whose name matches the placeholder's, exactly or by case alone, is left uncached. The creation becomes visible in the cloud before it clears the placeholder flag, so the item can be the placeholder's own, and a row of its own would leave two rows for one cloud item. A placeholder whose creation failed lets the listed item have a row of its own.
 
-	 Every exact match resolves before any case-insensitive claim, so which row a given spelling ends up on never depends on where the cloud provider listed it. In a single pass the first-listed spelling of a newly added case variant would claim the row belonging to the other spelling, and the two would swap identities along with tags, favorite rank and cached content. Where both spellings are new to the cache, the listing order still decides which of them inherits the outdated row; both survive either way.
+	 Every exact match resolves before any match by case, so which row a given spelling ends up on never depends on its position in the list.
 	 */
-	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, database: Database) throws -> Set<Int64> {
+	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching, database: Database) throws -> ListingCacheResult {
 		assert(itemMetadataList.allSatisfy { $0.parentID == parentID })
-		var cachedChildren = try Self.childrenOfFolder(parentID: parentID, matching: itemMetadataList.map { $0.name }, database: database)
+		let cachedChildren = try Self.childrenOfFolder(parentID: parentID, matching: itemMetadataList.map { $0.name }, database: database)
 		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, inFolder: parentID, database: database)
-		var deferringPlaceholderIDs = Set<Int64>()
+		// Canonically equivalent names stay equal when lowercased, so a row that matches exactly is among the case siblings too.
+		var caseSiblings = Dictionary(grouping: cachedChildren, by: CaseInsensitiveName.init)
+		var result = ListingCacheResult()
 
 		func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) throws {
-			assert(cachedChildren.contains { $0 === cached })
 			metadata.id = cached.id
 			metadata.statusCode = cached.statusCode
 			metadata.tagData = cached.tagData
 			metadata.favoriteRank = cached.favoriteRank
 			metadata.lastEnumeratedAt = cached.lastEnumeratedAt
-			// Clearing the flag is what stops the row being claimed by case again, here and in the remaining pages of the enumeration.
+			// Tells the rest of the listing that the row's item was listed, so that no case variant takes the row and the clean-up keeps it.
 			metadata.isMaybeOutdated = false
 			try metadata.update(database)
-			if let index = cachedChildren.firstIndex(where: { $0 === cached }) {
-				cachedChildren[index] = metadata
-			}
+			let caseInsensitiveName = CaseInsensitiveName(metadata)
+			caseSiblings[caseInsensitiveName] = caseSiblings[caseInsensitiveName]?.map { $0 === cached ? metadata : $0 }
 		}
 
 		var unmatchedMetadata = [ItemMetadata]()
 		for metadata in itemMetadataList {
-			if let sameName = firstClaimableByName(for: metadata, in: cachedChildren) {
+			if let sameName = firstClaimableByName(for: metadata, in: caseSiblings[CaseInsensitiveName(metadata), default: []]) {
 				try overwrite(sameName, with: metadata)
 			} else {
 				unmatchedMetadata.append(metadata)
 			}
 		}
+		let unmatchedNames = Dictionary(grouping: unmatchedMetadata, by: CaseInsensitiveName.init).mapValues { Set($0.map(\.name)) }
 
 		for metadata in unmatchedMetadata {
-			let lowercasedName = metadata.name.lowercased()
-			let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == lowercasedName }
+			let caseInsensitiveName = CaseInsensitiveName(metadata)
+			let siblings = caseSiblings[caseInsensitiveName, default: []]
+			let outdatedSibling = siblings.first { $0.isMaybeOutdated && !$0.isPlaceholderItem }
+			let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == caseInsensitiveName.lowercasedName }
 			// Rows inserted earlier in this pass are in the pool, so a canonically equivalent spelling later in the same listing merges instead of duplicating.
-			if let sameName = firstClaimableByName(for: metadata, in: cachedChildren) {
+			if let sameName = firstClaimableByName(for: metadata, in: siblings) {
 				try overwrite(sameName, with: metadata)
 			} else if !deferringPlaceholders.isEmpty {
-				deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
+				result.deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
 				// The listed item can also be this row renamed by case, so the row is kept for the listing that follows the creation.
-				if let caseSibling = firstClaimableByCase(for: metadata, in: cachedChildren) {
-					caseSibling.isMaybeOutdated = false
-					try caseSibling.update(database)
+				if let outdatedSibling = outdatedSibling {
+					outdatedSibling.isMaybeOutdated = false
+					try outdatedSibling.update(database)
 				}
-			} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(for: metadata, in: cachedChildren) {
-				try overwrite(claimed, with: metadata)
+			} else if caseMatching == .wait, outdatedSibling != nil {
+				result.waitingMetadata.append(metadata)
+			} else if let outdatedSibling = outdatedSibling, caseMatching.allowsClaiming(outdatedSibling), siblings.count == 1, unmatchedNames[caseInsensitiveName]?.count == 1 {
+				try overwrite(outdatedSibling, with: metadata)
 			} else {
 				try metadata.insert(database)
-				cachedChildren.append(metadata)
+				caseSiblings[caseInsensitiveName, default: []].append(metadata)
 			}
 		}
-		return deferringPlaceholderIDs
+		return result
 	}
 
 	/// A recorded upload error ends the creation as well as the status does, because a file's status can lag behind its upload task record.
@@ -460,10 +497,15 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	private func firstClaimableByName(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
 		return cachedChildren.first { !$0.isPlaceholderItem && $0.type == metadata.type && $0.name == metadata.name }
 	}
+}
 
-	private func firstClaimableByCase(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
-		let lowercasedName = metadata.name.lowercased()
-		return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.type == metadata.type && $0.name.lowercased() == lowercasedName }
+private struct CaseInsensitiveName: Hashable {
+	let type: CloudItemType
+	let lowercasedName: String
+
+	init(_ metadata: ItemMetadata) {
+		self.type = metadata.type
+		self.lowercasedName = metadata.name.lowercased()
 	}
 }
 

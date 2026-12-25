@@ -389,7 +389,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 	}
 
 	func testLaterPageOfFolderDeletedMeanwhileCachesNothing() async throws {
-		try await assertNothingCachedForAFolderDeletedMeanwhile(pageToken: "cloud:12345678:2")
+		try await assertNothingCachedForAFolderDeletedMeanwhile(pageToken: cloudPageToken("2"))
 	}
 
 	private func assertNothingCachedForAFolderDeletedMeanwhile(pageToken: String?, file: StaticString = #filePath, line: UInt = #line) async throws {
@@ -899,7 +899,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		provider.fetchItemListResponse = { _, _ in CloudItemList(items: [], nextPageToken: nil) }
 		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper)
 
-		let lastPage = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(root.id), pageToken: "cloud:12345678:2"), itemMetadata: root, cloudPath: CloudPath("/")))
+		let lastPage = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(root.id), pageToken: cloudPageToken("2")), itemMetadata: root, cloudPath: CloudPath("/")))
 
 		XCTAssertEqual(["Edited"], lastPage.items.map(\.filename))
 	}
@@ -983,6 +983,343 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertFalse(children.contains { $0.isMaybeOutdated })
 	}
 
+	// MARK: Case Variants on Different Pages
+
+	func testNewCaseVariantOnAnotherPageLeavesTheKnownRow() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		for type in [CloudItemType.file, .folder] {
+			for names in [["Report", "report"], ["report", "Report"]] {
+				let database = try DatabaseQueue()
+				try DatabaseHelper.migrate(database)
+				let itemMetadataManager = ItemMetadataDBManager(database: database)
+				let knownID = try cacheItem(named: "report", type: type, parentID: rootID, in: itemMetadataManager)
+				try decorate(knownID, database: database)
+				let childID = type == .folder ? try cacheItem(named: "Child", type: .file, parentID: knownID, in: itemMetadataManager) : nil
+				let pages = names.map { [CloudItemMetadata(name: $0, cloudPath: CloudPath("/\($0)"), itemType: type, lastModifiedDate: nil, size: nil)] }
+				let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: pages), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+				let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: pages.count).joined()
+
+				XCTAssertEqual(["Report", "report"], items.map(\.filename).sorted(), "\(type), \(names)")
+				XCTAssertEqual([knownID], items.filter { $0.filename == "report" }.map(\.metadata.id), "\(type), \(names)")
+				try assertDecorated(knownID, name: "report", database: database)
+				if let childID = childID {
+					XCTAssertEqual(CloudPath("/report/Child"), try itemMetadataManager.getCloudPath(for: childID), "\(names)")
+				}
+			}
+		}
+	}
+
+	func testCaseOnlyRenameKeepsItsRowAndComesWithTheLastPage() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "report")
+		try decorate(knownID, database: fixture.database)
+		fixture.cloud.withLock { $0 = [["Report", "First"], ["Second"], ["Last"]] }
+
+		let pages = try await listRoot(with: fixture.taskExecutor, itemMetadataManager: fixture.itemMetadataManager, pageCount: 3)
+
+		XCTAssertEqual([["First"], ["Second"], ["Report", "Last"]], pages.map { $0.map(\.filename) })
+		XCTAssertEqual(knownID, pages.last?.first?.metadata.id)
+		try assertDecorated(knownID, name: "Report", database: fixture.database)
+	}
+
+	func testCompetingNewSpellingsOnDifferentPagesGetRowsOfTheirOwn() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "REPORT")
+		fixture.cloud.withLock { $0 = [["Report"], ["report"]] }
+
+		let items = try await listRoot(with: fixture.taskExecutor, itemMetadataManager: fixture.itemMetadataManager, pageCount: 2).joined()
+
+		XCTAssertEqual(["Report", "report"], items.map(\.filename))
+		XCTAssertFalse(items.contains { $0.metadata.id == knownID })
+		XCTAssertNil(try fixture.itemMetadataManager.getCachedMetadata(for: knownID))
+	}
+
+	func testItemListedAgainReplacesItsWaitingCopy() async throws {
+		func file(_ name: String, size: Int) -> CloudItemMetadata {
+			return CloudItemMetadata(name: name, cloudPath: CloudPath("/\(name)"), itemType: .file, lastModifiedDate: Date(timeIntervalSince1970: TimeInterval(size)), size: size)
+		}
+		for (pages, deliveringPage, keepsRow) in [
+			([[file("Report", size: 1)], [file("Report", size: 2)]], 1, true),
+			([[file("Report", size: 1), file("Report", size: 2)]], 0, true),
+			([[file("Report", size: 1), file("Report", size: 2)], [file("Last", size: 1)]], 1, true),
+			([[file("Report", size: 1)], [file("report", size: 1)], [file("Report", size: 2)], [file("Last", size: 1)]], 2, false)
+		] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let knownID = try cacheItem(named: "report", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, in: itemMetadataManager)
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: createListingProvider(pages: pages), reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			let itemsPerPage = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: pages.count)
+
+			XCTAssertEqual(pages.indices.map { $0 == deliveringPage ? 1 : 0 }, itemsPerPage.map { $0.filter { $0.filename == "Report" }.count })
+			let item = try XCTUnwrap(itemsPerPage[deliveringPage].first { $0.filename == "Report" })
+			XCTAssertEqual(2, item.metadata.size)
+			XCTAssertEqual(Date(timeIntervalSince1970: 2), item.metadata.lastModifiedDate)
+			XCTAssertEqual(keepsRow, item.metadata.id == knownID)
+		}
+	}
+
+	func testOvertakenListingDeliversItsWaitingItem() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "report")
+		fixture.cloud.withLock { $0 = [["Report"], ["Last"]] }
+
+		let olderFirstPage = try await enumerate(fixture.root, with: fixture.taskExecutor)
+		let newerFirstPage = try await enumerate(fixture.root, with: fixture.taskExecutor)
+		let olderLastPage = try await enumerate(fixture.root, after: olderFirstPage, with: fixture.taskExecutor)
+		let newerLastPage = try await enumerate(fixture.root, after: newerFirstPage, with: fixture.taskExecutor)
+
+		XCTAssertEqual(["Report", "Last"], olderLastPage.items.map(\.filename))
+		XCTAssertNotEqual(knownID, olderLastPage.items.first?.metadata.id, "Only the newer listing may claim the row")
+		XCTAssertEqual(olderLastPage.items.map(\.metadata.id), newerLastPage.items.map(\.metadata.id))
+		XCTAssertEqual(["Last", "Report"], try fixture.itemMetadataManager.getVisibleCachedMetadata(withParentID: XCTUnwrap(fixture.root.id)).map(\.name).sorted())
+	}
+
+	func testWaitingItemDeletedOrRenamedMeanwhileStaysHidden() async throws {
+		for isDeleted in [true, false] {
+			let fixture = try OverlappingListingsFixture(test: self)
+			let knownID = try fixture.cacheFile(named: "report")
+			fixture.cloud.withLock { $0 = [["Report"], ["Last"]] }
+
+			let olderFirstPage = try await enumerate(fixture.root, with: fixture.taskExecutor)
+			_ = try await listRoot(with: fixture.taskExecutor, itemMetadataManager: fixture.itemMetadataManager, pageCount: 2)
+			let itemMetadata = try XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: knownID))
+			XCTAssertEqual("Report", itemMetadata.name)
+			if isDeleted {
+				_ = try DeletionTaskDBManager(database: fixture.database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")).createTask(for: itemMetadata, cloudPath: CloudPath("/Report"))
+			} else {
+				_ = try admitRename(ofItemWithID: knownID, to: "Renamed", in: fixture, with: ReparentTaskDBManager(database: fixture.database))
+			}
+			let olderLastPage = try await enumerate(fixture.root, after: olderFirstPage, with: fixture.taskExecutor)
+
+			let expectedNames = isDeleted ? ["Last"] : ["Last", "Renamed"]
+			XCTAssertEqual(expectedNames, olderLastPage.items.map(\.filename).sorted())
+			XCTAssertEqual(expectedNames, try fixture.itemMetadataManager.getVisibleCachedMetadata(withParentID: rootID).map(\.name).sorted())
+		}
+	}
+
+	func testRepeatedLastPageReturnsTheSameItems() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "report")
+		fixture.cloud.withLock { $0 = [["Report"], ["Last"]] }
+
+		let firstPage = try await enumerate(fixture.root, with: fixture.taskExecutor)
+		let lastPage = try await enumerate(fixture.root, after: firstPage, with: fixture.taskExecutor)
+		let repeatedLastPage = try await enumerate(fixture.root, after: firstPage, with: fixture.taskExecutor)
+
+		XCTAssertEqual(knownID, lastPage.items.first?.metadata.id)
+		XCTAssertEqual(lastPage.items.map(\.metadata.id), repeatedLastPage.items.map(\.metadata.id))
+	}
+
+	func testListingAfterAnAbandonedOneKeepsTheRowOfARenamedFile() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "report")
+		fixture.cloud.withLock { $0 = [["Report"], ["Last"]] }
+		_ = try await enumerate(fixture.root, with: fixture.taskExecutor)
+
+		let pages = try await listRoot(with: fixture.taskExecutor, itemMetadataManager: fixture.itemMetadataManager, pageCount: 2)
+
+		XCTAssertEqual([knownID], pages.joined().filter { $0.filename == "Report" }.map(\.metadata.id))
+	}
+
+	func testRowOfARefusedRenameKeepsItsNameInTheRunningListing() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "report")
+		let reparentTaskManager = try ReparentTaskDBManager(database: fixture.database)
+		let taskRecord = try admitRename(ofItemWithID: knownID, to: "Renamed", in: fixture, with: reparentTaskManager)
+		fixture.cloud.withLock { $0 = [["report"], ["Report"]] }
+
+		let firstPage = try await enumerate(fixture.root, with: fixture.taskExecutor)
+		_ = try reparentTaskManager.restoreItem(afterRejectedMove: taskRecord)
+		let lastPage = try await enumerate(fixture.root, after: firstPage, with: fixture.taskExecutor)
+
+		XCTAssertEqual("report", try fixture.itemMetadataManager.getCachedMetadata(for: knownID)?.name)
+		XCTAssertEqual(["Report"], lastPage.items.map(\.filename))
+	}
+
+	func testRowBeingRenamedIsNotClaimedByACaseVariantOfItsNewName() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let knownID = try fixture.cacheFile(named: "Notes")
+		_ = try admitRename(ofItemWithID: knownID, to: "report", in: fixture, with: ReparentTaskDBManager(database: fixture.database))
+		fixture.cloud.withLock { $0 = [["Notes", "Report"]] }
+
+		let page = try await enumerate(fixture.root, with: fixture.taskExecutor)
+
+		XCTAssertEqual("report", try fixture.itemMetadataManager.getCachedMetadata(for: knownID)?.name)
+		XCTAssertEqual(["Report", "report"], page.items.map(\.filename).sorted())
+	}
+
+	func testFurtherCaseMatchesGetRowsAtOnceWhenTooManyItemsWait() async throws {
+		let fixture = try OverlappingListingsFixture(test: self)
+		let names = (0 ... 1000).map { "file \($0)" }
+		let known = try names.map { try ItemMetadata(name: $0, type: .file, size: nil, parentID: XCTUnwrap(fixture.root.id), lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false) }
+		try fixture.itemMetadataManager.cacheMetadata(known)
+		fixture.cloud.withLock { $0 = [names[..<1000].map { $0.uppercased() }, ["FILE 1000"], ["Last"]] }
+
+		let pages = try await listRoot(with: fixture.taskExecutor, itemMetadataManager: fixture.itemMetadataManager, pageCount: 3)
+
+		XCTAssertEqual([0, 1, 1001], pages.map(\.count))
+		XCTAssertNotEqual(known.last?.id, pages[1].first?.metadata.id)
+		XCTAssertEqual(known.dropLast().map(\.id), pages[2].dropLast().map(\.metadata.id))
+	}
+
+	// MARK: Failed Item Lookups
+
+	func testItemsThatCanBeTheMissingOneStayAfterAFailedLookup() async throws {
+		for failingPage in [0, 1] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let longFileID = try cacheItem(named: Self.longName, type: .file, parentID: rootID, in: itemMetadataManager)
+			let longFolderID = try cacheItem(named: String(repeating: "f", count: 60), type: .folder, parentID: rootID, in: itemMetadataManager)
+			// 59 bytes in its composed form, which the vault encrypts.
+			let shortID = try cacheItem(named: String(repeating: "s", count: 57) + "e\u{301}", type: .file, parentID: rootID, in: itemMetadataManager)
+			let renamedID = try cacheItem(named: "report", type: .file, parentID: rootID, in: itemMetadataManager)
+			try decorate(longFileID, database: database)
+			let variant = file(Self.longName.uppercased())
+			let pages = [[file("Report"), variant], [file("Other")]].enumerated().map { CloudItemList(items: $1, nextPageToken: $0 == 0 ? "1" : nil, hasItemLookupFailures: $0 == failingPage) }
+			let provider = CloudProviderErrorMock()
+			provider.fetchItemListResponse = { _, pageToken in pages[pageToken == nil ? 0 : 1] }
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 2).joined()
+
+			try assertDecorated(longFileID, name: Self.longName, database: database)
+			XCTAssertEqual(1, items.filter { $0.filename == variant.name && $0.metadata.id != longFileID }.count, "Failure on page \(failingPage)")
+			XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: longFolderID), "Failure on page \(failingPage)")
+			XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: shortID), "Failure on page \(failingPage)")
+			XCTAssertEqual([renamedID], items.filter { $0.filename == "Report" }.map(\.metadata.id), "Failure on page \(failingPage)")
+		}
+	}
+
+	func testNoItemClaimsTheRowOfAnItemThatCanBeTheMissingOne() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let knownID = try cacheItem(named: Self.longName, type: .file, parentID: rootID, in: itemMetadataManager)
+		let provider = CloudProviderErrorMock()
+		let hasFailure = OSAllocatedUnfairLock(initialState: true)
+		let variant = file(Self.longName.uppercased())
+		provider.fetchItemListResponse = { _, _ in CloudItemList(items: [variant], hasItemLookupFailures: hasFailure.withLock { $0 }) }
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+		let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined()
+
+		XCTAssertEqual([variant.name], items.map(\.filename))
+		XCTAssertEqual(Self.longName, try itemMetadataManager.getCachedMetadata(for: knownID)?.name)
+
+		hasFailure.withLock { $0 = false }
+		_ = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1)
+		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: knownID), "A complete listing shows that the item is gone")
+	}
+
+	func testOnlyARowThatCanBeTheMissingItemIsNotClaimed() async throws {
+		// Both spellings are equal in lowercase, but "ẞ" takes three bytes and "ß" two.
+		let (longSpelling, shortSpelling) = ("ẞ" + String(repeating: "a", count: 57), "ß" + String(repeating: "a", count: 57))
+		XCTAssertEqual([60, 59], [longSpelling.utf8.count, shortSpelling.utf8.count])
+		for (knownName, listedName, hasFailure, isClaimed) in [
+			(longSpelling, shortSpelling, true, false),
+			(shortSpelling, longSpelling, true, true),
+			(Self.longName, Self.longName.uppercased(), false, true)
+		] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let knownID = try cacheItem(named: knownName, type: .file, parentID: rootID, in: itemMetadataManager)
+			try decorate(knownID, database: database)
+			let listedFile = file(listedName)
+			let provider = CloudProviderErrorMock()
+			provider.fetchItemListResponse = { _, _ in CloudItemList(items: [listedFile], hasItemLookupFailures: hasFailure) }
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			let items = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined()
+
+			XCTAssertEqual([listedName], items.map(\.filename))
+			XCTAssertEqual(isClaimed, items.first?.metadata.id == knownID)
+			try assertDecorated(knownID, name: isClaimed ? listedName : knownName, database: database)
+		}
+	}
+
+	func testOnlyAListedItemOfTheExactNameRulesOutTheMissingOne() async throws {
+		let folder = CloudItemMetadata(name: Self.longName.uppercased(), cloudPath: CloudPath("/\(Self.longName.uppercased())"), itemType: .folder, lastModifiedDate: nil, size: nil)
+		for listedItems in [[folder], []] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let fileID = try cacheItem(named: Self.longName, type: .file, parentID: rootID, in: itemMetadataManager)
+			let folderID = listedItems.isEmpty ? try cacheItem(named: Self.longName, type: .folder, parentID: rootID, in: itemMetadataManager) : nil
+			let provider = CloudProviderErrorMock()
+			provider.fetchItemListResponse = { _, _ in CloudItemList(items: listedItems, hasItemLookupFailures: true) }
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			_ = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1)
+
+			XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: fileID), "Listed: \(listedItems.map(\.name))")
+			if let folderID = folderID {
+				XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: folderID))
+			}
+		}
+	}
+
+	/// Otherwise deleting the file would take the folder with it.
+	func testEditedFileWhoseLongNameAFolderTookIsMarkedDespiteAFailedLookup() async throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.migrate(database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		let fileID = try cacheItem(named: Self.longName, type: .file, parentID: rootID, in: itemMetadataManager)
+		try database.insertUploadTaskRecord(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID)), error: NSFileProviderError(.serverUnreachable) as NSError)
+		let folder = CloudItemMetadata(name: Self.longName, cloudPath: CloudPath("/\(Self.longName)"), itemType: .folder, lastModifiedDate: nil, size: nil)
+		let listedItems = OSAllocatedUnfairLock(initialState: [folder])
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemListResponse = { _, _ in CloudItemList(items: listedItems.withLock { $0 }, hasItemLookupFailures: true) }
+		let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+		let folderID = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1).joined().first { $0.metadata.type == .folder }?.metadata.id
+
+		XCTAssertEqual(true, try itemMetadataManager.getCachedMetadata(for: fileID)?.isPlaceholderItem)
+
+		listedItems.withLock { $0 = [] }
+		_ = try await listRoot(with: taskExecutor, itemMetadataManager: itemMetadataManager, pageCount: 1)
+		XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: XCTUnwrap(folderID)), "The marked file counts as listed")
+	}
+
+	private static let longName = String(repeating: "a", count: 60)
+	private let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+
+	private func file(_ name: String) -> CloudItemMetadata {
+		return CloudItemMetadata(name: name, cloudPath: CloudPath("/\(name)"), itemType: .file, lastModifiedDate: nil, size: nil)
+	}
+
+	/// Gives the item a tag and a favorite rank, and a file also a cached file entry.
+	private func decorate(_ id: Int64, database: DatabaseWriter) throws {
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		try itemMetadataManager.setTagData(to: Data("Tag".utf8), forItemWithID: id)
+		try itemMetadataManager.setFavoriteRank(to: 42, forItemWithID: id)
+		if try itemMetadataManager.getCachedMetadata(for: id)?.type == .file {
+			try database.write { db in
+				try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: id, localLastModifiedDate: Date(), localURL: URL(fileURLWithPath: "/\(id)")).insert(db)
+			}
+		}
+	}
+
+	private func assertDecorated(_ id: Int64, name: String, database: DatabaseWriter, file: StaticString = #filePath, line: UInt = #line) throws {
+		let row = try XCTUnwrap(ItemMetadataDBManager(database: database).getCachedMetadata(for: id), file: file, line: line)
+		XCTAssertEqual(name, row.name, file: file, line: line)
+		XCTAssertEqual(Data("Tag".utf8), row.tagData, file: file, line: line)
+		XCTAssertEqual(42, row.favoriteRank, file: file, line: line)
+		if row.type == .file {
+			let cachedFileURL = try database.read { try LocalCachedFileInfo.fetchOne($0, key: id)?.localURL }
+			XCTAssertEqual(URL(fileURLWithPath: "/\(id)"), cachedFileURL, file: file, line: line)
+		}
+	}
+
+	private func admitRename(ofItemWithID id: Int64, to newName: String, in fixture: OverlappingListingsFixture, with reparentTaskManager: ReparentTaskManager) throws -> ReparentTaskRecord {
+		let itemMetadata = try XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: id))
+		return try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: CloudPath("/\(itemMetadata.name)"), targetCloudPath: CloudPath("/\(newName)"), newParentID: itemMetadata.parentID, newName: newName).taskRecord
+	}
+
 	/// A root folder in a real database, next to a cloud that answers with one array of names per page.
 	@MainActor
 	private struct OverlappingListingsFixture {
@@ -1036,14 +1373,33 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 	// MARK: Page Token
 
 	func testListingPageTokenKeepsTheProvidersTokenUnchanged() throws {
-		for pageToken in [ListingPageToken.cloud(scanID: "12345678", token: "https://example.com/items?$skiptoken=a:b::c"), .cloud(scanID: "12345678", token: ""), .cached(afterID: 42)] {
+		for pageToken in [ListingPageToken.cloud(CloudScan(id: "12345678"), token: "https://example.com/items?$skiptoken=a:b::c"), .cloud(CloudScan(id: "12345678"), token: ""), .cloud(CloudScan(id: "12345678", hasItemLookupFailures: true), token: "a:b"), .cached(afterID: 42)] {
 			XCTAssertEqual(pageToken, try ListingPageToken(pageToken.stringValue))
 		}
 	}
 
+	func testListingPageTokenKeepsWaitingItemsUnchanged() throws {
+		let date = Date(timeIntervalSince1970: 1_798_222_333.123456)
+		let waitingItems = [
+			ItemMetadata(name: "a:b \"quoted\" \\ {n}", type: .file, size: 42, parentID: 1, lastModifiedDate: date, statusCode: .isUploaded, isPlaceholderItem: false),
+			ItemMetadata(name: "Cafe\u{301} \u{1F468}\u{200D}\u{1F469} \u{130}", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		].map(WaitingItem.init)
+		let pageToken = ListingPageToken.cloud(CloudScan(id: "12345678", waitingItems: waitingItems), token: "https://example.com/items?$skiptoken=a:b::c")
+
+		let readPageToken = try ListingPageToken(pageToken.stringValue)
+
+		XCTAssertEqual(pageToken, readPageToken)
+		guard case let .cloud(readScan, _) = readPageToken else {
+			XCTFail("Read another kind of page token")
+			return
+		}
+		// Swift compares names as equal that differ in their normalization.
+		XCTAssertEqual(waitingItems.map { Array($0.name.unicodeScalars) }, readScan.waitingItems.map { Array($0.name.unicodeScalars) })
+	}
+
 	func testUnreadablePageTokenIsInvalid() async throws {
 		let provider = CloudProviderErrorMock()
-		for pageToken in ["", "cloud", "cloud:12345678", "cached:", "cached:x", "Foo"] {
+		for pageToken in ["", "Foo", "{}", #"{"cloud":{}}"#, #"{"cached":{"afterID":"x"}}"#] {
 			let taskExecutor = createSignInStatusExecutor(provider: provider, signInStatusManager: CloudAccountSignInStatusManagerMock())
 			await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: createFolderEnumerationTask(pageToken: pageToken))) { error in
 				XCTAssertEqual(.pageTokenInvalid, error as? CloudProviderError, pageToken)
@@ -1390,7 +1746,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let child1 = ItemMetadata(id: 3, name: "File 1", type: .file, size: 14, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(child1)
 
-		let enumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(folderMetadata.id), pageToken: "cloud:12345678:somePageToken")
+		let enumerationTaskRecord = try ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(folderMetadata.id), pageToken: cloudPageToken("somePageToken"))
 		let enumerationTask = ItemEnumerationTask(taskRecord: enumerationTaskRecord, itemMetadata: folderMetadata, cloudPath: CloudPath("/").appendingPathComponent(folderMetadata.name))
 
 		let errorCloudProviderMock = CloudProviderErrorMock()
@@ -1480,7 +1836,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		]
 		try metadataManagerMock.cacheMetadata([folderMetadata] + children)
 		let taskExecutor = createSignInStatusExecutor(provider: CloudProviderErrorMock(), signInStatusManager: CloudAccountSignInStatusManagerMock())
-		let task = ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: "cached:3"), itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder"))
+		let task = try ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: ListingPageToken.cached(afterID: 3).stringValue), itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder"))
 
 		let page = try await taskExecutor.execute(task: task)
 
@@ -1565,7 +1921,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let provider = CloudProviderErrorMock()
 		provider.fetchItemListResponse = { _, _ in CloudItemList(items: [], nextPageToken: nil) }
 
-		_ = try await createSignInStatusExecutor(provider: provider, signInStatusManager: signInStatusManagerMock).execute(task: createFolderEnumerationTask(pageToken: "cloud:12345678:page2"))
+		_ = try await createSignInStatusExecutor(provider: provider, signInStatusManager: signInStatusManagerMock).execute(task: createFolderEnumerationTask(pageToken: cloudPageToken("page2")))
 		XCTAssertFalse(signInStatusManagerMock.clearSignInRequiredForVaultUIDCalled)
 	}
 
@@ -1589,6 +1945,10 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 
 	private func createSignInStatusExecutor(provider: CloudProvider, signInStatusManager: CloudAccountSignInStatusManager) -> ItemEnumerationTaskExecutor {
 		return ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, deleteItemHelper: deleteItemHelper, signInStatusManager: signInStatusManager)
+	}
+
+	private func cloudPageToken(_ token: String) throws -> String {
+		return try ListingPageToken.cloud(CloudScan(id: "12345678"), token: token).stringValue
 	}
 
 	private func createFolderEnumerationTask(pageToken: String?, lastEnumeratedAt: Date? = nil) throws -> ItemEnumerationTask {

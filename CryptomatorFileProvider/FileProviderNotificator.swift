@@ -23,7 +23,7 @@ public protocol FileProviderNotificatorType: FileProviderItemUpdateDelegate {
 	func anchor(_ base: Data, continuingAt nextPage: Int?) -> Data?
 	/// Whether the vault was neither locked nor unlocked since the anchor was handed out.
 	func isCurrent(_ anchor: Data) -> Bool
-	/// Keeps the token of a listing's next page until the changes expire or enough newer tokens replaced it, and returns the number that stands for it in anchors and page data. The system limits both to 500 bytes, and a page token can be a whole URL.
+	/// Keeps the token of a listing's next page until the changes expire or newer tokens push it out by their number or size, and returns the number that stands for it in anchors and page data. The system limits both to 500 bytes, and a page token can be a whole URL.
 	func keepPageToken(_ pageToken: String) -> Int
 	func pageToken(for number: Int) -> String?
 	/// Makes an enumerator without a listing of its own list the folder, because the folder's listing ended before its last page or was begun by another enumerator.
@@ -53,6 +53,8 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	private var trackedContainerIdentifiers = Set<NSFileProviderItemIdentifier>()
 	private var incompleteContainerIdentifiers = Set<NSFileProviderItemIdentifier>()
 	private static let pageTokenCapacity = 512
+	/// Each token repeats the items that wait for the listing's last page, and the extension's memory is small.
+	private static let maxTotalPageTokenSize = 1_000_000
 	private var pageTokens = [Int: String]()
 	private var lastPageTokenNumber = 0
 
@@ -197,6 +199,11 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 			lastPageTokenNumber += 1
 			pageTokens[lastPageTokenNumber] = pageToken
 			pageTokens[lastPageTokenNumber - Self.pageTokenCapacity] = nil
+			var totalSize = pageTokens.values.reduce(0) { $0 + $1.utf8.count }
+			for (number, olderToken) in pageTokens.sorted(by: { $0.key < $1.key }).dropLast() where totalSize > Self.maxTotalPageTokenSize {
+				pageTokens[number] = nil
+				totalSize -= olderToken.utf8.count
+			}
 			return lastPageTokenNumber
 		}
 	}

@@ -164,12 +164,12 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 	/// Stores and hands out copies, as the database decodes a fresh row for every read, so that a rename saved through one instance doesn't show through another.
 	/// @unchecked Sendable: test double, never touched concurrently
 	private final class CopyingMetadataManagerMock: MetadataManagerMock, @unchecked Sendable {
-		override func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws -> Set<Int64> {
-			let deferringPlaceholderIDs = try super.cacheMetadata(itemMetadataList)
+		override func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult {
+			let result = try super.cacheListedMetadata(itemMetadataList, caseMatching: caseMatching)
 			for id in itemMetadataList.compactMap(\.id) {
 				cachedMetadata[id] = try getCachedMetadata(for: id)
 			}
-			return deferringPlaceholderIDs
+			return result
 		}
 
 		override func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {

@@ -274,6 +274,18 @@ class FileProviderNotificatorTests: XCTestCase {
 		XCTAssertNotEqual(number, notificator.keepPageToken("Page"))
 	}
 
+	func testLargePageTokensDropTheOldestOnesButNeverTheNewest() {
+		let numbers = ["a", "b", "c"].map { notificator.keepPageToken(String(repeating: $0, count: 400_000)) }
+		XCTAssertEqual([nil, 400_000, 400_000], numbers.map { notificator.pageToken(for: $0)?.count })
+
+		let largeNumber = notificator.keepPageToken(String(repeating: "d", count: 1_500_000))
+		XCTAssertEqual([nil, nil, nil], numbers.map { notificator.pageToken(for: $0) })
+		XCTAssertEqual(1_500_000, notificator.pageToken(for: largeNumber)?.count)
+
+		notificator.expireContainerChanges()
+		XCTAssertNil(notificator.pageToken(for: largeNumber))
+	}
+
 	func testAnchorOfAnotherEpochHasNoContinuation() {
 		let start = notificator.currentContainerSyncAnchor
 		XCTAssertNotNil(notificator.anchor(start, continuingAt: nil))

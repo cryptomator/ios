@@ -396,7 +396,8 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 	}
 
 	func testRestExpiresWhenTheVaultWasLockedDuringItsFetch() async throws {
-		let itemList = FileProviderItemList(items: items, nextPageToken: nil)
+		// Large enough to push out every other kept page token.
+		let itemList = FileProviderItemList(items: items, nextPageToken: String(repeating: "t", count: 1_000_000))
 		for isUnlockedAgain in [false, true] {
 			for fetchError in [nil, NSFileProviderError(.serverUnreachable)] {
 				try setUpWithError()
@@ -405,8 +406,10 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 				let firstAnchor = NSFileProviderSyncAnchor(notificator.currentContainerSyncAnchor)
 				try await listUntilTheRest(with: enumerator, nextPageToken: "Rest")
 				let adapterProvidingMock = try XCTUnwrap(adapterProvidingMock)
+				var currentPageTokenNumber: Int?
 				adapterMock.enumerateItemsForWithPageTokenClosure = { _, _ in
 					notificator.expireContainerChanges()
+					currentPageTokenNumber = notificator.keepPageToken("Current")
 					adapterProvidingMock.performWhileUnlockedDomainIdentifierClosure = { _, body in
 						if isUnlockedAgain {
 							body()
@@ -423,6 +426,7 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 
 				assertSyncAnchorExpired(error)
 				XCTAssertFalse(changeObserverMock.didUpdateCalled)
+				XCTAssertEqual("Current", try notificator.pageToken(for: XCTUnwrap(currentPageTokenNumber)))
 			}
 		}
 	}

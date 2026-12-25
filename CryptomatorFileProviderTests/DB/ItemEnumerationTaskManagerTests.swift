@@ -36,6 +36,16 @@ class ItemEnumerationTaskManagerTests: XCTestCase {
 		XCTAssertEqual(cloudPath, createdTask.cloudPath)
 	}
 
+	func testPageTokenStaysInMemory() throws {
+		let itemMetadata = ItemMetadata(name: "Test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+
+		let createdTask = try manager.createTask(for: itemMetadata, pageToken: "Token")
+
+		XCTAssertEqual("Token", createdTask.taskRecord.pageToken)
+		XCTAssertNil(try getTaskRecord(for: XCTUnwrap(itemMetadata.id)).pageToken)
+	}
+
 	private func getTaskRecord(for id: Int64) throws -> ItemEnumerationTaskRecord {
 		try inMemoryDB.read({ db in
 			try ItemEnumerationTaskRecord.find(db, key: id)

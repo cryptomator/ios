@@ -141,6 +141,23 @@ class FolderListingTests: XCTestCase {
 		XCTAssertEqual(names, client.names)
 	}
 
+	func testFileRenamedByCaseArrivesOnceUnderItsOldIdentifier() async throws {
+		for count in [1200, 10400] {
+			let names = ["report"] + (1 ..< count).map { "File \($0)" }
+			try setUpVault(names: names)
+			let knownIdentifier = try await listFolder().items.first { $0.value.name == "report" }?.key
+			cloud.rename("report", to: "Report")
+
+			let client = try await listFolder()
+
+			XCTAssertEqual(Set(["Report"] + names.dropFirst()), client.names, "\(count) items")
+			let renamedIdentifier = try XCTUnwrap(client.items.first { $0.value.name == "Report" }?.key)
+			XCTAssertEqual(knownIdentifier, renamedIdentifier, "\(count) items")
+			XCTAssertEqual(1, client.receivedIdentifiers.filter { $0 == renamedIdentifier }.count, "\(count) items")
+			XCTAssertEqual(count > 10000, client.receivedRest, "\(count) items")
+		}
+	}
+
 	private func setUpVault(names: [String], pageSizes: [Int] = [500]) throws {
 		cloud = PagedCloud(names: names, pageSizes: pageSizes)
 		database = try DatabaseQueue()
@@ -190,6 +207,7 @@ class FolderListingTests: XCTestCase {
 	@MainActor
 	private final class Client {
 		var items = [NSFileProviderItemIdentifier: (name: String, statusCode: ItemStatus)]()
+		var receivedIdentifiers = [NSFileProviderItemIdentifier]()
 		var receivedRest = false
 
 		var names: Set<String> {
@@ -197,6 +215,7 @@ class FolderListingTests: XCTestCase {
 		}
 
 		func receive(_ receivedItems: [FileProviderItem]) {
+			receivedIdentifiers += receivedItems.map(\.itemIdentifier)
 			for item in receivedItems {
 				items[item.itemIdentifier] = (name: item.metadata.name, statusCode: item.metadata.statusCode)
 			}
@@ -307,6 +326,12 @@ private final class PagedCloud: Sendable {
 		}
 		provider.deleteFileResponse = { cloudPath in
 			state.withLock { $0.names.removeAll { $0 == cloudPath.lastPathComponent } }
+		}
+	}
+
+	func rename(_ name: String, to newName: String) {
+		state.withLock { state in
+			state.names = state.names.map { $0 == name ? newName : $0 }
 		}
 	}
 

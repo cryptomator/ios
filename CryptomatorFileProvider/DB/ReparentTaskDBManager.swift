@@ -11,7 +11,7 @@ import Foundation
 import GRDB
 
 protocol ReparentTaskManager: Sendable {
-	/// Writes the record and moves the row to its target in one write, so that a failure leaves neither behind.
+	/// Writes the record and moves the row to its target in one write, so that a failure leaves neither behind. Clears the row's `isMaybeOutdated`, so that a running listing neither removes the row nor gives it to another item.
 	func admitMove(_ itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64, newName: String) throws -> ReparentTask
 	func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
@@ -48,6 +48,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			try taskRecord.save(db)
 			currentMetadata.name = newName
 			currentMetadata.parentID = newParentID
+			currentMetadata.isMaybeOutdated = false
 			currentMetadata.statusCode = .isUploading
 			try currentMetadata.update(db)
 			return ReparentTask(taskRecord: taskRecord, itemMetadata: currentMetadata, cloudPath: sourceCloudPath)

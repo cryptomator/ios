@@ -301,6 +301,10 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	private func deliverRest(_ itemList: FileProviderItemList, from anchor: Data, to observer: NSFileProviderChangeObserver) {
 		var nextAnchor: Data?
 		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
+			// Checked before the token is kept, because the token of an expired listing could push out those of current ones.
+			guard notificator.isCurrent(anchor) else {
+				return
+			}
 			nextAnchor = notificator.anchor(anchor, continuingAt: keepNextPageToken(of: itemList))
 			if nextAnchor != nil {
 				observer.didUpdate(itemList.items)

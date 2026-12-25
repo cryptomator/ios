@@ -12,17 +12,17 @@ import GRDB
 struct ItemEnumerationTaskRecord: Decodable, FetchableRecord, TableRecord {
 	static let databaseTableName = "itemEnumerationTasks"
 	let correspondingItem: Int64
+	/// Not written to the database, because the next `ItemEnumerationTaskDBManager` deletes the record unread, and a token can carry more than a thousand items.
 	let pageToken: String?
 
 	enum Columns: String, ColumnExpression {
-		case correspondingItem, pageToken
+		case correspondingItem
 	}
 }
 
 extension ItemEnumerationTaskRecord: PersistableRecord {
 	func encode(to container: inout PersistenceContainer) throws {
 		container[Columns.correspondingItem] = correspondingItem
-		container[Columns.pageToken] = pageToken
 	}
 }
 

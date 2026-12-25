@@ -48,6 +48,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		metadataManagerMock.hasPendingDeletionOnItemOrAncestorOf = { [weak deletionTaskManagerMock] id in
 			try deletionTaskManagerMock?.hasPendingDeletion(onItemOrAncestorOf: id) ?? false
 		}
+		metadataManagerMock.pendingMoveItemIDs = { [weak reparentTaskManagerMock] in
+			Set(reparentTaskManagerMock?.reparentTasks.keys.map { $0 } ?? [])
+		}
 		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		downloadTaskManagerMock = DownloadTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		downloadTaskManagerMock.cachedFileManager = cachedFileManagerMock
@@ -120,6 +123,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var getCachedMetadataForNextThrowableError: Error?
 		/// The items with a deletion record, which the real manager reads from `deletionTasks`.
 		var pendingDeletionItemIDs: () -> Set<Int64> = { [] }
+		/// The items with a move record, which the real manager reads from `reparentTasks`.
+		var pendingMoveItemIDs: () -> Set<Int64> = { [] }
 		/// Replaces `pendingDeletionItemIDs` in `getVisibleCachedMetadata(for:)`, so that it agrees with a deletion task manager double.
 		var hasPendingDeletionOnItemOrAncestorOf: ((Int64) throws -> Bool)?
 		/// The upload task records, which the real manager reads from `uploadTasks`.
@@ -143,7 +148,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func cacheMetadata(_ metadata: ItemMetadata) throws {
-			try cacheMetadata([metadata])
+			_ = try cacheListedMetadata([metadata], caseMatching: .insert)
 		}
 
 		func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
@@ -170,21 +175,20 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			recordSnapshot(of: metadata)
 		}
 
-		@discardableResult
-		func cacheMetadata(_ itemMetadataList: [ItemMetadata]) throws -> Set<Int64> {
+		func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult {
 			let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
-			var deferringPlaceholderIDs = Set<Int64>()
+			var result = ListingCacheResult()
 			for (parentID, siblings) in itemMetadataListByParentID {
-				deferringPlaceholderIDs.formUnion(reconcile(siblings, inFolder: parentID))
+				result.formUnion(reconcile(siblings, inFolder: parentID, caseMatching: caseMatching))
 			}
-			return deferringPlaceholderIDs
+			return result
 		}
 
-		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:database:)`, including its pool, which leaves out rows whose deletion is pending, and its deferral to placeholders being created.
-		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64) -> Set<Int64> {
+		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:caseMatching:database:)`, including its pool, which leaves out rows whose deletion is pending, and its deferral to placeholders being created.
+		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching) -> ListingCacheResult {
 			var cachedChildren = visibleChildrenOfFolder(parentID: parentID)
 			let placeholdersBeingCreated = placeholdersBeingCreated(among: cachedChildren)
-			var deferringPlaceholderIDs = Set<Int64>()
+			var result = ListingCacheResult()
 
 			func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) {
 				metadata.id = cached.id
@@ -193,8 +197,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 				metadata.favoriteRank = cached.favoriteRank
 				metadata.lastEnumeratedAt = cached.lastEnumeratedAt
 				metadata.isMaybeOutdated = false
-				cachedMetadata[cached.id!] = metadata
-				recordSnapshot(of: metadata)
+				store(metadata)
 				if let index = cachedChildren.firstIndex(where: { $0 === cached }) {
 					cachedChildren[index] = metadata
 				}
@@ -204,8 +207,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 				if metadata.id == nil {
 					metadata.id = (cachedMetadata.keys.max() ?? 0) + 1
 				}
-				cachedMetadata[metadata.id!] = metadata
-				recordSnapshot(of: metadata)
+				store(metadata)
 				cachedChildren.append(metadata)
 			}
 
@@ -219,23 +221,25 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 
 			for metadata in unmatchedMetadata {
-				let lowercasedName = metadata.name.lowercased()
-				let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == lowercasedName }
+				let siblings = caseSiblings(of: metadata, among: cachedChildren)
+				let outdatedSibling = siblings.first { $0.isMaybeOutdated && !$0.isPlaceholderItem }
+				let unmatchedNames = Set(caseSiblings(of: metadata, among: unmatchedMetadata).map(\.name))
+				let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == metadata.name.lowercased() }
 				if let sameName = firstClaimableByName(for: metadata, in: cachedChildren) {
 					overwrite(sameName, with: metadata)
 				} else if !deferringPlaceholders.isEmpty {
-					deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
-					if let caseSibling = firstClaimableByCase(for: metadata, in: cachedChildren) {
-						caseSibling.isMaybeOutdated = false
-						recordSnapshot(of: caseSibling)
-					}
-				} else if !metadata.isPlaceholderItem, let claimed = firstClaimableByCase(for: metadata, in: cachedChildren) {
-					overwrite(claimed, with: metadata)
+					result.deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
+					outdatedSibling?.isMaybeOutdated = false
+					outdatedSibling.map(recordSnapshot)
+				} else if caseMatching == .wait, outdatedSibling != nil {
+					result.waitingMetadata.append(metadata)
+				} else if let outdatedSibling = outdatedSibling, caseMatching.allowsClaiming(outdatedSibling), siblings.count == 1, unmatchedNames.count == 1 {
+					overwrite(outdatedSibling, with: metadata)
 				} else {
 					insert(metadata)
 				}
 			}
-			return deferringPlaceholderIDs
+			return result
 		}
 
 		private func placeholdersBeingCreated(among cachedChildren: [ItemMetadata]) -> [ItemMetadata] {
@@ -247,9 +251,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return cachedChildren.first { !$0.isPlaceholderItem && $0.type == metadata.type && $0.name == metadata.name }
 		}
 
-		private func firstClaimableByCase(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
+		private func caseSiblings(of metadata: ItemMetadata, among metadataList: [ItemMetadata]) -> [ItemMetadata] {
 			let lowercasedName = metadata.name.lowercased()
-			return cachedChildren.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && $0.type == metadata.type && $0.name.lowercased() == lowercasedName }
+			return metadataList.filter { $0.type == metadata.type && $0.name.lowercased() == lowercasedName }
 		}
 
 		/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`.
@@ -372,7 +376,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func flagAllItemsAsMaybeOutdated(withParentID parentID: Int64) throws {
-			for metadata in childrenOfFolder(parentID: parentID) where !metadata.isPlaceholderItem {
+			let pendingMoveItemIDs = pendingMoveItemIDs()
+			for metadata in childrenOfFolder(parentID: parentID) where !metadata.isPlaceholderItem && !pendingMoveItemIDs.contains(metadata.id!) {
 				metadata.isMaybeOutdated = true
 			}
 		}
@@ -749,6 +754,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			associatedItemMetadata[itemMetadata.id!] = itemMetadata
 			itemMetadata.name = newName
 			itemMetadata.parentID = newParentID
+			itemMetadata.isMaybeOutdated = false
 			itemMetadata.statusCode = .isUploading
 			metadataManager?.store(itemMetadata)
 			return ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)

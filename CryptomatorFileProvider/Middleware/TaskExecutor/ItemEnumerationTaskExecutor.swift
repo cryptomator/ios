@@ -41,6 +41,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 	private let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 	private static let batchSize = 500
+	/// Bounds the size of the page tokens, which repeat the waiting items. The page that reaches it may go beyond it.
+	private static let maxWaitingItemCount = 1000
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
@@ -96,12 +98,12 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		switch itemMetadata.type {
 		case .folder:
-			guard case let .cloud(scanID, token) = pageToken else {
+			guard case let .cloud(scan, token) = pageToken else {
 				return try await fetchFirstPage(folderMetadata: itemMetadata, folderCloudPath: cloudPath)
 			}
 			let itemList = try await provider.fetchItemList(forFolderAt: cloudPath, withPageToken: token)
 			try refuseHiddenItem(itemMetadata)
-			return try cacheAndBuildItemList(from: itemList, folderMetadata: itemMetadata, scanID: scanID)
+			return try cacheAndBuildItemList(from: itemList, folderMetadata: itemMetadata, scan: scan)
 		case .file:
 			return try await fetchItemMetadata(fileMetadata: itemMetadata, fileCloudPath: cloudPath)
 		default:
@@ -112,7 +114,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 
 	private func fetchFirstPage(folderMetadata: ItemMetadata, folderCloudPath: CloudPath) async throws -> FileProviderItemList {
 		let folderID = folderMetadata.id!
-		let scanID = UUID().uuidString
+		let scan = CloudScan(id: UUID().uuidString)
 		let previousOwner = folderScans.owner(ofFolderWithID: folderID, in: domainIdentifier)
 		do {
 			let itemList = try await provider.fetchItemList(forFolderAt: folderCloudPath, withPageToken: nil)
@@ -120,33 +122,55 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			// Only a first page proves that the cloud accepted the credential, because a continuation page can come from a cache.
 			signInStatusManager.clearSignInRequired(forVaultUID: domainIdentifier.rawValue)
 			// Another scan that flagged the rows during the fetch can have seen newer items than this page holds.
-			if folderScans.takeOwnership(ofFolderWithID: folderID, in: domainIdentifier, for: scanID, from: previousOwner) {
+			if folderScans.takeOwnership(ofFolderWithID: folderID, in: domainIdentifier, for: scan.id, from: previousOwner) {
 				try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: folderID)
 			}
-			return try cacheAndBuildItemList(from: itemList, folderMetadata: folderMetadata, scanID: scanID)
+			return try cacheAndBuildItemList(from: itemList, folderMetadata: folderMetadata, scan: scan)
 		} catch let error where error.isNoInternetConnectionError {
 			return try buildOfflineItemList(folderMetadata: folderMetadata, folderCloudPath: folderCloudPath, originalError: error)
 		}
 	}
 
-	private func cacheAndBuildItemList(from itemList: CloudItemList, folderMetadata: ItemMetadata, scanID: String) throws -> FileProviderItemList {
+	/**
+	 Only the scan that owns the folder lets an item wait or claim an outdated row (see `CaseMatching`), because the flags of another scan don't tell what this one has listed.
+
+	 Must stay free of suspension points, so that the scan still owns the folder when the clean-up runs.
+	 */
+	private func cacheAndBuildItemList(from itemList: CloudItemList, folderMetadata: ItemMetadata, scan: CloudScan) throws -> FileProviderItemList {
 		let folderID = folderMetadata.id!
-		var metadataList = itemList.items.map { ItemMetadata(item: $0, withParentID: folderID) }
+		let ownsFolder = folderScans.owner(ofFolderWithID: folderID, in: domainIdentifier) == scan.id
+		var scan = scan
+		scan.hasItemLookupFailures = scan.hasItemLookupFailures || itemList.hasItemLookupFailures
+		var listedIdentities = Set<WaitingItem.Identity>()
+		// Some clouds can hold several items of one name. The one listed last counts, on one page as well as across pages.
+		var metadataList: [ItemMetadata] = itemList.items.map { ItemMetadata(item: $0, withParentID: folderID) }
+			.reversed()
+			.filter { listedIdentities.insert(WaitingItem($0).identity).inserted }
+			.reversed()
+		scan.waitingItems.removeAll { listedIdentities.contains($0.identity) }
+		let caseMatching: CaseMatching
+		if itemList.nextPageToken == nil {
+			metadataList = scan.waitingItems.map { $0.itemMetadata(withParentID: folderID) } + metadataList
+			caseMatching = ownsFolder ? .claim(hasItemLookupFailures: scan.hasItemLookupFailures) : .insert
+		} else {
+			caseMatching = ownsFolder && scan.waitingItems.count < Self.maxWaitingItemCount ? .wait : .insert
+		}
 		metadataList = try filterOutWaitingReparentTasks(parentID: folderID, for: metadataList)
 		metadataList = try filterOutWaitingDeletionTasks(parentID: folderID, for: metadataList)
-		let deferringPlaceholderIDs = try itemMetadataManager.cacheMetadata(metadataList)
-		// An item left uncached has no id to show it by. The placeholder whose creation it waits for is appended below and stands in for it.
+		let cacheResult = try itemMetadataManager.cacheListedMetadata(metadataList, caseMatching: caseMatching)
+		scan.waitingItems += cacheResult.waitingMetadata.map(WaitingItem.init)
+		// An item left uncached has no id to show it by. If it waits for a placeholder's creation, that placeholder is appended below and stands in for it. Otherwise it comes with the last page.
 		metadataList.removeAll { $0.id == nil }
-		if !deferringPlaceholderIDs.isEmpty {
-			onListingDeferred?(deferringPlaceholderIDs)
+		if !cacheResult.deferringPlaceholderIDs.isEmpty {
+			onListingDeferred?(cacheResult.deferringPlaceholderIDs)
 		}
 		let reparentMetadata = try getReparentMetadata(for: folderID)
 		let placeholderMetadata = try itemMetadataManager.getPlaceholderMetadata(withParentID: folderID)
 		try metadataList.append(contentsOf: filterOutItemsWithDeletionRecord(from: reparentMetadata + placeholderMetadata))
-		let nextPageToken = itemList.nextPageToken.map { ListingPageToken.cloud(scanID: scanID, token: $0) }
+		let nextPageToken = itemList.nextPageToken.map { ListingPageToken.cloud(scan, token: $0) }
 		if nextPageToken == nil {
-			if folderScans.owner(ofFolderWithID: folderID, in: domainIdentifier) == scanID {
-				try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderID)
+			if ownsFolder {
+				try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderID, hasItemLookupFailures: scan.hasItemLookupFailures)
 			}
 			try metadataList.append(contentsOf: getFilesWithUnsentEdit(inFolder: folderID, excluding: Set(metadataList.compactMap(\.id))))
 			try itemMetadataManager.setLastEnumeratedAt(Date(), forItemWithID: folderID)
@@ -156,7 +180,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 
 	private func buildItemList(from metadataList: [ItemMetadata], nextPageToken: ListingPageToken?) throws -> FileProviderItemList {
 		let items = try FileProviderItem.items(from: metadataList, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
-		return FileProviderItemList(items: items, nextPageToken: nextPageToken?.stringValue)
+		return try FileProviderItemList(items: items, nextPageToken: nextPageToken?.stringValue)
 	}
 
 	private func buildOfflineItemList(folderMetadata: ItemMetadata, folderCloudPath: CloudPath, originalError: Error) throws -> FileProviderItemList {
@@ -266,8 +290,12 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		return FileProviderItemList(items: [item], nextPageToken: nil)
 	}
 
-	/// Leaves a file in place that holds an unsent edit, and a folder with such a file below it.
-	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64) throws {
+	/**
+	 Leaves a file in place that holds an unsent edit, and a folder with such a file below it.
+
+	 - Parameter hasItemLookupFailures: Whether the listing lacked an item whose lookup failed. An outdated item that can be the missing one then stays, too.
+	 */
+	func cleanUpNoLongerInTheCloudExistingItems(insideParentID parentID: Int64, hasItemLookupFailures: Bool = false) throws {
 		// Keeps a row whose deletion is pending, or that holds one below it, because removing it would take the deleted item's row along. Without that row, the deletion deletes nothing in the cloud and cannot restore the item if the cloud delete fails.
 		let pendingDeletionItemIDs = try deletionTaskManager.getIDsOfChildrenHoldingAPendingDeletion(inFolder: parentID)
 		// Keeps a row whose move is pending, because the cloud lists it under its new name only once the move ran.
@@ -282,7 +310,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		try forEachBatch({ try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID, afterID: $0, limit: $1) }, { outdatedItems in
 			var keptFiles = [ItemMetadata]()
-			for outdatedItem in outdatedItems where !pendingItemIDs.contains(outdatedItem.id!) {
+			let keptItemIDs = try hasItemLookupFailures ? pendingItemIDs.union(getIDsOfPossiblyUnlistedItems(among: outdatedItems, inFolder: parentID)) : pendingItemIDs
+			for outdatedItem in outdatedItems where !keptItemIDs.contains(outdatedItem.id!) {
 				do {
 					try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
 					try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)
@@ -299,18 +328,31 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		})
 	}
 
+	/// Leaves out an item whose name a listed item of another type has, because from vault format 7 on both have the same path in the cloud. In vault format 6, their paths differ, so the clean-up can remove the row of an item that still exists.
+	private func getIDsOfPossiblyUnlistedItems(among outdatedItems: [ItemMetadata], inFolder parentID: Int64) throws -> Set<Int64> {
+		let candidates = outdatedItems.filter(\.canHaveShortenedName)
+		let listedNamesakes = try getListedItems(named: candidates.map(\.name), inFolder: parentID)
+		let possiblyUnlistedItems = candidates.filter { candidate in
+			!listedNamesakes.contains { $0.type != candidate.type && $0.name == candidate.name }
+		}
+		return Set(possiblyUnlistedItems.map { $0.id! })
+	}
+
 	/// Without the collision, the upload or the deletion of a file whose name a folder took would act on that folder.
 	private func recordNameCollisions(of files: [ItemMetadata], inFolder parentID: Int64) throws {
-		guard !files.isEmpty else {
-			return
-		}
-		let namesakes = try itemMetadataManager.getCachedMetadata(withParentID: parentID, matching: files.map(\.name))
-		// A row that is still flagged isn't in the cloud either.
-		let takenNames = Set(namesakes.filter { $0.type != .file && !$0.isPlaceholderItem && !$0.isMaybeOutdated }.map(\.name))
+		let takenNames = try Set(getListedItems(named: files.map(\.name), inFolder: parentID).filter { $0.type != .file }.map(\.name))
 		for file in files where takenNames.contains(file.name) {
 			DDLogInfo("Item \(file.id!) keeps its unsent edit beside a folder that took its name")
 			_ = try uploadTaskManager.recordFailure(forItemWithID: file.id!, savedFileURL: nil, error: NSFileProviderError(.filenameCollision) as NSError)
 		}
+	}
+
+	/// Returns the items with one of the names, also by case alone, except placeholders and rows still flagged as maybe outdated. An item whose move or rename is pending is among them, although the cloud doesn't list it under that name yet.
+	private func getListedItems(named names: [String], inFolder parentID: Int64) throws -> [ItemMetadata] {
+		guard !names.isEmpty else {
+			return []
+		}
+		return try itemMetadataManager.getCachedMetadata(withParentID: parentID, matching: names).filter { !$0.isPlaceholderItem && !$0.isMaybeOutdated }
 	}
 
 	/**
@@ -348,28 +390,64 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 }
 
 /// What a page of a folder's listing hands over to the next one. Its string is opaque to everyone who passes it on.
-enum ListingPageToken: Equatable {
-	/// `scanID` tells the last page whether its listing may remove outdated rows, see `FolderScans`.
-	case cloud(scanID: String, token: String)
+enum ListingPageToken: Codable, Equatable {
+	case cloud(CloudScan, token: String)
 	case cached(afterID: Int64)
 
 	init(_ string: String) throws {
-		let components = string.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-		if components.count == 3, components[0] == "cloud" {
-			self = .cloud(scanID: components[1], token: components[2])
-		} else if components.count == 2, components[0] == "cached", let afterID = Int64(components[1]) {
-			self = .cached(afterID: afterID)
-		} else {
+		guard let pageToken = try? JSONDecoder().decode(Self.self, from: Data(string.utf8)) else {
 			throw CloudProviderError.pageTokenInvalid
 		}
+		self = pageToken
 	}
 
 	var stringValue: String {
-		switch self {
-		case let .cloud(scanID, token):
-			return "cloud:\(scanID):\(token)"
-		case let .cached(afterID):
-			return "cached:\(afterID)"
+		get throws {
+			return try String(data: JSONEncoder().encode(self), encoding: .utf8)!
 		}
+	}
+}
+
+/// What a listing from the cloud has found out up to one of its pages.
+struct CloudScan: Codable, Equatable {
+	/// Tells each page whether its listing may rely on which rows are flagged as maybe outdated, see `FolderScans`.
+	let id: String
+	var waitingItems = [WaitingItem]()
+	/// Whether any page lacked an item, see `CloudItemList.hasItemLookupFailures`.
+	var hasItemLookupFailures = false
+}
+
+/// A listed item that waits for the listing's last page, see `CaseMatching.wait`. Its keys are short, because every later page token repeats it.
+struct WaitingItem: Codable, Equatable {
+	struct Identity: Hashable {
+		let name: String
+		let type: CloudItemType
+	}
+
+	let name: String
+	let type: CloudItemType
+	let size: Int?
+	let lastModifiedDate: Date?
+
+	private enum CodingKeys: String, CodingKey {
+		case name = "n"
+		case type = "t"
+		case size = "s"
+		case lastModifiedDate = "d"
+	}
+
+	init(_ itemMetadata: ItemMetadata) {
+		self.name = itemMetadata.name
+		self.type = itemMetadata.type
+		self.size = itemMetadata.size
+		self.lastModifiedDate = itemMetadata.lastModifiedDate
+	}
+
+	var identity: Identity {
+		return Identity(name: name, type: type)
+	}
+
+	func itemMetadata(withParentID parentID: Int64) -> ItemMetadata {
+		return ItemMetadata(name: name, type: type, size: size, parentID: parentID, lastModifiedDate: lastModifiedDate, statusCode: .isUploaded, isPlaceholderItem: false)
 	}
 }

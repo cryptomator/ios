@@ -91,6 +91,15 @@ public class ItemMetadata: Record, Codable {
 		case id, name, type, size, parentID, lastModifiedDate, statusCode, isPlaceholderItem, isMaybeOutdated, favoriteRank, tagData, lastEnumeratedAt
 	}
 
+	/**
+	 Whether the vault can store the item under a shortened name, whose lookup can fail on its own.
+
+	 The shortest such name has 60 bytes, e.g., that of a folder in vault format 6 as old Cryptomator versions stored it. A vault with a lower `shorteningThreshold` than the default also shortens names below that, for which this is `false`.
+	 */
+	var canHaveShortenedName: Bool {
+		return name.precomposedStringWithCanonicalMapping.utf8.count >= 60
+	}
+
 	/// The depth shared by the queries that decide what a pending deletion hides, so that they agree. `DeletionTaskDBManager.finishDeletion` has no limit, because it has to match the `parentID` cascade.
 	static let maxSubtreeDepth = 1025
 

@@ -53,6 +53,35 @@ class ReparentTaskManagerTests: XCTestCase {
 		XCTAssertEqual(.isUploaded, storedMetadata.statusCode)
 	}
 
+	func testRowIsNotFlaggedAsMaybeOutdatedWhileItsMoveIsPending() throws {
+		let itemMetadata = try cacheItem(id: 2, name: "A", parentID: rootID)
+		try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		XCTAssertEqual(true, try itemMetadataManager.getCachedMetadata(for: 2)?.isMaybeOutdated)
+
+		let reparentTask = try manager.admitMove(itemMetadata, sourceCloudPath: CloudPath("/A"), targetCloudPath: CloudPath("/B"), newParentID: rootID, newName: "B")
+		XCTAssertEqual(false, try itemMetadataManager.getCachedMetadata(for: 2)?.isMaybeOutdated)
+
+		try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+		XCTAssertEqual([targetFolderID], try itemMetadataManager.getMaybeOutdatedItems(withParentID: rootID).map(\.id))
+
+		_ = try manager.restoreItem(afterRejectedMove: reparentTask.taskRecord)
+		XCTAssertEqual(false, try itemMetadataManager.getCachedMetadata(for: 2)?.isMaybeOutdated)
+	}
+
+	/// A forced lock leaves the old adapter's listing running, while the next adapter deletes the move records.
+	func testListingDoesNotClaimAMovedRowWhoseRecordANewManagerDeleted() throws {
+		let itemMetadata = try cacheItem(id: 2, name: "A", parentID: rootID)
+		_ = try manager.admitMove(itemMetadata, sourceCloudPath: CloudPath("/A"), targetCloudPath: CloudPath("/report"), newParentID: rootID, newName: "report")
+		try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: rootID)
+
+		_ = try ReparentTaskDBManager(database: inMemoryDB)
+		let listed = ItemMetadata(name: "Report", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata([listed])
+
+		XCTAssertNotEqual(2, listed.id)
+		XCTAssertEqual("report", try itemMetadataManager.getCachedMetadata(for: 2)?.name)
+	}
+
 	func testAdmittedMoveRefusesGracefulLockOnlyWhileItsRecordExists() throws {
 		let itemMetadata = try cacheItem(id: 2, name: "A", parentID: rootID)
 		let maintenanceManager = MaintenanceDBManager(database: inMemoryDB)

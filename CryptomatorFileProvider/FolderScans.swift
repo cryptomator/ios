@@ -13,7 +13,7 @@ import os
 /**
  Which scan flagged the rows of a folder as maybe outdated last, across every adapter of a vault.
 
- Listings of one folder can overlap. Only the scan that flagged the rows last may remove those still flagged, because it has seen every page since. For any other scan, such a row can belong to an item that it already listed on an earlier page. A force lock leaves the old adapter's listing running, so this outlives an adapter.
+ Listings of one folder can overlap. Only the scan that flagged the rows last has seen every page since, so only that scan may remove those still flagged, or give one to an item that matches it by case alone. For any other scan, such a row can belong to an item that it already listed on an earlier page. A force lock leaves the old adapter's listing running, so this outlives an adapter.
  */
 final class FolderScans: Sendable {
 	static let shared = FolderScans()
