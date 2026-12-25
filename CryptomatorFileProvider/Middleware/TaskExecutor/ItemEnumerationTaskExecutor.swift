@@ -246,8 +246,15 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		// The row is left out of the reconciler's pool while its deletion is pending, so caching would insert a second row.
 		try refuseHiddenItem(fileMetadata)
+		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: fileMetadata.id!) else {
+			throw CloudProviderError.itemNotFound
+		}
+		// If the item was renamed or moved meanwhile, caching the answer would insert a second row at its old place.
+		guard currentMetadata.name == fileMetadata.name, currentMetadata.parentID == fileMetadata.parentID else {
+			return try buildItemList(from: [currentMetadata], nextPageToken: nil)
+		}
 		// Neither a folder that took the name nor the file that a failed import collided with is the item's own.
-		guard cloudItem.itemType == fileMetadata.type, try itemMetadataManager.getCachedMetadata(for: fileMetadata.id!)?.isPlaceholderItem == false else {
+		guard cloudItem.itemType == fileMetadata.type, !currentMetadata.isPlaceholderItem else {
 			throw CloudProviderError.itemNotFound
 		}
 		let fileProviderItemMetadata = ItemMetadata(item: cloudItem, withParentID: fileMetadata.parentID)

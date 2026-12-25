@@ -739,6 +739,35 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		}
 	}
 
+	func testRefreshOfAFileMovedMeanwhileReturnsItAtItsNewPlace() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		for targetCloudPath in [CloudPath("/Renamed"), CloudPath("/Folder/Report")] {
+			let database = try DatabaseQueue()
+			try DatabaseHelper.migrate(database)
+			let itemMetadataManager = ItemMetadataDBManager(database: database)
+			let fileID = try cacheItem(named: "Report", type: .file, parentID: rootID, in: itemMetadataManager)
+			let folderID = try cacheItem(named: "Folder", type: .folder, parentID: rootID, in: itemMetadataManager)
+			let newParentID = targetCloudPath.deletingLastPathComponent() == CloudPath("/Folder") ? folderID : rootID
+			let newName = targetCloudPath.lastPathComponent
+			let taskMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID))
+			let reparentTaskManager = try ReparentTaskDBManager(database: database)
+			let provider = CloudProviderErrorMock()
+			provider.fetchItemMetadataResponse = { cloudPath in
+				let currentMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID))
+				_ = try reparentTaskManager.admitMove(currentMetadata, sourceCloudPath: cloudPath, targetCloudPath: targetCloudPath, newParentID: newParentID, newName: newName)
+				return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
+			}
+			let taskExecutor = try createCleanUpExecutor(database: database, provider: provider, reportingTo: OSAllocatedUnfairLock(initialState: []))
+
+			let items = try await taskExecutor.fetchItemMetadata(fileMetadata: taskMetadata, fileCloudPath: CloudPath("/Report")).items
+
+			XCTAssertEqual([fileID], items.map(\.metadata.id))
+			XCTAssertEqual([newName], items.map(\.metadata.name))
+			XCTAssertEqual([newParentID], items.map(\.metadata.parentID))
+			XCTAssertEqual([], try itemMetadataManager.getCachedMetadata(withParentID: rootID, matching: ["Report"]).map(\.id))
+		}
+	}
+
 	private func createListingProvider(pages: [[CloudItemMetadata]]) -> CloudProviderErrorMock {
 		let provider = CloudProviderErrorMock()
 		provider.fetchItemListResponse = { _, pageToken in
