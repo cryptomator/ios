@@ -276,10 +276,13 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
-		observation = dbManager.observeCloudProviderAccounts(onError: { error in
+		observation = dbManager.observeCloudProviderAccounts(onError: { [weak self] error in
 			DDLogError("Observe vault accounts failed with error: \(error)")
-			self.databaseChangedPublisher.send(.failure(error))
-		}, onChange: { _ in
+			self?.databaseChangedPublisher.send(.failure(error))
+		}, onChange: { [weak self] _ in
+			guard let self else {
+				return
+			}
 			defer {
 				self.removedRow = false
 			}

@@ -47,11 +47,13 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 	}
 
 	override func configureDataSource() {
-		dataSource = EditableDataSource(tableView: tableView, cellProvider: { tableView, _, accountCellContent in
+		dataSource = EditableDataSource(tableView: tableView, cellProvider: { [weak self] tableView, _, accountCellContent in
 			let cell = tableView.dequeueReusableCell(withIdentifier: "AccountCell") as? AccountCell
 			cell?.account = accountCellContent
 			cell?.setNeedsUpdateConfiguration()
-			cell?.accessoryButton.primaryAction = self.showLogoutActionSheet
+			cell?.accessoryButton.primaryAction = { sender in
+				self?.showLogoutActionSheet(sender)
+			}
 			return cell
 		})
 	}

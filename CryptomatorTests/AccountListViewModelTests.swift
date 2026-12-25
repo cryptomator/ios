@@ -281,6 +281,25 @@ class AccountListViewModelTests: XCTestCase {
 		listCancellable.cancel()
 	}
 
+	func testClosedAccountListIsReleased() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		var accountListViewModel: AccountListViewModel? = AccountListViewModelMock(with: .s3(type: .custom), dbManager: dbManagerMock)
+		var viewController: AccountListViewController? = try AccountListViewController(with: XCTUnwrap(accountListViewModel))
+		weak let releasedViewModel = accountListViewModel
+		weak let releasedViewController = viewController
+		let window = try showInWindow(XCTUnwrap(viewController))
+		defer { window.isHidden = true }
+		dbManagerMock.onChange?([])
+		window.layoutIfNeeded()
+		XCTAssertNotNil(viewController?.tableView.cellForRow(at: IndexPath(row: 0, section: 0)))
+
+		window.rootViewController = nil
+		viewController = nil
+		accountListViewModel = nil
+
+		try await waitUntil { releasedViewController == nil && releasedViewModel == nil }
+	}
+
 	func testWebDAVAccountCellContent() throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()
@@ -429,9 +448,12 @@ private class DatabaseManagerMock: DatabaseManager {
 		updatedPositions = positions
 	}
 
+	/// Never called, but held like the real observation holds it, so that a strong capture in it shows up as a leak.
+	var onError: (@MainActor (Error) -> Void)?
 	var onChange: (@MainActor ([CloudProviderAccount]) -> Void)?
 
 	override func observeCloudProviderAccounts(onError: @escaping @MainActor (Error) -> Void, onChange: @escaping @MainActor ([CloudProviderAccount]) -> Void) -> DatabaseCancellable {
+		self.onError = onError
 		self.onChange = onChange
 		return AnyDatabaseCancellable {}
 	}

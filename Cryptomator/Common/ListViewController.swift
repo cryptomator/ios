@@ -34,7 +34,9 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 		header.editButton.addTarget(self, action: #selector(editButtonToggled), for: .touchUpInside)
 		registerCells()
 		configureDataSource()
-		dataSource?.moveRowAction = tableView(_:moveRowAt:to:)
+		dataSource?.moveRowAction = { [weak self] tableView, sourceIndexPath, destinationIndexPath in
+			self?.tableView(tableView, moveRowAt: sourceIndexPath, to: destinationIndexPath)
+		}
 		viewModel.startListenForChanges().sink { [weak self] result in
 			switch result {
 			case let .success(cellViewModels):
