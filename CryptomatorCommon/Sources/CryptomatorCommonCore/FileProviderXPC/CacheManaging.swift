@@ -73,40 +73,6 @@ public extension CacheManaging {
 			throw firstError
 		}
 	}
-
-	/**
-	 Clears the entire cache of all FileProviderDomains.
-
-	 Only files that do not have a pending or failed upload are removed from the cache.
-	 */
-	func clearCache() async throws {
-		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-			self.clearCache { error in
-				if let error = error {
-					continuation.resume(throwing: error)
-				} else {
-					continuation.resume()
-				}
-			}
-		}
-	}
-
-	/**
-	 Returns the total local cache size in bytes currently used by all FileProviderDomains.
-
-	 - Note: Only files that do not have a pending or failed upload are counted towards the cache.
-	 */
-	func getLocalCacheSizeInBytes() async throws -> NSNumber? {
-		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<NSNumber?, Error>) in
-			self.getLocalCacheSizeInBytes { localCacheSize, error in
-				if let error = error {
-					continuation.resume(throwing: error)
-				} else {
-					continuation.resume(returning: localCacheSize)
-				}
-			}
-		}
-	}
 }
 
 public extension NSFileProviderServiceName {

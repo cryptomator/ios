@@ -60,6 +60,19 @@ class XPCCacheControllerTests: XCTestCase {
 		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
+	/// A broken connection never delivers the reply.
+	func testClearCacheThrowsWhenTheConnectionBreaks() async {
+		xpcCacheManagingMock.clearCacheReplyClosure = nil
+		fileProviderConnectorMock.proxy = xpcCacheManagingMock
+		fileProviderConnectorMock.connections.setErrors([Self.serviceError], for: .cacheManaging)
+
+		await XCTAssertThrowsAsyncError(try await makeXPCCacheController().clearCache()) { error in
+			XCTAssertEqual(Self.serviceError, error as NSError)
+		}
+
+		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
+	}
+
 	func testGetLocalCacheSizeInBytesUsesXPCServiceAndInvalidatesConnection() async throws {
 		xpcCacheManagingMock.getLocalCacheSizeInBytesReplyClosure = { reply in
 			reply(512 as NSNumber, nil)
@@ -96,6 +109,17 @@ class XPCCacheControllerTests: XCTestCase {
 		}
 
 		XCTAssertEqual(1, xpcCacheManagingMock.getLocalCacheSizeInBytesReplyCallsCount)
+		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
+	}
+
+	func testGetLocalCacheSizeInBytesThrowsWhenTheConnectionBreaks() async {
+		fileProviderConnectorMock.proxy = xpcCacheManagingMock
+		fileProviderConnectorMock.connections.setErrors([Self.serviceError], for: .cacheManaging)
+
+		await XCTAssertThrowsAsyncError(try await makeXPCCacheController().getLocalCacheSizeInBytes()) { error in
+			XCTAssertEqual(Self.serviceError, error as NSError)
+		}
+
 		XCTAssertEqual(1, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 

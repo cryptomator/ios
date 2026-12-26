@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import Combine
 import CryptomatorCommonCore
 import CryptomatorFileProvider
@@ -135,6 +136,9 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	@Dependency(\.cacheController) private var cacheController
 
+	private var cacheSizeInBytes: Int?
+	private var isCacheSizeOutdated = false
+	private var isRefreshingCacheSize = false
 	private var subscribers = Set<AnyCancellable>()
 	private lazy var showDebugModeWarningPublisher = PassthroughSubject<Void, Never>()
 
@@ -143,24 +147,40 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		self.iapManager = iapManager
 	}
 
-	func refreshCacheSize() async throws {
-		let showLoadingTask = Task {
+	/// Only one request runs at a time. A call during a request returns at once and leads to one more, because the running one may miss the latest change.
+	func refreshCacheSize() async {
+		isCacheSizeOutdated = true
+		guard !isRefreshingCacheSize else {
+			return
+		}
+		isRefreshingCacheSize = true
+		while isCacheSizeOutdated {
+			isCacheSizeOutdated = false
+			await requestCacheSize()
+		}
+		isRefreshingCacheSize = false
+	}
+
+	private func requestCacheSize() async {
+		let showLoadingTask = cacheSizeInBytes == nil ? Task {
 			try await Task.sleep(for: .seconds(0.5))
 			try Task.checkCancellation()
 			cacheSizeCellViewModel.isLoading.value = true
-			clearCacheButtonCellViewModel.isEnabled.value = false
+		} : nil
+		do {
+			cacheSizeInBytes = try await cacheController.getLocalCacheSizeInBytes()
+		} catch {
+			DDLogError("Settings: refresh cache size failed with error: \(error.domainAndCode)")
 		}
-		let totalCacheSizeInBytes = try await cacheController.getLocalCacheSizeInBytes()
-		showLoadingTask.cancel()
+		showLoadingTask?.cancel()
 		cacheSizeCellViewModel.isLoading.value = false
-		clearCacheButtonCellViewModel.isEnabled.value = totalCacheSizeInBytes > 0
-		let formattedString = ByteCountFormatter().string(fromByteCount: Int64(totalCacheSizeInBytes))
-		cacheSizeCellViewModel.detailTitle.value = formattedString
+		clearCacheButtonCellViewModel.isEnabled.value = (cacheSizeInBytes ?? 0) > 0
+		cacheSizeCellViewModel.detailTitle.value = cacheSizeInBytes.map { ByteCountFormatter().string(fromByteCount: Int64($0)) }
 	}
 
 	func clearCache() async throws {
 		try await cacheController.clearCache()
-		try await refreshCacheSize()
+		await refreshCacheSize()
 	}
 
 	func restorePurchase() -> Task<RestoreTransactionsResult, Error> {

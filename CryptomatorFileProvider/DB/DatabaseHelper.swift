@@ -33,6 +33,7 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			fileCoordinator.purposeIdentifier = purposeIdentifier
 			let dbPool = try Self.openSharedDatabase(at: databaseURL, fileCoordinator: fileCoordinator)
 			try Self.migrate(dbPool)
+			dbPool.add(transactionObserver: CacheChangeObserver(), extent: .databaseLifetime)
 			return dbPool
 		}
 	}

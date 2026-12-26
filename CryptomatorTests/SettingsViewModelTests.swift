@@ -204,7 +204,7 @@ class SettingsViewModelTests: XCTestCase {
 		}
 	}
 
-	func testRefreshCacheSize() async throws {
+	func testRefreshCacheSize() async {
 		settingsViewModel = withDependencies {
 			$0.fileProviderConnector = fileProviderConnectorMock
 			$0.cacheController = cacheControllerMock
@@ -213,7 +213,7 @@ class SettingsViewModelTests: XCTestCase {
 		}
 		let cacheSizeInBytes = 1024 * 1024
 		setCacheControllerResponse(to: cacheSizeInBytes)
-		try await settingsViewModel.refreshCacheSize()
+		await settingsViewModel.refreshCacheSize()
 		guard let cacheSection = getSection(for: .cacheSection) else {
 			XCTFail("Missing cacheSection")
 			return
@@ -234,7 +234,7 @@ class SettingsViewModelTests: XCTestCase {
 		XCTAssertFalse(cacheSizeCellViewModel.isLoading.value)
 	}
 
-	func testRefreshCacheSizeForEmptyCache() async throws {
+	func testRefreshCacheSizeForEmptyCache() async {
 		settingsViewModel = withDependencies {
 			$0.fileProviderConnector = fileProviderConnectorMock
 			$0.cacheController = cacheControllerMock
@@ -242,9 +242,73 @@ class SettingsViewModelTests: XCTestCase {
 			createSettingsViewModel()
 		}
 		setCacheControllerResponse(to: 0)
-		try await settingsViewModel.refreshCacheSize()
+		await settingsViewModel.refreshCacheSize()
 
 		checkEmptyCacheBehaviour()
+	}
+
+	func testFailedRefreshEndsLoading() async throws {
+		let (cacheSizeCellViewModel, clearCacheButtonCellViewModel) = try createCacheCellViewModels()
+		let isLoading = OneShotSignal<Void>()
+		let subscription = cacheSizeCellViewModel.isLoading.$value.filter { $0 }.sink { _ in isLoading.fulfill(()) }
+		cacheControllerMock.getLocalCacheSizeInBytesClosure = {
+			try await isLoading.value
+			throw MockError.notMocked
+		}
+		await settingsViewModel.refreshCacheSize()
+		subscription.cancel()
+
+		XCTAssertFalse(cacheSizeCellViewModel.isLoading.value)
+		XCTAssertFalse(clearCacheButtonCellViewModel.isEnabled.value)
+	}
+
+	func testSlowFailedRefreshKeepsShowingTheLastCacheSize() async throws {
+		let (cacheSizeCellViewModel, clearCacheButtonCellViewModel) = try createCacheCellViewModels()
+		setCacheControllerResponse(to: 1024)
+		await settingsViewModel.refreshCacheSize()
+
+		var wasLoading = false
+		let subscription = cacheSizeCellViewModel.isLoading.$value.filter { $0 }.sink { _ in wasLoading = true }
+		cacheControllerMock.getLocalCacheSizeInBytesClosure = {
+			// Twice the delay of the loading state.
+			try await Task.sleep(for: .seconds(1))
+			throw MockError.notMocked
+		}
+		await settingsViewModel.refreshCacheSize()
+		subscription.cancel()
+
+		XCTAssertFalse(wasLoading)
+		XCTAssertTrue(clearCacheButtonCellViewModel.isEnabled.value)
+		XCTAssertEqual(ByteCountFormatter().string(fromByteCount: 1024), cacheSizeCellViewModel.detailTitle.value)
+	}
+
+	func testRefreshesDuringARequestLeadToOneMoreRequest() async throws {
+		let (cacheSizeCellViewModel, _) = try createCacheCellViewModels()
+		let requests = (0 ..< 2).map { _ in (started: OneShotSignal<Void>(), cacheSizeInBytes: OneShotSignal<Int>()) }
+		let cacheControllerMock = try XCTUnwrap(cacheControllerMock)
+		cacheControllerMock.getLocalCacheSizeInBytesClosure = {
+			let request = cacheControllerMock.getLocalCacheSizeInBytesCallsCount - 1
+			guard requests.indices.contains(request) else {
+				return 0
+			}
+			requests[request].started.fulfill(())
+			return try await requests[request].cacheSizeInBytes.value
+		}
+		let settingsViewModel = try XCTUnwrap(settingsViewModel)
+		let refresh = Task { await settingsViewModel.refreshCacheSize() }
+		try await requests[0].started.value
+		await settingsViewModel.refreshCacheSize()
+		await settingsViewModel.refreshCacheSize()
+		XCTAssertEqual(1, cacheControllerMock.getLocalCacheSizeInBytesCallsCount)
+
+		requests[0].cacheSizeInBytes.fulfill(1024)
+		try await requests[1].started.value
+		XCTAssertEqual(ByteCountFormatter().string(fromByteCount: 1024), cacheSizeCellViewModel.detailTitle.value)
+
+		requests[1].cacheSizeInBytes.fulfill(2048)
+		await refresh.value
+		XCTAssertEqual(ByteCountFormatter().string(fromByteCount: 2048), cacheSizeCellViewModel.detailTitle.value)
+		XCTAssertEqual(2, cacheControllerMock.getLocalCacheSizeInBytesCallsCount)
 	}
 
 	func testClearCache() async throws {
@@ -421,6 +485,17 @@ class SettingsViewModelTests: XCTestCase {
 		XCTAssertNil(fileProviderConnectorMock.passedDomainIdentifier)
 	}
 
+	private func createCacheCellViewModels() throws -> (cacheSize: LoadingWithLabelCellViewModel, clearCacheButton: ButtonCellViewModel<SettingsButtonAction>) {
+		settingsViewModel = withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			createSettingsViewModel()
+		}
+		let cacheSection = try XCTUnwrap(getSection(for: .cacheSection))
+		return try (XCTUnwrap(cacheSection.elements[0] as? LoadingWithLabelCellViewModel), XCTUnwrap(cacheSection.elements[1] as? ButtonCellViewModel<SettingsButtonAction>))
+	}
+
 	private func getSection(for identifier: SettingsSection) -> Section<SettingsSection>? {
 		return settingsViewModel.sections.filter({ $0.id == identifier }).first
 	}
@@ -438,15 +513,18 @@ class SettingsViewModelTests: XCTestCase {
 final class CacheControllerMock: CacheControlling, @unchecked Sendable {
 	var getLocalCacheSizeInBytesCallsCount = 0
 	var getLocalCacheSizeInBytesReturnValue = 0
+	var getLocalCacheSizeInBytesClosure: (() async throws -> Int)?
 	var clearCacheCallsCount = 0
+	var clearCacheClosure: (() async throws -> Void)?
 
 	func getLocalCacheSizeInBytes() async throws -> Int {
 		getLocalCacheSizeInBytesCallsCount += 1
-		return getLocalCacheSizeInBytesReturnValue
+		return try await getLocalCacheSizeInBytesClosure?() ?? getLocalCacheSizeInBytesReturnValue
 	}
 
 	func clearCache() async throws {
 		clearCacheCallsCount += 1
+		try await clearCacheClosure?()
 	}
 }
 

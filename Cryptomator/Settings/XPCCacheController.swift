@@ -22,19 +22,37 @@ nonisolated struct XPCCacheController: CacheControlling {
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 
 	func getLocalCacheSizeInBytes() async throws -> Int {
-		let xpc: XPC<CryptomatorCommonCore.CacheManaging> = try await fileProviderConnector.getXPC(serviceName: .cacheManaging, domain: nil)
-		defer {
-			fileProviderConnector.invalidateXPC(xpc)
+		try await callService { service, reply in
+			service.getLocalCacheSizeInBytes { cacheSizeInBytes, error in
+				if let error {
+					reply.reject(error)
+				} else {
+					reply.fulfill(cacheSizeInBytes?.intValue ?? 0)
+				}
+			}
 		}
-		return try await xpc.proxy.getLocalCacheSizeInBytes()?.intValue ?? 0
 	}
 
 	func clearCache() async throws {
+		try await callService { (service: CryptomatorCommonCore.CacheManaging, reply: OneShotSignal<Void>) in
+			service.clearCache { error in
+				if let error {
+					reply.reject(error)
+				} else {
+					reply.fulfill(())
+				}
+			}
+		}
+	}
+
+	private func callService<Value: Sendable>(_ call: (CryptomatorCommonCore.CacheManaging, OneShotSignal<Value>) -> Void) async throws -> Value {
 		let xpc: XPC<CryptomatorCommonCore.CacheManaging> = try await fileProviderConnector.getXPC(serviceName: .cacheManaging, domain: nil)
 		defer {
 			fileProviderConnector.invalidateXPC(xpc)
 		}
-		try await xpc.proxy.clearCache()
+		let reply = OneShotSignal<Value>()
+		call(xpc.proxy(onError: { reply.reject($0) }), reply)
+		return try await reply.value
 	}
 }
 

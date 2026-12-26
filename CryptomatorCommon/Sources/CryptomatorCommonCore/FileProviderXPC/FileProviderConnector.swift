@@ -95,7 +95,7 @@ public struct XPC<T> {
 	}
 
 	/// `proxy` only logs a broken connection, so a call on it then never gets a reply. A call on this one gets `onError` in place of the reply.
-	func proxy(onError: @escaping @Sendable (Error) -> Void) -> T {
+	public func proxy(onError: @escaping @Sendable (Error) -> Void) -> T {
 		makeProxy(onError)
 	}
 }

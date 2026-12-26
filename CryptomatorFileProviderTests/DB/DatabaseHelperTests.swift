@@ -35,6 +35,36 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
+	func testFinishedUploadPostsACacheChange() throws {
+		try assertPostsACacheChange { db, itemID in
+			try UploadTaskRecord.deleteOne(db, key: itemID)
+		}
+	}
+
+	func testCachedFilePostsACacheChange() throws {
+		try assertPostsACacheChange { db, itemID in
+			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: itemID, localLastModifiedDate: Date(), localURL: URL(fileURLWithPath: "/test.txt")).insert(db)
+		}
+	}
+
+	private func assertPostsACacheChange(_ change: (Database, _ itemID: Int64) throws -> Void) throws {
+		let database = try DatabaseHelper.default.getMigratedDB(at: tmpDirURL.appendingPathComponent("db.sqlite"), purposeIdentifier: "DatabaseHelperTests")
+		let itemMetadata = ItemMetadata(name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try database.write { db in
+			try itemMetadata.save(db)
+			try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), uploadStartedAt: Date()).insert(db)
+		}
+
+		let cacheChange = expectation(description: "Cache change posted")
+		cacheChange.assertForOverFulfill = false
+		let subscription = CacheChangeNotification.publisher.sink { cacheChange.fulfill() }
+		try database.write { db in
+			try change(db, XCTUnwrap(itemMetadata.id))
+		}
+		wait(for: [cacheChange], timeout: 120)
+		subscription.cancel()
+	}
+
 	/// The first run fails at recording v5, the second at a column that the other pool has already added for v6.
 	func testMigrationSucceedsWhenAnotherPoolIsAheadTwice() throws {
 		try assertMigrationSucceeds(from: "v4", whileAnotherPoolWrites: [{ db in

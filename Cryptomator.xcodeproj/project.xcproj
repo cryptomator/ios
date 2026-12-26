@@ -566,6 +566,7 @@
           "kind": "group",
           "path": "DB",
           "children": [
+            { "path": "CacheChangeObserver.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "CachedFileDBManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DatabaseHelper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DBManagerError.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
@@ -898,6 +899,7 @@
         { "path": "S3AuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "S3TypePresetTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsCoordinatorLogArchiveTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "SettingsViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "XPCCacheControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SetVaultNameViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

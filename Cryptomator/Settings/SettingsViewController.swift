@@ -16,7 +16,6 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 	weak var coordinator: SettingsCoordinator?
 
 	private let viewModel: SettingsViewModel
-	private var observer: NSObjectProtocol?
 	private var subscribers = Set<AnyCancellable>()
 
 	init(viewModel: SettingsViewModel) {
@@ -29,11 +28,12 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 		let doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
 		navigationItem.rightBarButtonItem = doneButton
 		refreshCacheSize()
-		observer = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated {
-				self?.refreshCacheSize()
-			}
-		}
+		NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in
+			self?.refreshCacheSize()
+		}.store(in: &subscribers)
+		CacheChangeNotification.publisher.throttle(for: .seconds(1), scheduler: DispatchQueue.main, latest: true).sink { [weak self] in
+			self?.refreshCacheSize()
+		}.store(in: &subscribers)
 		viewModel.showDebugModeWarning.sink { [weak self] in
 			self?.showDebugModeAlert()
 		}.store(in: &subscribers)
@@ -52,11 +52,6 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 		refreshRows()
 	}
 
-	override func viewWillDisappear(_ animated: Bool) {
-		super.viewWillDisappear(animated)
-		NotificationCenter.default.removeObserver(self, name: UIApplication.willEnterForegroundNotification, object: nil)
-	}
-
 	@objc func done() {
 		coordinator?.close()
 	}
@@ -70,22 +65,19 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 	}
 
 	func clearCache() {
-		Task {
+		// Without `self`, because a running request would otherwise keep a closed screen and its subscriptions alive.
+		Task { [viewModel] in
 			do {
 				try await viewModel.clearCache()
 			} catch {
-				DDLogError("Settings: clear cache failed with error: \(error)")
+				DDLogError("Settings: clear cache failed with error: \(error.domainAndCode)")
 			}
 		}
 	}
 
 	func refreshCacheSize() {
-		Task {
-			do {
-				try await viewModel.refreshCacheSize()
-			} catch {
-				DDLogError("Settings: refresh cache size failed with error: \(error)")
-			}
+		Task { [viewModel] in
+			await viewModel.refreshCacheSize()
 		}
 	}
 
