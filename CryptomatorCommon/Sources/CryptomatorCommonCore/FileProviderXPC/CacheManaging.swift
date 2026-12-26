@@ -13,7 +13,7 @@ import Foundation
 	/**
 	 Evicts the local file belonging to the given `identifier` from the cache.
 
-	 A file gets evicted from the cache only if there is no pending (or failed) upload for that file.
+	 A file gets evicted from the cache only if it is stored in the cloud, there is no pending (or failed) upload for that file, and it can't hold an edit that was never reported.
 
 	 `Reply` will be called with `nil` if the call was successful, otherwise the error will be passed as an `NSError`.
 	 "Because communication over XPC is asynchronous, all methods in the protocol must have a return type of void. If you need to return data, you can define a reply block [...]" see: https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html
@@ -45,7 +45,7 @@ public extension CacheManaging {
 	/**
 	 Evicts the local file belonging to the given `identifier` from the cache.
 
-	 A file gets evicted from the cache only if there is no pending (or failed) upload for that file.
+	 A file gets evicted from the cache only if it is stored in the cloud, there is no pending (or failed) upload for that file, and it can't hold an edit that was never reported.
 	 */
 	func evictFileFromCache(with itemIdentifier: NSFileProviderItemIdentifier) async throws {
 		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -59,9 +59,18 @@ public extension CacheManaging {
 		}
 	}
 
+	/// Goes on after a file that could not be evicted, and throws the first error at the end.
 	func evictFilesFromCache(with itemIdentifiers: [NSFileProviderItemIdentifier]) async throws {
+		var firstError: Error?
 		for itemIdentifier in itemIdentifiers {
-			try await evictFileFromCache(with: itemIdentifier)
+			do {
+				try await evictFileFromCache(with: itemIdentifier)
+			} catch {
+				firstError = firstError ?? error
+			}
+		}
+		if let firstError = firstError {
+			throw firstError
 		}
 	}
 

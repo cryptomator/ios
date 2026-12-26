@@ -519,6 +519,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 		}
 
+		func evictCachedFile(for identifier: Int64) throws {
+			throw MockError.notMocked
+		}
+
 		func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
 			guard let metadataManager = metadataManager, metadataManager.cachedMetadata[id] != nil else {
 				return []

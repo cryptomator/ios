@@ -38,7 +38,7 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 		do {
 			try VaultDatabaseError.wrapDatabaseError(during: "Evicting a file from the cache") {
 				let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
-				try cacheManager.removeCachedFile(for: identifier)
+				try cacheManager.evictCachedFile(for: identifier)
 			}
 			signalItemUpdate?(identifier)
 			reply(nil)

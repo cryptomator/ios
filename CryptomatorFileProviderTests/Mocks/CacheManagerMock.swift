@@ -102,6 +102,28 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		try removeCachedFileForClosure?(id)
 	}
 
+	// MARK: - evictCachedFile
+
+	var evictCachedFileForThrowableError: Error?
+	var evictCachedFileForCallsCount = 0
+	var evictCachedFileForCalled: Bool {
+		evictCachedFileForCallsCount > 0
+	}
+
+	var evictCachedFileForReceivedId: Int64?
+	var evictCachedFileForReceivedInvocations: [Int64] = []
+	var evictCachedFileForClosure: ((Int64) throws -> Void)?
+
+	func evictCachedFile(for id: Int64) throws {
+		if let error = evictCachedFileForThrowableError {
+			throw error
+		}
+		evictCachedFileForCallsCount += 1
+		evictCachedFileForReceivedId = id
+		evictCachedFileForReceivedInvocations.append(id)
+		try evictCachedFileForClosure?(id)
+	}
+
 	// MARK: - forgetReplacedVersion
 
 	func forgetReplacedVersion(for id: Int64, at url: URL) throws {}

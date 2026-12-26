@@ -66,7 +66,7 @@ class CacheManagingServiceSourceTests: XCTestCase {
 		}
 		wait(for: [expectation], timeout: 120.0)
 
-		XCTAssertEqual([itemID], cacheManagerMock.removeCachedFileForReceivedInvocations)
+		XCTAssertEqual([itemID], cacheManagerMock.evictCachedFileForReceivedInvocations)
 		XCTAssertEqual([domainIdentifier], cacheManagerFactoryMock.createCachedFileManagerForReceivedInvocations.map { $0.identifier })
 		XCTAssertEqual([itemIdentifier], signalledItemIdentifiers)
 	}
@@ -83,7 +83,7 @@ class CacheManagingServiceSourceTests: XCTestCase {
 	private func evictFile(failingWith error: Error) throws -> NSError {
 		let expectation = XCTestExpectation()
 		let cacheManagerMock = CachedFileManagerMock()
-		cacheManagerMock.removeCachedFileForThrowableError = error
+		cacheManagerMock.evictCachedFileForThrowableError = error
 		cacheManagerFactoryMock.createCachedFileManagerForReturnValue = cacheManagerMock
 		var receivedError: NSError?
 		serviceSource.evictFileFromCache(with: NSFileProviderItemIdentifier(domainIdentifier: domains[0].identifier, itemID: 2)) { error in

@@ -19,6 +19,8 @@ protocol CachedFileManager: Sendable {
 	func forgetReplacedVersion(for id: Int64, at url: URL) throws
 	/// Throws `fileHasUnsyncedEdits` and removes nothing when the item has an upload task record or its file may hold an edit that was never reported.
 	func removeCachedFile(for id: Int64) throws
+	/// Like `removeCachedFile(for:)`, but also refuses an item that never reached the cloud, because its cached file can be the only copy the user has left.
+	func evictCachedFile(for id: Int64) throws
 	/**
 	 Removes everything below the folder together with the cached files, but leaves the folder's own row in place. The folder has a cached file of its own if an earlier version turned a file into it, and that one is removed as well.
 
@@ -49,11 +51,11 @@ extension CachedFileManager {
 		return try getLocalCachedFileInfo(forIds: ids)
 	}
 
-	func removeCachedFile(for itemIdentifier: NSFileProviderItemIdentifier) throws {
+	func evictCachedFile(for itemIdentifier: NSFileProviderItemIdentifier) throws {
 		guard let itemID = itemIdentifier.databaseValue else {
 			return
 		}
-		try removeCachedFile(for: itemID)
+		try evictCachedFile(for: itemID)
 	}
 }
 
@@ -210,6 +212,18 @@ final class CachedFileDBManager: CachedFileManager {
 		}
 	}
 
+	func evictCachedFile(for id: Int64) throws {
+		try database.write { db in
+			guard try LocalCachedFileInfo.exists(db, key: id) else {
+				return
+			}
+			guard let entry = try fetchEntriesStoredInTheCloud(db, itemID: id).first else {
+				throw CachedFileManagerError.fileHasUnsyncedEdits
+			}
+			try evict(entry, db)
+		}
+	}
+
 	private func evict(_ entry: LocalCachedFileInfo, _ db: Database) throws {
 		// Between two versions, nothing tells which one an app still holds.
 		try EvictedVersion(correspondingItem: entry.correspondingItem, lastModifiedDate: entry.replacedAnotherVersion ? nil : entry.lastModifiedDate).save(db)
@@ -292,13 +306,16 @@ final class CachedFileDBManager: CachedFileManager {
 		}
 	}
 
-	/**
-	 Skips items that never reached the cloud as well as pending uploads, because a package file gets no upload task until its folder exists in the cloud, and its cached bytes can be the only copy the user has left.
-
-	 A file that may hold an unreported edit is skipped as well, such as one that was saved while the vault was locked. So is one whose date can't be read.
-	 */
+	/// Leaves out a file that may hold an unreported edit, such as one that was saved while the vault was locked, and one whose date can't be read.
 	private func fetchEvictableEntries(_ db: Database) throws -> [LocalCachedFileInfo] {
-		let entries = try LocalCachedFileInfo.fetchAll(db, sql: """
+		return try fetchEntriesStoredInTheCloud(db).filter { entry in
+			(try? entry.mayHoldUnreportedEdit(at: entry.localURL)) == false
+		}
+	}
+
+	/// Leaves out items that never reached the cloud as well as pending uploads, because a package file gets no upload task until its folder exists in the cloud, and its cached bytes can be the only copy the user has left.
+	private func fetchEntriesStoredInTheCloud(_ db: Database, itemID: Int64? = nil) throws -> [LocalCachedFileInfo] {
+		return try LocalCachedFileInfo.fetchAll(db, sql: """
 			  SELECT \(LocalCachedFileInfo.databaseTableName).*
 			  FROM \(LocalCachedFileInfo.databaseTableName)
 			  LEFT JOIN \(UploadTaskRecord.databaseTableName)
@@ -309,9 +326,7 @@ final class CachedFileDBManager: CachedFileManager {
 			  	WHERE \(ItemMetadata.databaseTableName).id = \(LocalCachedFileInfo.databaseTableName).correspondingItem
 			  	AND \(ItemMetadata.databaseTableName).isPlaceholderItem
 			  )
-		""")
-		return entries.filter { entry in
-			(try? entry.mayHoldUnreportedEdit(at: entry.localURL)) == false
-		}
+			  AND (:itemID IS NULL OR \(LocalCachedFileInfo.databaseTableName).correspondingItem = :itemID)
+		""", arguments: ["itemID": itemID])
 	}
 }

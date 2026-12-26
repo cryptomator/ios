@@ -97,6 +97,22 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: XCTUnwrap(metadata.id)))
 	}
 
+	func testEvictCachedFileRefusesItemThatNeverReachedTheCloud() throws {
+		let url = tmpDirURL.appendingPathComponent("foo")
+		let metadata = ItemMetadata(id: 2, name: "Foo", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try createTestData(localURL: url, data: getRandomData(sizeInBytes: 256), metadata: metadata)
+		let id = try XCTUnwrap(metadata.id)
+
+		assertThrowsUnsyncedEdits(try manager.evictCachedFile(for: id))
+		XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
+
+		metadata.isPlaceholderItem = false
+		try inMemoryDB.update(metadata)
+		try manager.evictCachedFile(for: id)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+	}
+
 	func testRemoveCachedFileForMissingFile() throws {
 		let url = tmpDirURL.appendingPathComponent("foo")
 		let metadata = ItemMetadata(id: 2, name: "Foo", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
