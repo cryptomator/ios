@@ -24,21 +24,26 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 	let error: Error?
 	let newestVersionLocallyCached: Bool
 	let localURL: URL?
+	private let unsentSave: UnsentSave?
 	let domainIdentifier: NSFileProviderDomainIdentifier
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
 	@Dependency(\.permissionProvider) private var permissionProvider
 
-	init(metadata: ItemMetadata, domainIdentifier: NSFileProviderDomainIdentifier, newestVersionLocallyCached: Bool = false, localURL: URL? = nil, error: Error? = nil) {
+	init(metadata: ItemMetadata, domainIdentifier: NSFileProviderDomainIdentifier, newestVersionLocallyCached: Bool = false, localURL: URL? = nil, unsentSave: UnsentSave? = nil, error: Error? = nil) {
 		self.metadata = metadata
 		self.domainIdentifier = domainIdentifier
 		self.error = error
 		self.newestVersionLocallyCached = newestVersionLocallyCached
 		self.localURL = localURL
+		self.unsentSave = unsentSave
 	}
 
-	convenience init(metadata: ItemMetadata, domainIdentifier: NSFileProviderDomainIdentifier, localCachedFileInfo: LocalCachedFileInfo?, error: Error? = nil) {
+	convenience init(metadata: ItemMetadata, domainIdentifier: NSFileProviderDomainIdentifier, localCachedFileInfo: LocalCachedFileInfo?, uploadTask: UploadTaskRecord?) {
 		let newestVersionLocallyCached = localCachedFileInfo?.isCurrentVersion(lastModifiedDateInCloud: metadata.lastModifiedDate) ?? false
-		self.init(metadata: metadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: newestVersionLocallyCached, localURL: localCachedFileInfo?.localURL, error: error)
+		let localURL = localCachedFileInfo?.localURL
+		// Goes by the upload task, because a pending move marks its item as uploading as well.
+		let unsentSave = metadata.type == .file && uploadTask != nil ? localURL.flatMap(UnsentSave.init) : nil
+		self.init(metadata: metadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: newestVersionLocallyCached, localURL: localURL, unsentSave: unsentSave, error: uploadTask?.failedWithError)
 	}
 
 	static func items(
@@ -56,12 +61,12 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 				metadata: metadata,
 				domainIdentifier: domainIdentifier,
 				localCachedFileInfo: cachedFileInfos[index],
-				error: uploadTasks[index]?.failedWithError
+				uploadTask: uploadTasks[index]
 			)
 		}
 	}
 
-	/// Leaves out what it cannot read instead of throwing, for a task whose outcome is already saved.
+	/// Leaves out what it cannot read instead of throwing, for a caller that has already saved an outcome or is about to report another error.
 	/// Carries a failed upload's error, because Files offers Retry on an `.uploadError` item only together with the error.
 	static func item(
 		from metadata: ItemMetadata,
@@ -75,13 +80,13 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		} catch {
 			DDLogError("Getting the cached file info of item \(metadata.id ?? -1) failed with error: \(error)")
 		}
-		var uploadError: Error?
+		var uploadTask: UploadTaskRecord?
 		do {
-			uploadError = try uploadTaskManager.getTaskRecord(for: metadata)?.failedWithError
+			uploadTask = try uploadTaskManager.getTaskRecord(for: metadata)
 		} catch {
 			DDLogError("Getting the upload task of item \(metadata.id ?? -1) failed with error: \(error)")
 		}
-		return FileProviderItem(metadata: metadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadError)
+		return FileProviderItem(metadata: metadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, uploadTask: uploadTask)
 	}
 
 	public var itemIdentifier: NSFileProviderItemIdentifier {
@@ -128,7 +133,7 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 	}
 
 	public var documentSize: NSNumber? {
-		return metadata.size as NSNumber?
+		return (unsentSave?.size ?? metadata.size) as NSNumber?
 	}
 
 	public var isDownloaded: Bool {
@@ -158,8 +163,9 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		return metadata.statusCode != .isUploading
 	}
 
+	/// Files refreshes an item's thumbnail only when this date changes. A new `versionIdentifier` alone has no effect (iOS 27.3), although its documentation promises one.
 	public var contentModificationDate: Date? {
-		return metadata.lastModifiedDate
+		return unsentSave?.modificationDate ?? metadata.lastModifiedDate
 	}
 
 	public var isTrashed: Bool {
@@ -211,5 +217,19 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		return ["enableRetryWaitingUploadAction": uploadingError == nil && isUploading && !isFolder,
 		        "enableRetryFailedUploadAction": uploadingError != nil && !isFolder,
 		        "enableEvictFileFromCacheAction": isUploaded && !isDownloading && isDownloaded && !isFolder]
+	}
+}
+
+/// The size and date of the cached file of an item with an upload task. The item's metadata can still describe the version before the save.
+struct UnsentSave {
+	let size: Int
+	let modificationDate: Date
+
+	init?(fileAt url: URL) {
+		guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int, let modificationDate = attributes[.modificationDate] as? Date else {
+			return nil
+		}
+		self.size = size
+		self.modificationDate = modificationDate
 	}
 }

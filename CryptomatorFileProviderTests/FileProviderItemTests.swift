@@ -112,6 +112,61 @@ class FileProviderItemTests: XCTestCase {
 		XCTAssertEqual("public.plain-text", item.typeIdentifier)
 	}
 
+	// MARK: Unsent Save
+
+	func testUnsentSaveShowsTheLocalFile() throws {
+		let (localCachedFileInfo, modificationDate) = try createLocalFile(content: "Unsent save")
+		let failedUploadTask = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: NSFileProviderError.serverUnreachable.rawValue, uploadErrorDomain: NSFileProviderErrorDomain, uploadStartedAt: nil)
+		let runningUploadTask = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
+		for (statusCode, uploadTask) in [(ItemStatus.uploadError, failedUploadTask), (.isUploading, runningUploadTask)] {
+			let item = FileProviderItem(metadata: createFileMetadata(statusCode: statusCode), domainIdentifier: .test, localCachedFileInfo: localCachedFileInfo, uploadTask: uploadTask)
+			XCTAssertEqual(11, item.documentSize)
+			XCTAssertEqual(modificationDate, item.contentModificationDate)
+		}
+	}
+
+	func testPendingMoveKeepsDateAndSizeOfTheCloudVersion() throws {
+		let (localCachedFileInfo, _) = try createLocalFile(content: "Downloaded")
+		let item = FileProviderItem(metadata: createFileMetadata(statusCode: .isUploading), domainIdentifier: .test, localCachedFileInfo: localCachedFileInfo, uploadTask: nil)
+		XCTAssertEqual(100, item.documentSize)
+		XCTAssertEqual(cloudDate, item.contentModificationDate)
+	}
+
+	func testUnsentSaveWithoutItsLocalFileKeepsDateAndSizeOfTheCloudVersion() {
+		let localCachedFileInfo = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+		let uploadTask = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date())
+		let item = FileProviderItem(metadata: createFileMetadata(statusCode: .isUploading), domainIdentifier: .test, localCachedFileInfo: localCachedFileInfo, uploadTask: uploadTask)
+		XCTAssertEqual(100, item.documentSize)
+		XCTAssertEqual(cloudDate, item.contentModificationDate)
+	}
+
+	/// Earlier versions could turn a file with a waiting upload into a folder, which keeps the upload task and the cached file.
+	func testFolderWithAnUploadTaskKeepsItsOwnDateAndSize() throws {
+		let (localCachedFileInfo, _) = try createLocalFile(content: "Unsent save")
+		let folderMetadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: cloudDate, statusCode: .isUploaded, isPlaceholderItem: false)
+		let uploadTask = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: NSFileProviderError.noSuchItem.rawValue, uploadErrorDomain: NSFileProviderErrorDomain, uploadStartedAt: nil)
+		let item = FileProviderItem(metadata: folderMetadata, domainIdentifier: .test, localCachedFileInfo: localCachedFileInfo, uploadTask: uploadTask)
+		XCTAssertNil(item.documentSize)
+		XCTAssertEqual(cloudDate, item.contentModificationDate)
+	}
+
+	private let cloudDate = Date(timeIntervalSinceReferenceDate: 0)
+
+	private func createFileMetadata(statusCode: ItemStatus) -> ItemMetadata {
+		return ItemMetadata(id: 2, name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: cloudDate, statusCode: statusCode, isPlaceholderItem: false)
+	}
+
+	private func createLocalFile(content: String) throws -> (LocalCachedFileInfo, modificationDate: Date) {
+		let localURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		try content.write(to: localURL, atomically: true, encoding: .utf8)
+		addTeardownBlock {
+			try FileManager.default.removeItem(at: localURL)
+		}
+		let modificationDate = Date(timeIntervalSinceReferenceDate: 1000)
+		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: localURL.path)
+		return (LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL), modificationDate)
+	}
+
 	// MARK: Capabilities
 
 	func testCapabilitiesArePassedThroughFromPermissionProvider() {

@@ -151,7 +151,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let itemMetadata = try getCachedMetadata(for: identifier)
 		let uploadTask = try uploadTaskManager.getTaskRecord(for: itemMetadata)
 		let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
-		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadTask?.failedWithError)
+		return FileProviderItem(metadata: itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, uploadTask: uploadTask)
 	}
 
 	// MARK: Enumerate Item
@@ -1064,9 +1064,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		if try !collidesOnlyWithItself(itemMetadata, renamedTo: name, in: parentID) {
 			try checkLocalItemCollision(for: targetCloudPath)
 		}
-		let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
 		let reparentTask = try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: parentID, newName: name)
-		let item = FileProviderItem(metadata: reparentTask.itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
+		let item = FileProviderItem.item(from: reparentTask.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 		return MoveItemLocallyResult(item: item, reparentTask: reparentTask)
 	}
 
@@ -1576,7 +1575,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		guard let existingItemMetadata = try itemMetadataManager.getCachedMetadata(for: path) else {
 			return
 		}
-		throw NSError.fileProviderErrorForCollision(with: FileProviderItem(metadata: existingItemMetadata, domainIdentifier: domainIdentifier))
+		throw NSError.fileProviderErrorForCollision(with: FileProviderItem.item(from: existingItemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager))
 	}
 
 	/**

@@ -286,7 +286,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		assert(fileProviderItemMetadata.id == fileMetadata.id)
 		let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: fileProviderItemMetadata)
 		let uploadTask = try uploadTaskManager.getTaskRecord(for: fileProviderItemMetadata)
-		let item = FileProviderItem(metadata: fileProviderItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, error: uploadTask?.failedWithError)
+		let item = FileProviderItem(metadata: fileProviderItemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo, uploadTask: uploadTask)
 		return FileProviderItemList(items: [item], nextPageToken: nil)
 	}
 

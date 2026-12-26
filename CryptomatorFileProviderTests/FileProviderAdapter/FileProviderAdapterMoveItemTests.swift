@@ -126,6 +126,38 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty, file: file, line: line)
 	}
 
+	func testMovedFileShowsItsUnsentSave() throws {
+		let itemIdentifier = try cacheFileWithUnsentSave(named: "Edited.txt", sizeInBytes: 11)
+
+		let result = try adapter.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: "Renamed.txt")
+
+		XCTAssertEqual(11, result.item.documentSize)
+	}
+
+	func testCollisionReportsTheUnsentSaveOfTheExistingFile() throws {
+		_ = try cacheFileWithUnsentSave(named: "Edited.txt", sizeInBytes: 11)
+		let folderIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 4)
+		metadataManagerMock.cachedMetadata[4] = ItemMetadata(id: 4, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		XCTAssertThrowsError(try adapter.moveItemLocally(withIdentifier: folderIdentifier, toParentItemWithIdentifier: nil, newName: "Edited.txt")) { error in
+			let existingItem = (error as NSError).userInfo[NSFileProviderErrorItemKey] as? FileProviderItem
+			XCTAssertEqual(11, existingItem?.documentSize)
+		}
+	}
+
+	private func cacheFileWithUnsentSave(named name: String, sizeInBytes: Int) throws -> NSFileProviderItemIdentifier {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: name, type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		let localURL = tmpDirectory.appendingPathComponent(name)
+		try Data(count: sizeInBytes).write(to: localURL)
+		try cachedFileManagerMock.cacheLocalFileInfo(for: 3, localURL: localURL, lastModifiedDate: nil)
+		uploadTaskManagerMock.getTaskRecordForClosure = { id in
+			id == 3 ? UploadTaskRecord(correspondingItem: id, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date()) : nil
+		}
+		return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)
+	}
+
 	func testMoveItemLocallyOnlyParentChanged() throws {
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)
