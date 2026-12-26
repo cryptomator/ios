@@ -1061,11 +1061,21 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		if itemMetadata.type == .folder, targetCloudPath.deletingLastPathComponent().contains(sourceCloudPath) {
 			throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.moveIntoOwnSubfolder"), NSLocalizedFailureReasonErrorKey: ""])
 		}
-		try checkLocalItemCollision(for: targetCloudPath)
+		if try !collidesOnlyWithItself(itemMetadata, renamedTo: name, in: parentID) {
+			try checkLocalItemCollision(for: targetCloudPath)
+		}
 		let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
 		let reparentTask = try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: parentID, newName: name)
 		let item = FileProviderItem(metadata: reparentTask.itemMetadata, domainIdentifier: domainIdentifier, localCachedFileInfo: localCachedFileInfo)
 		return MoveItemLocallyResult(item: item, reparentTask: reparentTask)
+	}
+
+	/// The collision check also matches by case, so it finds the item itself when only the case of its name changes. Another item that shares the name by case is still a collision.
+	private func collidesOnlyWithItself(_ itemMetadata: ItemMetadata, renamedTo name: String, in parentID: Int64) throws -> Bool {
+		guard parentID == itemMetadata.parentID, name != itemMetadata.name, name.lowercased() == itemMetadata.name.lowercased() else {
+			return false
+		}
+		return try itemMetadataManager.getCachedMetadata(withParentID: parentID, matching: [name]).allSatisfy { $0.id == itemMetadata.id }
 	}
 
 	func validateItemName(_ name: String) throws {

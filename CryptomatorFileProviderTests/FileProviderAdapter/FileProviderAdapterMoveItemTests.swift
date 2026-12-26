@@ -89,6 +89,43 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(targetCloudPath, reparentTaskRecord.targetCloudPath)
 	}
 
+	func testCaseOnlyRenameIsNotACollision() async throws {
+		let folderIdentifier = try cacheFolder(named: "folder")
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "test.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let provider = VaultProviderMock()
+		let adapter = createAdapter(provider: provider)
+
+		let folder = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "Folder")
+		await adapter.awaitWorkflows()
+		let file = try await adapter.renameItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3), toName: "Test.txt")
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual("Folder", folder?.filename)
+		XCTAssertEqual("Test.txt", file?.filename)
+		XCTAssertEqual(["moveFolder /folder /Folder", "moveFile /test.txt /Test.txt"], provider.calls)
+	}
+
+	func testRenameToUnchangedNameIsACollision() throws {
+		let itemIdentifier = try cacheFolder(named: "Folder")
+
+		assertRenameIsACollision(of: itemIdentifier, to: "Folder")
+	}
+
+	func testCaseOnlyRenameBesideAnotherCaseVariantIsACollision() throws {
+		let itemIdentifier = try cacheFolder(named: "folder")
+		// The renamed item has the lower id, so a path lookup without an exact match finds it and not the other item.
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "FOLDER", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+
+		assertRenameIsACollision(of: itemIdentifier, to: "Folder")
+	}
+
+	private func assertRenameIsACollision(of itemIdentifier: NSFileProviderItemIdentifier, to newName: String, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertThrowsError(try adapter.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: newName), file: file, line: line) { error in
+			XCTAssertEqual(NSFileProviderError.filenameCollision.rawValue, (error as NSError).code, file: file, line: line)
+		}
+		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty, file: file, line: line)
+	}
+
 	func testMoveItemLocallyOnlyParentChanged() throws {
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)
