@@ -127,6 +127,8 @@
 "getFolderIntent.error.missingPath" = "Aucun chemin n'a été fourni. Veuillez fournir un chemin d'accès valide pour lequel un dossier doit être renvoyé.";
 "getFolderIntent.error.noVaultSelected" = "Aucun coffre n'a été sélectionné.";
 
+"googleDriveAuthenticator.error.driveAccessNotGranted" = "Cryptomator a besoin d'autorisations pour accéder à vos fichiers dans Google Drive. Veuillez vous reconnecter et cocher la case pour Google Drive.";
+
 "hubAuthentication.title" = "Coffre dans Hub";
 "hubAuthentication.accessNotGranted" = "Vous n'avez pas la permission d'accéder à ce coffre. Demandez au propriétaire du coffre de vous y autoriser.";
 "hubAuthentication.licenseExceeded" = "Votre instance Cryptomator Hub a une licence invalide. Veuillez informer un administrateur Hub pour la mettre à niveau ou la renouveler.";
