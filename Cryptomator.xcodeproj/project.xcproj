@@ -160,6 +160,7 @@
             { "path": "EditableTableViewHeader.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "EmptyListMessage.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "FilesAppUtil.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "GoogleDriveAuthenticatorError+Localization.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "ListViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "ListViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "NSAttributedString+Extension.swift", "target-membership": [ "Cryptomator/compile-sources" ] },

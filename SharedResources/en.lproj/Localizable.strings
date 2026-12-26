@@ -146,6 +146,8 @@
 "getFolderIntent.error.missingPath" = "No path was provided. Please provide a valid path for which a folder should be returned.";
 "getFolderIntent.error.noVaultSelected" = "No vault has been selected.";
 
+"googleDriveAuthenticator.error.driveAccessNotGranted" = "Cryptomator needs permission to access your files in Google Drive. Please sign in again and select the checkbox for Google Drive.";
+
 "hubAuthentication.title" = "Hub Vault";
 "hubAuthentication.accessNotGranted" = "You do not have permission to access this vault. Ask the vault owner to authorize you.";
 "hubAuthentication.licenseExceeded" = "Your Cryptomator Hub instance has an invalid license. Please inform a Hub administrator to upgrade or renew the license.";
