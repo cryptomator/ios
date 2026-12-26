@@ -32,7 +32,7 @@ class WorkingSetObserverTests: XCTestCase {
 
 	func testStartObservationDeliversWorkingSetItemWithAllFields() throws {
 		uploadTaskManagerMock.getCorrespondingTaskRecordsIdsClosure = { ids in ids.map { _ in nil } }
-		let itemMetadata = ItemMetadata(id: 2, name: "Favorite.txt", type: .file, size: 42, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: Date(timeIntervalSince1970: 100), statusCode: .uploadError, isPlaceholderItem: true, isCandidateForCacheCleanup: true, favoriteRank: 7, tagData: Data("Tag".utf8), lastEnumeratedAt: Date(timeIntervalSince1970: 200))
+		let itemMetadata = ItemMetadata(id: 2, name: "Favorite.txt", type: .file, size: 42, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: Date(timeIntervalSince1970: 100), statusCode: .uploadError, isPlaceholderItem: true, isCandidateForCacheCleanup: true, favoriteRank: 7, tagData: Data("Tag".utf8), lastEnumeratedAt: Date(timeIntervalSince1970: 200), isGoneFromTheCloud: true)
 		let workingSetUpdated = expectation(description: "Working set updated")
 		notificatorMock.updateWorkingSetItemsClosure = { _ in
 			workingSetUpdated.fulfill()

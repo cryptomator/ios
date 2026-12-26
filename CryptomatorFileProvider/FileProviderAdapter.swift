@@ -128,6 +128,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       moveLeftoverLock: moveLeftoverLock,
 		                                       onItemsRemoved: forgetItems,
 		                                       onListingDeferred: { deferredListings.insert($0) },
+		                                       onFoldersChanged: { itemIDs in
+		                                       	notificator?.requestRelist(of: itemIDs.map { NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0) })
+		                                       },
 		                                       onCloudVersionCopied: { notificator?.requestRelist(of: [NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0)]) })
 		self.scheduler = scheduler
 		self.provider = provider
@@ -482,8 +485,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			// Removed first, because a cached file with an upload task record counts as unsynced and is refused removal.
 			try uploadTaskManager.removeTaskRecord(for: itemMetadata)
-			// Files never learned of the item, so the notificator has nothing to forget.
-			_ = try deleteItemHelper.removeItemFromCache(itemMetadata)
+			try deleteItemHelper.removeItemFromCache(itemMetadata)
 		} catch {
 			DDLogError("Local import: removing the task record or cached files during rollback failed with \(error.domainAndCode)")
 		}
@@ -1032,7 +1034,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 In addition, the exact name of the item via the local URL is not further relevant (for us), since we determine the names of the items via the database.
 
-	 - Precondition: The metadata associated with the `itemIdentifier` is stored in the database.
+	 - Precondition: The metadata associated with the `itemIdentifier` is stored in the database, and the item is not lost.
 	 - Precondition: `parentItemIdentifier != nil || newName != nil`.
 	 - Postcondition: `newName != nil` implies that the `ItemMetadata` entry in the database has the `name == newName`.
 	 - Postcondition: `parentItemIdentifier != nil` implies that now the `ItemMetadata` entry in the database has the `parentID == parentItemIdentifier`.
@@ -1041,6 +1043,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	func moveItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?) throws -> MoveItemLocallyResult {
 		precondition(parentItemIdentifier != nil || newName != nil)
 		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+		guard try !itemMetadataManager.isLost(itemWithID: itemMetadata.id!) else {
+			// `noSuchItem` could make Files drop the folder that holds the unsent edit.
+			throw CocoaError(.fileWriteNoPermission)
+		}
 		let parentID: Int64
 		if let parentItemIdentifier = parentItemIdentifier {
 			parentID = try convertFileProviderItemIdentifierToInt64(parentItemIdentifier)
@@ -1088,17 +1094,19 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	// MARK: Delete Item
 
 	public nonisolated func deleteItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @escaping @Sendable (Error?) -> Void) {
+		// Before the submission, because a listing can bring a lost folder back while the deletion waits for the main actor or its admission.
+		let wasLostWhenRequested = Result { try itemMetadataManager.isLost(itemWithID: convertFileProviderItemIdentifierToInt64(itemIdentifier)) }
 		submit {
 			self.runAdmittedFolderOperation(forItemWithIdentifier: itemIdentifier, lockError: MoveLeftoverLockError.folderDeletionLocked(name:), onError: { self.reportDeletionFailure($0, completionHandler: completionHandler) }, operation: {
-				self.deleteItemAndStartWorkflow(withIdentifier: itemIdentifier, completionHandler: completionHandler)
+				try self.deleteItemAndStartWorkflow(withIdentifier: itemIdentifier, wasLostWhenRequested: wasLostWhenRequested.get(), completionHandler: completionHandler)
 			})
 		}
 	}
 
-	private func deleteItemAndStartWorkflow(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @Sendable (Error?) -> Void) {
+	private func deleteItemAndStartWorkflow(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, wasLostWhenRequested: Bool, completionHandler: @Sendable (Error?) -> Void) {
 		let result: DeleteItemLocallyResult
 		do {
-			result = try deleteItemLocally(withIdentifier: itemIdentifier)
+			result = try deleteItemLocally(withIdentifier: itemIdentifier, wasLostWhenRequested: wasLostWhenRequested)
 		} catch {
 			return reportDeletionFailure(error, completionHandler: completionHandler)
 		}
@@ -1112,6 +1120,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			do {
 				try await self.scheduler.schedule(workflow)
 				DDLogVerbose("DeleteItem success")
+				if wasLostWhenRequested {
+					// The folder can be back with an item of that name, which a listing leaves out while the deletion is pending.
+					self.notificator?.requestRelist(of: [self.convertIDToItemIdentifier(taskRecord.parentID)])
+				}
 			} catch {
 				DDLogError("DeleteItem failed with \(error.domainAndCode)")
 				self.restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
@@ -1161,13 +1173,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 Admits the deletion of the item by recording it, which hides the item and everything below it.
 
-	 Removes nothing: the rows and cached files of the item and its descendants stay until its `DeletionTask` has deleted the item in the cloud, so that a failed deletion brings everything back as it was.
+	 Removes nothing: the rows and cached files of the item and its descendants stay until its `DeletionTask` has run, so that a failed deletion brings everything back as it was.
 
 	 - Postcondition: A `DeletionTask` was created for the passed `itemIdentifier`, and nothing that can fail runs after it.
 	 - Postcondition: The deletion holds a claim in `InFlightDeletions`, which the caller releases once the deletion's workflow ends.
 	 - Returns: The task and the ids of the item's descendants as they were at admission.
 	 */
-	func deleteItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier) throws -> DeleteItemLocallyResult {
+	func deleteItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, wasLostWhenRequested: Bool) throws -> DeleteItemLocallyResult {
 		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
 		let itemID = itemMetadata.id!
 		let cloudPath = try itemMetadataManager.getCloudPath(for: itemID)
@@ -1177,7 +1189,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			throw FileProviderAdapterError.deletionInProgress
 		}
 		do {
-			let deletionTask = try deletionTaskManager.createTask(for: itemMetadata, cloudPath: cloudPath)
+			var deletionTask = try deletionTaskManager.createTask(for: itemMetadata, cloudPath: cloudPath)
+			deletionTask.wasLostWhenRequested = wasLostWhenRequested
 			return DeleteItemLocallyResult(deletionTask: deletionTask, descendantIDs: descendantIDs)
 		} catch {
 			InFlightDeletions.shared.release(itemID: itemID, in: domainIdentifier)
@@ -1556,10 +1569,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 Gets the cloud path based on the item name and parent id.
 
-	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`, which no pending deletion hides.
+	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`, which no pending deletion hides and which is not lost.
 	 */
 	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64, type: CloudItemType) throws -> CloudPath {
-		guard let parentItemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: parentID), parentItemMetadata.type == .folder else {
+		guard let parentItemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: parentID), parentItemMetadata.type == .folder, try !itemMetadataManager.isLost(itemWithID: parentID) else {
 			throw FileProviderAdapterError.parentFolderNotFound
 		}
 		let parentCloudPath = try itemMetadataManager.getCloudPath(for: parentID)

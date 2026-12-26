@@ -18,7 +18,7 @@ public protocol PermissionProvider: Sendable {
 	 Returns the permission for a given `item` at a given `domain`.
 
 	 The following restrictions can apply to any item:
-	 - in case of an upload error it's only allowed to read and delete the item, even in a free version.
+	 - in case of an upload error it's only allowed to read and delete the item, even in a free version. The same goes for a folder that is gone from the cloud.
 	 - in case of a free version only reading is allowed, except if the vault belongs to Cryptomator Hub and it has an active subscription state.
 
 	 The following capabilities hold for folders:
@@ -70,7 +70,7 @@ struct PermissionProviderImpl: PermissionProvider {
 	private let hubWriteAccessCache = OSAllocatedUnfairLock(initialState: HubWriteAccessCache())
 
 	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities {
-		if item.statusCode == .uploadError {
+		if item.statusCode == .uploadError || item.isGoneFromTheCloud {
 			// Reading stays allowed, because after a failed upload the local copy can be all the user has left. For a folder it
 			// also allows enumerating, since `.allowsContentEnumerating` is the same bit as `.allowsReading`.
 			return [.allowsReading, .allowsDeleting]

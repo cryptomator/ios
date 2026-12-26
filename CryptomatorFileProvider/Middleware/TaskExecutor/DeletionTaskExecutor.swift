@@ -30,7 +30,7 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 		self.onItemsRemoved = onItemsRemoved
 	}
 
-	/// Decides from the row as it stands once the deletion holds its path, because an upload, folder creation or move that ran before it can have changed it.
+	/// Decides from the row as it stands once the deletion holds its path, because an upload, folder creation or move that ran before it can have changed it. Only an item that was lost when Files asked for the deletion counts as lost whatever its row says now.
 	func execute(task: CloudTask) async throws {
 		guard let deletionTask = task as? DeletionTask else {
 			throw WorkflowMiddlewareError.incompatibleCloudTask
@@ -40,8 +40,10 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 			DDLogInfo("Deleted item \(deletionTask.taskRecord.correspondingItem) was already removed locally")
 			return
 		}
-		if try neverReachedTheCloud(itemMetadata) {
-			DDLogInfo("Deleted item \(itemMetadata.id ?? -1) never reached the cloud, so only its local copy is removed")
+		if deletionTask.wasLostWhenRequested {
+			DDLogInfo("Deleted item \(itemMetadata.id ?? -1) was lost when it was deleted, so only its local copy is removed")
+		} else if try hasNothingInTheCloud(itemMetadata) {
+			DDLogInfo("Deleted item \(itemMetadata.id ?? -1) has nothing in the cloud, so only its local copy is removed")
 		} else if deletionTask.confirmsAbsenceOnly {
 			try await confirmAbsence(at: deletionTask.cloudPath)
 		} else {
@@ -59,6 +61,8 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	 A deletion queued behind the item's move, upload or folder creation can find the item gone from the task's path, and another item can hold that path then. A refused move puts the item back at its source, and a name collision renames it.
 
 	 Only the item's own parent and name count, because moving an ancestor changes the item's path in the database before that move reaches the cloud. Returns `nil` when an ancestor's deletion already removed the row.
+
+	 A failed move can have canceled the deletion, because the cloud can still hold the moved item in the folder, see `ReparentTaskManager.cancelDeletion(ofFolderLeftBy:)`. The record is missing then, and the function throws.
 	 */
 	private func getItemStillWhereItWasDeleted(_ deletionTask: DeletionTask) throws -> ItemMetadata? {
 		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: deletionTask.taskRecord.correspondingItem) else {
@@ -67,6 +71,9 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 		if !deletionTask.taskRecord.matchesPosition(of: currentMetadata) {
 			throw FileProviderAdapterError.itemMovedSinceDeletion
 		}
+		guard try deletionTaskManager.getTaskRecord(for: deletionTask.taskRecord.correspondingItem) == deletionTask.taskRecord else {
+			throw FileProviderAdapterError.deletionCanceled
+		}
 		return currentMetadata
 	}
 
@@ -74,9 +81,11 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	 While the placeholder flag is set, a cloud object at the path can belong to another item, because only the item's own upload or folder creation clears the flag.
 
 	 A recorded name collision counts too. It covers a failed import that an earlier version turned into a folder's row, which has no flag.
+
+	 A lost item is gone from the cloud, and a delete at its old path could hit the original in a folder that another device renamed, see `ItemMetadata.isGoneFromTheCloud`.
 	 */
-	private func neverReachedTheCloud(_ itemMetadata: ItemMetadata) throws -> Bool {
-		if itemMetadata.isPlaceholderItem {
+	private func hasNothingInTheCloud(_ itemMetadata: ItemMetadata) throws -> Bool {
+		if try itemMetadata.isPlaceholderItem || itemMetadataManager.isLost(itemWithID: itemMetadata.id!) {
 			return true
 		}
 		return try uploadTaskManager.getTaskRecord(for: itemMetadata)?.failed(with: .filenameCollision) ?? false
@@ -92,7 +101,7 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 		throw FileProviderAdapterError.deletionNotConfirmed
 	}
 
-	/// Does not throw, because the cloud no longer holds the item and restoring it would show it again. The record keeps it hidden until the next adapter creation confirms the deletion.
+	/// Does not throw, because the deletion has nothing left to do in the cloud and restoring the item would show it again. The record keeps it hidden until the next adapter creation checks the deletion.
 	private func removeLocalCopies(of deletionTask: DeletionTask) {
 		let itemID = deletionTask.taskRecord.correspondingItem
 		do {

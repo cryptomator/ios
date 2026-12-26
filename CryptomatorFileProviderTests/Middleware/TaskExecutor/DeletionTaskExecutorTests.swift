@@ -29,6 +29,21 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 	}
 
+	/// The pending deletion of a folder above it hides the item all the same.
+	func testCanceledDeletionDeletesNothing() async throws {
+		let itemMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let deletionTask = try createDeletionTask(for: itemMetadata, cloudPath: CloudPath("/Folder"))
+		deletionTaskManagerMock.deletionTasks[2] = nil
+		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { _ in true }
+
+		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
+			XCTAssertEqual(.deletionCanceled, error as? FileProviderAdapterError)
+		}
+
+		XCTAssert(cloudProviderMock.deletedFolders.isEmpty)
+		XCTAssert(deletionTaskManagerMock.finishDeletionReceivedInvocations.isEmpty)
+	}
+
 	func testDeleteFolder() async throws {
 		let itemMetadata = ItemMetadata(id: 2, name: "TestFolder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
 		let deletionTask = try createDeletionTask(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name))
@@ -177,6 +192,27 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		try await createExecutorWithoutMoveLeftoverLock(provider: provider).execute(task: deletionTask)
 
 		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
+	}
+
+	/// The vault provider can still resolve the old path to the folder that another device renamed.
+	func testLostItemIsRemovedOnlyLocally() async throws {
+		for deletedID in [Int64(2), 4] {
+			let folder = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isGoneFromTheCloud: true)
+			let subfolder = ItemMetadata(id: 3, name: "Subfolder", type: .folder, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isGoneFromTheCloud: true)
+			let file = ItemMetadata(id: 4, name: "File", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
+			for itemMetadata in [folder, subfolder, file] {
+				metadataManagerMock.store(itemMetadata)
+			}
+			let deletedItem = try XCTUnwrap(metadataManagerMock.cachedMetadata[deletedID])
+			let deletionTask = try deletionTaskManagerMock.createTask(for: deletedItem, cloudPath: metadataManagerMock.getCloudPath(for: deletedID))
+
+			// The provider mock throws for every call, so any cloud call fails the deletion.
+			try await createExecutorWithoutMoveLeftoverLock(provider: CloudProviderErrorMock()).execute(task: deletionTask)
+
+			XCTAssertEqual(deletedID, deletionTaskManagerMock.finishDeletionReceivedInvocations.last?.correspondingItem)
+			XCTAssertNil(metadataManagerMock.cachedMetadata[4])
+			XCTAssertEqual(deletedID == 4, metadataManagerMock.cachedMetadata[2] != nil)
+		}
 	}
 
 	func testFileWhoseUploadFailedWithoutCollisionIsDeletedInTheCloud() async throws {

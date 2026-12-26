@@ -23,7 +23,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
 		seed(reparentTask)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
+		let taskExecutor = createExecutor(provider: cloudProviderMock, moveLeftoverLock: nil)
 
 		let item = try await taskExecutor.execute(task: reparentTask)
 		XCTAssertEqual(.rootContainer, item.parentItemIdentifier)
@@ -41,7 +41,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
 		seed(reparentTask)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: cloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
+		let taskExecutor = createExecutor(provider: cloudProviderMock, moveLeftoverLock: nil)
 
 		let item = try await taskExecutor.execute(task: reparentTask)
 		XCTAssertEqual(.rootContainer, item.parentItemIdentifier)
@@ -139,7 +139,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
+		let taskExecutor = createExecutor(provider: errorCloudProviderMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: reparentTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
 				XCTFail("Threw the wrong error: \(error)")
@@ -162,7 +162,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		let reparentTaskRecord = try ReparentTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
 		let reparentTask = ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: itemMetadata, cloudPath: sourceCloudPath)
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: errorCloudProviderMock, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil)
+		let taskExecutor = createExecutor(provider: errorCloudProviderMock, moveLeftoverLock: nil)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: reparentTask)) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
 				XCTFail("Threw the wrong error: \(error)")
@@ -224,6 +224,23 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	func testFolderMoveIntoAliasRefusedBeforeCommitPutsItemBack() async throws {
 		try await assertFolderMoveRefusedBeforeCommitPutsItemBack(with: .invalidPath)
+	}
+
+	func testMoveIntoAFolderFoundLostMeanwhilePutsItemBack() async throws {
+		for (type, bound) in [(CloudItemType.file, false), (.folder, false), (.folder, true)] {
+			let provider = VaultProviderMock()
+			let targetParent = ItemMetadata(id: targetParentID, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+			metadataManagerMock.cachedMetadata[targetParentID] = targetParent
+			let reparentTask = try createReparentTask(type: type)
+			let taskExecutor = createExecutor(provider: provider, moveLeftoverLock: bound ? createMoveLeftoverLockGeneration(provider: provider) : nil)
+			targetParent.isGoneFromTheCloud = true
+
+			let item = try await taskExecutor.execute(task: reparentTask)
+
+			assertPutBackAtSource(item)
+			XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+			XCTAssertEqual([], provider.calls)
+		}
 	}
 
 	func testFolderMoveTakenAfterCommitKeepsItemAndEntry() async throws {
@@ -335,6 +352,6 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createExecutor(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration?) -> ReparentTaskExecutor {
-		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock)
+		return ReparentTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: metadataManagerMock, itemID: 2), reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock)
 	}
 }

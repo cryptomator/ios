@@ -225,9 +225,10 @@ final class VaultMoveLeftoverLock {
 	/**
 	 Moves a folder through the generation's provider, and writes an entry with the move's receipt at its commit point.
 
-	 - Throws: `MoveLeftoverLockError.folderMoveLocked` for a move that an admission would refuse. `FolderMoveError.committed` for an error after the commit point, and the provider's error unchanged for one before it. A move that throws `CloudProviderError.moveCompletedWithSourceRemaining` returns normally, because its target is usable.
+	 - Parameter checkBeforeMoving: Runs once the move holds its turn. An error that it throws ends the move before the move itself sends anything.
+	 - Throws: `MoveLeftoverLockError.folderMoveLocked` for a move that an admission would refuse. `FolderMoveError.committed` for an error after the commit point, and the error of the check or the provider unchanged for one before it. A move that throws `CloudProviderError.moveCompletedWithSourceRemaining` returns normally, because its target is usable.
 	 */
-	func moveFolder(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath, name: String, token: UUID) async throws {
+	func moveFolder(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath, name: String, token: UUID, checkBeforeMoving: () throws -> Void) async throws {
 		let committedOperationID = OSAllocatedUnfairLock<String?>(initialState: nil)
 		var keepsEntry = false
 		defer {
@@ -238,6 +239,7 @@ final class VaultMoveLeftoverLock {
 		let manager = manager
 		let binding = binding
 		try await withFolderMutation(token: token, refusal: .folderMoveLocked(name: name)) { provider in
+			try checkBeforeMoving()
 			do {
 				try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath) { receipt in
 					let encodedReceipt = try JSONEncoder().encode(receipt)

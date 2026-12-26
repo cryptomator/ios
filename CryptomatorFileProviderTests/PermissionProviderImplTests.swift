@@ -133,6 +133,20 @@ final class PermissionProviderImplTests: XCTestCase {
 		}
 	}
 
+	func testFolderThatIsGoneFromTheCloudCanOnlyBeReadAndDeleted() {
+		withDependencies {
+			$0.hubRepository = hubRepositoryMock
+			$0.fullVersionChecker = fullVersionCheckerMock
+		} operation: {
+			self.fullVersionCheckerMock.isFullVersion = true
+
+			for statusCode in [ItemStatus.isUploaded, .isUploading] {
+				let metadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: statusCode, isPlaceholderItem: false, isGoneFromTheCloud: true)
+				XCTAssertEqual(Self.failedUploadCapabilities, PermissionProviderImpl().getPermissions(for: metadata, at: .test), "\(statusCode)")
+			}
+		}
+	}
+
 	// MARK: Cryptomator Hub
 
 	func testUploadingItemRestrictsCapabilityToReadAndDeleteWithActiveHubSubscription() {

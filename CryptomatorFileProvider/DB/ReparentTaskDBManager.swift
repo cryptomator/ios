@@ -15,6 +15,8 @@ protocol ReparentTaskManager: Sendable {
 	func admitMove(_ itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64, newName: String) throws -> ReparentTask
 	func finishMove(_ taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
 	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata?
+	/// Cancels the pending deletion of every folder that the item had left with the failed move. The deletion was asked for without the item, but the cloud can still hold the item there. Leaves the deletions alone if the item, or a folder that it is in now, is being deleted as well.
+	func cancelDeletion(ofFolderLeftBy taskRecord: ReparentTaskRecord) throws
 	func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord]
 	func getTaskRecordsForItemsWhichAreSoon(in parentID: Int64) throws -> [ReparentTaskRecord]
 }
@@ -28,7 +30,7 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			// A move that a restart interrupted counts as finished, so that its row stops showing a stale "Waiting".
 			for taskRecord in try ReparentTaskRecord.fetchAll(db) {
 				if let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) {
-					itemMetadata.statusCode = try Self.statusAfterMove(ofItemWithID: taskRecord.correspondingItem, db)
+					itemMetadata.statusCode = try Self.statusAfterMove(of: itemMetadata, db)
 					try itemMetadata.update(db)
 				}
 			}
@@ -70,22 +72,25 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			itemMetadata.name = taskRecord.targetCloudPath.lastPathComponent
 			itemMetadata.parentID = taskRecord.newParentID
 			itemMetadata.isMaybeOutdated = false
-			itemMetadata.statusCode = try Self.statusAfterMove(ofItemWithID: taskRecord.correspondingItem, db)
+			itemMetadata.statusCode = try Self.statusAfterMove(of: itemMetadata, db)
 			try itemMetadata.update(db)
 			try taskRecord.delete(db)
 			return itemMetadata
 		}
 	}
 
-	/// A move marks its item as uploading, so the status after it has to come from the file's own upload record: running, failed or none.
-	private static func statusAfterMove(ofItemWithID itemID: Int64, _ db: Database) throws -> ItemStatus {
-		return try UploadTaskRecord.fetchOne(db, key: itemID)?.itemStatus ?? .isUploaded
+	/// A move marks its item as uploading, so the status after it has to come from the file's own upload record: running, failed or none. A folder can still have the record of a file that an earlier version made it out of, but nothing uploads that one.
+	private static func statusAfterMove(of itemMetadata: ItemMetadata, _ db: Database) throws -> ItemStatus {
+		guard itemMetadata.type == .file, let taskRecord = try UploadTaskRecord.fetchOne(db, key: itemMetadata.id) else {
+			return .isUploaded
+		}
+		return taskRecord.itemStatus
 	}
 
 	/**
 	 Puts the item back at its source after the cloud refused the move, so that the next listing of the target does not hand the item's row to the item that holds the target name.
 
-	 Returns `nil` and changes nothing when a later move of the item replaced the record, when another row took the item's source name in the meantime, or when the source's parent now lies below the item, which would make the item its own ancestor.
+	 Returns `nil` and changes nothing when the item is gone, when a later move of the item replaced the record, when another row took the item's source name in the meantime, when the source's parent is gone, or when that parent now lies below the item, which would make the item its own ancestor.
 	 */
 	func restoreItem(afterRejectedMove taskRecord: ReparentTaskRecord) throws -> ItemMetadata? {
 		return try database.write { db in
@@ -96,15 +101,27 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 			let sourceIsTaken = try ItemMetadata
 				.filter(ItemMetadata.Columns.parentID == taskRecord.oldParentID && ItemMetadata.Columns.name == sourceName && ItemMetadata.Columns.id != taskRecord.correspondingItem)
 				.fetchCount(db) > 0
-			guard !sourceIsTaken, try !Self.parentChain(startingAt: taskRecord.oldParentID, reaches: taskRecord.correspondingItem, db) else {
+			guard !sourceIsTaken, try ItemMetadata.exists(db, key: taskRecord.oldParentID), try !Self.parentChain(startingAt: taskRecord.oldParentID, reaches: taskRecord.correspondingItem, db) else {
 				return nil
 			}
 			itemMetadata.name = sourceName
 			itemMetadata.parentID = taskRecord.oldParentID
-			itemMetadata.statusCode = try Self.statusAfterMove(ofItemWithID: taskRecord.correspondingItem, db)
+			itemMetadata.statusCode = try Self.statusAfterMove(of: itemMetadata, db)
 			try itemMetadata.update(db)
 			try taskRecord.delete(db)
 			return itemMetadata
+		}
+	}
+
+	func cancelDeletion(ofFolderLeftBy taskRecord: ReparentTaskRecord) throws {
+		try database.write { db in
+			guard try !DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf: taskRecord.correspondingItem, in: db) else {
+				return
+			}
+			try db.execute(sql: """
+			\(ItemMetadata.withAncestors)
+			DELETE FROM deletionTasks WHERE correspondingItem IN (SELECT id FROM ancestors)
+			""", arguments: [taskRecord.oldParentID])
 		}
 	}
 

@@ -153,11 +153,11 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 	}
 
 	public var isUploading: Bool {
-		return metadata.statusCode == .isUploading
+		return metadata.statusCode == .isUploading && !metadata.isGoneFromTheCloud
 	}
 
 	public var isUploaded: Bool {
-		if metadata.statusCode == .uploadError || metadata.isPlaceholderItem {
+		if metadata.statusCode == .uploadError || metadata.isPlaceholderItem || metadata.isGoneFromTheCloud {
 			return false
 		}
 		return metadata.statusCode != .isUploading
@@ -181,10 +181,10 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 	}
 
 	public var uploadingError: Error? {
-		if metadata.statusCode != .uploadError {
+		if metadata.statusCode != .uploadError, !metadata.isGoneFromTheCloud {
 			return nil
 		}
-		// A folder keeps its failure only in memory, because only a file has an upload task record to save it in.
+		// A folder keeps its failure only in memory, because only a file has an upload task record to save it in. A folder that is gone from the cloud has no failure of its own.
 		if metadata.type == .folder {
 			return error ?? CocoaError(.fileWriteUnknown)
 		}

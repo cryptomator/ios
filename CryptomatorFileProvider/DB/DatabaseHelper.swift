@@ -280,8 +280,12 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				table.column("correspondingItem", .integer).primaryKey().references("itemMetadata", onDelete: .cascade)
 				table.column("lastModifiedDate", .date)
 			}
+			try db.alter(table: "itemMetadata") { table in
+				table.add(column: "isGoneFromTheCloud", .boolean).notNull().defaults(to: false)
+			}
 			try markCollisionFailedFilesAsPlaceholders(db)
 			try endActiveUploadsOfFolders(db)
+			try clearFailedStatusOfFolders(db)
 		}
 		return migrator
 	}
@@ -317,6 +321,15 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 		WHERE uploadErrorCode IS NULL
 		  AND correspondingItem IN (SELECT id FROM itemMetadata WHERE type != 'file')
 		""", arguments: [Date(), NSFileProviderErrorDomain, NSFileProviderError.noSuchItem.rawValue])
+	}
+
+	/// Earlier versions could leave this status on a folder that is in the cloud, which for good allowed nothing but reading and deleting the folder.
+	private static func clearFailedStatusOfFolders(_ db: Database) throws {
+		try db.execute(sql: """
+		UPDATE itemMetadata
+		SET statusCode = 'isUploaded'
+		WHERE type = 'folder' AND statusCode = 'uploadError' AND NOT isPlaceholderItem
+		""")
 	}
 
 	private static func openSharedDatabase(at databaseURL: URL, fileCoordinator: NSFileCoordinator) throws -> DatabasePool {

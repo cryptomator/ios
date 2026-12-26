@@ -14,7 +14,8 @@ import GRDB
 protocol ItemMetadataManager: Sendable {
 	/// Never takes over a row by case.
 	func cacheMetadata(_ metadata: ItemMetadata) throws
-	func cacheListedMetadata(_ metadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult
+	/// - Parameter mayReturnLostFolders: Whether a listed folder stops being lost. An older listing can still contain a folder that a newer one no longer found, so only the scan that owns the folder may do that, see `FolderScans`.
+	func cacheListedMetadata(_ metadataList: [ItemMetadata], caseMatching: CaseMatching, mayReturnLostFolders: Bool) throws -> ListingCacheResult
 	/// Resolves the cloud path by walking the `parentID` chain to root.
 	func getCloudPath(for id: Int64) throws -> CloudPath
 	/**
@@ -37,6 +38,13 @@ protocol ItemMetadataManager: Sendable {
 	func getVisibleCachedMetadata(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	/// Returns the folder's files that have an upload task record or a cached file, ordered by id, without those whose deletion is pending.
 	func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
+	/// Returns the folder's lost folders ordered by id, without those whose deletion is pending.
+	func getFoldersGoneFromTheCloud(withParentID parentID: Int64) throws -> [ItemMetadata]
+	/// Whether the item or one of its ancestors is gone from the cloud, see `ItemMetadata.isGoneFromTheCloud`. A missing row is not lost.
+	func isLost(itemWithID id: Int64) throws -> Bool
+	/// A missing row counts as gone, because the clean-up removes a vanished folder instead of marking it when nothing below it exists on this device alone.
+	func isAnyGoneFromTheCloud(itemIDs: [Int64]) throws -> Bool
+	func getIDsOfItemAndAncestors(ofItemWithID id: Int64) throws -> [Int64]
 	/// Returns the children whose name equals one of the names, also by case alone, except those whose own deletion is pending.
 	func getCachedMetadata(withParentID parentID: Int64, matching names: [String]) throws -> [ItemMetadata]
 	/// Leaves out an item whose move is pending, because the cloud lists it under its new name only once the move ran, and another item must not take over its row by case meanwhile.
@@ -44,6 +52,8 @@ protocol ItemMetadataManager: Sendable {
 	/// Returns the flagged children ordered by id. Those that a clean-up leaves in place stay flagged, so a caller goes on after the last id rather than reading from the start again.
 	func getMaybeOutdatedItems(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	func removeItemMetadata(with id: Int64) throws
+	/// Removes, in one write, those of the files that have neither an upload task record nor a cached file. Returns the ids of the removed rows.
+	func removeFilesWithoutLocalContent(withIDs ids: [Int64]) throws -> [Int64]
 	func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata]
 	func getIDsOfDescendants(ofFolderWithID id: Int64) throws -> [Int64]
 	/// Returns the items that have a `favoriteRank` or `tagData`, except those that a pending deletion hides.
@@ -88,10 +98,13 @@ struct ListingCacheResult {
 	var deferringPlaceholderIDs = Set<Int64>()
 	/// The listed items that `CaseMatching.wait` left uncached.
 	var waitingMetadata = [ItemMetadata]()
+	/// The folders that were lost until this listing.
+	var returnedFolderIDs = Set<Int64>()
 
 	mutating func formUnion(_ other: ListingCacheResult) {
 		deferringPlaceholderIDs.formUnion(other.deferringPlaceholderIDs)
 		waitingMetadata.append(contentsOf: other.waitingMetadata)
+		returnedFolderIDs.formUnion(other.returnedFolderIDs)
 	}
 }
 
@@ -103,16 +116,16 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	}
 
 	func cacheMetadata(_ metadata: ItemMetadata) throws {
-		_ = try cacheListedMetadata([metadata], caseMatching: .insert)
+		_ = try cacheListedMetadata([metadata], caseMatching: .insert, mayReturnLostFolders: false)
 	}
 
-	func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult {
+	func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching, mayReturnLostFolders: Bool) throws -> ListingCacheResult {
 		// Sorted because `Dictionary` iteration order is unspecified, and it decides which folder's rows get the lower ids.
 		let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
 		return try database.write { db in
 			var result = ListingCacheResult()
 			for (parentID, siblings) in itemMetadataListByParentID {
-				try result.formUnion(reconcile(siblings, inFolder: parentID, caseMatching: caseMatching, database: db))
+				try result.formUnion(reconcile(siblings, inFolder: parentID, caseMatching: caseMatching, mayReturnLostFolders: mayReturnLostFolders, database: db))
 			}
 			return result
 		}
@@ -179,11 +192,50 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		return try database.read { db in
 			return try Self.visibleChildren(ofFolderWithID: parentID)
 				.filter(ItemMetadata.Columns.type == CloudItemType.file)
-				.filter(sql: """
-				(EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)
-				OR EXISTS (SELECT 1 FROM cachedFiles WHERE cachedFiles.correspondingItem = itemMetadata.id))
-				""")
+				.filter(sql: Self.hasLocalContent)
 				.fetchPage(db, afterID: afterID, limit: limit)
+		}
+	}
+
+	private static let hasLocalContent = """
+	(EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)
+	OR EXISTS (SELECT 1 FROM cachedFiles WHERE cachedFiles.correspondingItem = itemMetadata.id))
+	"""
+
+	func getFoldersGoneFromTheCloud(withParentID parentID: Int64) throws -> [ItemMetadata] {
+		return try database.read { db in
+			return try Self.visibleChildren(ofFolderWithID: parentID)
+				.filter(ItemMetadata.Columns.isGoneFromTheCloud)
+				.order(ItemMetadata.Columns.id)
+				.fetchAll(db)
+		}
+	}
+
+	func isLost(itemWithID id: Int64) throws -> Bool {
+		return try database.read { db in
+			return try Bool.fetchOne(db, sql: """
+			\(ItemMetadata.withAncestors)
+			SELECT EXISTS (SELECT 1 FROM itemMetadata WHERE isGoneFromTheCloud AND id IN (SELECT id FROM ancestors))
+			""", arguments: [id]) ?? false
+		}
+	}
+
+	func isAnyGoneFromTheCloud(itemIDs: [Int64]) throws -> Bool {
+		return try database.read { db in
+			let presentItemCount = try ItemMetadata
+				.filter(keys: itemIDs)
+				.filter(!ItemMetadata.Columns.isGoneFromTheCloud)
+				.fetchCount(db)
+			return presentItemCount < Set(itemIDs).count
+		}
+	}
+
+	func getIDsOfItemAndAncestors(ofItemWithID id: Int64) throws -> [Int64] {
+		return try database.read { db in
+			return try Int64.fetchAll(db, sql: """
+			\(ItemMetadata.withAncestors)
+			SELECT DISTINCT id FROM ancestors
+			""", arguments: [id])
 		}
 	}
 
@@ -214,6 +266,19 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 	func removeItemMetadata(with identifier: Int64) throws {
 		_ = try database.write { db in
 			try ItemMetadata.deleteOne(db, key: identifier)
+		}
+	}
+
+	/// The conditions are checked inside the write, because a save or a retry can register an upload from any thread.
+	func removeFilesWithoutLocalContent(withIDs ids: [Int64]) throws -> [Int64] {
+		return try database.write { db in
+			let removedIDs = try ItemMetadata
+				.filter(keys: ids)
+				.filter(sql: "NOT \(Self.hasLocalContent)")
+				.selectPrimaryKey(as: Int64.self)
+				.fetchAll(db)
+			try ItemMetadata.filter(keys: removedIDs).deleteAll(db)
+			return removedIDs
 		}
 	}
 
@@ -422,7 +487,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	 Every exact match resolves before any match by case, so which row a given spelling ends up on never depends on its position in the list.
 	 */
-	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching, database: Database) throws -> ListingCacheResult {
+	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching, mayReturnLostFolders: Bool, database: Database) throws -> ListingCacheResult {
 		assert(itemMetadataList.allSatisfy { $0.parentID == parentID })
 		let cachedChildren = try Self.childrenOfFolder(parentID: parentID, matching: itemMetadataList.map { $0.name }, database: database)
 		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, inFolder: parentID, database: database)
@@ -431,11 +496,11 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		var result = ListingCacheResult()
 
 		func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) throws {
-			metadata.id = cached.id
-			metadata.statusCode = cached.statusCode
-			metadata.tagData = cached.tagData
-			metadata.favoriteRank = cached.favoriteRank
-			metadata.lastEnumeratedAt = cached.lastEnumeratedAt
+			metadata.takeOverLocalColumns(from: cached)
+			if metadata.isGoneFromTheCloud, mayReturnLostFolders {
+				metadata.isGoneFromTheCloud = false
+				result.returnedFolderIDs.insert(cached.id!)
+			}
 			// Tells the rest of the listing that the row's item was listed, so that no case variant takes the row and the clean-up keeps it.
 			metadata.isMaybeOutdated = false
 			try metadata.update(database)
@@ -496,6 +561,18 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	private func firstClaimableByName(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
 		return cachedChildren.first { !$0.isPlaceholderItem && $0.type == metadata.type && $0.name == metadata.name }
+	}
+}
+
+extension ItemMetadata {
+	/// Takes over what a listing doesn't report.
+	func takeOverLocalColumns(from cached: ItemMetadata) {
+		id = cached.id
+		statusCode = cached.statusCode
+		tagData = cached.tagData
+		favoriteRank = cached.favoriteRank
+		lastEnumeratedAt = cached.lastEnumeratedAt
+		isGoneFromTheCloud = cached.isGoneFromTheCloud
 	}
 }
 

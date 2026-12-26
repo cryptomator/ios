@@ -113,6 +113,7 @@ private struct WorkingSetItemSnapshot: Sendable, Equatable {
 	let favoriteRank: Int64?
 	let tagData: Data?
 	let lastEnumeratedAt: Date?
+	let isGoneFromTheCloud: Bool
 
 	init(_ itemMetadata: ItemMetadata) {
 		self.id = itemMetadata.id
@@ -127,9 +128,10 @@ private struct WorkingSetItemSnapshot: Sendable, Equatable {
 		self.favoriteRank = itemMetadata.favoriteRank
 		self.tagData = itemMetadata.tagData
 		self.lastEnumeratedAt = itemMetadata.lastEnumeratedAt
+		self.isGoneFromTheCloud = itemMetadata.isGoneFromTheCloud
 	}
 
 	var itemMetadata: ItemMetadata {
-		ItemMetadata(id: id, name: name, type: type, size: size, parentID: parentID, lastModifiedDate: lastModifiedDate, statusCode: statusCode, isPlaceholderItem: isPlaceholderItem, isCandidateForCacheCleanup: isMaybeOutdated, favoriteRank: favoriteRank, tagData: tagData, lastEnumeratedAt: lastEnumeratedAt)
+		ItemMetadata(id: id, name: name, type: type, size: size, parentID: parentID, lastModifiedDate: lastModifiedDate, statusCode: statusCode, isPlaceholderItem: isPlaceholderItem, isCandidateForCacheCleanup: isMaybeOutdated, favoriteRank: favoriteRank, tagData: tagData, lastEnumeratedAt: lastEnumeratedAt, isGoneFromTheCloud: isGoneFromTheCloud)
 	}
 }

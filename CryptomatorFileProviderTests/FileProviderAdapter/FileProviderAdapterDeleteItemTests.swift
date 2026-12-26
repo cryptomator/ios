@@ -184,9 +184,36 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		}
 	}
 
-	private func assertFolderDeleteIsRefused(configuring configure: (VaultProviderMock) -> Void, file: StaticString = #filePath, line: UInt = #line) async throws {
-		let folderMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let fileMetadata = ItemMetadata(id: 3, name: "test.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+	func testUnresolvedCleanupRefusesLostFolderDeleteButNotTheDeleteOfAFileInIt() async throws {
+		try await assertFolderDeleteIsRefused(folderIsLost: true) { provider in
+			provider.responses.cleanupMoveSource = { _ in .unresolved }
+		}
+	}
+
+	func testLostFolderStaysInTheCloudWhenItIsBackBeforeItsDeletionIsAdmitted() async throws {
+		let itemIdentifier = try cacheItem(type: .folder)
+		metadataManagerMock.cachedMetadata[2]?.isGoneFromTheCloud = true
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		let metadataManager = try XCTUnwrap(metadataManagerMock)
+		provider.responses.cleanupMoveSource = { _ in
+			metadataManager.cachedMetadata[2]?.isGoneFromTheCloud = false
+			return .resolved
+		}
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+
+		try await adapter.deleteItem(withIdentifier: itemIdentifier)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["cleanupMoveSource"], provider.calls)
+		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
+		XCTAssertEqual([[.rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+	}
+
+	/// - Parameter folderIsLost: The file is in the folder then, so its deletion doesn't reach the cloud.
+	private func assertFolderDeleteIsRefused(folderIsLost: Bool = false, configuring configure: (VaultProviderMock) -> Void, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let folderMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isGoneFromTheCloud: folderIsLost)
+		let fileMetadata = ItemMetadata(id: 3, name: "test.txt", type: .file, size: nil, parentID: folderIsLost ? 2 : NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata([folderMetadata, fileMetadata])
 		moveLeftoverLockManagerMock.seedEntry()
 		let provider = VaultProviderMock()
@@ -204,7 +231,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		let callsBeforeFileDelete = provider.calls.count
 		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3))
 		await adapter.awaitWorkflows()
-		XCTAssertEqual(["deleteFile /test.txt"], Array(provider.calls.dropFirst(callsBeforeFileDelete)), file: file, line: line)
+		XCTAssertEqual(folderIsLost ? [] : ["deleteFile /test.txt"], Array(provider.calls.dropFirst(callsBeforeFileDelete)), file: file, line: line)
 		XCTAssertEqual([3], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem), file: file, line: line)
 	}
 
@@ -602,7 +629,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		}
 		let adapter = createAdapter(provider: CloudProviderErrorMock())
 
-		XCTAssertThrowsError(try adapter.deleteItemLocally(withIdentifier: itemIdentifier)) { error in
+		XCTAssertThrowsError(try adapter.deleteItemLocally(withIdentifier: itemIdentifier, wasLostWhenRequested: false)) { error in
 			guard case FileProviderAdapterError.deletionInProgress = error else {
 				return XCTFail("Unexpected error: \(error)")
 			}

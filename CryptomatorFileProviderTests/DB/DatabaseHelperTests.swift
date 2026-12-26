@@ -6,6 +6,7 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import GRDB
 import os
@@ -131,6 +132,28 @@ class DatabaseHelperTests: XCTestCase {
 			XCTAssertEqual(.SQLITE_CONSTRAINT_FOREIGNKEY, (error as? DatabaseError)?.extendedResultCode, "\(error)")
 			XCTAssertFalse("\(error)".contains("Secret"), "\(error)")
 		}
+	}
+
+	func testMigrationMarksNoFolderAsGoneAndClearsTheErrorOfFoldersInTheCloud() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
+		let (folderID, placeholderFolderID, fileID) = try database.write { db in
+			try (
+				db.insertItemMetadataAtV5(name: "Folder", type: .folder, statusCode: .uploadError),
+				db.insertItemMetadataAtV5(name: "Placeholder", type: .folder, statusCode: .uploadError, isPlaceholderItem: true),
+				db.insertItemMetadataAtV5(name: "File", type: .file, statusCode: .uploadError)
+			)
+		}
+
+		try DatabaseHelper.migrate(database)
+
+		let rows = try database.read { try ItemMetadata.fetchAll($0) }
+		XCTAssertEqual(4, rows.count)
+		XCTAssertFalse(rows.contains(where: \.isGoneFromTheCloud))
+		let statusCodes = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.statusCode) })
+		XCTAssertEqual(.isUploaded, statusCodes[folderID])
+		XCTAssertEqual(.uploadError, statusCodes[placeholderFolderID])
+		XCTAssertEqual(.uploadError, statusCodes[fileID])
 	}
 
 	/// Leaves the migration that adds the column unrecorded, so that it always fails.

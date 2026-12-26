@@ -395,15 +395,13 @@ class CachedFileManagerTests: CacheTestCase {
 
 	// MARK: Remove Contents
 
-	func testRemoveContentsRemovesTheWholeSubtreeAndReportsIt() throws {
+	func testRemoveContentsRemovesTheWholeSubtree() throws {
 		let tree = try createFolderTree()
 		let sibling = try cacheItem(named: "Sibling", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 
-		let removedIDs = try manager.removeContents(ofFolderWithID: tree.folderID)
+		try manager.removeContents(ofFolderWithID: tree.folderID)
 
-		XCTAssertEqual(Set([tree.subfolderID] + tree.fileIDs), Set(removedIDs))
-		XCTAssertEqual(1 + tree.fileIDs.count, removedIDs.count)
-		for id in removedIDs {
+		for id in [tree.subfolderID] + tree.fileIDs {
 			XCTAssertNil(try metadataManager.getCachedMetadata(for: id))
 			XCTAssertNil(try manager.getLocalCachedFileInfo(for: id))
 		}
@@ -418,10 +416,11 @@ class CachedFileManagerTests: CacheTestCase {
 		let tree = try createFolderTree()
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 
-		let removedIDs = try manager.removeContents(ofFolderWithID: rootID)
+		try manager.removeContents(ofFolderWithID: rootID)
 
-		XCTAssertEqual(Set([tree.folderID, tree.subfolderID] + tree.fileIDs), Set(removedIDs))
-		XCTAssertNil(try metadataManager.getCachedMetadata(for: tree.folderID))
+		for id in [tree.folderID, tree.subfolderID] + tree.fileIDs {
+			XCTAssertNil(try metadataManager.getCachedMetadata(for: id))
+		}
 		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: rootID))
 	}
 
@@ -462,9 +461,278 @@ class CachedFileManagerTests: CacheTestCase {
 			XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
 		}
 
-		XCTAssertEqual(Set([tree.subfolderID] + tree.fileIDs), try Set(manager.removeContents(ofFolderWithID: tree.folderID)))
+		try manager.removeContents(ofFolderWithID: tree.folderID)
+		for id in [tree.subfolderID] + tree.fileIDs {
+			XCTAssertNil(try metadataManager.getCachedMetadata(for: id))
+		}
 		for url in tree.fileURLs {
 			XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+		}
+	}
+
+	/// The rollback of an import that Files was never told of relies on it.
+	func testRemoveContentsRemovesImportedFilesThatNeverReachedTheCloud() throws {
+		let tree = try createFolderTree()
+		let imported = try importFile(named: "Imported", parentID: tree.subfolderID)
+
+		try manager.removeContents(ofFolderWithID: tree.folderID)
+
+		XCTAssertNil(try metadataManager.getCachedMetadata(for: imported.id))
+		XCTAssertFalse(FileManager.default.fileExists(atPath: imported.url.path))
+	}
+
+	// MARK: Vanished Items
+
+	func testVanishedItemWithoutLocalOnlyContentIsRemovedCompletely() throws {
+		let tree = try createFolderTree()
+		let files = try (1 ... 600).map { index in
+			let id = try cacheItem(named: "File \(index)", type: .file, parentID: tree.subfolderID)
+			let url = tmpDirURL.appendingPathComponent("\(id)")
+			try Data().write(to: url)
+			try manager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil)
+			return (id: id, url: url)
+		}
+		let siblingID = try cacheItem(named: "Sibling", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+
+		let removal = try manager.removeVanishedItem(withID: tree.folderID)
+
+		XCTAssertEqual([tree.folderID, tree.subfolderID] + tree.fileIDs + files.map(\.id), removal.removedIDs.sorted())
+		XCTAssertEqual([], removal.changedFolderIDs)
+		XCTAssertEqual([siblingID], try metadataManager.getVisibleCachedMetadata(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue).map(\.id))
+		XCTAssertFalse((tree.fileURLs + files.map(\.url)).contains { FileManager.default.fileExists(atPath: $0.path) })
+		XCTAssertEqual([], try manager.removeVanishedItem(withID: tree.folderID).removedIDs, "The row is gone")
+	}
+
+	func testVanishedFolderKeepsEachKindOfLocalOnlyFile() throws {
+		let kinds: [(String, (Int64) throws -> Int64)] = [
+			("failed upload", { parentID in
+				let id = try self.downloadFile(named: "Kept", parentID: parentID).id
+				try self.inMemoryDB.insertUploadTaskRecord(for: XCTUnwrap(self.metadataManager.getCachedMetadata(for: id)), error: NSFileProviderError(.serverUnreachable) as NSError)
+				return id
+			}),
+			("unreported edit", { parentID in
+				let id = try self.downloadFile(named: "Kept", parentID: parentID).id
+				try self.setCachingDateBackByAnHour(for: id)
+				return id
+			}),
+			("import", { try self.importFile(named: "Kept", parentID: $0).id })
+		]
+		for (description, createFile) in kinds {
+			let tree = try createFolderTree()
+			let deepFolderID = try cacheItem(named: "Deep", type: .folder, parentID: tree.subfolderID)
+			let emptyFolderID = try cacheItem(named: "Empty", type: .folder, parentID: tree.folderID)
+			let keptID = try createFile(deepFolderID)
+			let url = try XCTUnwrap(manager.getLocalCachedFileInfo(for: keptID)).localURL
+			let bytes = try Data(contentsOf: url)
+			let lostFolderIDs = [tree.folderID, tree.subfolderID, deepFolderID]
+
+			let removal = try manager.removeVanishedItem(withID: tree.folderID)
+
+			XCTAssertEqual((tree.fileIDs + [emptyFolderID]).sorted(), removal.removedIDs.sorted(), description)
+			XCTAssertEqual(lostFolderIDs, removal.changedFolderIDs.sorted(), description)
+			for id in removal.removedIDs {
+				XCTAssertNil(try metadataManager.getCachedMetadata(for: id), description)
+			}
+			for id in lostFolderIDs {
+				let folder = try XCTUnwrap(metadataManager.getCachedMetadata(for: id), description)
+				XCTAssert(folder.isGoneFromTheCloud, description)
+				XCTAssertEqual(.isUploaded, folder.statusCode, description)
+			}
+			XCTAssertEqual(bytes, try Data(contentsOf: url), description)
+			XCTAssertNotNil(try metadataManager.getCachedMetadata(for: keptID), description)
+
+			let secondRemoval = try manager.removeVanishedItem(withID: tree.folderID)
+			XCTAssertEqual([], secondRemoval.removedIDs, description)
+			XCTAssertEqual([], secondRemoval.changedFolderIDs, description)
+			try removeEverything()
+		}
+	}
+
+	/// Files keeps showing the file that went, unless it is told to list the folder again.
+	func testLostFolderThatLosesOnlyOneOfItsFilesIsReported() throws {
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let fileIDs = try ["First", "Second"].map { try downloadFile(named: $0, parentID: folderID).id }
+		for id in fileIDs {
+			try inMemoryDB.insertUploadTaskRecord(for: XCTUnwrap(metadataManager.getCachedMetadata(for: id)), error: NSFileProviderError(.serverUnreachable) as NSError)
+		}
+		XCTAssertEqual([folderID], try manager.removeVanishedItem(withID: folderID).changedFolderIDs)
+		_ = try inMemoryDB.write { try UploadTaskRecord.deleteOne($0, key: fileIDs[0]) }
+
+		let removal = try manager.removeVanishedItem(withID: folderID)
+
+		XCTAssertEqual([fileIDs[0]], removal.removedIDs)
+		XCTAssertEqual([folderID], removal.changedFolderIDs)
+	}
+
+	/// The cloud still holds a folder where its waiting move takes it from, but a renamed one is gone with the folder that it is in.
+	func testArrivingFolderIsNotMarkedAsGone() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: rootID)
+		let sourceID = try cacheItem(named: "Source", type: .folder, parentID: rootID)
+		let renamedID = try cacheItem(named: "Renamed", type: .folder, parentID: folderID)
+		let movedID = try cacheItem(named: "Moved", type: .folder, parentID: folderID)
+		let belowMovedID = try cacheItem(named: "Below", type: .folder, parentID: movedID)
+		let nestedID = try cacheItem(named: "Nested", type: .folder, parentID: folderID)
+		_ = try cacheItem(named: "File", type: .file, parentID: movedID)
+		for parentID in [renamedID, belowMovedID, nestedID] {
+			_ = try importFile(named: "Imported", parentID: parentID)
+		}
+		try inMemoryDB.write { db in
+			try ReparentTaskRecord(correspondingItem: renamedID, sourceCloudPath: CloudPath("/Folder/Old Name"), targetCloudPath: CloudPath("/Folder/Renamed"), oldParentID: folderID, newParentID: folderID).insert(db)
+			try ReparentTaskRecord(correspondingItem: movedID, sourceCloudPath: CloudPath("/Source/Moved"), targetCloudPath: CloudPath("/Folder/Moved"), oldParentID: sourceID, newParentID: folderID).insert(db)
+			try ReparentTaskRecord(correspondingItem: nestedID, sourceCloudPath: CloudPath("/Folder/Moved/Nested"), targetCloudPath: CloudPath("/Folder/Nested"), oldParentID: movedID, newParentID: folderID).insert(db)
+		}
+
+		let removal = try manager.removeVanishedItem(withID: folderID)
+
+		XCTAssertEqual([folderID, renamedID], try inMemoryDB.read { try ItemMetadata.filter(ItemMetadata.Columns.isGoneFromTheCloud).fetchAll($0) }.map(\.id))
+		XCTAssertEqual([folderID, renamedID, movedID], removal.changedFolderIDs.sorted(), "Files has to list the folder again that lost its file")
+	}
+
+	func testVanishedFolderKeepsAFileWhoseDateCannotBeRead() throws {
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let fileID = try cacheItem(named: "File", type: .file, parentID: folderID)
+		let unreadableURL = tmpDirURL.appendingPathComponent("Unreadable", isDirectory: true)
+		try FileManager.default.createDirectory(at: unreadableURL, withIntermediateDirectories: false)
+		try Data("Content".utf8).write(to: unreadableURL.appendingPathComponent("File"))
+		try manager.cacheLocalFileInfo(for: fileID, localURL: unreadableURL.appendingPathComponent("File"), lastModifiedDate: nil)
+		try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadableURL.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: unreadableURL.path)
+		}
+
+		XCTAssertEqual([folderID], try manager.removeVanishedItem(withID: folderID).changedFolderIDs)
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: fileID))
+	}
+
+	func testVanishedFolderLeavesAnImportAsItIs() throws {
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let package = ItemMetadata(name: "Package", type: .folder, size: nil, parentID: folderID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try metadataManager.cacheMetadata(package)
+		let imported = try importFile(named: "Imported", parentID: XCTUnwrap(package.id))
+		let importedMetadata = try metadataManager.getCachedMetadata(for: imported.id)
+
+		XCTAssertEqual([folderID], try manager.removeVanishedItem(withID: folderID).changedFolderIDs)
+
+		XCTAssertEqual(package, try metadataManager.getCachedMetadata(for: XCTUnwrap(package.id)))
+		XCTAssertEqual(importedMetadata, try metadataManager.getCachedMetadata(for: imported.id))
+		XCTAssertEqual(0, try inMemoryDB.read { try UploadTaskRecord.fetchCount($0) }, "The import registers its uploads itself")
+	}
+
+	func testUnreportedEditInAVanishedFolderBecomesAFailedUploadWithItsBase() throws {
+		let tree = try createFolderTree()
+		let editedID = tree.fileIDs[1]
+		let baseCloudDate = Date(timeIntervalSince1970: 10)
+		try inMemoryDB.write { db in
+			_ = try LocalCachedFileInfo.filter(key: editedID).updateAll(db, LocalCachedFileInfo.Columns.lastModifiedDate.set(to: baseCloudDate), LocalCachedFileInfo.Columns.contentHash.set(to: "BASE"))
+		}
+		try setCachingDateBackByAnHour(for: editedID)
+
+		_ = try manager.removeVanishedItem(withID: tree.folderID)
+
+		let taskRecord = try XCTUnwrap(inMemoryDB.read { try UploadTaskRecord.fetchOne($0, key: editedID) })
+		XCTAssert(taskRecord.failed(with: .noSuchItem))
+		XCTAssertEqual(baseCloudDate, taskRecord.baseCloudDate)
+		XCTAssertEqual("BASE", taskRecord.baseContentHash)
+		XCTAssertEqual(.uploadError, try metadataManager.getCachedMetadata(for: editedID)?.statusCode)
+	}
+
+	func testKeptFileGetsTheStatusOfItsRecord() throws {
+		let tree = try createFolderTree()
+		let file = try XCTUnwrap(metadataManager.getCachedMetadata(for: tree.fileIDs[0]))
+		try inMemoryDB.insertUploadTaskRecord(for: file, error: NSFileProviderError(.serverUnreachable) as NSError)
+		XCTAssertEqual(.isUploaded, file.statusCode)
+
+		_ = try manager.removeVanishedItem(withID: tree.folderID)
+
+		XCTAssertEqual(.uploadError, try metadataManager.getCachedMetadata(for: tree.fileIDs[0])?.statusCode)
+	}
+
+	func testVanishedFileWithAnEditStaysUnchanged() throws {
+		let (id, _) = try cacheFile(named: "Edited", sizeInBytes: 16)
+		try setCachingDateBackByAnHour(for: id)
+		let itemMetadata = try metadataManager.getCachedMetadata(for: id)
+
+		let removal = try manager.removeVanishedItem(withID: id)
+
+		XCTAssertEqual([], removal.removedIDs)
+		XCTAssertEqual([], removal.changedFolderIDs)
+		XCTAssertEqual(itemMetadata, try metadataManager.getCachedMetadata(for: id))
+		XCTAssertEqual(0, try inMemoryDB.read { try UploadTaskRecord.fetchCount($0) })
+	}
+
+	/// An earlier version turned a file into the folder.
+	func testVanishedFolderWithOnlyAnEditOfItsOwnIsNoLostFolder() throws {
+		let folderID = try cacheItem(named: "Former File", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let emptyFolderID = try cacheItem(named: "Empty", type: .folder, parentID: folderID)
+		let url = tmpDirURL.appendingPathComponent("Former File")
+		try Data("Edit".utf8).write(to: url)
+		try manager.cacheLocalFileInfo(for: folderID, localURL: url, lastModifiedDate: nil)
+		try setCachingDateBackByAnHour(for: folderID)
+
+		var removal = try manager.removeVanishedItem(withID: folderID)
+		XCTAssertEqual([], removal.removedIDs + removal.changedFolderIDs)
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: emptyFolderID))
+		XCTAssertEqual(false, try metadataManager.getCachedMetadata(for: folderID)?.isGoneFromTheCloud)
+
+		let imported = try importFile(named: "Imported", parentID: folderID)
+		removal = try manager.removeVanishedItem(withID: folderID)
+		XCTAssertEqual([folderID], removal.changedFolderIDs)
+		XCTAssertEqual(true, try metadataManager.getCachedMetadata(for: folderID)?.isGoneFromTheCloud)
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: folderID))
+
+		_ = try inMemoryDB.write { try LocalCachedFileInfo.deleteOne($0, key: imported.id) }
+		try metadataManager.removeItemMetadata(with: imported.id)
+		XCTAssertEqual([folderID], try manager.removeVanishedItem(withID: folderID).changedFolderIDs)
+		XCTAssertEqual(false, try metadataManager.getCachedMetadata(for: folderID)?.isGoneFromTheCloud)
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	func testFileSavedWhileItsVanishedFolderIsRemovedIsKept() throws {
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let file = try downloadFile(named: "File", parentID: folderID)
+		let fileManagerHelper = CachedFileManagerHelperMock()
+		let helper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests")
+		fileManagerHelper.removeItemWithCheckClosure = { url, check in
+			try Data("Saved meanwhile".utf8).write(to: url)
+			try self.setModificationDate(Date().addingTimeInterval(1), of: url)
+			try helper.removeItem(at: url, check: check)
+		}
+
+		assertThrowsUnsyncedEdits(try CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper).removeVanishedItem(withID: folderID))
+
+		XCTAssertEqual("Saved meanwhile", try String(contentsOf: file.url, encoding: .utf8))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: file.id))
+		XCTAssertEqual(false, try metadataManager.getCachedMetadata(for: folderID)?.isGoneFromTheCloud)
+
+		XCTAssertEqual([folderID], try manager.removeVanishedItem(withID: folderID).changedFolderIDs)
+		XCTAssertEqual("Saved meanwhile", try String(contentsOf: file.url, encoding: .utf8))
+	}
+
+	/// With a caching date after the file's own, so that the file doesn't look edited.
+	private func downloadFile(named name: String, parentID: Int64) throws -> (id: Int64, url: URL) {
+		let id = try cacheItem(named: name, type: .file, parentID: parentID)
+		let url = tmpDirURL.appendingPathComponent("\(id)")
+		try Data("Content".utf8).write(to: url)
+		try manager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil)
+		return (id, url)
+	}
+
+	/// As a package import leaves it until the package's folder exists in the cloud.
+	private func importFile(named name: String, parentID: Int64) throws -> (id: Int64, url: URL) {
+		let itemMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try metadataManager.cacheMetadata(itemMetadata)
+		let id = try XCTUnwrap(itemMetadata.id)
+		let url = tmpDirURL.appendingPathComponent("\(id)")
+		try Data("Imported".utf8).write(to: url)
+		try manager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil)
+		return (id, url)
+	}
+
+	private func removeEverything() throws {
+		try inMemoryDB.write { db in
+			try LocalCachedFileInfo.deleteAll(db)
+			try ItemMetadata.filter(ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue).deleteAll(db)
 		}
 	}
 

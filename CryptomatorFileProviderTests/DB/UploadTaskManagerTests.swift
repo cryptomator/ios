@@ -466,12 +466,11 @@ class UploadTaskManagerTests: CacheTestCase {
 	func testRecordFromBeforeAttemptIDsStaysRetryableAfterTheMigration() throws {
 		let database = try DatabaseQueue()
 		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
-		let itemMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
-		try database.write { db in
-			try itemMetadata.insert(db)
-			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt) VALUES (?, ?, ?, ?, ?)", arguments: [itemMetadata.id, Date(), uploadError.code, uploadError.domain, Date()])
+		let id = try database.write { db in
+			let id = try db.insertItemMetadataAtV5(name: "File", type: .file, statusCode: .uploadError)
+			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain, uploadStartedAt) VALUES (?, ?, ?, ?, ?)", arguments: [id, Date(), uploadError.code, uploadError.domain, Date()])
+			return id
 		}
-		let id = try XCTUnwrap(itemMetadata.id)
 
 		try DatabaseHelper.migrate(database)
 
@@ -530,12 +529,11 @@ class UploadTaskManagerTests: CacheTestCase {
 	}
 
 	private func insertLegacyItem(type: CloudItemType, error: NSError?, isMaybeOutdated: Bool = false, in database: DatabaseQueue) throws -> Int64 {
-		let itemMetadata = ItemMetadata(name: UUID().uuidString, type: type, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false, isCandidateForCacheCleanup: isMaybeOutdated)
-		try database.write { db in
-			try itemMetadata.insert(db)
-			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain) VALUES (?, ?, ?, ?)", arguments: [itemMetadata.id, error.map { _ in Date() }, error?.code, error?.domain])
+		return try database.write { db in
+			let id = try db.insertItemMetadataAtV5(name: UUID().uuidString, type: type, statusCode: .isUploading, isMaybeOutdated: isMaybeOutdated)
+			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain) VALUES (?, ?, ?, ?)", arguments: [id, error.map { _ in Date() }, error?.code, error?.domain])
+			return id
 		}
-		return try XCTUnwrap(itemMetadata.id)
 	}
 
 	/// Earlier versions could turn a file with an upload into a folder.
@@ -1074,6 +1072,14 @@ class UploadTaskManagerTests: CacheTestCase {
 
 	private func getRow(_ id: Int64) throws -> ItemMetadata {
 		return try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: id))
+	}
+}
+
+extension Database {
+	/// Names the columns of v5, because `ItemMetadata` writes later ones as well.
+	func insertItemMetadataAtV5(name: String, type: CloudItemType, statusCode: ItemStatus, isPlaceholderItem: Bool = false, isMaybeOutdated: Bool = false) throws -> Int64 {
+		try execute(sql: "INSERT INTO itemMetadata (name, type, parentID, statusCode, isPlaceholderItem, isMaybeOutdated) VALUES (?, ?, ?, ?, ?, ?)", arguments: [name, type, NSFileProviderItemIdentifier.rootContainerDatabaseValue, statusCode, isPlaceholderItem, isMaybeOutdated])
+		return lastInsertedRowID
 	}
 }
 

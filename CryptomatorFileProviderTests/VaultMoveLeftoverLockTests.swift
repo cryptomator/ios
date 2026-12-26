@@ -24,8 +24,8 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		generation = activateGeneration(of: lock, provider: provider)
 	}
 
-	private func moveFolder(token: UUID? = nil) async throws {
-		try await lock.moveFolder(from: CloudPath("/a"), to: CloudPath("/b"), name: "a", token: token ?? generation.token)
+	private func moveFolder(token: UUID? = nil, checkBeforeMoving: () throws -> Void = {}) async throws {
+		try await lock.moveFolder(from: CloudPath("/a"), to: CloudPath("/b"), name: "a", token: token ?? generation.token, checkBeforeMoving: checkBeforeMoving)
 	}
 
 	// MARK: Moves
@@ -259,6 +259,40 @@ class VaultMoveLeftoverLockTests: CloudTaskExecutorTestCase {
 		try await move.value
 		XCTAssertEqual(["cleanupMoveSource", "moveFolder /a /b"], provider.calls)
 		XCTAssertFalse(provider.overlapDetected)
+	}
+
+	func testMoveIsCheckedOnceItHoldsItsTurn() async throws {
+		moveLeftoverLockManagerMock.seedEntry()
+		let cleanupStarted = XCTestExpectation(description: "Cleanup started")
+		let releaseCleanup = OneShotSignal<Void>()
+		provider.responses.cleanupMoveSource = { _ in
+			cleanupStarted.fulfill()
+			try await releaseCleanup.value
+			return .resolved
+		}
+		lock.scheduleCleanUp()
+		await fulfillment(of: [cleanupStarted], timeout: 120.0)
+		let isRefused = OSAllocatedUnfairLock(initialState: false)
+		let moveStarted = XCTestExpectation(description: "Move started")
+		let move = Task {
+			// Runs on the main actor up to the wait for its turn, so the fulfillment below resumes only after that.
+			moveStarted.fulfill()
+			try await moveFolder {
+				if isRefused.withLock({ $0 }) {
+					throw CloudProviderError.invalidPath
+				}
+			}
+		}
+		await fulfillment(of: [moveStarted], timeout: 120.0)
+		await assertStaysBlocked { try await move.value }
+		isRefused.withLock { $0 = true }
+		releaseCleanup.fulfill(())
+
+		await XCTAssertThrowsAsyncError(try await move.value) { error in
+			XCTAssertEqual(.invalidPath, error as? CloudProviderError)
+		}
+		XCTAssertEqual(["cleanupMoveSource"], provider.calls)
+		XCTAssert(moveLeftoverLockManagerMock.storedOperationIDs.isEmpty)
 	}
 
 	func testFolderMutationsOfTwoGenerationsNeverOverlap() async throws {

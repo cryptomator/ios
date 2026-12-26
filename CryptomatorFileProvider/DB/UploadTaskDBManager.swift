@@ -85,8 +85,8 @@ protocol UploadTaskManager: Sendable {
 	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata?
 	/// Stores the hash of what a placeholder's attempt is about to send. Returns `false` and changes nothing when the record is gone, belongs to another attempt or no longer holds the expected hash.
 	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool
-	/// Takes back the hash of a file that the cloud refused. Applies to a later attempt as well, because a save in between inherits the hash.
-	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String, forItemWithID id: Int64) throws
+	/// Takes back the hash of a file that the cloud refused or that was never sent. Applies to a later attempt as well, because a save in between inherits the hash.
+	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String?, forItemWithID id: Int64) throws
 	/// Whether another item has the item's parent and name, or has a pending move that starts there. A placeholder counts only for its pending move. A pending deletion makes no difference.
 	func isNameHeldByAnotherItem(forItemWithID id: Int64) throws -> Bool
 	/// Makes the cloud's file the placeholder's own, after its contents turned out to be those that an earlier attempt sent.
@@ -291,18 +291,23 @@ final class UploadTaskDBManager: UploadTaskManager {
 
 	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata? {
 		return try database.write { db in
-			guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
-				return nil
-			}
-			var taskRecord = try UploadTaskRecord.fetchOne(db, key: id) ?? Self.makeFirstTaskRecord(forItemWithID: id, isPlaceholderItem: itemMetadata.isPlaceholderItem, savedFileURL: savedFileURL, attemptID: nil, db)
-			taskRecord.attemptID = UUID()
-			try Self.recordFailure(error, on: taskRecord, of: itemMetadata, db)
-			// Retry sends the file that the entry describes. A file that is missing can't take the place of one that waits for its upload.
-			if let savedFileURL = savedFileURL, FileManager.default.fileExists(atPath: savedFileURL.path), try LocalCachedFileInfo.fetchOne(db, key: id)?.describesFile(at: savedFileURL) != true {
-				try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: savedFileURL, lastModifiedDate: nil, in: db)
-			}
-			return itemMetadata
+			try Self.recordFailure(forItemWithID: id, savedFileURL: savedFileURL, error: error, in: db)
 		}
+	}
+
+	@discardableResult
+	static func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError, in db: Database) throws -> ItemMetadata? {
+		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
+			return nil
+		}
+		var taskRecord = try UploadTaskRecord.fetchOne(db, key: id) ?? makeFirstTaskRecord(forItemWithID: id, isPlaceholderItem: itemMetadata.isPlaceholderItem, savedFileURL: savedFileURL, attemptID: nil, db)
+		taskRecord.attemptID = UUID()
+		try recordFailure(error, on: taskRecord, of: itemMetadata, db)
+		// Retry sends the file that the entry describes. A file that is missing can't take the place of one that waits for its upload.
+		if let savedFileURL = savedFileURL, FileManager.default.fileExists(atPath: savedFileURL.path), try LocalCachedFileInfo.fetchOne(db, key: id)?.describesFile(at: savedFileURL) != true {
+			try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: savedFileURL, lastModifiedDate: nil, in: db)
+		}
+		return itemMetadata
 	}
 
 	/// A folder's row stands for the folder in the cloud, even if an earlier version made it out of a file, so only a file becomes a placeholder.
@@ -331,7 +336,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 		}
 	}
 
-	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String, forItemWithID id: Int64) throws {
+	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String?, forItemWithID id: Int64) throws {
 		try database.write { db in
 			guard var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id), currentTaskRecord.baseContentHash == contentHash else {
 				return
