@@ -36,6 +36,6 @@ class LoadingButtonCell: TableViewCell {
 		guard let loadingIndicatorViewModel = viewModel as? LoadingIndicatorSupport else {
 			return
 		}
-		loadingIndicatorViewModel.isLoading.$value.receive(on: DispatchQueue.main).assign(to: \.isLoading, on: self).store(in: &subscribers)
+		loadingIndicatorViewModel.isLoading.$value.receive(on: DispatchQueue.main).assign(to: \.isLoading, onWeak: self).store(in: &subscribers)
 	}
 }

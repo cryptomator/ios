@@ -26,3 +26,29 @@ inclusive_language:
 type_name:
   max_length: 50
   allowed_symbols: "_"
+custom_rules:
+  assign_on_self:
+    name: "assign(to:on: self)"
+    message: "assign(to:on:) retains self, so an object that stores the subscription is never released. Use assign(to:onWeak:) in the Cryptomator target, or sink with [weak self]."
+    regex: '\bassign\(to:[^,]+,\s*on:\s*self\s*\)'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    severity: error
+  dd_log_warn:
+    name: "DDLogWarn"
+    message: "Use DDLogError, DDLogInfo, DDLogDebug or DDLogVerbose; the codebase doesn't use the warning level."
+    regex: '\bDDLogWarn\b'
+    match_kinds:
+      - identifier
+    severity: error
+  ui_image_named:
+    name: "UIImage(named:)"
+    message: "Use UIImage(cryptomatorAsset:); the images are in CryptomatorCommonCore's asset catalog, where UIImage(named:) doesn't look."
+    regex: '\bUIImage(?:\.init)?\(named:'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    severity: error

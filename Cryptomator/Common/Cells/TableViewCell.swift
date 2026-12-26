@@ -31,8 +31,6 @@ class TableViewCell: UITableViewCell, ConfigurableTableViewCell {
 	}
 
 	private func bind(viewModel: BindableTableViewCellViewModel) {
-		// An optional root is assigned weakly. Otherwise, the cell would never be released, because it holds its own subscribers.
-		let cell: TableViewCell? = self
 		viewModel.title.$value.assign(to: \.text, on: textLabel).store(in: &subscribers)
 		viewModel.titleTextColor.$value.assign(to: \.textColor, on: textLabel).store(in: &subscribers)
 
@@ -40,13 +38,13 @@ class TableViewCell: UITableViewCell, ConfigurableTableViewCell {
 		viewModel.detailTitleTextColor.$value.assign(to: \.textColor, on: detailTextLabel).store(in: &subscribers)
 
 		viewModel.image.$value.assign(to: \.image, on: imageView).store(in: &subscribers)
-		viewModel.isEnabled.$value.assign(to: \.isUserInteractionEnabled, on: cell).store(in: &subscribers)
-		viewModel.selectionStyle.$value.assign(to: \.selectionStyle, on: cell).store(in: &subscribers)
+		viewModel.isEnabled.$value.assign(to: \.isUserInteractionEnabled, onWeak: self).store(in: &subscribers)
+		viewModel.selectionStyle.$value.assign(to: \.selectionStyle, onWeak: self).store(in: &subscribers)
 		viewModel.isEnabled.$value.sink(receiveValue: { [weak self] isEnabled in
 			self?.textLabel?.textColor = isEnabled ? viewModel.titleTextColor.value : .label
 			self?.contentView.alpha = isEnabled ? 1.0 : 0.25
 		}).store(in: &subscribers)
-		viewModel.accessoryType.$value.assign(to: \.accessoryType, on: cell).store(in: &subscribers)
+		viewModel.accessoryType.$value.assign(to: \.accessoryType, onWeak: self).store(in: &subscribers)
 	}
 
 	func removeAllBindings() {

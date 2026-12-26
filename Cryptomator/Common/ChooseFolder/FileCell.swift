@@ -26,7 +26,7 @@ class FileCell: UITableViewCell, CloudItemCell {
 		textLabel?.text = item.name
 		detailTextLabel?.text = FileCell.formattedTextForSize(from: item)
 		detailTextLabel?.textColor = .secondaryLabel
-		imageView?.image = UIImage(systemName: "doc") // UIImage(named: "file-type-unknown")
+		imageView?.image = UIImage(systemName: "doc")
 		imageView?.highlightedImage = UIImage(systemName: "doc.fill")
 	}
 

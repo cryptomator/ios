@@ -45,6 +45,6 @@ class LoadingWithLabelCell: TableViewCell {
 		guard let loadingWithLabelCellViewModel = viewModel as? LoadingWithLabelCellViewModel else {
 			return
 		}
-		loadingWithLabelCellViewModel.isLoading.$value.receive(on: DispatchQueue.main).assign(to: \.isLoading, on: self).store(in: &subscribers)
+		loadingWithLabelCellViewModel.isLoading.$value.receive(on: DispatchQueue.main).assign(to: \.isLoading, onWeak: self).store(in: &subscribers)
 	}
 }

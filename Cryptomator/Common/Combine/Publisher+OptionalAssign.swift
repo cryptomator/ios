@@ -15,4 +15,9 @@ extension Publisher where Failure == Never {
 			root?[keyPath: keyPath] = $0
 		}
 	}
+
+	/// For a root that stores the subscription itself. Combine's `assign(to:on:)` would retain it, so it would never be released.
+	func assign<Root: AnyObject>(to keyPath: ReferenceWritableKeyPath<Root, Output>, onWeak root: Root) -> AnyCancellable {
+		assign(to: keyPath, on: Optional(root))
+	}
 }
