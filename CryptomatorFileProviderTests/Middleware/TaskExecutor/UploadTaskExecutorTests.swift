@@ -943,15 +943,15 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		static func migratedCollision(of content: String, localURL: URL) throws -> DatabaseFixture {
 			let database = try DatabaseQueue()
 			try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
-			let itemMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
 			try Data(content.utf8).write(to: localURL)
-			try database.write { db in
-				try itemMetadata.insert(db)
-				try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain) VALUES (?, ?, ?, ?)", arguments: [itemMetadata.id, Date(), NSFileProviderError.filenameCollision.rawValue, NSFileProviderErrorDomain])
-				try db.execute(sql: "INSERT INTO cachedFiles (correspondingItem, localLastModifiedDate, localURL) VALUES (?, ?, ?)", arguments: [itemMetadata.id, Date(), localURL])
+			let itemID = try database.write { db in
+				let itemID = try db.insertItemMetadataAtV5(name: "File", type: .file, statusCode: .uploadError)
+				try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem, lastFailedUploadDate, uploadErrorCode, uploadErrorDomain) VALUES (?, ?, ?, ?)", arguments: [itemID, Date(), NSFileProviderError.filenameCollision.rawValue, NSFileProviderErrorDomain])
+				try db.execute(sql: "INSERT INTO cachedFiles (correspondingItem, localLastModifiedDate, localURL) VALUES (?, ?, ?)", arguments: [itemID, Date(), localURL])
+				return itemID
 			}
 			try DatabaseHelper.migrate(database)
-			return try DatabaseFixture(database: database, localURL: localURL, itemID: XCTUnwrap(itemMetadata.id))
+			return DatabaseFixture(database: database, localURL: localURL, itemID: itemID)
 		}
 
 		var itemIdentifier: NSFileProviderItemIdentifier {
@@ -1009,7 +1009,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		func listFolder(provider: CloudProvider) async throws -> [FileProviderItem] {
 			let rootMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
-			let taskExecutor = try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: ItemEnumerationTaskManagerMock(itemMetadataManager: itemMetadataManager), deleteItemHelper: DeleteItemHelper(cachedFileManager: cachedFileManager))
+			let taskExecutor = try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: ItemEnumerationTaskManagerMock(itemMetadataManager: itemMetadataManager))
 			return try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootMetadata.id), pageToken: nil), itemMetadata: rootMetadata, cloudPath: CloudPath("/"))).items
 		}
 
@@ -1028,7 +1028,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 
 		func execute(_ taskRecord: UploadTaskRecord, itemMetadata: ItemMetadata? = nil, cloudPath: CloudPath = CloudPath("/File"), provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared, onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) async throws -> FileProviderItem {
-			let taskExecutor = UploadTaskExecutor(domainIdentifier: .test, provider: provider, cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager, onCloudVersionCopied: onCloudVersionCopied)
+			let taskExecutor = UploadTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: itemID), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager, onCloudVersionCopied: onCloudVersionCopied)
 			let itemMetadata = try XCTUnwrap(itemMetadata ?? itemMetadataManager.getCachedMetadata(for: itemID))
 			return try await taskExecutor.execute(task: UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil))
 		}
@@ -1293,6 +1293,40 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		try await assertNeverClaims(CloudStub.File(content: "First"), fixture, cloud: cloud)
 	}
 
+	/// The hash would say that this content was sent.
+	func testImportThatWasNeverSentNeverClaimsAFileOfTheSameContents() async throws {
+		let fixture = try createDatabaseFixture()
+		let refusingProvider = CloudProviderErrorMock()
+		refusingProvider.uploadFileResponse = { _, _, _ in
+			throw CloudProviderError.invalidPath
+		}
+
+		let refusedItem = try await fixture.execute(fixture.register("First"), provider: refusingProvider)
+
+		XCTAssertEqual(NSFileProviderError(.noSuchItem) as NSError, refusedItem.uploadingError as NSError?)
+		XCTAssertNil(try fixture.getTaskRecord()?.baseContentHash)
+		let cloud = CloudStub()
+		cloud[filePath] = CloudStub.File(content: "First")
+		try await assertCollided(fixture.execute(fixture.restart(), provider: cloud.provider), in: fixture)
+		try await assertNeverClaims(CloudStub.File(content: "First"), fixture, cloud: cloud)
+	}
+
+	/// The file of the first attempt can still arrive, and only its hash tells that it is the item's own.
+	func testInterruptedImportWhoseNextAttemptWasNeverSentKeepsItsHash() async throws {
+		let (fixture, cloud) = try await createInterruptedImport(leaving: nil)
+		let earlierContentHash = try fixture.getTaskRecord()?.baseContentHash
+		cloud.onRequest { request in
+			if request == "create /File Second" {
+				throw CloudProviderError.invalidPath
+			}
+		}
+
+		_ = try await fixture.execute(fixture.register("Second"), provider: cloud.provider)
+
+		XCTAssertEqual("create /File Second", cloud.requests.last)
+		XCTAssertEqual(earlierContentHash, try fixture.getTaskRecord()?.baseContentHash)
+	}
+
 	/// Equal contents prove nothing once the cloud refused the first upload.
 	func testCollidedImportNeverClaimsAFileOfTheSameContents() async throws {
 		let fixture = try createDatabaseFixture()
@@ -1399,7 +1433,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createTaskExecutor(provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared) -> UploadTaskExecutor {
-		return UploadTaskExecutor(domainIdentifier: .test, provider: provider, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager)
+		return UploadTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: metadataManagerMock, itemID: 2), cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager)
 	}
 
 	/// @unchecked Sendable: adds no state to `CustomCloudProviderMock`

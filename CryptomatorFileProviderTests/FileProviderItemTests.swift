@@ -79,6 +79,16 @@ class FileProviderItemTests: XCTestCase {
 		XCTAssertNotNil(item.uploadingError)
 	}
 
+	func testFolderThatIsGoneFromTheCloudShowsAnUploadErrorWhateverItsStatus() {
+		for statusCode in [ItemStatus.isUploaded, .isUploading] {
+			let metadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: statusCode, isPlaceholderItem: false, isGoneFromTheCloud: true)
+			let item = FileProviderItem(metadata: metadata, domainIdentifier: .test)
+			XCTAssertFalse(item.isUploaded, "\(statusCode)")
+			XCTAssertFalse(item.isUploading, "\(statusCode)")
+			XCTAssertNotNil(item.uploadingError, "\(statusCode)")
+		}
+	}
+
 	func testIsDownloadedOnlyForLocallyExistingFile() throws {
 		let cloudPath = CloudPath("/test.txt")
 		let metadata = ItemMetadata(id: 2, name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)

@@ -28,7 +28,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		return nextMiddleware
 	}
 
-	let provider: CloudProvider
+	let provider: LostFolderGuard
 	let cachedFileManager: CachedFileManager
 	let itemMetadataManager: ItemMetadataManager
 	let uploadTaskManager: UploadTaskManager
@@ -39,7 +39,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
-	     provider: CloudProvider,
+	     provider: LostFolderGuard,
 	     cachedFileManager: CachedFileManager,
 	     itemMetadataManager: ItemMetadataManager,
 	     uploadTaskManager: UploadTaskManager,
@@ -83,7 +83,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 					return nil
 				}
 				taskRecord = claim.taskRecord
-				return try await self.transfer(claim, for: uploadTask, progress: progress)
+				let transfer = try await self.transfer(claim, for: uploadTask, progress: progress)
+				// Thrown before `upload` is set, so that the recorded failure doesn't count the version in the lost folder as the item's own.
+				if transfer != nil {
+					try self.provider.refuseFinishedTransfer()
+				}
+				return transfer
 			}
 			if let upload = upload {
 				return try makeItem(for: uploadTaskManager.finishUpload(of: taskRecord, transfer: upload))
@@ -361,6 +366,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	/// Returns `false` when the attempt was replaced or finished elsewhere.
 	private func adopt(_ cloudItemMetadata: CloudItemMetadata, withContentHash contentHash: String, for taskRecord: UploadTaskRecord) throws -> Bool {
+		// The same check in `execute(task:)` comes too late, because the adoption is already stored by then.
+		try provider.refuseFinishedTransfer()
 		switch try uploadTaskManager.adoptCloudFile(for: taskRecord, cloudItemMetadata: cloudItemMetadata, contentHash: contentHash) {
 		case .adopted:
 			DDLogInfo("Upload of item \(taskRecord.correspondingItem) recognized the file that an earlier attempt sent")
@@ -384,16 +391,24 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		}
 		do {
 			return try await send(snapshot, for: uploadTask, replaceExisting: false, progress: progress)
+		} catch CloudProviderError.invalidPath {
+			// Nothing was sent, so the hash is taken back. With it, a later attempt could take another device's equal file for the item's own.
+			takeBackSentContentHash(snapshot.contentHash, restoring: earlierContentHash, for: taskRecord)
+			throw CloudProviderError.invalidPath
 		} catch CloudProviderError.itemAlreadyExists {
-			do {
-				try uploadTaskManager.replaceSentContentHash(snapshot.contentHash, with: earlierContentHash ?? UploadTaskRecord.collidedContentHash, forItemWithID: taskRecord.correspondingItem)
-			} catch {
-				DDLogError("Taking back the hash of item \(taskRecord.correspondingItem) after its refused upload failed with \(error.domainAndCode)")
-			}
+			takeBackSentContentHash(snapshot.contentHash, restoring: earlierContentHash ?? UploadTaskRecord.collidedContentHash, for: taskRecord)
 			guard earlierContentHash != nil else {
 				throw CloudProviderError.itemAlreadyExists
 			}
 			throw heldBackError(for: taskRecord, reason: "the file of an earlier attempt may have arrived late")
+		}
+	}
+
+	private func takeBackSentContentHash(_ contentHash: String, restoring earlierContentHash: String?, for taskRecord: UploadTaskRecord) {
+		do {
+			try uploadTaskManager.replaceSentContentHash(contentHash, with: earlierContentHash, forItemWithID: taskRecord.correspondingItem)
+		} catch {
+			DDLogError("Taking back the hash of item \(taskRecord.correspondingItem) after its refused upload failed with \(error.domainAndCode)")
 		}
 	}
 

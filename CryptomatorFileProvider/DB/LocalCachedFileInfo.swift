@@ -61,6 +61,11 @@ extension LocalCachedFileInfo {
 		return try editDate(ofFileAt: url) != nil
 	}
 
+	/// Also `true` if the cached file exists but its date can't be read.
+	var mayHoldUnreportedEdit: Bool {
+		return (try? mayHoldUnreportedEdit(at: localURL)) ?? true
+	}
+
 	private func editDate(ofFileAt url: URL) throws -> Date? {
 		let attributes: [FileAttributeKey: Any]
 		do {

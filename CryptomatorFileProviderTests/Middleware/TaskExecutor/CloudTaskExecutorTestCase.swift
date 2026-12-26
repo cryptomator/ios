@@ -22,7 +22,6 @@ class CloudTaskExecutorTestCase: XCTestCase {
 	var deletionTaskManagerMock: DeletionTaskManagerMock!
 	var itemEnumerationTaskManagerMock: ItemEnumerationTaskManagerMock!
 	var downloadTaskManagerMock: DownloadTaskManagerMock!
-	var deleteItemHelper: DeleteItemHelper!
 	var moveLeftoverLockManagerMock: MoveLeftoverLockManagerMock!
 	var tmpDirectory: URL!
 
@@ -54,7 +53,6 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		itemEnumerationTaskManagerMock = ItemEnumerationTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		downloadTaskManagerMock = DownloadTaskManagerMock(itemMetadataManager: metadataManagerMock)
 		downloadTaskManagerMock.cachedFileManager = cachedFileManagerMock
-		deleteItemHelper = DeleteItemHelper(cachedFileManager: cachedFileManagerMock)
 		moveLeftoverLockManagerMock = MoveLeftoverLockManagerMock()
 		tmpDirectory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: false, attributes: nil)
@@ -148,7 +146,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func cacheMetadata(_ metadata: ItemMetadata) throws {
-			_ = try cacheListedMetadata([metadata], caseMatching: .insert)
+			_ = try cacheListedMetadata([metadata], caseMatching: .insert, mayReturnLostFolders: false)
 		}
 
 		func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
@@ -175,27 +173,27 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			recordSnapshot(of: metadata)
 		}
 
-		func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult {
+		func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching, mayReturnLostFolders: Bool) throws -> ListingCacheResult {
 			let itemMetadataListByParentID = Dictionary(grouping: itemMetadataList, by: { $0.parentID }).sorted { $0.key < $1.key }
 			var result = ListingCacheResult()
 			for (parentID, siblings) in itemMetadataListByParentID {
-				result.formUnion(reconcile(siblings, inFolder: parentID, caseMatching: caseMatching))
+				result.formUnion(reconcile(siblings, inFolder: parentID, caseMatching: caseMatching, mayReturnLostFolders: mayReturnLostFolders))
 			}
 			return result
 		}
 
-		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:caseMatching:database:)`, including its pool, which leaves out rows whose deletion is pending, and its deferral to placeholders being created.
-		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching) -> ListingCacheResult {
+		/// Mirrors `ItemMetadataDBManager.reconcile(_:inFolder:caseMatching:mayReturnLostFolders:database:)`, including its pool, which leaves out rows whose deletion is pending, and its deferral to placeholders being created.
+		private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching, mayReturnLostFolders: Bool) -> ListingCacheResult {
 			var cachedChildren = visibleChildrenOfFolder(parentID: parentID)
 			let placeholdersBeingCreated = placeholdersBeingCreated(among: cachedChildren)
 			var result = ListingCacheResult()
 
 			func overwrite(_ cached: ItemMetadata, with metadata: ItemMetadata) {
-				metadata.id = cached.id
-				metadata.statusCode = cached.statusCode
-				metadata.tagData = cached.tagData
-				metadata.favoriteRank = cached.favoriteRank
-				metadata.lastEnumeratedAt = cached.lastEnumeratedAt
+				metadata.takeOverLocalColumns(from: cached)
+				if metadata.isGoneFromTheCloud, mayReturnLostFolders {
+					metadata.isGoneFromTheCloud = false
+					result.returnedFolderIDs.insert(cached.id!)
+				}
 				metadata.isMaybeOutdated = false
 				store(metadata)
 				if let index = cachedChildren.firstIndex(where: { $0 === cached }) {
@@ -258,18 +256,32 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`.
 		private func isHidden(_ id: Int64) -> Bool {
-			let pendingDeletionItemIDs = pendingDeletionItemIDs()
-			var currentID = id
-			for _ in 0 ... ItemMetadata.maxSubtreeDepth {
-				if pendingDeletionItemIDs.contains(currentID) {
-					return true
-				}
-				guard let metadata = cachedMetadata[currentID], metadata.parentID != currentID else {
-					return false
-				}
-				currentID = metadata.parentID
+			return !pendingDeletionItemIDs().isDisjoint(with: idsOfItemAndAncestors(id))
+		}
+
+		/// Contains the id itself even without a row.
+		private func idsOfItemAndAncestors(_ id: Int64) -> [Int64] {
+			var ids = [id]
+			while let metadata = cachedMetadata[ids.last!], !ids.contains(metadata.parentID), ids.count <= ItemMetadata.maxSubtreeDepth {
+				ids.append(metadata.parentID)
 			}
-			return false
+			return ids
+		}
+
+		func getIDsOfItemAndAncestors(ofItemWithID id: Int64) throws -> [Int64] {
+			return idsOfItemAndAncestors(id).filter { cachedMetadata[$0] != nil }
+		}
+
+		func isLost(itemWithID id: Int64) throws -> Bool {
+			return idsOfItemAndAncestors(id).contains { cachedMetadata[$0]?.isGoneFromTheCloud == true }
+		}
+
+		func isAnyGoneFromTheCloud(itemIDs: [Int64]) throws -> Bool {
+			return itemIDs.contains { cachedMetadata[$0]?.isGoneFromTheCloud != false }
+		}
+
+		func getFoldersGoneFromTheCloud(withParentID parentID: Int64) throws -> [ItemMetadata] {
+			return visibleChildrenOfFolder(parentID: parentID).filter(\.isGoneFromTheCloud)
 		}
 
 		func getCloudPath(for id: Int64) throws -> CloudPath {
@@ -357,8 +369,12 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata] {
-			let itemIDs = cachedFileItemIDs().union(uploadTaskRecords().map { $0.correspondingItem })
+			let itemIDs = itemIDsWithLocalContent()
 			return page(of: visibleChildrenOfFolder(parentID: parentID).filter { $0.type == .file && itemIDs.contains($0.id!) }, afterID: afterID, limit: limit)
+		}
+
+		private func itemIDsWithLocalContent() -> Set<Int64> {
+			return cachedFileItemIDs().union(uploadTaskRecords().map { $0.correspondingItem })
 		}
 
 		private func visibleChildrenOfFolder(parentID: Int64) -> [ItemMetadata] {
@@ -389,6 +405,13 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		func removeItemMetadata(with identifier: Int64) throws {
 			removedMetadataID.append(identifier)
 			cachedMetadata[identifier] = nil
+		}
+
+		func removeFilesWithoutLocalContent(withIDs ids: [Int64]) throws -> [Int64] {
+			let keptIDs = itemIDsWithLocalContent()
+			let removedIDs = ids.filter { cachedMetadata[$0] != nil && !keptIDs.contains($0) }
+			try removedIDs.forEach(removeItemMetadata(with:))
+			return removedIDs
 		}
 
 		func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata] {
@@ -480,7 +503,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removeCachedFile = [Int64]()
 		var removeCachedFileThrowableError: Error?
 		var getLocalCachedFileInfoForThrowableError: Error?
-		/// Lets `removeContents` find and remove the rows below the folder, as the real manager does.
+		/// Lets `removeContents` and `removeVanishedItem` find and remove the rows, as the real manager does.
 		weak var metadataManager: MetadataManagerMock?
 
 		func getLocalCachedFileInfo(for identifier: Int64) throws -> LocalCachedFileInfo? {
@@ -523,9 +546,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			throw MockError.notMocked
 		}
 
-		func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
+		func removeContents(ofFolderWithID id: Int64) throws {
 			guard let metadataManager = metadataManager, metadataManager.cachedMetadata[id] != nil else {
-				return []
+				return
 			}
 			let descendantIDs = try metadataManager.getIDsOfDescendants(ofFolderWithID: id)
 			for descendantID in descendantIDs where metadataManager.cachedMetadata[descendantID]?.type == .file {
@@ -534,7 +557,20 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			for descendantID in descendantIDs {
 				try metadataManager.removeItemMetadata(with: descendantID)
 			}
-			return descendantIDs
+		}
+
+		/// Keeps nothing. The tests of the real manager cover what it keeps.
+		func removeVanishedItem(withID id: Int64) throws -> VanishedItemRemoval {
+			guard let metadataManager = metadataManager, let itemMetadata = metadataManager.cachedMetadata[id] else {
+				return VanishedItemRemoval()
+			}
+			let descendantIDs = try metadataManager.getIDsOfDescendants(ofFolderWithID: id)
+			try removeContents(ofFolderWithID: id)
+			if itemMetadata.type == .file {
+				try removeCachedFile(for: id)
+			}
+			try metadataManager.removeItemMetadata(with: id)
+			return VanishedItemRemoval(removedIDs: descendantIDs + [id])
 		}
 
 		func getLocalCacheSizeInBytes() throws -> Int {
@@ -677,6 +713,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return Array(deletionTasks.values)
 		}
 
+		func getTaskRecord(for id: Int64) throws -> DeletionTaskRecord? {
+			return deletionTasks[id]
+		}
+
 		func hasPendingDeletion(onItemOrAncestorOf id: Int64) throws -> Bool {
 			if let closure = hasPendingDeletionOnItemOrAncestorOfClosure {
 				return try closure(id)
@@ -771,7 +811,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let storedMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
 				return nil
 			}
-			let itemMetadata = ItemMetadata(id: storedMetadata.id, name: taskRecord.targetCloudPath.lastPathComponent, type: storedMetadata.type, size: storedMetadata.size, parentID: taskRecord.newParentID, lastModifiedDate: storedMetadata.lastModifiedDate, statusCode: .isUploaded, isPlaceholderItem: storedMetadata.isPlaceholderItem, isCandidateForCacheCleanup: false, favoriteRank: storedMetadata.favoriteRank, tagData: storedMetadata.tagData, lastEnumeratedAt: storedMetadata.lastEnumeratedAt)
+			let itemMetadata = ItemMetadata(id: storedMetadata.id, name: taskRecord.targetCloudPath.lastPathComponent, type: storedMetadata.type, size: storedMetadata.size, parentID: taskRecord.newParentID, lastModifiedDate: storedMetadata.lastModifiedDate, statusCode: .isUploaded, isPlaceholderItem: storedMetadata.isPlaceholderItem, isCandidateForCacheCleanup: false, favoriteRank: storedMetadata.favoriteRank, tagData: storedMetadata.tagData, lastEnumeratedAt: storedMetadata.lastEnumeratedAt, isGoneFromTheCloud: storedMetadata.isGoneFromTheCloud)
 			associatedItemMetadata[taskRecord.correspondingItem] = itemMetadata
 			reparentTasks[taskRecord.correspondingItem] = nil
 			return itemMetadata
@@ -787,6 +827,8 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			reparentTasks[taskRecord.correspondingItem] = nil
 			return itemMetadata
 		}
+
+		func cancelDeletion(ofFolderLeftBy taskRecord: ReparentTaskRecord) throws {}
 
 		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord] {
 			var result = [ReparentTaskRecord]()

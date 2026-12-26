@@ -138,17 +138,39 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 
 	var removeContentsOfFolderWithIDReceivedId: Int64?
 	var removeContentsOfFolderWithIDReceivedInvocations: [Int64] = []
-	var removeContentsOfFolderWithIDReturnValue: [Int64]!
-	var removeContentsOfFolderWithIDClosure: ((Int64) throws -> [Int64])?
+	var removeContentsOfFolderWithIDClosure: ((Int64) throws -> Void)?
 
-	func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
+	func removeContents(ofFolderWithID id: Int64) throws {
 		if let error = removeContentsOfFolderWithIDThrowableError {
 			throw error
 		}
 		removeContentsOfFolderWithIDCallsCount += 1
 		removeContentsOfFolderWithIDReceivedId = id
 		removeContentsOfFolderWithIDReceivedInvocations.append(id)
-		return try removeContentsOfFolderWithIDClosure.map({ try $0(id) }) ?? removeContentsOfFolderWithIDReturnValue
+		try removeContentsOfFolderWithIDClosure?(id)
+	}
+
+	// MARK: - removeVanishedItem
+
+	var removeVanishedItemWithIDThrowableError: Error?
+	var removeVanishedItemWithIDCallsCount = 0
+	var removeVanishedItemWithIDCalled: Bool {
+		removeVanishedItemWithIDCallsCount > 0
+	}
+
+	var removeVanishedItemWithIDReceivedId: Int64?
+	var removeVanishedItemWithIDReceivedInvocations: [Int64] = []
+	var removeVanishedItemWithIDReturnValue: VanishedItemRemoval!
+	var removeVanishedItemWithIDClosure: ((Int64) throws -> VanishedItemRemoval)?
+
+	func removeVanishedItem(withID id: Int64) throws -> VanishedItemRemoval {
+		if let error = removeVanishedItemWithIDThrowableError {
+			throw error
+		}
+		removeVanishedItemWithIDCallsCount += 1
+		removeVanishedItemWithIDReceivedId = id
+		removeVanishedItemWithIDReceivedInvocations.append(id)
+		return try removeVanishedItemWithIDClosure.map({ try $0(id) }) ?? removeVanishedItemWithIDReturnValue
 	}
 
 	// MARK: - clearCache

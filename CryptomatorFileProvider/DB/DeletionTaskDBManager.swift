@@ -15,6 +15,7 @@ import GRDB
 protocol DeletionTaskManager: Sendable {
 	func createTask(for item: ItemMetadata, cloudPath: CloudPath) throws -> DeletionTask
 	func getAllTaskRecords() throws -> [DeletionTaskRecord]
+	func getTaskRecord(for id: Int64) throws -> DeletionTaskRecord?
 	func removeTaskRecord(_ task: DeletionTaskRecord) throws
 	/// Returns `nil` when the record is gone or was replaced.
 	func getConfirmationTask(for taskRecord: DeletionTaskRecord) throws -> DeletionTask?
@@ -23,7 +24,7 @@ protocol DeletionTaskManager: Sendable {
 	/// Returns the folder's children that have a pending deletion on them or at any depth below them, because removing such a child's row cascades through its whole subtree.
 	func getIDsOfChildrenHoldingAPendingDeletion(inFolder parentID: Int64) throws -> Set<Int64>
 	/**
-	 Removes the item, everything below it, their cached files and their task records, after the cloud no longer holds the item.
+	 Removes the item, everything below it, their cached files and their task records, once the deletion has nothing left to do in the cloud.
 
 	 Returns the ids of the removed rows, or `nil` and changes nothing when the record is gone or was replaced.
 	 */
@@ -59,6 +60,12 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 		}
 	}
 
+	func getTaskRecord(for id: Int64) throws -> DeletionTaskRecord? {
+		try database.read { db in
+			try DeletionTaskRecord.fetchOne(db, key: id)
+		}
+	}
+
 	func removeTaskRecord(_ task: DeletionTaskRecord) throws {
 		_ = try database.write { db in
 			try task.delete(db)
@@ -88,14 +95,7 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 			return false
 		}
 		return try Bool.fetchOne(db, sql: """
-		WITH RECURSIVE ancestors(id, parentID, depth) AS (
-			SELECT id, parentID, 0 FROM itemMetadata WHERE id = ?
-			UNION ALL
-			SELECT m.id, m.parentID, a.depth + 1
-			FROM itemMetadata m
-			JOIN ancestors a ON m.id = a.parentID
-			WHERE a.id != a.parentID AND a.depth < \(ItemMetadata.maxSubtreeDepth)
-		)
+		\(ItemMetadata.withAncestors)
 		SELECT EXISTS (SELECT 1 FROM deletionTasks WHERE correspondingItem IN (SELECT id FROM ancestors))
 		""", arguments: [id]) ?? false
 	}

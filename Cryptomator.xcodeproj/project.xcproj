@@ -592,6 +592,7 @@
           "path": "Middleware",
           "children": [
             { "path": "ErrorMapper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+            { "path": "LostFolderGuard.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "OnlineItemNameCollisionHandler.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "WorkflowMiddleware.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             {
@@ -683,6 +684,7 @@
             { "path": "FileProviderAdapterGetItemTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterGetItemIdentifierTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterImportDocumentTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "FileProviderAdapterLostFolderTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterMoveItemTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterRecoverUploadsTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterSetFavoriteRankTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -700,6 +702,7 @@
           "path": "Middleware",
           "children": [
             { "path": "ErrorMapperTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "LostFolderGuardTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "OnlineItemNameCollisionHandlerTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "WorkflowMiddlewareMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             {

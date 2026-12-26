@@ -164,8 +164,8 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 	/// Stores and hands out copies, as the database decodes a fresh row for every read, so that a rename saved through one instance doesn't show through another.
 	/// @unchecked Sendable: test double, never touched concurrently
 	private final class CopyingMetadataManagerMock: MetadataManagerMock, @unchecked Sendable {
-		override func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching) throws -> ListingCacheResult {
-			let result = try super.cacheListedMetadata(itemMetadataList, caseMatching: caseMatching)
+		override func cacheListedMetadata(_ itemMetadataList: [ItemMetadata], caseMatching: CaseMatching, mayReturnLostFolders: Bool) throws -> ListingCacheResult {
+			let result = try super.cacheListedMetadata(itemMetadataList, caseMatching: caseMatching, mayReturnLostFolders: mayReturnLostFolders)
 			for id in itemMetadataList.compactMap(\.id) {
 				cachedMetadata[id] = try getCachedMetadata(for: id)
 			}
@@ -173,7 +173,7 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		}
 
 		override func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
-			return try super.getCachedMetadata(for: identifier).map { ItemMetadata(id: $0.id, name: $0.name, type: $0.type, size: $0.size, parentID: $0.parentID, lastModifiedDate: $0.lastModifiedDate, statusCode: $0.statusCode, isPlaceholderItem: $0.isPlaceholderItem, isCandidateForCacheCleanup: $0.isMaybeOutdated, favoriteRank: $0.favoriteRank, tagData: $0.tagData, lastEnumeratedAt: $0.lastEnumeratedAt) }
+			return try super.getCachedMetadata(for: identifier).map { ItemMetadata(id: $0.id, name: $0.name, type: $0.type, size: $0.size, parentID: $0.parentID, lastModifiedDate: $0.lastModifiedDate, statusCode: $0.statusCode, isPlaceholderItem: $0.isPlaceholderItem, isCandidateForCacheCleanup: $0.isMaybeOutdated, favoriteRank: $0.favoriteRank, tagData: $0.tagData, lastEnumeratedAt: $0.lastEnumeratedAt, isGoneFromTheCloud: $0.isGoneFromTheCloud) }
 		}
 	}
 

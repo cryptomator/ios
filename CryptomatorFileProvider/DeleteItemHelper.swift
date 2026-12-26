@@ -16,14 +16,12 @@ final class DeleteItemHelper: Sendable {
 	}
 
 	/// Leaves the item's own row in place.
-	/// - Returns: The ids of the descendants whose rows were removed.
-	func removeItemFromCache(_ item: ItemMetadata) throws -> [Int64] {
+	func removeItemFromCache(_ item: ItemMetadata) throws {
 		if item.type == .folder {
-			return try removeFolderFromCache(item)
+			try removeFolderFromCache(item)
 		} else if item.type == .file {
 			try removeFileFromCache(item)
 		}
-		return []
 	}
 
 	/**
@@ -33,9 +31,9 @@ final class DeleteItemHelper: Sendable {
 
 	 - Precondition: The passed item is a folder
 	 */
-	private func removeFolderFromCache(_ folder: ItemMetadata) throws -> [Int64] {
+	private func removeFolderFromCache(_ folder: ItemMetadata) throws {
 		assert(folder.type == .folder)
-		return try cachedFileManager.removeContents(ofFolderWithID: folder.id!)
+		try cachedFileManager.removeContents(ofFolderWithID: folder.id!)
 	}
 
 	private func removeFileFromCache(_ file: ItemMetadata) throws {

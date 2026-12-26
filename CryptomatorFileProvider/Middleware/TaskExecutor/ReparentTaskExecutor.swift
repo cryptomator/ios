@@ -26,7 +26,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return nextMiddleware
 	}
 
-	private let provider: CloudProvider
+	private let provider: LostFolderGuard
 	private let reparentTaskManager: ReparentTaskManager
 	private let itemMetadataManager: ItemMetadataManager
 	private let cachedFileManager: CachedFileManager
@@ -36,7 +36,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
-	     provider: CloudProvider,
+	     provider: LostFolderGuard,
 	     reparentTaskManager: ReparentTaskManager,
 	     itemMetadataManager: ItemMetadataManager,
 	     cachedFileManager: CachedFileManager,
@@ -70,6 +70,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 			DDLogInfo("Moving item \(reparentTask.taskRecord.correspondingItem) failed after it began, so it stays at its target until a cleanup resolves its leftovers")
 			throw underlying
 		} catch {
+			cancelDeletionOfLeftFolder(reparentTask.taskRecord)
 			guard Self.isRefusedBeforeMoving(error), let restoredItemMetadata = try reparentTaskManager.restoreItem(afterRejectedMove: reparentTask.taskRecord) else {
 				throw error
 			}
@@ -81,6 +82,14 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return makeItem(for: itemMetadata)
+	}
+
+	private func cancelDeletionOfLeftFolder(_ taskRecord: ReparentTaskRecord) {
+		do {
+			try reparentTaskManager.cancelDeletion(ofFolderLeftBy: taskRecord)
+		} catch {
+			DDLogError("Canceling the deletion of the folder that item \(taskRecord.correspondingItem) had left failed with \(error.domainAndCode)")
+		}
 	}
 
 	private func makeItem(for itemMetadata: ItemMetadata) -> FileProviderItem {
@@ -105,7 +114,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 			switch reparentTask.itemMetadata.type {
 			case .folder:
 				if let moveLeftoverLock = moveLeftoverLock {
-					try await moveLeftoverLock.lock.moveFolder(from: sourceCloudPath, to: targetCloudPath, name: reparentTask.itemMetadata.name, token: moveLeftoverLock.token)
+					try await moveLeftoverLock.lock.moveFolder(from: sourceCloudPath, to: targetCloudPath, name: reparentTask.itemMetadata.name, token: moveLeftoverLock.token, checkBeforeMoving: provider.refuseGonePath)
 				} else {
 					try await provider.moveFolder(from: sourceCloudPath, to: targetCloudPath)
 				}

@@ -477,7 +477,7 @@ class MetadataManagerTests: XCTestCase {
 			let renamed = ItemMetadata(name: "Report", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 			let unrelated = ItemMetadata(name: "Other", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 
-			let result = try manager.cacheListedMetadata([renamed, unrelated], caseMatching: caseMatching)
+			let result = try manager.cacheListedMetadata([renamed, unrelated], caseMatching: caseMatching, mayReturnLostFolders: true)
 
 			XCTAssertNotNil(unrelated.id, "\(caseMatching)")
 			let knownRow = try XCTUnwrap(manager.getCachedMetadata(for: knownID))
@@ -845,6 +845,101 @@ class MetadataManagerTests: XCTestCase {
 		XCTAssertEqual([taggedGrandchild.id], try manager.getAllCachedMetadataInsideWorkingSet().map(\.id))
 	}
 
+	// MARK: Vanished Items
+
+	func testRemoveFilesWithoutLocalContentKeepsFilesWithARecordOrACachedFile() throws {
+		let uploading = try cacheItem(named: "Uploading", type: .file)
+		let downloaded = try cacheItem(named: "Downloaded", type: .file)
+		let vanished = try [cacheItem(named: "First", type: .file), cacheItem(named: "Second", type: .file)].map { try XCTUnwrap($0.id) }
+		let other = try cacheItem(named: "Other", type: .file)
+		try inMemoryDB.insertUploadTaskRecord(for: uploading)
+		try inMemoryDB.write { db in
+			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: XCTUnwrap(downloaded.id), localLastModifiedDate: Date(), localURL: URL(fileURLWithPath: "/Downloaded")).insert(db)
+		}
+
+		let removedIDs = try manager.removeFilesWithoutLocalContent(withIDs: [XCTUnwrap(uploading.id), XCTUnwrap(downloaded.id), 999] + vanished)
+
+		XCTAssertEqual(vanished, removedIDs.sorted())
+		XCTAssertEqual([uploading.id, downloaded.id, other.id], try manager.getVisibleCachedMetadata(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue).map(\.id))
+	}
+
+	func testEverythingAtOrBelowAMarkedFolderIsLost() throws {
+		let lostFolder = try cacheItem(named: "Lost", type: .folder)
+		let subfolder = try cacheItem(named: "Subfolder", type: .folder, parentID: XCTUnwrap(lostFolder.id))
+		let deepFolder = try cacheItem(named: "Deep", type: .folder, parentID: XCTUnwrap(subfolder.id))
+		let deepFile = try cacheItem(named: "File", type: .file, parentID: XCTUnwrap(deepFolder.id))
+		let package = try cacheFailedItem(named: "Package", type: .folder, parentID: XCTUnwrap(lostFolder.id), isPlaceholderItem: true)
+		let packageFile = try cacheFailedItem(named: "File", type: .file, parentID: XCTUnwrap(package.id), isPlaceholderItem: true)
+		let failedFolder = try cacheFailedItem(named: "Failed", type: .folder)
+		let failedFile = try cacheFailedItem(named: "File", type: .file, parentID: XCTUnwrap(failedFolder.id))
+		try markAsGone(lostFolder)
+
+		for lost in [lostFolder, subfolder, deepFolder, deepFile, package, packageFile] {
+			XCTAssert(try manager.isLost(itemWithID: XCTUnwrap(lost.id)), lost.name)
+		}
+		for other in [failedFolder, failedFile] {
+			XCTAssertFalse(try manager.isLost(itemWithID: XCTUnwrap(other.id)), other.name)
+		}
+		XCTAssertFalse(try manager.isLost(itemWithID: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
+		XCTAssertFalse(try manager.isLost(itemWithID: 999))
+	}
+
+	func testChangesOfAMarkedFolderKeepTheMark() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let id = try XCTUnwrap(folder.id)
+		try markAsGone(folder)
+		let reparentTaskManager = try ReparentTaskDBManager(database: inMemoryDB)
+		let changes: [(String, () throws -> Void)] = [
+			("status", { try self.manager.setStatusCode(to: .isUploaded, forItemWithID: id) }),
+			("tag", { try self.manager.setTagData(to: Data("Tag".utf8), forItemWithID: id) }),
+			("name", { try self.manager.setName(to: "Renamed", forItemWithID: id) }),
+			("move", {
+				let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+				let task = try reparentTaskManager.admitMove(folder, sourceCloudPath: CloudPath("/Renamed"), targetCloudPath: CloudPath("/Moved"), newParentID: rootID, newName: "Moved")
+				_ = try reparentTaskManager.finishMove(task.taskRecord)
+			})
+		]
+		for (description, change) in changes {
+			try change()
+			XCTAssertEqual(true, try manager.getCachedMetadata(for: id)?.isGoneFromTheCloud, description)
+		}
+	}
+
+	func testOnlyAListingThatMayReturnLostFoldersClearsTheMark() throws {
+		for (listedName, isOutdated) in [("Folder", false), ("FOLDER", true)] {
+			let folder = try cacheItem(named: "Folder", type: .folder)
+			let id = try XCTUnwrap(folder.id)
+			try markAsGone(folder)
+			if isOutdated {
+				try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			}
+			let caseMatching = CaseMatching.claim(hasItemLookupFailures: false)
+			func list(_ name: String, mayReturnLostFolders: Bool) throws -> ListingCacheResult {
+				let listed = ItemMetadata(name: name, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+				return try manager.cacheListedMetadata([listed], caseMatching: caseMatching, mayReturnLostFolders: mayReturnLostFolders)
+			}
+
+			XCTAssertEqual([], try list(listedName, mayReturnLostFolders: false).returnedFolderIDs, listedName)
+			XCTAssertEqual(true, try manager.getCachedMetadata(for: id)?.isGoneFromTheCloud, listedName)
+
+			XCTAssertEqual([id], try list(listedName, mayReturnLostFolders: true).returnedFolderIDs, listedName)
+			XCTAssertEqual(false, try manager.getCachedMetadata(for: id)?.isGoneFromTheCloud, listedName)
+			XCTAssertEqual([], try list(listedName, mayReturnLostFolders: true).returnedFolderIDs, listedName)
+			try manager.removeItemMetadata(with: id)
+		}
+	}
+
+	private func markAsGone(_ folder: ItemMetadata) throws {
+		folder.isGoneFromTheCloud = true
+		try inMemoryDB.update(folder)
+	}
+
+	private func cacheFailedItem(named name: String, type: CloudItemType, parentID: Int64 = NSFileProviderItemIdentifier.rootContainerDatabaseValue, isPlaceholderItem: Bool = false) throws -> ItemMetadata {
+		let itemMetadata = ItemMetadata(name: name, type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: isPlaceholderItem)
+		try manager.cacheMetadata(itemMetadata)
+		return itemMetadata
+	}
+
 	// MARK: Placeholder Being Created
 
 	func testListingNeverClaimsPlaceholderRow() throws {
@@ -1020,7 +1115,7 @@ extension ItemMetadataManager {
 	/// Caches the items like the last page of a listing.
 	@discardableResult
 	func cacheMetadata(_ metadataList: [ItemMetadata]) throws -> Set<Int64> {
-		return try cacheListedMetadata(metadataList, caseMatching: .claim(hasItemLookupFailures: false)).deferringPlaceholderIDs
+		return try cacheListedMetadata(metadataList, caseMatching: .claim(hasItemLookupFailures: false), mayReturnLostFolders: true).deferringPlaceholderIDs
 	}
 
 	func getVisibleCachedMetadata(withParentID parentID: Int64) throws -> [ItemMetadata] {

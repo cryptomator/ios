@@ -296,10 +296,8 @@ public final class FileProviderNotificator: FileProviderNotificatorType, @unchec
 	}
 
 	public func requestRelist(of containerIdentifiers: [NSFileProviderItemIdentifier]) {
-		var distinctIdentifiers = [NSFileProviderItemIdentifier]()
-		for identifier in containerIdentifiers where !distinctIdentifiers.contains(identifier) {
-			distinctIdentifiers.append(identifier)
-		}
+		var seenIdentifiers = Set<NSFileProviderItemIdentifier>()
+		let distinctIdentifiers = containerIdentifiers.filter { seenIdentifiers.insert($0).inserted }
 		appendToChangeLog(distinctIdentifiers.map { .relist($0) })
 		signalEnumerator(for: distinctIdentifiers)
 	}

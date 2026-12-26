@@ -6,6 +6,7 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import FileProvider
 import Foundation
@@ -25,10 +26,18 @@ protocol CachedFileManager: Sendable {
 	 Removes everything below the folder together with the cached files, but leaves the folder's own row in place. The folder has a cached file of its own if an earlier version turned a file into it, and that one is removed as well.
 
 	 Throws `fileHasUnsyncedEdits` when the folder or any item below the folder has an upload task record or its file may hold an edit that was never reported. No row is removed then, but if a file was saved only during the removal, the files before it can be gone already.
-
-	 - Returns: The ids of the removed rows.
 	 */
-	func removeContents(ofFolderWithID id: Int64) throws -> [Int64]
+	func removeContents(ofFolderWithID id: Int64) throws
+	/**
+	 Removes an item that the cloud no longer lists, but keeps everything of it that exists on this device alone: items with an upload task record, files that may hold an edit that was never reported, and imported files that never reached the cloud.
+
+	 A folder with such a file below it stays, together with the folders that lead to the file. They are marked as gone from the cloud, except the folders of an import and those that a pending move has yet to bring there. Every other row below the folder goes. An unreported edit of a file below the folder gets a failed upload, so that it can be opened and retried.
+
+	 When only folders hold content of their own, which earlier versions could make out of files, nothing is removed and no folder stays marked.
+
+	 Throws `fileHasUnsyncedEdits` when a file was saved only during the removal. No row is changed then, but the files before it can be gone already.
+	 */
+	func removeVanishedItem(withID id: Int64) throws -> VanishedItemRemoval
 	func clearCache() throws
 	func getLocalCacheSizeInBytes() throws -> Int
 }
@@ -57,6 +66,13 @@ extension CachedFileManager {
 		}
 		try evictCachedFile(for: itemID)
 	}
+}
+
+struct VanishedItemRemoval {
+	/// The ids of the removed rows. The item itself was kept if its id is not among them.
+	var removedIDs = [Int64]()
+	/// The kept folders that were marked or unmarked as gone from the cloud or that lost a child. Leaves out the folders of an import.
+	var changedFolderIDs = [Int64]()
 }
 
 enum CachedFileManagerError: LocalizedError {
@@ -232,8 +248,8 @@ final class CachedFileDBManager: CachedFileManager {
 	}
 
 	/// The files go last, so that a refused row removal costs none of them. When a file cannot be removed, the rows stay, and the next call skips the files that are already gone.
-	func removeContents(ofFolderWithID id: Int64) throws -> [Int64] {
-		return try database.write { db in
+	func removeContents(ofFolderWithID id: Int64) throws {
+		try database.write { db in
 			let hasUnsyncedEdits = try Bool.fetchOne(db, sql: """
 			\(ItemMetadata.withSubtree)
 			SELECT EXISTS (SELECT 1 FROM uploadTasks WHERE correspondingItem IN (SELECT id FROM subtree))
@@ -241,10 +257,6 @@ final class CachedFileDBManager: CachedFileManager {
 			guard !hasUnsyncedEdits else {
 				throw CachedFileManagerError.fileHasUnsyncedEdits
 			}
-			let removedIDs = try Int64.fetchAll(db, sql: """
-			\(ItemMetadata.withSubtree)
-			SELECT id FROM subtree WHERE id != ?
-			""", arguments: [id, id])
 			let entries = try LocalCachedFileInfo.fetchAll(db, sql: """
 			\(ItemMetadata.withSubtree)
 			SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
@@ -263,7 +275,70 @@ final class CachedFileDBManager: CachedFileManager {
 			for entry in entries {
 				try removeFile(of: entry)
 			}
-			return removedIDs
+		}
+	}
+
+	/// Every entry goes before the first row, because the `parentID` cascade of a row reaches rows of later chunks, and `cachedFiles` refuses the removal of a row it references. The files go last, as in `removeContents(ofFolderWithID:)`.
+	func removeVanishedItem(withID id: Int64) throws -> VanishedItemRemoval {
+		return try database.write { db in
+			let subtree = try VanishedSubtree(rootID: id, db)
+			if subtree.holdsLocalContentOnlyInFolders {
+				// As a lost folder it would look empty, and deleting it would discard an edit that nobody saw.
+				return try VanishedItemRemoval(changedFolderIDs: Self.unmarkFolders(of: subtree, db))
+			}
+			let removedIDs = subtree.items.map(\.id).filter { !subtree.keptIDs.contains($0) }
+			try Self.forEachChunk(of: removedIDs) { try LocalCachedFileInfo.filter(keys: $0).deleteAll(db) }
+			try Self.forEachChunk(of: removedIDs) { try ItemMetadata.filter(keys: $0).deleteAll(db) }
+			let changedFolderIDs = try Self.markFolders(of: subtree, db)
+			if subtree.isFolder {
+				try Self.showKeptFilesAsUnsent(of: subtree, db)
+			}
+			for entry in subtree.entries where !subtree.keptIDs.contains(entry.correspondingItem) {
+				try removeFile(of: entry)
+			}
+			return VanishedItemRemoval(removedIDs: removedIDs, changedFolderIDs: changedFolderIDs)
+		}
+	}
+
+	private static func unmarkFolders(of subtree: VanishedSubtree, _ db: Database) throws -> [Int64] {
+		let markedFolderIDs = subtree.items.filter(\.isGoneFromTheCloud).map(\.id)
+		try setIsGoneFromTheCloud(false, forItemsWithIDs: markedFolderIDs, db)
+		return markedFolderIDs
+	}
+
+	/// Leaves out the folders of an import, because only the import can tell whether they reached the cloud, and arriving ones, because they aren't gone.
+	private static func markFolders(of subtree: VanishedSubtree, _ db: Database) throws -> [Int64] {
+		let keptFolders = subtree.items.filter { $0.type == .folder && !$0.isPlaceholderItem && subtree.keptIDs.contains($0.id) }
+		let newlyLostIDs = Set(keptFolders.filter { !$0.isGoneFromTheCloud && !subtree.arrivingIDs.contains($0.id) }.map(\.id))
+		try setIsGoneFromTheCloud(true, forItemsWithIDs: Array(newlyLostIDs), db)
+		let idsOfFoldersThatLostChildren = Set(subtree.items.filter { !subtree.keptIDs.contains($0.id) }.map(\.parentID))
+		return keptFolders.map(\.id).filter { newlyLostIDs.contains($0) || idsOfFoldersThatLostChildren.contains($0) }
+	}
+
+	private static func setIsGoneFromTheCloud(_ isGoneFromTheCloud: Bool, forItemsWithIDs ids: [Int64], _ db: Database) throws {
+		try forEachChunk(of: ids) { try ItemMetadata.filter(keys: $0).updateAll(db, ItemMetadata.Columns.isGoneFromTheCloud.set(to: isGoneFromTheCloud)) }
+	}
+
+	/// Leaves placeholders as they are, because their own import or upload sets their status.
+	private static func showKeptFilesAsUnsent(of subtree: VanishedSubtree, _ db: Database) throws {
+		let entries = Dictionary(uniqueKeysWithValues: subtree.entries.map { ($0.correspondingItem, $0) })
+		for item in subtree.items where item.type != .folder && !item.isPlaceholderItem && subtree.keptIDs.contains(item.id) {
+			if let status = subtree.uploadStatuses[item.id] {
+				_ = try ItemMetadata
+					.filter(key: item.id)
+					.filter(ItemMetadata.Columns.statusCode != status)
+					.updateAll(db, ItemMetadata.Columns.statusCode.set(to: status))
+			} else {
+				try UploadTaskDBManager.recordFailure(forItemWithID: item.id, savedFileURL: entries[item.id]?.localURL, error: NSFileProviderError(.noSuchItem) as NSError, in: db)
+			}
+		}
+	}
+
+	/// SQLite limits how many parameters one statement binds.
+	private static func forEachChunk(of ids: [Int64], _ body: ([Int64]) throws -> Int) throws {
+		let chunkSize = 500
+		for start in stride(from: 0, to: ids.count, by: chunkSize) {
+			_ = try body(Array(ids[start ..< min(start + chunkSize, ids.count)]))
 		}
 	}
 
@@ -306,11 +381,9 @@ final class CachedFileDBManager: CachedFileManager {
 		}
 	}
 
-	/// Leaves out a file that may hold an unreported edit, such as one that was saved while the vault was locked, and one whose date can't be read.
+	/// Leaves out a file that may hold an unreported edit, such as one that was saved while the vault was locked.
 	private func fetchEvictableEntries(_ db: Database) throws -> [LocalCachedFileInfo] {
-		return try fetchEntriesStoredInTheCloud(db).filter { entry in
-			(try? entry.mayHoldUnreportedEdit(at: entry.localURL)) == false
-		}
+		return try fetchEntriesStoredInTheCloud(db).filter { !$0.mayHoldUnreportedEdit }
 	}
 
 	/// Leaves out items that never reached the cloud as well as pending uploads, because a package file gets no upload task until its folder exists in the cloud, and its cached bytes can be the only copy the user has left.
@@ -328,5 +401,75 @@ final class CachedFileDBManager: CachedFileManager {
 			  )
 			  AND (:itemID IS NULL OR \(LocalCachedFileInfo.databaseTableName).correspondingItem = :itemID)
 		""", arguments: ["itemID": itemID])
+	}
+}
+
+/// An item that the cloud no longer lists, with everything below it. Empty if the item has no row.
+private struct VanishedSubtree {
+	/// Only the columns that the removal needs, because the extension's memory doesn't hold the full rows of a big folder.
+	struct Item: Decodable, FetchableRecord {
+		let id: Int64
+		let parentID: Int64
+		let type: CloudItemType
+		let isPlaceholderItem: Bool
+		let isGoneFromTheCloud: Bool
+	}
+
+	let items: [Item]
+	let entries: [LocalCachedFileInfo]
+	let uploadStatuses: [Int64: ItemStatus]
+	/// The items that exist on this device alone, with the folders that lead to them.
+	let keptIDs: Set<Int64>
+	/// The items that a pending move has yet to bring here, with everything below them. The cloud still holds them where they came from.
+	let arrivingIDs: Set<Int64>
+	let isFolder: Bool
+	let holdsLocalContentOnlyInFolders: Bool
+
+	init(rootID: Int64, _ db: Database) throws {
+		let items = try Item.fetchAll(db, sql: """
+		\(ItemMetadata.withSubtree)
+		SELECT id, parentID, type, isPlaceholderItem, isGoneFromTheCloud FROM itemMetadata WHERE id IN (SELECT id FROM subtree)
+		""", arguments: [rootID])
+		let entries = try LocalCachedFileInfo.fetchAll(db, sql: """
+		\(ItemMetadata.withSubtree)
+		SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
+		""", arguments: [rootID])
+		let taskRecords = try UploadTaskRecord.fetchAll(db, sql: """
+		\(ItemMetadata.withSubtree)
+		SELECT * FROM uploadTasks WHERE correspondingItem IN (SELECT id FROM subtree)
+		""", arguments: [rootID])
+		let arrivingIDs = try Int64.fetchSet(db, sql: """
+		\(ItemMetadata.withSubtree),
+		arriving(id) AS (
+			SELECT correspondingItem FROM reparentTasks WHERE correspondingItem IN (SELECT id FROM subtree) AND oldParentID NOT IN (SELECT id FROM subtree)
+			UNION
+			SELECT m.id FROM itemMetadata m JOIN arriving a ON m.parentID = a.id
+			UNION
+			SELECT r.correspondingItem FROM reparentTasks r JOIN arriving a ON r.oldParentID = a.id WHERE r.correspondingItem IN (SELECT id FROM subtree)
+		)
+		SELECT id FROM arriving
+		""", arguments: [rootID])
+		let uploadStatuses = Dictionary(uniqueKeysWithValues: taskRecords.map { ($0.correspondingItem, $0.itemStatus) })
+		let importedFileIDs = Set(items.filter { $0.type != .folder && $0.isPlaceholderItem }.map(\.id))
+		let localOnlyIDs = Set(uploadStatuses.keys).union(entries.filter { importedFileIDs.contains($0.correspondingItem) || $0.mayHoldUnreportedEdit }.map(\.correspondingItem))
+		self.items = items
+		self.entries = entries
+		self.uploadStatuses = uploadStatuses
+		self.keptIDs = Self.addingAncestors(to: localOnlyIDs, in: items, upTo: rootID)
+		self.arrivingIDs = arrivingIDs
+		self.isFolder = items.contains { $0.id == rootID && $0.type == .folder }
+		self.holdsLocalContentOnlyInFolders = !localOnlyIDs.isEmpty && !items.contains { $0.type != .folder && localOnlyIDs.contains($0.id) }
+	}
+
+	private static func addingAncestors(to ids: Set<Int64>, in items: [Item], upTo rootID: Int64) -> Set<Int64> {
+		let parentIDs = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.parentID) })
+		var result = Set<Int64>()
+		for id in ids {
+			var currentID: Int64? = id
+			while let itemID = currentID, result.insert(itemID).inserted, itemID != rootID {
+				currentID = parentIDs[itemID]
+			}
+		}
+		return result
 	}
 }

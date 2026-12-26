@@ -33,13 +33,13 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let reparentTaskManager: ReparentTaskManager
 	private let deletionTaskManager: DeletionTaskManager
 	private let itemEnumerationTaskManager: ItemEnumerationTaskManager
-	private let deleteItemHelper: DeleteItemHelper
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let signInStatusManager: CloudAccountSignInStatusManager
 	private let folderScans: FolderScans
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 	private let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
+	private let onFoldersChanged: (@Sendable (Set<Int64>) -> Void)?
 	private static let batchSize = 500
 	/// Bounds the size of the page tokens, which repeat the waiting items. The page that reaches it may go beyond it.
 	private static let maxWaitingItemCount = 1000
@@ -52,11 +52,11 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     reparentTaskManager: ReparentTaskManager,
 	     deletionTaskManager: DeletionTaskManager,
 	     itemEnumerationTaskManager: ItemEnumerationTaskManager,
-	     deleteItemHelper: DeleteItemHelper,
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
 	     folderScans: FolderScans = .shared,
 	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
-	     onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil) {
+	     onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil,
+	     onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
@@ -65,11 +65,11 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.reparentTaskManager = reparentTaskManager
 		self.deletionTaskManager = deletionTaskManager
 		self.itemEnumerationTaskManager = itemEnumerationTaskManager
-		self.deleteItemHelper = deleteItemHelper
 		self.signInStatusManager = signInStatusManager
 		self.folderScans = folderScans
 		self.onItemsRemoved = onItemsRemoved
 		self.onListingDeferred = onListingDeferred
+		self.onFoldersChanged = onFoldersChanged
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
@@ -91,11 +91,27 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		if case let .cached(afterID) = pageToken {
 			return try buildCachedItemList(folderMetadata: itemMetadata, afterID: afterID)
 		}
+		if let itemList = try buildItemListIfLost(itemMetadata, pageToken: pageToken) {
+			return itemList
+		}
 		// The cloud knows nothing about an item whose creation failed or never ran, so its local rows are all there is. The root
 		// is excluded, because its row carries the placeholder flag from the initial migration.
 		if itemMetadata.isPlaceholderItem, itemMetadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
-			return try buildPlaceholderItemList(for: itemMetadata)
+			return try buildLocalItemList(for: itemMetadata)
 		}
+		do {
+			return try await fetchItemList(of: itemMetadata, cloudPath: cloudPath, pageToken: pageToken)
+		} catch {
+			// Another listing can have found the item lost during the request, which can fail for the same reason.
+			try refuseHiddenItem(itemMetadata)
+			guard let itemList = try buildItemListIfLost(itemMetadata, pageToken: pageToken) else {
+				throw error
+			}
+			return itemList
+		}
+	}
+
+	private func fetchItemList(of itemMetadata: ItemMetadata, cloudPath: CloudPath, pageToken: ListingPageToken?) async throws -> FileProviderItemList {
 		switch itemMetadata.type {
 		case .folder:
 			guard case let .cloud(scan, token) = pageToken else {
@@ -103,6 +119,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			}
 			let itemList = try await provider.fetchItemList(forFolderAt: cloudPath, withPageToken: token)
 			try refuseHiddenItem(itemMetadata)
+			try refuseLostItem(itemMetadata)
 			return try cacheAndBuildItemList(from: itemList, folderMetadata: itemMetadata, scan: scan)
 		case .file:
 			return try await fetchItemMetadata(fileMetadata: itemMetadata, fileCloudPath: cloudPath)
@@ -121,6 +138,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			try refuseHiddenItem(folderMetadata)
 			// Only a first page proves that the cloud accepted the credential, because a continuation page can come from a cache.
 			signInStatusManager.clearSignInRequired(forVaultUID: domainIdentifier.rawValue)
+			try refuseLostItem(folderMetadata)
 			// Another scan that flagged the rows during the fetch can have seen newer items than this page holds.
 			if folderScans.takeOwnership(ofFolderWithID: folderID, in: domainIdentifier, for: scan.id, from: previousOwner) {
 				try itemMetadataManager.flagAllItemsAsMaybeOutdated(withParentID: folderID)
@@ -157,12 +175,15 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		metadataList = try filterOutWaitingReparentTasks(parentID: folderID, for: metadataList)
 		metadataList = try filterOutWaitingDeletionTasks(parentID: folderID, for: metadataList)
-		let cacheResult = try itemMetadataManager.cacheListedMetadata(metadataList, caseMatching: caseMatching)
+		let cacheResult = try itemMetadataManager.cacheListedMetadata(metadataList, caseMatching: caseMatching, mayReturnLostFolders: ownsFolder)
 		scan.waitingItems += cacheResult.waitingMetadata.map(WaitingItem.init)
 		// An item left uncached has no id to show it by. If it waits for a placeholder's creation, that placeholder is appended below and stands in for it. Otherwise it comes with the last page.
 		metadataList.removeAll { $0.id == nil }
 		if !cacheResult.deferringPlaceholderIDs.isEmpty {
 			onListingDeferred?(cacheResult.deferringPlaceholderIDs)
+		}
+		if !cacheResult.returnedFolderIDs.isEmpty {
+			onFoldersChanged?(cacheResult.returnedFolderIDs)
 		}
 		let reparentMetadata = try getReparentMetadata(for: folderID)
 		let placeholderMetadata = try itemMetadataManager.getPlaceholderMetadata(withParentID: folderID)
@@ -172,7 +193,9 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			if ownsFolder {
 				try cleanUpNoLongerInTheCloudExistingItems(insideParentID: folderID, hasItemLookupFailures: scan.hasItemLookupFailures)
 			}
-			try metadataList.append(contentsOf: getFilesWithUnsentEdit(inFolder: folderID, excluding: Set(metadataList.compactMap(\.id))))
+			let listedItemIDs = Set(metadataList.compactMap(\.id))
+			try metadataList.append(contentsOf: getFilesWithUnsentEdit(inFolder: folderID, excluding: listedItemIDs))
+			try metadataList.append(contentsOf: itemMetadataManager.getFoldersGoneFromTheCloud(withParentID: folderID).filter { !listedItemIDs.contains($0.id!) })
 			try itemMetadataManager.setLastEnumeratedAt(Date(), forItemWithID: folderID)
 		}
 		return try buildItemList(from: metadataList, nextPageToken: nextPageToken)
@@ -199,7 +222,28 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 	}
 
-	private func buildPlaceholderItemList(for itemMetadata: ItemMetadata) throws -> FileProviderItemList {
+	/// Checked after every network wait, because the answer to a request that began earlier would store vanished items below the folder. An item whose row the clean-up removed meanwhile counts as well. For a lost item, `execute(task:)` then answers from the local rows or has the listing start over.
+	private func refuseLostItem(_ itemMetadata: ItemMetadata) throws {
+		if try itemMetadataManager.getCachedMetadata(for: itemMetadata.id!) == nil || itemMetadataManager.isLost(itemWithID: itemMetadata.id!) {
+			throw CloudProviderError.itemNotFound
+		}
+	}
+
+	/// Returns `nil` unless the item is lost. Otherwise lists it from its current row. A listing whose earlier pages came from the cloud has to start over, so that it doesn't mix both.
+	private func buildItemListIfLost(_ itemMetadata: ItemMetadata, pageToken: ListingPageToken?) throws -> FileProviderItemList? {
+		guard try itemMetadataManager.isLost(itemWithID: itemMetadata.id!) else {
+			return nil
+		}
+		guard pageToken == nil else {
+			throw CloudProviderError.pageTokenInvalid
+		}
+		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: itemMetadata.id!) else {
+			throw CloudProviderError.itemNotFound
+		}
+		return try buildLocalItemList(for: currentMetadata)
+	}
+
+	private func buildLocalItemList(for itemMetadata: ItemMetadata) throws -> FileProviderItemList {
 		if itemMetadata.type == .folder {
 			return try buildCachedItemList(folderMetadata: itemMetadata)
 		}
@@ -270,6 +314,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		}
 		// The row is left out of the reconciler's pool while its deletion is pending, so caching would insert a second row.
 		try refuseHiddenItem(fileMetadata)
+		try refuseLostItem(fileMetadata)
 		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: fileMetadata.id!) else {
 			throw CloudProviderError.itemNotFound
 		}
@@ -291,7 +336,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	}
 
 	/**
-	 Leaves a file in place that holds an unsent edit, and a folder with such a file below it.
+	 Removes the folder's items that the listing didn't contain. A file that holds an unsent edit stays, and a folder with something below it that exists on this device alone becomes a lost folder, see `CachedFileManager.removeVanishedItem(withID:)`.
 
 	 - Parameter hasItemLookupFailures: Whether the listing lacked an item whose lookup failed. An outdated item that can be the missing one then stays, too.
 	 */
@@ -302,26 +347,38 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		let pendingMoveItemIDs = try reparentTaskManager.getTaskRecordsForItemsWhichAreSoon(in: parentID).map { $0.correspondingItem }
 		let pendingItemIDs = pendingDeletionItemIDs.union(pendingMoveItemIDs)
 		var removedItemIDs = [Int64]()
-		// Reports the removals already committed when a later one ends the loop with an error.
+		var changedFolderIDs = Set<Int64>()
+		// Reports the changes already committed when a later one ends the loop with an error.
 		defer {
 			if !removedItemIDs.isEmpty {
 				onItemsRemoved?(removedItemIDs)
+			}
+			if !changedFolderIDs.isEmpty {
+				onFoldersChanged?(changedFolderIDs)
 			}
 		}
 		try forEachBatch({ try itemMetadataManager.getMaybeOutdatedItems(withParentID: parentID, afterID: $0, limit: $1) }, { outdatedItems in
 			var keptFiles = [ItemMetadata]()
 			let keptItemIDs = try hasItemLookupFailures ? pendingItemIDs.union(getIDsOfPossiblyUnlistedItems(among: outdatedItems, inFolder: parentID)) : pendingItemIDs
-			for outdatedItem in outdatedItems where !keptItemIDs.contains(outdatedItem.id!) {
+			let vanishedItems = outdatedItems.filter { !keptItemIDs.contains($0.id!) }
+			// One write for all of them, because the working set is read again after every write.
+			let removedFileIDs = try itemMetadataManager.removeFilesWithoutLocalContent(withIDs: vanishedItems.filter { $0.type != .folder }.map { $0.id! })
+			removedItemIDs.append(contentsOf: removedFileIDs)
+			let removedFileIDSet = Set(removedFileIDs)
+			for vanishedItem in vanishedItems where !removedFileIDSet.contains(vanishedItem.id!) {
 				do {
-					try removedItemIDs.append(contentsOf: deleteItemHelper.removeItemFromCache(outdatedItem))
-					try itemMetadataManager.removeItemMetadata(with: outdatedItem.id!)
-					removedItemIDs.append(outdatedItem.id!)
-				} catch CachedFileManagerError.fileHasUnsyncedEdits {
-					// TODO: A folder which contains files with unsynced edits shouldn't be just "ignored". They will never successfully sync and need a recovery strategy.
-					DDLogError("Removing outdated item \(outdatedItem.id!) with type \(outdatedItem.type) failed due to having unsynced edits")
-					if outdatedItem.type == .file {
-						keptFiles.append(outdatedItem)
+					let removal = try cachedFileManager.removeVanishedItem(withID: vanishedItem.id!)
+					removedItemIDs.append(contentsOf: removal.removedIDs)
+					changedFolderIDs.formUnion(removal.changedFolderIDs)
+					if removal.removedIDs.contains(vanishedItem.id!) {
+						continue
 					}
+					DDLogInfo("Outdated item \(vanishedItem.id!) with type \(vanishedItem.type) stays, because it holds something that exists on this device alone")
+				} catch CachedFileManagerError.fileHasUnsyncedEdits {
+					DDLogError("Removing outdated item \(vanishedItem.id!) with type \(vanishedItem.type) failed due to having unsynced edits")
+				}
+				if vanishedItem.type == .file {
+					keptFiles.append(vanishedItem)
 				}
 			}
 			try recordNameCollisions(of: keptFiles, inFolder: parentID)
@@ -356,7 +413,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	}
 
 	/**
-	 Returns the folder's files that a clean-up leaves in place although the cloud may no longer list them, by the condition under which `CachedFileManager.removeCachedFile(for:)` refuses.
+	 Returns the folder's files that a clean-up leaves in place although the cloud may no longer list them, by the conditions of `CachedFileManager.removeVanishedItem(withID:)`. An imported file that never reached the cloud is a placeholder, which every page of the listing gets anyway.
 
 	 Doesn't ask whether a file is flagged as maybe outdated, because an older listing that overlaps this one can have cleared the flag. A file that the cloud still lists can therefore be among them.
 	 */
@@ -371,7 +428,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 					// The row of a failed upload can say uploaded, which would hide Retry.
 					file.statusCode = taskRecord.itemStatus
 					filesWithUnsentEdit.append(file)
-				} else if let cachedFile = cachedFile, (try? cachedFile.mayHoldUnreportedEdit(at: cachedFile.localURL)) != false {
+				} else if let cachedFile = cachedFile, cachedFile.mayHoldUnreportedEdit {
 					filesWithUnsentEdit.append(file)
 				}
 			}

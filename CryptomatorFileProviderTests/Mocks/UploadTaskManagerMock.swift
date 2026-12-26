@@ -212,7 +212,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		return true
 	}
 
-	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String, forItemWithID id: Int64) throws {
+	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String?, forItemWithID id: Int64) throws {
 		if taskRecords[id]?.baseContentHash == contentHash {
 			taskRecords[id]?.baseContentHash = earlierContentHash
 		}

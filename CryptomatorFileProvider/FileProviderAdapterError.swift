@@ -20,4 +20,5 @@ enum FileProviderAdapterError: Error {
 	case itemMovedSinceDeletion
 	case deletionNotConfirmed
 	case deletionInProgress
+	case deletionCanceled
 }

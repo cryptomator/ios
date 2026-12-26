@@ -56,7 +56,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 0)
 		}
 
-		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
+		let deletion = try schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
 		let blockedUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/x/f"))))
 		let unrelatedUpload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 4, at: CloudPath("/y/g"))))
 
@@ -88,7 +88,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.noInternetConnection
 		}
 
-		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
+		let deletion = try schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
 		let blockedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 3, at: CloudPath("/x/f")), onEditKept: { _ in }))
 		let unrelatedDownload = schedule(workflowFactory.createWorkflow(for: makeDownloadTask(id: 4, at: CloudPath("/y/g")), onEditKept: { _ in }))
 
@@ -222,7 +222,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 0)
 		}
 
-		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
+		let deletion = try schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
 		let upload = try schedule(workflowFactory.createWorkflow(for: makeUploadTask(id: 3, at: CloudPath("/x/y"))))
 
 		await fulfillment(of: [uploadReached], timeout: 120.0)
@@ -246,7 +246,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let reparentTaskRecord = ReparentTaskRecord(correspondingItem: 3, sourceCloudPath: CloudPath("/x/b"), targetCloudPath: CloudPath("/y/b"), oldParentID: 2, newParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 
 		let move = schedule(workflowFactory.createWorkflow(for: ReparentTask(taskRecord: reparentTaskRecord, itemMetadata: movedMetadata, cloudPath: CloudPath("/x/b"))))
-		let deletion = schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
+		let deletion = try schedule(workflowFactory.createWorkflow(for: makeDeletionTask(id: 2, at: CloudPath("/x"))))
 
 		_ = try await move.value
 		await XCTAssertThrowsAsyncError(try await deletion.value) { error in
@@ -268,10 +268,10 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 	}
 
 	/// Seeds the folder's row, because a deletion whose row is gone ends without a cloud call.
-	private func makeDeletionTask(id: Int64, at cloudPath: CloudPath) -> DeletionTask {
+	private func makeDeletionTask(id: Int64, at cloudPath: CloudPath) throws -> DeletionTask {
 		let itemMetadata = ItemMetadata(id: id, name: cloudPath.lastPathComponent, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		metadataManagerMock.cachedMetadata[id] = itemMetadata
-		return DeletionTask(taskRecord: DeletionTaskRecord(correspondingItem: id, cloudPath: cloudPath, parentID: itemMetadata.parentID, itemType: itemMetadata.type), itemMetadata: itemMetadata, cloudPath: cloudPath)
+		return try deletionTaskManagerMock.createTask(for: itemMetadata, cloudPath: cloudPath)
 	}
 
 	private func makeUploadTask(id: Int64, at cloudPath: CloudPath) throws -> UploadTask {
