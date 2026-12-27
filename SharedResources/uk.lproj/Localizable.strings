@@ -239,7 +239,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Тепер ви можете використовувати повну версію Cryptomator протягом обмеженого часу. Термін дії пробної версії закінчується %@. Після цього ваші сховища будуть доступні в режимі «лише для читання».";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успішно відновлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Повна версія відсутня";
-"purchase.restorePurchase.noPurchaseFound.alert.message" = "Не вдалося знайти покупку повної версії для вашого облікового запису Apple. Поширені причини:\n\n• Ви придбали окрему програму «Cryptomator: Full Version». Ця покупка не переноситься, тому продовжуйте користуватися тим застосунком.\n• Ви придбали її з іншого облікового запису Apple. Перевірте: Параметри > [ваше ім’я] > Медіавміст і покупки.\n• Покупка, надана через «Сімейний доступ», може з’явитися не одразу. Спробуйте пізніше.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Придатний для покращення";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Схоже, ви намагаєтеся оновитися зі старішої версії Cryptomator. У такому разі, замість цього оберіть опцію «Пропозиція оновлення».";
 "purchase.retry.button" = "Повторити";
