@@ -113,7 +113,6 @@
               "path": "LocalVault",
               "children": [
                 { "path": "AddLocalVaultViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
-                { "path": "LocalFileSystemAuthenticating.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "LocalFileSystemAuthenticationViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "LocalFileSystemAuthenticationViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
                 { "path": "LocalVaultAdding.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -949,6 +948,7 @@
           "kind": "group",
           "path": "AddLocalVault",
           "children": [
+            { "path": "AddLocalVaultViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "AddLocalVaultViewModelTestCase.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "CreateNewLocalVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "OpenExistingLocalVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

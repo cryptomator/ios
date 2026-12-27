@@ -9,7 +9,7 @@
 import CryptomatorCommonCore
 import UIKit
 
-class CreateNewLocalVaultCoordinator: LocalVaultAdding, LocalFileSystemAuthenticating, Coordinator {
+class CreateNewLocalVaultCoordinator: LocalVaultAdding, Coordinator {
 	var childCoordinators = [Coordinator]()
 	var navigationController: UINavigationController
 	weak var parentCoordinator: CreateNewVaultCoordinator?
@@ -29,16 +29,9 @@ class CreateNewLocalVaultCoordinator: LocalVaultAdding, LocalFileSystemAuthentic
 		navigationController.pushViewController(localFSAuthVC, animated: true)
 	}
 
-	// MARK: - LocalFileSystemAuthenticating
-
-	func authenticated(credential: LocalFileSystemCredential) {
-		// TODO: Show Progress-HUD
-	}
-
 	// MARK: - LocalVaultAdding
 
 	func validationFailed(with error: Error, at viewController: UIViewController) {
-		// TODO: Disable Progress-HUD
 		if case CreateNewLocalVaultViewModelError.detectedExistingVault = error {
 			let failureVC = DetectedVaultFailureViewController()
 			failureVC.title = LocalizedString.getValue("addVault.createNewVault.title")

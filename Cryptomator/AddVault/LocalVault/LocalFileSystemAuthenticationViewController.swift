@@ -11,7 +11,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 class LocalFileSystemAuthenticationViewController: SingleSectionStaticUITableViewController, UIDocumentPickerDelegate {
-	weak var coordinator: (LocalFileSystemAuthenticating & LocalVaultAdding & Coordinator)?
+	weak var coordinator: (LocalVaultAdding & Coordinator)?
 	private let viewModel: LocalFileSystemAuthenticationViewModelProtocol
 
 	init(viewModel: LocalFileSystemAuthenticationViewModelProtocol) {
@@ -25,17 +25,6 @@ class LocalFileSystemAuthenticationViewController: SingleSectionStaticUITableVie
 		documentPicker.allowsMultipleSelection = false
 		documentPicker.delegate = self
 		present(documentPicker, animated: true)
-	}
-
-	// MARK: - UIDocumentPickerDelegate
-
-	func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-		do {
-			let credential = try viewModel.userPicked(urls: urls)
-			coordinator?.authenticated(credential: credential)
-		} catch {
-			coordinator?.handleError(error, for: self)
-		}
 	}
 
 	// MARK: - UITableViewDelegate

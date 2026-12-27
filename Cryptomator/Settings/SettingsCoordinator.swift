@@ -32,7 +32,7 @@ class SettingsCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationCon
 
 	func showAbout() {
 		let child = AboutCoordinator(navigationController: navigationController)
-		childCoordinators.append(child) // TODO: remove missing?
+		childCoordinators.append(child)
 		child.start()
 	}
 
@@ -96,7 +96,7 @@ class SettingsCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationCon
 	func showUnlockFullVersion() {
 		let child = SettingsPurchaseCoordinator(navigationController: navigationController)
 		child.parentCoordinator = self
-		childCoordinators.append(child) // TODO: remove missing?
+		childCoordinators.append(child)
 		child.start()
 	}
 
@@ -111,7 +111,7 @@ class SettingsCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationCon
 
 	func showUpgradeToLifetime() {
 		let child = SettingsLifetimeUpgradeCoordinator(navigationController: navigationController)
-		childCoordinators.append(child) // TODO: remove missing?
+		childCoordinators.append(child)
 		child.start()
 	}
 
