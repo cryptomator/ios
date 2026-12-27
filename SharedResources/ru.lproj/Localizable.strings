@@ -130,6 +130,7 @@
 "fileProvider.error.moveLeftoverLock.move" = "\"%@\" удалить невозможно, поскольку при более раннем перемещении в этом хранилище файлы могли остаться в облаке. Удаление папок может привести к удалению файлов из перемещённой папки. Отройте хранилище в Cryptomator, чтобы посмотреть дальнейшие действия.";
 "fileProvider.error.unlockButton" = "Разблокировать";
 "fileProvider.error.unsyncedEdits" = "В этом файле есть изменения, которые ещё не загружены, поэтому он остаётся на этом устройстве.";
+"fileProvider.error.uploadFailed" = "Не удалось загрузить этот элемент.";
 "fileProvider.error.vaultDatabase" = "Не удалось открыть данные этого хранилища. Попробуйте ещё раз.";
 "fileProvider.clearFileFromCache.title" = "Удалить файл из кэша";
 "fileProvider.clearFileFromCache.message" = "Эта операция удаляет только локальный файл с вашего устройства, но не из облака.";
@@ -145,6 +146,8 @@
 
 "getFolderIntent.error.missingPath" = "Не указан путь. Укажите правильный путь, по которому должна быть возвращена папка.";
 "getFolderIntent.error.noVaultSelected" = "Не выбрано хранилище.";
+
+"googleDriveAuthenticator.error.driveAccessNotGranted" = "Требуется дать доступ Cryptomator к файлам в Google Drive. Войдите снова и установите флажок для Google Drive.";
 
 "hubAuthentication.title" = "Хаб-хранилище";
 "hubAuthentication.accessNotGranted" = "У вас нет разрешения на доступ к этому хранилищу. Попросите владельца хранилища авторизовать вас.";
