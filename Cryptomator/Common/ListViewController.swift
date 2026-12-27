@@ -66,6 +66,7 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 				self?.hideHeaderAndShowEmptyListMessage()
 			} else {
 				self?.header.isHidden = false
+				self?.header.alpha = 1
 				self?.tableView.backgroundView = nil
 				self?.tableView.separatorStyle = .singleLine
 				self?.tableView.contentInsetAdjustmentBehavior = .automatic
@@ -104,11 +105,12 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 	}
 
 	override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+		let uid = viewModel.rowUIDs[indexPath.row]
 		let deleteAction = UIContextualAction(style: .destructive, title: viewModel.removeAlert.confirmButtonText) { _, _, completion in
 			let alertController = UIAlertController(title: self.viewModel.removeAlert.title, message: self.viewModel.removeAlert.message, preferredStyle: .alert)
 			let okAction = UIAlertAction(title: self.viewModel.removeAlert.confirmButtonText, style: .destructive) { _ in
 				do {
-					try self.removeRow(at: indexPath)
+					try self.removeRow(withUID: uid)
 					completion(true)
 				} catch {
 					completion(false)
@@ -130,6 +132,14 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 
 	// MARK: - Internal
 
+	/// Finds the row again, because the list can have changed while the user was asked.
+	func removeRow(withUID uid: String) throws {
+		guard let row = viewModel.rowUIDs.firstIndex(of: uid) else {
+			return
+		}
+		try removeRow(at: IndexPath(row: row, section: 0))
+	}
+
 	func removeRow(at indexPath: IndexPath) throws {
 		try viewModel.removeRow(at: indexPath.row)
 		guard let itemIdentifier = dataSource?.itemIdentifier(for: indexPath), var snapshot = dataSource?.snapshot() else {
@@ -138,21 +148,21 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 		snapshot.deleteItems([itemIdentifier])
 		dataSource?.apply(snapshot) {
 			if snapshot.numberOfItems == 0 {
-				Task {
-					await self.hideHeaderAnimated()
-					await self.showEmptyListMessageAnimated()
-				}
+				self.hideHeaderAndShowEmptyListMessage(animated: true)
 			}
 		}
 	}
 
-	func hideHeaderAnimated() async {
+	private var isEmpty: Bool {
+		dataSource?.snapshot().numberOfItems == 0
+	}
+
+	func fadeOutHeader() async {
 		await withCheckedContinuation { continuation in
 			UIView.animate(withDuration: 0.5, animations: ({
 				self.header.alpha = 0
 			}), completion: { _ in continuation.resume() })
 		}
-		header.isHidden = true
 	}
 
 	func showEmptyListMessageAnimated() async {
@@ -176,7 +186,15 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 	func hideHeaderAndShowEmptyListMessage(animated: Bool) {
 		if animated {
 			Task {
-				await hideHeaderAnimated()
+				// A failed removal or a new item can bring back a row before or while the header fades out.
+				guard isEmpty else {
+					return
+				}
+				await fadeOutHeader()
+				guard isEmpty else {
+					return
+				}
+				header.isHidden = true
 				await showEmptyListMessageAnimated()
 			}
 		} else {

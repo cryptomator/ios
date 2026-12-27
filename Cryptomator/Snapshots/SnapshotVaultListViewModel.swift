@@ -23,6 +23,10 @@ class SnapshotVaultListViewModel: VaultListViewModelProtocol {
 		.init(title: "", message: "", confirmButtonText: "")
 	}
 
+	var rowUIDs: [String] {
+		vaultCellViewModels.map { $0.vault.vaultUID }
+	}
+
 	private lazy var vaultCellViewModels: [VaultCellViewModel] = createVaultCells()
 
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}

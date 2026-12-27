@@ -156,7 +156,7 @@ extension SettingsCoordinator: CloudChoosing {
 	}
 }
 
-extension SettingsCoordinator: AccountListing, DefaultShowEditAccountBehavior {
+extension SettingsCoordinator: AccountListing, DefaultAccountReauthenticationBehavior, DefaultShowEditAccountBehavior {
 	func showAddAccount(for cloudProviderType: CloudProviderType, from viewController: UIViewController) {
 		let authenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared)
 		Task {
@@ -171,6 +171,10 @@ extension SettingsCoordinator: AccountListing, DefaultShowEditAccountBehavior {
 	}
 
 	func selectedAccount(_ account: AccountInfo) {}
+
+	func selectedAccountRequiringSignIn(_ account: AccountInfo) {
+		showReauthenticationAlert(for: account.cloudProviderAccount)
+	}
 }
 
 private class SettingsPurchaseCoordinator: PurchaseCoordinator, PoppingCloseCoordinator {

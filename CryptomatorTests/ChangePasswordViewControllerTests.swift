@@ -308,10 +308,7 @@ class ChangePasswordViewControllerTests: XCTestCase {
 		viewController.confirm()
 		let alertController = try await dismissAlert()
 		let confirmAction = try XCTUnwrap(alertController.actions.first { $0.style == .default })
-		// UIKit has no API to tap an alert's button.
-		typealias Handler = @convention(block) (UIAlertAction) -> Void
-		let handler = unsafeBitCast(confirmAction.value(forKey: "handler") as AnyObject, to: Handler.self)
-		handler(confirmAction)
+		confirmAction.trigger()
 	}
 }
 

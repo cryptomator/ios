@@ -20,6 +20,7 @@ class CloudAuthenticator {
 	private let microsoftGraphAccountManager: MicrosoftGraphAccountManager
 	private let deauthenticateStoredLogin: (CloudProviderAccount) async throws -> Void
 	private let hasStoredLogin: (CloudProviderAccount) throws -> Bool
+	private let deauthenticateMicrosoftGraphLogin: @MainActor (_ credentialID: String) throws -> Void
 	private let cloudProviderUpdating: CloudProviderUpdating
 
 	init(accountManager: CloudProviderAccountManager,
@@ -28,6 +29,7 @@ class CloudAuthenticator {
 	     microsoftGraphAccountManager: MicrosoftGraphAccountManager = MicrosoftGraphAccountDBManager.shared,
 	     deauthenticateStoredLogin: @escaping (CloudProviderAccount) async throws -> Void = { try await OAuthLogins.deauthenticate(for: $0.cloudProviderType, accountUID: $0.accountUID) },
 	     hasStoredLogin: @escaping (CloudProviderAccount) throws -> Bool = { try OAuthLogins.hasStoredLogin(for: $0.cloudProviderType, accountUID: $0.accountUID) },
+	     deauthenticateMicrosoftGraphLogin: @escaping @MainActor (_ credentialID: String) throws -> Void = { try MicrosoftGraphLogins.deauthenticate(credentialID: $0, setup: CloudAccessSetups.microsoftGraph()) },
 	     cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
 		self.accountManager = accountManager
 		self.vaultManager = vaultManager
@@ -35,6 +37,7 @@ class CloudAuthenticator {
 		self.microsoftGraphAccountManager = microsoftGraphAccountManager
 		self.deauthenticateStoredLogin = deauthenticateStoredLogin
 		self.hasStoredLogin = hasStoredLogin
+		self.deauthenticateMicrosoftGraphLogin = deauthenticateMicrosoftGraphLogin
 		self.cloudProviderUpdating = cloudProviderUpdating
 	}
 
@@ -156,8 +159,8 @@ class CloudAuthenticator {
 			}
 		case .localFileSystem:
 			break
-		case let .microsoftGraph(type):
-			try deauthenticateMicrosoftGraph(account: account, type: type)
+		case .microsoftGraph:
+			try deauthenticateMicrosoftGraph(account: account)
 		case .s3:
 			try S3CredentialManager.shared.removeCredential(with: account.accountUID)
 		case .webDAV:
@@ -214,13 +217,12 @@ class CloudAuthenticator {
 		}
 	}
 
-	func deauthenticateMicrosoftGraph(account: CloudProviderAccount, type: MicrosoftGraphType) throws {
+	func deauthenticateMicrosoftGraph(account: CloudProviderAccount) throws {
 		let microsoftGraphAccount = try microsoftGraphAccountManager.getAccount(for: account.accountUID)
 		if try microsoftGraphAccountManager.multipleAccountsExist(for: microsoftGraphAccount.credentialID) {
 			DDLogInfo("Skipped deauthentication for accountUID \(microsoftGraphAccount.accountUID) because the credentialID \(microsoftGraphAccount.credentialID) appears multiple times in the database.")
 		} else {
-			let credential = try MicrosoftGraphCredential(identifier: microsoftGraphAccount.credentialID, type: type, setup: CloudAccessSetups.microsoftGraph())
-			try credential.deauthenticate()
+			try deauthenticateMicrosoftGraphLogin(microsoftGraphAccount.credentialID)
 		}
 	}
 }

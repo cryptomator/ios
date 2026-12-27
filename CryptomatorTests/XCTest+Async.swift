@@ -66,3 +66,12 @@ extension XCTestCase {
 		try XCTUnwrap(presentationController.delegate).presentationControllerDidDismiss?(presentationController)
 	}
 }
+
+extension UIAlertAction {
+	/// UIKit has no API to tap an alert's button.
+	func trigger() {
+		typealias Handler = @convention(block) (UIAlertAction) -> Void
+		let handler = unsafeBitCast(value(forKey: "handler") as AnyObject, to: Handler.self)
+		handler(self)
+	}
+}

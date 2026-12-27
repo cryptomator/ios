@@ -51,41 +51,17 @@ extension Coordinator where Self: DefaultAccountSelectionBehavior & AccountListi
 			} catch {
 				await hud.dismiss(animated: true)
 				if error.isUnauthorizedError {
-					showReauthenticationAlert(for: account)
+					showReauthenticationAlert(for: account.cloudProviderAccount) { reAuthAccount in
+						do {
+							let provider = try CloudProviderDBManager.shared.getProvider(with: reAuthAccount.accountUID)
+							self.proceedWithValidatedAccount(provider: provider, account: reAuthAccount)
+						} catch {
+							self.handleError(error, for: self.navigationController)
+						}
+					}
 				} else {
 					handleError(error, for: navigationController)
 				}
-			}
-		}
-	}
-
-	private func showReauthenticationAlert(for account: AccountInfo) {
-		let providerName = account.cloudProviderType.localizedString()
-		let alert = UIAlertController(
-			title: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.title"),
-			message: String(format: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.message"), providerName),
-			preferredStyle: .alert
-		)
-		let signInAction = UIAlertAction(title: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.button"), style: .default) { _ in
-			guard let viewController = self.navigationController.topViewController else { return }
-			self.showReauthentication(for: account.cloudProviderAccount, from: viewController)
-		}
-		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel)
-		alert.addAction(signInAction)
-		alert.addAction(cancelAction)
-		navigationController.topViewController?.present(alert, animated: true)
-	}
-
-	private func showReauthentication(for account: CloudProviderAccount, from viewController: UIViewController) {
-		Task {
-			guard let reAuthAccount = try? await reauthenticate(account, from: viewController) else {
-				return
-			}
-			do {
-				let provider = try CloudProviderDBManager.shared.getProvider(with: reAuthAccount.accountUID)
-				proceedWithValidatedAccount(provider: provider, account: reAuthAccount)
-			} catch {
-				handleError(error, for: navigationController)
 			}
 		}
 	}

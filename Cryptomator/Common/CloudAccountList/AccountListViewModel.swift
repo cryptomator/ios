@@ -12,6 +12,7 @@ import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
 import GRDB
+import UIKit
 
 class AccountListViewModel: AccountListViewModelProtocol {
 	let headerTitle = LocalizedString.getValue("accountList.header.title")
@@ -30,7 +31,11 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let fetchLoginInfo: (CloudProviderType, String) async throws -> OAuthLoginInfo
 	private let s3CredentialManager: S3CredentialManagerType
 	private let webDAVCredentialManager: WebDAVCredentialManaging
-	private var removedRow = false
+	private let microsoftGraphAccountManager: MicrosoftGraphAccountManager
+	private let microsoftGraphUsername: @MainActor (_ credentialID: String) throws -> String
+	/// What `refreshItems` last read for each account UID, without the content that was fetched online since. `nil` until the first read succeeds.
+	private var storedContents: [String: AccountCellContent]?
+	private var onlineRefreshFailed = false
 	private var signingOutAccountUIDs = Set<String>()
 	private var subscribers = Set<AnyCancellable>()
 
@@ -41,7 +46,9 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	     cachedLoginInfo: @escaping (CloudProviderType, String) throws -> OAuthLoginInfo? = OAuthLogins.cachedLoginInfo(for:accountUID:),
 	     fetchLoginInfo: @escaping (CloudProviderType, String) async throws -> OAuthLoginInfo = OAuthLogins.fetchLoginInfo(for:accountUID:),
 	     s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared,
-	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared) {
+	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
+	     microsoftGraphAccountManager: MicrosoftGraphAccountManager = MicrosoftGraphAccountDBManager.shared,
+	     microsoftGraphUsername: @escaping @MainActor (_ credentialID: String) throws -> String = { try MicrosoftGraphLogins.username(for: $0, setup: CloudAccessSetups.microsoftGraph()) }) {
 		self.cloudProviderType = cloudProviderType
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
@@ -50,11 +57,17 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		self.fetchLoginInfo = fetchLoginInfo
 		self.s3CredentialManager = s3CredentialManager
 		self.webDAVCredentialManager = webDAVCredentialManager
+		self.microsoftGraphAccountManager = microsoftGraphAccountManager
+		self.microsoftGraphUsername = microsoftGraphUsername
 		setupBinding()
 	}
 
 	private(set) var accounts = [AccountCellContent]()
 	private(set) var accountInfos = [AccountInfo]()
+	var rowUIDs: [String] {
+		accountInfos.map { $0.accountUID }
+	}
+
 	var title: String {
 		cloudProviderType.localizedString()
 	}
@@ -63,9 +76,12 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		signOutErrorSubject.eraseToAnyPublisher()
 	}
 
-	func refreshItems() throws {
+	/// Keeps a row, and with it what was fetched online, if its stored account is still the same.
+	/// - Returns: Whether the rows changed. The first successful read always counts as a change, so that an empty list is published too.
+	@discardableResult
+	func refreshItems() throws -> Bool {
 		let refreshedAccountInfos = try dbManager.getAllAccounts(for: cloudProviderType).filter { !signingOutAccountUIDs.contains($0.accountUID) }
-		accounts = try refreshedAccountInfos.map { accountInfo in
+		let refreshedContents = try refreshedAccountInfos.map { accountInfo in
 			do {
 				return try withSignInWarning(createAccountCellContent(from: accountInfo), for: accountInfo)
 			} catch CloudProviderAccountError.credentialMissing {
@@ -76,7 +92,18 @@ class AccountListViewModel: AccountListViewModelProtocol {
 				throw error
 			}
 		}
+		let shownContents = Dictionary(uniqueKeysWithValues: zip(accountInfos.map { $0.accountUID }, accounts))
+		let refreshedAccounts = zip(refreshedAccountInfos, refreshedContents).map { accountInfo, refreshedContent in
+			guard let shownContent = shownContents[accountInfo.accountUID], shownContent.hasSameLabels(as: refreshedContent) || storedContents?[accountInfo.accountUID]?.hasSameLabels(as: refreshedContent) == true else {
+				return refreshedContent
+			}
+			return shownContent.warningText == refreshedContent.warningText ? shownContent : shownContent.withWarningText(refreshedContent.warningText)
+		}
+		let rowsChanged = storedContents == nil || !refreshedAccounts.elementsEqual(accounts, by: ===)
+		storedContents = Dictionary(uniqueKeysWithValues: zip(refreshedAccountInfos.map { $0.accountUID }, refreshedContents))
 		accountInfos = refreshedAccountInfos
+		accounts = refreshedAccounts
+		return rowsChanged
 	}
 
 	func refreshOAuthItems() async throws {
@@ -88,15 +115,16 @@ class AccountListViewModel: AccountListViewModelProtocol {
 
 	func refreshMicrosoftGraphItems() async throws {
 		try await refreshAccounts { accountInfo in
-			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountInfo.accountUID)
+			let account = try self.microsoftGraphAccountManager.getAccount(for: accountInfo.accountUID)
 			return try await self.createAccountCellContent(for: account)
 		}
 	}
 
-	/// Fetches each row in its own task, so a failed row keeps its previous content without hiding the fetched ones. Throws the first error afterwards.
+	/// Fetches each row in its own task, so a failed row keeps its previous content without hiding the fetched ones. Publishes the rows if one changed, and throws the first error afterwards.
 	private func refreshAccounts(with fetchAccount: @escaping (AccountInfo) async throws -> AccountCellContent) async throws {
+		let previousStoredContents = storedContents
 		let tasks = accountInfos.map { accountInfo in
-			(accountInfo.accountUID, Task { try await self.withSignInWarning(fetchAccount(accountInfo), for: accountInfo) })
+			(accountInfo.accountUID, Task { try await fetchAccount(accountInfo) })
 		}
 		var fetchedAccounts = [String: AccountCellContent]()
 		var firstError: Error?
@@ -107,8 +135,16 @@ class AccountListViewModel: AccountListViewModelProtocol {
 				firstError = firstError ?? error
 			}
 		}
-		accounts = zip(accountInfos, accounts).map { accountInfo, account in
-			fetchedAccounts[accountInfo.accountUID] ?? account
+		let refreshedAccounts = zip(accountInfos, accounts).map { accountInfo, account in
+			// If the stored account has changed since, for example by signing in again, what was fetched for it is outdated.
+			guard let fetchedAccount = fetchedAccounts[accountInfo.accountUID], let storedContent = storedContents?[accountInfo.accountUID], previousStoredContents?[accountInfo.accountUID]?.hasSameLabels(as: storedContent) == true else {
+				return account
+			}
+			return withSignInWarning(fetchedAccount, for: accountInfo)
+		}
+		if !refreshedAccounts.elementsEqual(accounts, by: { $0.hasSameContent(as: $1) }) {
+			accounts = refreshedAccounts
+			databaseChangedPublisher.send(.success(accounts))
 		}
 		if let firstError = firstError {
 			throw firstError
@@ -129,7 +165,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		case .localFileSystem:
 			throw AccountListError.unsupportedCloudProviderType
 		case .microsoftGraph:
-			let account = try MicrosoftGraphAccountDBManager.shared.getAccount(for: accountInfo.accountUID)
+			let account = try microsoftGraphAccountManager.getAccount(for: accountInfo.accountUID)
 			return try createAccountCellContentPlaceholder(for: account)
 		case .s3:
 			let credential: S3Credential?
@@ -176,8 +212,6 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	}
 
 	func createAccountCellContentPlaceholder(for account: MicrosoftGraphAccount) throws -> AccountCellContent {
-		let credential = try MicrosoftGraphCredential(identifier: account.credentialID, type: account.type, setup: CloudAccessSetups.microsoftGraph())
-		let username = try credential.getUsername()
 		var detailLabelTextComponents: [String] = []
 		if let siteURL = account.siteURL?.absoluteString.replacingOccurrences(of: "https://", with: "") {
 			detailLabelTextComponents.append(siteURL)
@@ -185,16 +219,21 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		if account.driveID != nil {
 			detailLabelTextComponents.append("(…)")
 		}
-		let detailLabelText = detailLabelTextComponents.joined(separator: " • ")
-		return AccountCellContent(mainLabelText: username, detailLabelText: detailLabelText)
+		let detailLabelText = detailLabelTextComponents.isEmpty ? nil : detailLabelTextComponents.joined(separator: " • ")
+		do {
+			return try AccountCellContent(mainLabelText: microsoftGraphUsername(account.credentialID), detailLabelText: detailLabelText)
+		} catch CloudProviderAccountError.credentialMissing {
+			DDLogError("The Microsoft login of account \(account.accountUID) is missing")
+			return AccountCellContent(mainLabelText: "(…)", detailLabelText: detailLabelText, warningText: cloudProviderType.signInRequiredWarningText)
+		}
 	}
 
 	func createAccountCellContent(for account: MicrosoftGraphAccount) async throws -> AccountCellContent {
 		guard let driveID = account.driveID else {
 			return try createAccountCellContentPlaceholder(for: account)
 		}
+		let username = try microsoftGraphUsername(account.credentialID)
 		let credential = try MicrosoftGraphCredential(identifier: account.credentialID, type: account.type, setup: CloudAccessSetups.microsoftGraph())
-		let username = try credential.getUsername()
 		let drive = try await MicrosoftGraphDiscovery(credential: credential).fetchDrive(for: driveID)
 		var detailLabelTextComponents: [String] = []
 		if let siteURL = account.siteURL?.absoluteString.replacingOccurrences(of: "https://", with: "") {
@@ -244,7 +283,6 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	}
 
 	func removeRow(at index: Int) throws {
-		removedRow = true
 		_ = accounts.remove(at: index)
 		let removedAccountInfo = accountInfos.remove(at: index)
 		signingOutAccountUIDs.insert(removedAccountInfo.accountUID)
@@ -253,25 +291,53 @@ class AccountListViewModel: AccountListViewModelProtocol {
 				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount)
 				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
 				if !accountWasRemoved {
-					restoreRows()
+					reloadRows()
 				}
 			} catch {
 				DDLogError("Signing out of account \(removedAccountInfo.accountUID) failed with error: \(error)")
 				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
-				restoreRows()
+				reloadRows()
 				signOutErrorSubject.send(error)
 			}
 		}
 	}
 
-	private func restoreRows() {
-		removedRow = false
+	/// The table removes a signed-out row itself, so publishing the rows without a change would show its message for an empty list a second time.
+	private func reloadRows() {
+		let rowsChanged: Bool
 		do {
-			try refreshItems()
-			databaseChangedPublisher.send(.success(accounts))
+			rowsChanged = try refreshItems()
 		} catch {
 			DDLogError("RefreshItems failed with error: \(error)")
 			databaseChangedPublisher.send(.failure(error))
+			return
+		}
+		if rowsChanged {
+			databaseChangedPublisher.send(.success(accounts))
+		}
+		if rowsChanged || onlineRefreshFailed {
+			refreshRowsOnline()
+		}
+	}
+
+	private func refreshRowsOnline() {
+		let refreshOnlineItems: () async throws -> Void
+		switch cloudProviderType {
+		case .box, .dropbox, .pCloud:
+			refreshOnlineItems = refreshOAuthItems
+		case .microsoftGraph:
+			refreshOnlineItems = refreshMicrosoftGraphItems
+		default:
+			return
+		}
+		onlineRefreshFailed = false
+		Task {
+			do {
+				try await refreshOnlineItems()
+			} catch {
+				onlineRefreshFailed = true
+				databaseChangedPublisher.send(.failure(error))
+			}
 		}
 	}
 
@@ -280,48 +346,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			DDLogError("Observe vault accounts failed with error: \(error)")
 			self?.databaseChangedPublisher.send(.failure(error))
 		}, onChange: { [weak self] _ in
-			guard let self else {
-				return
-			}
-			defer {
-				self.removedRow = false
-			}
-			do {
-				try self.refreshItems()
-				if !self.removedRow {
-					self.databaseChangedPublisher.send(.success(self.accounts))
-				}
-			} catch {
-				DDLogError("RefreshItems failed with error: \(error)")
-				self.databaseChangedPublisher.send(.failure(error))
-				return
-			}
-			guard !self.removedRow else {
-				return
-			}
-			guard !self.accounts.isEmpty else {
-				// Only query the cloud provider online for the additional info if there are actually accounts to query.
-				// Also fixes the problem that an empty account list is sent a second time via the `databaseChangedPublisher`.
-				return
-			}
-			let refreshOnlineItems: () async throws -> Void
-			switch self.cloudProviderType {
-			case .box, .dropbox, .pCloud:
-				refreshOnlineItems = self.refreshOAuthItems
-			case .microsoftGraph:
-				refreshOnlineItems = self.refreshMicrosoftGraphItems
-			default:
-				return
-			}
-			Task {
-				do {
-					try await refreshOnlineItems()
-					self.databaseChangedPublisher.send(.success(self.accounts))
-				} catch {
-					self.databaseChangedPublisher.send(.success(self.accounts))
-					self.databaseChangedPublisher.send(.failure(error))
-				}
-			}
+			self?.reloadRows()
 		})
 		return databaseChangedPublisher.eraseToAnyPublisher()
 	}
@@ -338,40 +363,25 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		switch cloudProviderType {
 		case .webDAV:
 			webDAVCredentialManager.didUpdate.sink { [weak self] in
-				self?.handleKeychainUpdate()
+				self?.reloadRows()
 			}.store(in: &subscribers)
 		case .s3:
 			NotificationCenter.default.publisher(for: .s3CredentialDidSave).sink { [weak self] _ in
-				self?.handleKeychainUpdate()
+				self?.reloadRows()
 			}.store(in: &subscribers)
 		default:
 			break
 		}
-		NotificationCenter.default.publisher(for: .accountAccessDidRecover).sink { [weak self] notification in
-			guard let self, let accountUID = notification.object as? String else {
+		NotificationCenter.default.publisher(for: .accountAccessWasDenied).merge(with: NotificationCenter.default.publisher(for: .accountAccessDidRecover)).sink { [weak self] notification in
+			guard let self, self.accountInfos.contains(where: { $0.accountUID == notification.object as? String }) else {
 				return
 			}
-			self.handleAccountAccessRecovery(of: accountUID)
+			self.reloadRows()
 		}.store(in: &subscribers)
-	}
-
-	private func handleKeychainUpdate() {
-		guard !removedRow else { return }
-		do {
-			try refreshItems()
-			databaseChangedPublisher.send(.success(accounts))
-		} catch {
-			DDLogError("handleKeychainUpdate - refreshItems failed with error: \(error)")
-			databaseChangedPublisher.send(.failure(error))
-		}
-	}
-
-	private func handleAccountAccessRecovery(of accountUID: String) {
-		guard !removedRow, let index = accountInfos.firstIndex(where: { $0.accountUID == accountUID }) else {
-			return
-		}
-		accounts[index] = withSignInWarning(accounts[index].withWarningText(nil), for: accountInfos[index])
-		databaseChangedPublisher.send(.success(accounts))
+		// The File Provider extension can have marked an account, or removed its mark, in the meantime.
+		NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in
+			self?.reloadRows()
+		}.store(in: &subscribers)
 	}
 }
 

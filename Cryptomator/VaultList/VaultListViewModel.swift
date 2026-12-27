@@ -25,6 +25,10 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	                                            message: LocalizedString.getValue("vaultList.remove.alert.message"),
 	                                            confirmButtonText: LocalizedString.getValue("common.button.remove"))
 	var vaultCellViewModels: [VaultCellViewModel]
+	var rowUIDs: [String] {
+		vaultCellViewModels.map { $0.vault.vaultUID }
+	}
+
 	private let dbManager: DatabaseManager
 	private let vaultManager: VaultDBManager
 	private let signInStatusManager: CloudAccountSignInStatusManager

@@ -170,6 +170,36 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssert(removedAccountUIDs.isEmpty)
 	}
 
+	func testDeauthenticateMicrosoftGraphKeepsSharedLogin() async throws {
+		for (isShared, expectedCredentialIDs) in [(false, ["credential"]), (true, [])] {
+			var deauthenticatedCredentialIDs = [String]()
+			let accountWasRemoved = try await deauthenticateMicrosoftGraph(isShared: isShared) { deauthenticatedCredentialIDs.append($0) }
+			XCTAssertEqual(expectedCredentialIDs, deauthenticatedCredentialIDs, "Shared: \(isShared)")
+			XCTAssertTrue(accountWasRemoved, "Shared: \(isShared)")
+		}
+		XCTAssertEqual(["account-1", "account-1"], removedAccountUIDs)
+	}
+
+	func testDeauthenticateMicrosoftGraphKeepsAccountWhenLoginRemovalFails() async throws {
+		await XCTAssertThrowsAsyncError(try await deauthenticateMicrosoftGraph(isShared: false) { _ in throw MockError.notMocked }) { error in
+			XCTAssertEqual(.notMocked, error as? MockError)
+		}
+		XCTAssertFalse(vaultManagerMock.removeVaultsWithUIDsCalled)
+		XCTAssert(removedAccountUIDs.isEmpty)
+	}
+
+	private func deauthenticateMicrosoftGraph(isShared: Bool, deauthenticateLogin: @escaping @MainActor (String) throws -> Void) async throws -> Bool {
+		accountManagerMock.removeAccountClosure = { [weak self] accountUID in
+			self?.removedAccountUIDs.append(accountUID)
+		}
+		let microsoftGraphAccountManagerMock = MicrosoftGraphAccountManagerMock(accounts: [
+			MicrosoftGraphAccount(accountUID: "account-1", credentialID: "credential", type: .oneDrive),
+			MicrosoftGraphAccount(accountUID: "account-2", credentialID: isShared ? "credential" : "other-credential", driveID: "drive", type: .sharePoint)
+		])
+		let authenticator = CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, microsoftGraphAccountManager: microsoftGraphAccountManagerMock, deauthenticateMicrosoftGraphLogin: deauthenticateLogin)
+		return try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .microsoftGraph(type: .oneDrive)))
+	}
+
 	func testOAuthSignInRestoresAccessToTheSavedAccount() async throws {
 		for cloudProviderType in [CloudProviderType.box, .dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud] {
 			let cloudProviderUpdatingMock = CloudProviderUpdatingMock()

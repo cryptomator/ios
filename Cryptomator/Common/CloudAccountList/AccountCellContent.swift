@@ -25,6 +25,15 @@ class AccountCellContent: TableViewCellViewModel {
 		return AccountCellContent(mainLabelText: mainLabelText, detailLabelText: detailLabelText, isMissingCredential: isMissingCredential, warningText: warningText)
 	}
 
+	/// `==` tells apart two instances with the same content.
+	func hasSameContent(as other: AccountCellContent) -> Bool {
+		return hasSameLabels(as: other) && warningText == other.warningText
+	}
+
+	func hasSameLabels(as other: AccountCellContent) -> Bool {
+		return mainLabelText == other.mainLabelText && detailLabelText == other.detailLabelText && isMissingCredential == other.isMissingCredential
+	}
+
 	override nonisolated func hash(into hasher: inout Hasher) {
 		hasher.combine(mainLabelText)
 		hasher.combine(detailLabelText)

@@ -6,7 +6,6 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
 import UIKit
@@ -53,12 +52,11 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 			return (try? OAuthLogins.cachedLoginInfo(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID))?.username
 		case .localFileSystem:
 			return nil
-		case let .microsoftGraph(type):
-			guard let account = try? MicrosoftGraphAccountDBManager.shared.getAccount(for: vault.delegateAccountUID), let setup = try? CloudAccessSetups.microsoftGraph() else {
+		case .microsoftGraph:
+			guard let account = try? MicrosoftGraphAccountDBManager.shared.getAccount(for: vault.delegateAccountUID) else {
 				return nil
 			}
-			let credential = MicrosoftGraphCredential(identifier: account.credentialID, type: type, setup: setup)
-			return try? credential.getUsername()
+			return try? MicrosoftGraphLogins.username(for: account.credentialID, setup: CloudAccessSetups.microsoftGraph())
 		case .s3:
 			guard let displayName = try? S3CredentialManager.shared.getDisplayName(for: vault.delegateAccountUID) else {
 				return nil

@@ -14,6 +14,7 @@ protocol ListViewModel {
 	var headerTitle: String { get }
 	var emptyListMessage: String { get }
 	var removeAlert: ListViewModelAlertContent { get }
+	var rowUIDs: [String] { get }
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws
 	func removeRow(at index: Int) throws
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never>

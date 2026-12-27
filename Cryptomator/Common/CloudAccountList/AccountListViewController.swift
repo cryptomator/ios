@@ -59,9 +59,10 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 	}
 
 	func showLogoutActionSheet(_ sender: UIButton) {
-		guard let sender = sender as? AccountCellButton else {
+		guard let sender = sender as? AccountCellButton, let accountCellContent = sender.cell?.account, let indexPath = dataSource?.indexPath(for: accountCellContent) else {
 			return
 		}
+		let accountInfo = viewModel.accountInfos[indexPath.row]
 		sender.setSelected(true)
 
 		let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
@@ -69,7 +70,7 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 		let removeAction = UIAlertAction(title: viewModel.removeAlert.confirmButtonText, style: .destructive, handler: { _ in
 			Task {
 				if await self.presentUserConfirmationForLogout() {
-					self.handleLogout(sender)
+					self.handleLogout(of: accountInfo)
 				}
 				sender.setSelected(false)
 			}
@@ -77,8 +78,7 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, handler: { _ in
 			sender.setSelected(false)
 		})
-		if let accountCellContent = sender.cell?.account, let indexPath = dataSource?.indexPath(for: accountCellContent), supportsEditing(viewModel.accountInfos[indexPath.row].cloudProviderType) {
-			let accountInfo = viewModel.accountInfos[indexPath.row]
+		if supportsEditing(accountInfo.cloudProviderType) {
 			let editAction = UIAlertAction(title: LocalizedString.getValue("common.button.edit"), style: .default) { [weak self] _ in
 				sender.setSelected(false)
 				self?.coordinator?.showEdit(for: accountInfo)
@@ -109,7 +109,11 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 			return
 		}
 		let accountInfo = viewModel.accountInfos[indexPath.row]
-		coordinator?.selectedAccount(accountInfo)
+		if viewModel.accounts[indexPath.row].warningText != nil, accountInfo.cloudProviderType.accountRecoveryMode == .reauthenticate {
+			coordinator?.selectedAccountRequiringSignIn(accountInfo)
+		} else {
+			coordinator?.selectedAccount(accountInfo)
+		}
 	}
 
 	// MARK: - ASWebAuthenticationPresentationContextProviding
@@ -124,16 +128,12 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 	// MARK: - Internal
 
-	private func handleLogout(_ sender: AccountCellButton) {
-		guard let accountCellContent = sender.cell?.account, let indexPath = dataSource?.indexPath(for: accountCellContent) else {
-			return
-		}
+	private func handleLogout(of account: AccountInfo) {
 		do {
-			try removeRow(at: indexPath)
+			try removeRow(withUID: account.accountUID)
 		} catch {
 			handleError(error)
 		}
-		sender.setSelected(false)
 	}
 
 	private func presentUserConfirmationForLogout() async -> Bool {
@@ -174,6 +174,7 @@ private class AccountListViewModelMock: AccountListViewModelProtocol {
 
 	let accounts = [AccountCellContent(mainLabelText: "John AppleSeed", detailLabelText: "j.appleseed@icloud.com")]
 	let accountInfos = [AccountInfo]()
+	let rowUIDs = [String]()
 	let title = "Google Drive"
 
 	func refreshItems() {}

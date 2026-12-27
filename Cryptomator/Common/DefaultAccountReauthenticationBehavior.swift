@@ -15,6 +15,29 @@ import UIKit
 protocol DefaultAccountReauthenticationBehavior {}
 
 extension Coordinator where Self: DefaultAccountReauthenticationBehavior {
+	func showReauthenticationAlert(for account: CloudProviderAccount, onSignIn: @escaping (CloudProviderAccount) -> Void = { _ in }) {
+		let alert = UIAlertController(
+			title: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.title"),
+			message: String(format: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.message"), account.cloudProviderType.localizedString()),
+			preferredStyle: .alert
+		)
+		let signInAction = UIAlertAction(title: LocalizedString.getValue("cloudProvider.error.unauthorized.reauth.button"), style: .default) { _ in
+			guard let viewController = self.navigationController.topViewController else {
+				return
+			}
+			Task {
+				guard let reAuthAccount = try? await self.reauthenticate(account, from: viewController) else {
+					return
+				}
+				onSignIn(reAuthAccount)
+			}
+		}
+		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel)
+		alert.addAction(signInAction)
+		alert.addAction(cancelAction)
+		navigationController.topViewController?.present(alert, animated: true)
+	}
+
 	/**
 	 Signs the user in again for an account that is already in use.
 
