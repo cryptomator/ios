@@ -166,6 +166,7 @@
 "hubAuthentication.trustHost.error.inconsistentAuthority" = "Конфигурация хранилища содержит несогласованные URL-адреса серверов. Свяжитесь с владельцем хранилища.";
 "hubAuthentication.trustHost.error.httpNotAllowed" = "Небезопасное (HTTP) соединение  с \"%@\" не разрешено. Используйте HTTPS.";
 "hubAuthentication.untrustedHost.alert.title" = "Хост не доверенный";
+"hubAuthentication.error.incompleteHubConfig" = "Конфигурация хранилища содержит неполную информацию о хабе Cryptomator. Обратитесь к владельцу хранилища.";
 "hubAuthentication.vaultArchived" = "Это хранилище помещено в архив. Попросите владельца хранилища разархивировать его.";
 
 "intents.clearCache.description" = "Очистить кэш файлов Cryptomator.";
@@ -240,6 +241,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Теперь вы можете использовать полную версию Cryptomator в течение ограниченного времени. Пробная версия истекает %@. После этого ваши хранилища по-прежнему будут доступны в режиме только для чтения.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успешно восстановлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Полной версии нет";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Не удалось обнаружить покупку полной версии для вашей учётной записи Apple. Типичные причины:\n\n• Вы купили отдельное приложение \"Cryptomator: Full Version\". Это самостоятельная покупка, продолжайте использовать данное приложение.\n• Вы купили его из другой учётной записи Apple. Проверьте это, перейдя в \"Настройки > [ваше имя] > Контент и покупки\".\n• Покупка через Семейный доступ может занять некоторое время. Повторите попытку позже.\n• Вы купили Cryptomator 1.x. Отправьте нам свою квитанцию App Store - и мы поможем вам получить бесплатное обновление.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Доступно для обновления";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Похоже, вы пытаетесь выполнить обновление со старой версии Cryptomator. В этом случае выберите опцию предложения по обновлению.";
 "purchase.retry.button" = "Повторить";
@@ -407,6 +409,9 @@
 "urlSession.error.unexpectedResponse" = "Неожиданный ответ сети.";
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Вы уже добавили себе это хранилище.";
+
+"vaultConfigFile.error.keyMismatch" = "Файл конфигурации хранилища \"vault.cryptomator\" не совпадает с ключом хранилища. Восстановите его более раннюю версию из облака или резервной копии.";
+"vaultConfigFile.error.unreadable" = "Файл конфигурации хранилища \"vault.cryptomator\" повреждён. Восстановите его более раннюю версию из облака или резервной копии.";
 
 "vaultDetail.button.changeVaultPassword" = "Изменить пароль";
 "vaultDetail.button.editAccount" = "Редактировать аккаунт";
