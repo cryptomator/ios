@@ -124,6 +124,7 @@
 "fileProvider.error.moveIntoOwnSubfolder" = "Een map kan niet naar zichzelf of naar een van zijn submappen worden verplaatst.";
 "fileProvider.error.unlockButton" = "Ontgrendel";
 "fileProvider.error.unsyncedEdits" = "Dit bestand heeft wijzigingen die nog niet zijn geüpload, dus het blijft op dit apparaat.";
+"fileProvider.error.uploadFailed" = "Dit item kon niet worden geüpload.";
 "fileProvider.error.vaultDatabase" = "De gegevens van deze kluis op dit apparaat konden niet worden geopend. Probeer het opnieuw.";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
