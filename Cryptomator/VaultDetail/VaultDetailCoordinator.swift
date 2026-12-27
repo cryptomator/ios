@@ -143,6 +143,22 @@ class VaultDetailCoordinator: Coordinator {
 		childCoordinators.append(child)
 		child.start()
 	}
+
+	/// UIKit keeps the sheets on screen when the details go, but their buttons only work as long as this coordinator exists. The sheet of a running sign-in stays, because its authenticator keeps it working.
+	func closeSheets() {
+		closeSheets(of: self)
+	}
+
+	/// UIKit doesn't tell the delegate about a dismissal from code, so this calls it directly. Otherwise, an unlock that waits for its sheet would never end.
+	private func closeSheets(of coordinator: Coordinator) {
+		for child in coordinator.childCoordinators {
+			closeSheets(of: child)
+			if let delegate = child as? UIAdaptivePresentationControllerDelegate, let presentationController = child.navigationController.presentationController {
+				child.navigationController.presentingViewController?.dismiss(animated: true)
+				delegate.presentationControllerDidDismiss?(presentationController)
+			}
+		}
+	}
 }
 
 extension VaultDetailCoordinator: DefaultAccountReauthenticationBehavior, DefaultShowEditAccountBehavior {}

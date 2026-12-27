@@ -103,8 +103,8 @@ class SettingsCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationCon
 	func showRestoreResult(_ result: RestoreTransactionsResult) async {
 		let eligibleForUpgrade = UpgradeChecker.shared.isEligibleForUpgrade()
 		let presentingViewController = await navigationController.settledPresentingViewController()
-		await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: eligibleForUpgrade, on: presentingViewController)
-		if result == .noRestorablePurchases, eligibleForUpgrade {
+		let wasAnswered = await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: eligibleForUpgrade, onContactSupport: openContact, on: presentingViewController)
+		if wasAnswered, result == .noRestorablePurchases, eligibleForUpgrade {
 			showUnlockFullVersion()
 		}
 	}

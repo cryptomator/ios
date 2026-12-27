@@ -59,6 +59,18 @@ extension XCTestCase {
 		try await waitUntil { viewController.presentedViewController?.viewIfLoaded?.window != nil && viewController.transitionCoordinator == nil }
 	}
 
+	@discardableResult
+	func dismissAlert(of viewController: UIViewController) async throws -> UIAlertController {
+		try await waitUntil { viewController.presentedViewController is UIAlertController && viewController.transitionCoordinator == nil }
+		let alertController = try XCTUnwrap(viewController.presentedViewController as? UIAlertController)
+		await withCheckedContinuation { continuation in
+			viewController.dismiss(animated: false) {
+				continuation.resume()
+			}
+		}
+		return alertController
+	}
+
 	/// UIKit doesn't tell the delegate about a dismissal from code, so this calls it directly.
 	func swipeAway(_ sheet: UIViewController) throws {
 		let presentationController = try XCTUnwrap(sheet.presentationController)
@@ -68,7 +80,7 @@ extension XCTestCase {
 }
 
 extension UIAlertAction {
-	/// UIKit has no API to tap an alert's button.
+	/// UIKit has no API to tap an alert's button. Leaves the alert on screen.
 	func trigger() {
 		typealias Handler = @convention(block) (UIAlertAction) -> Void
 		let handler = unsafeBitCast(value(forKey: "handler") as AnyObject, to: Handler.self)

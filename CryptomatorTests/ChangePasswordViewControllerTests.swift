@@ -178,7 +178,7 @@ class ChangePasswordViewControllerTests: XCTestCase {
 		viewModel.changePasswordClosure = { throw CocoaError(.fileWriteUnknown) }
 
 		try await changePassword()
-		try await dismissAlert()
+		try await dismissAlert(of: viewController)
 		leaveScreen()
 
 		XCTAssert(viewModel.newPasswordForm.password.isEmpty)
@@ -242,18 +242,6 @@ class ChangePasswordViewControllerTests: XCTestCase {
 		XCTAssert(viewModel.newPasswordForm.confirmation.isEmpty)
 	}
 
-	@discardableResult
-	private func dismissAlert() async throws -> UIAlertController {
-		try await waitUntil { viewController.presentedViewController is UIAlertController && viewController.transitionCoordinator == nil }
-		let alertController = try XCTUnwrap(viewController.presentedViewController as? UIAlertController)
-		await withCheckedContinuation { continuation in
-			viewController.dismiss(animated: false) {
-				continuation.resume()
-			}
-		}
-		return alertController
-	}
-
 	private func leaveScreen() {
 		viewController.navigationController?.setViewControllers([UIViewController()], animated: false)
 		window.layoutIfNeeded()
@@ -306,9 +294,8 @@ class ChangePasswordViewControllerTests: XCTestCase {
 
 	private func changePassword() async throws {
 		viewController.confirm()
-		let alertController = try await dismissAlert()
-		let confirmAction = try XCTUnwrap(alertController.actions.first { $0.style == .default })
-		confirmAction.trigger()
+		let alertController = try await dismissAlert(of: viewController)
+		try XCTUnwrap(alertController.actions.first { $0.style == .default }).trigger()
 	}
 }
 

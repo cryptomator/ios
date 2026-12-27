@@ -13,7 +13,6 @@ import UIKit
 class VaultDetailViewController: BaseUITableViewController {
 	weak var coordinator: VaultDetailCoordinator?
 	private let viewModel: VaultDetailViewModelProtocol
-	private var observer: NSObjectProtocol?
 	private lazy var subscriber = Set<AnyCancellable>()
 
 	init(viewModel: VaultDetailViewModelProtocol) {
@@ -39,11 +38,14 @@ class VaultDetailViewController: BaseUITableViewController {
 			.sink { [weak self] in
 				self?.tableView.reloadData()
 			}.store(in: &subscriber)
-		observer = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated {
+		viewModel.vaultWasRemoved
+			.sink { [weak self] in
+				self?.coordinator?.removedVault()
+			}.store(in: &subscriber)
+		NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+			.sink { [weak self] _ in
 				self?.refreshVaultLockStatus()
-			}
-		}
+			}.store(in: &subscriber)
 	}
 
 	override func viewWillAppear(_ animated: Bool) {

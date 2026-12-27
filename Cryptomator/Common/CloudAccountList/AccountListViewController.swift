@@ -137,14 +137,12 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 	}
 
 	private func presentUserConfirmationForLogout() async -> Bool {
-		let userConfirmation = OneShotSignal<Bool>()
-		let alertController = UIAlertController(title: viewModel.removeAlert.title, message: viewModel.removeAlert.message, preferredStyle: .alert)
-		let logoutAction = UIAlertAction(title: viewModel.removeAlert.confirmButtonText, style: .destructive, handler: { _ in userConfirmation.fulfill(true) })
-		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, handler: { _ in userConfirmation.fulfill(false) })
-		alertController.addAction(logoutAction)
-		alertController.addAction(cancelAction)
-		present(alertController, animated: true)
-		return (try? await userConfirmation.value) ?? false
+		return await presentAlert(title: viewModel.removeAlert.title,
+		                          message: viewModel.removeAlert.message,
+		                          buttons: [
+		                          	AlertButton(title: viewModel.removeAlert.confirmButtonText, style: .destructive, value: true),
+		                          	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false)
+		                          ]) ?? false
 	}
 
 	private func supportsEditing(_ cloudProviderType: CloudProviderType) -> Bool {

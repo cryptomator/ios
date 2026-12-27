@@ -12,7 +12,7 @@ import CryptomatorCommonCore
 import UIKit
 
 extension UIViewController {
-	/// A presentation started while another one is shown or a transition is still running is refused, which would leave an awaited alert waiting forever.
+	/// UIKit refuses to present anything on a screen that already presents something or is still in a transition, so the user would never see it.
 	/// Without a transition coordinator to wait on, polling gives up after about a second and returns the topmost view controller anyway.
 	func settledPresentingViewController() async -> UIViewController {
 		for _ in 0 ..< 20 {
@@ -38,17 +38,6 @@ extension UIViewController {
 			presentingViewController = presentedViewController
 		}
 		return presentingViewController
-	}
-
-	func presentAlert(title: String, message: String) async {
-		let alertController = UIAlertController(title: title, message: message, preferredStyle: .alert)
-		let dismissed = OneShotSignal<Void>()
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.ok"), style: .default) { _ in
-			dismissed.fulfill(())
-		}
-		alertController.addAction(okAction)
-		present(alertController, animated: true)
-		try? await dismissed.value
 	}
 
 	func presentMoveSourceRemainingAlert(oldVaultPath: CloudPath) async {

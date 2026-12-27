@@ -9,6 +9,7 @@
 import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
 import Dependencies
+import GRDB
 import UIKit
 import XCTest
 @testable import Cryptomator
@@ -40,21 +41,157 @@ class MainCoordinatorTests: XCTestCase {
 		try await super.tearDown()
 	}
 
-	func testShowingOtherVaultClosesScreensOfAllVaultsButKeepsTheirDetails() async throws {
+	func testShowingOtherVaultClosesScreensOfPreviousVault() async throws {
 		let details = try await showDetails(of: vault)
-		_ = try await showDetails(of: otherVault)
 		details.resetPassword()
+		try await waitForTransition(of: details.navigationController)
 		try details.verifiedRecoveryKey(Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 64)))
+		try await waitForTransition(of: details.navigationController)
 		weak let recoveryKeyEntry = details.navigationController.viewControllers.dropFirst().first as? RecoveryKeyEntryViewController
 		weak let newPassword = details.navigationController.viewControllers.last as? ChangePasswordViewController
 		XCTAssertNotNil(recoveryKeyEntry)
 		XCTAssertNotNil(newPassword)
 
-		_ = try await showDetails(of: createDropboxVault(vaultUID: "Vault3"))
+		_ = try await showDetails(of: otherVault)
 
 		try await waitUntil { recoveryKeyEntry == nil && newPassword == nil }
-		// The split view can show the details again when it expands.
-		XCTAssert(coordinator.childCoordinators.contains { $0 === details })
+	}
+
+	func testShowingOtherVaultReleasesPreviousDetails() async throws {
+		weak let details = try await showDetails(of: vault)
+		weak let detailsScreen = details?.navigationController
+
+		_ = try await showDetails(of: otherVault)
+
+		try await waitUntil { details == nil && detailsScreen == nil }
+	}
+
+	func testRemovingVaultReleasesItsDetails() async throws {
+		for collapseIfNeeded in [{}, { self.collapse() }] {
+			weak let details = try await showDetails(of: vault)
+			weak let detailsScreen = details?.navigationController
+			collapseIfNeeded()
+
+			coordinator.removedVault(vault)
+			expand()
+
+			try await waitUntil { details == nil && detailsScreen == nil }
+		}
+	}
+
+	func testDeletedVaultClosesItsDetails() async throws {
+		let database = try DatabaseQueue(configuration: .defaultCryptomatorConfiguration)
+		try CryptomatorDatabase.migrator.migrate(database)
+		for collapseIfNeeded in [{}, { self.collapse() }] {
+			try withDependencies {
+				$0.database = database
+			} operation: {
+				try CloudProviderAccountDBManager().saveNewAccount(vault.cloudProviderAccount)
+				try VaultAccountDBManager().saveNewAccount(vault.vaultAccount)
+			}
+			collapseIfNeeded()
+			weak let details = try await showDetails(of: vault, database: database)
+
+			try withDependencies {
+				$0.database = database
+			} operation: {
+				try VaultAccountDBManager().removeAccounts(with: [vault.vaultUID])
+			}
+
+			try await waitUntil { details == nil }
+			XCTAssertEqual(1, coordinator.navigationController.viewControllers.count)
+			try await waitForTransition(of: coordinator.navigationController)
+			expand()
+		}
+	}
+
+	func testRemovingVaultClosesSheetsOfItsDetails() async throws {
+		let showSheets: [(VaultDetailCoordinator) -> Void] = [
+			{ $0.showRecoveryKey() },
+			{ details in
+				let moveVault = MoveVaultCoordinator(vaultInfo: self.vault, provider: self.createProvider(), navigationController: details.navigationController)
+				details.childCoordinators.append(moveVault)
+				moveVault.showCreateNewFolder(parentPath: CloudPath("/"), delegate: nil)
+			}
+		]
+		for showSheet in showSheets {
+			for collapseIfNeeded in [{}, { self.collapse() }] {
+				collapseIfNeeded()
+				let details = try await showDetails(of: vault)
+				showSheet(details)
+				try await waitForPresentedViewController(of: coordinator.rootViewController)
+
+				coordinator.removedVault(vault)
+
+				try await waitUntil { coordinator.rootViewController.presentedViewController == nil }
+				try await waitForTransition(of: coordinator.navigationController)
+				expand()
+			}
+		}
+	}
+
+	func testRemovingVaultEndsItsUnlock() async throws {
+		let details = try await showDetails(of: vault)
+		var unlockError: Error?
+		Task {
+			do {
+				try await details.unlockVault(vault, biometryTypeName: "Face ID")
+			} catch {
+				unlockError = error
+			}
+		}
+		try await waitForPresentedViewController(of: coordinator.rootViewController)
+
+		coordinator.removedVault(vault)
+
+		try await waitUntil { (unlockError as? CocoaError)?.code == .userCancelled && coordinator.rootViewController.presentedViewController == nil }
+	}
+
+	func testLateRemovalOfPreviousVaultKeepsShownDetails() async throws {
+		collapse()
+		let previousDetails = try await showDetails(of: vault)
+		coordinator.navigationController.popToRootViewController(animated: true)
+		try await waitForTransition(of: coordinator.navigationController)
+		let details = try await showDetails(of: otherVault)
+
+		previousDetails.removedVault()
+
+		XCTAssertEqual(2, coordinator.navigationController.viewControllers.count)
+		expand()
+		XCTAssertIdentical(details.navigationController, coordinator.rootViewController.viewControllers.last)
+	}
+
+	func testExpandingShowsVaultThatWasOpenedLast() async throws {
+		_ = try await showDetails(of: vault)
+		collapse()
+		let otherDetails = try await showDetails(of: otherVault)
+		coordinator.navigationController.popToRootViewController(animated: true)
+		try await waitForTransition(of: coordinator.navigationController)
+
+		expand()
+
+		XCTAssertIdentical(otherDetails.navigationController, coordinator.rootViewController.viewControllers.last)
+	}
+
+	func testExpandingMovesShownDetailsOutOfVaultList() async throws {
+		collapse()
+		let details = try await showDetails(of: vault)
+
+		expand()
+
+		XCTAssertIdentical(details.navigationController, coordinator.rootViewController.viewControllers.last)
+		XCTAssertEqual(1, coordinator.navigationController.viewControllers.count)
+	}
+
+	func testExpandingDoesNotShowRemovedVault() async throws {
+		let details = try await showDetails(of: vault)
+		collapse()
+		coordinator.removedVault(vault)
+
+		expand()
+
+		XCTAssertEqual(2, coordinator.rootViewController.viewControllers.count)
+		XCTAssertNotIdentical(details.navigationController, coordinator.rootViewController.viewControllers.last)
 	}
 
 	func testShowingOtherVaultEmptiesNewPassword() async throws {
@@ -86,8 +223,7 @@ class MainCoordinatorTests: XCTestCase {
 			coordinator.removedVault(vault)
 
 			XCTAssertEqual(1, details.navigationController.viewControllers.count)
-			coordinator.rootViewController.traitOverrides.horizontalSizeClass = .regular
-			window.layoutIfNeeded()
+			expand()
 		}
 	}
 
@@ -216,11 +352,20 @@ class MainCoordinatorTests: XCTestCase {
 		XCTAssert(coordinator.rootViewController.isCollapsed)
 	}
 
-	private func showDetails(of vault: VaultInfo) async throws -> VaultDetailCoordinator {
+	private func expand() {
+		coordinator.rootViewController.traitOverrides.horizontalSizeClass = .regular
+		window.layoutIfNeeded()
+		XCTAssertFalse(coordinator.rootViewController.isCollapsed)
+	}
+
+	private func showDetails(of vault: VaultInfo, database: DatabaseWriter? = nil) async throws -> VaultDetailCoordinator {
 		let fileProviderConnectorMock = FileProviderConnectorMock()
 		fileProviderConnectorMock.proxy = VaultLockingMock()
 		withDependencies {
 			$0.fileProviderConnector = fileProviderConnectorMock
+			if let database = database {
+				$0.database = database
+			}
 		} operation: {
 			coordinator.showVaultDetail(for: vault)
 		}

@@ -43,19 +43,24 @@ class PurchaseCoordinator: NSObject, Coordinator {
 
 	func freeTrialStarted(expirationDate: Date) {
 		Task {
-			await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: navigationController)
-			unlockedPro()
+			if await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: navigationController) {
+				unlockedPro()
+			}
 		}
 	}
 
 	func fullVersionPurchased(transaction: PurchaseTransaction = .unknown) {
 		Task {
-			await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: navigationController)
-			if let windowScene = navigationController.view.window?.windowScene {
-				AppStore.requestReview(in: windowScene)
+			guard await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: navigationController) else {
+				return
 			}
 			if transaction == .fullVersion, CryptomatorUserDefaults.shared.hasRunningSubscription {
-				await PurchaseAlert.showForSubscriptionCancelGuide(on: navigationController)
+				guard await PurchaseAlert.showForSubscriptionCancelGuide(on: navigationController) else {
+					return
+				}
+			}
+			if let windowScene = navigationController.view.window?.windowScene {
+				AppStore.requestReview(in: windowScene)
 			}
 			unlockedPro()
 		}
@@ -63,8 +68,8 @@ class PurchaseCoordinator: NSObject, Coordinator {
 
 	func handleRestoreResult(_ result: RestoreTransactionsResult) {
 		Task {
-			await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: UpgradeChecker.shared.isEligibleForUpgrade(), on: navigationController)
-			if result != .noRestorablePurchases {
+			let wasAnswered = await PurchaseAlert.showForRestoreResult(result, eligibleForUpgrade: UpgradeChecker.shared.isEligibleForUpgrade(), onContactSupport: openContact, on: navigationController)
+			if wasAnswered, result != .noRestorablePurchases {
 				unlockedPro()
 			}
 		}

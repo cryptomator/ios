@@ -74,6 +74,12 @@ public final class CryptomatorUserDefaults: @unchecked Sendable {
 		DDLogDebug("Setting \(property) was written with value \(value)")
 	}
 
+	/// Logs only the number of values, because they can be server addresses.
+	private func write(value: [String], to property: String = #function) {
+		defaults.set(value, forKey: key(from: property))
+		DDLogDebug("Setting \(property) was written with \(value.count) values")
+	}
+
 	private func write<T>(value: T?, to property: String = #function) {
 		if let value = value {
 			write(value: value, to: property)

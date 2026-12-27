@@ -30,7 +30,7 @@ public struct HubAuthenticationFlowSuccess {
 	public let legacySubscriptionState: String?
 }
 
-public enum CryptomatorHubAuthenticatorError: Error {
+public enum CryptomatorHubAuthenticatorError: LocalizedError {
 	case unexpectedError
 	case unexpectedResponse
 	case deviceNameAlreadyExists
@@ -41,6 +41,15 @@ public enum CryptomatorHubAuthenticatorError: Error {
 	case invalidDeviceResourceURL
 	case missingAccessToken
 	case incompatibleHubVersion
+
+	public var errorDescription: String? {
+		switch self {
+		case .invalidVaultConfig, .invalidHubConfig, .invalidBaseURL:
+			return LocalizedString.getValue("hubAuthentication.error.incompleteHubConfig")
+		case .unexpectedError, .unexpectedResponse, .deviceNameAlreadyExists, .invalidDeviceResourceURL, .missingAccessToken, .incompatibleHubVersion:
+			return nil
+		}
+	}
 }
 
 public final class CryptomatorHubAuthenticator: HubDeviceRegistering, HubKeyReceiving {

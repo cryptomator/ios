@@ -290,6 +290,22 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	func testRemovedVaultIsPublished() async throws {
+		var viewModel: VaultDetailViewModel!
+		try withTestDatabase {
+			viewModel = createViewModel()
+		}
+		var vaultWasRemovedCount = 0
+		let subscriber = viewModel.vaultWasRemoved.sink { vaultWasRemovedCount += 1 }
+
+		try withTestDatabase {
+			try VaultAccountDBManager().removeAccounts(with: [vaultInfo.vaultUID])
+		}
+
+		try await waitUntil { vaultWasRemovedCount == 1 }
+		subscriber.cancel()
+	}
+
 	func testSettledRecoveryLockShowsThisVaultLockedOnlyOnSuccess() throws {
 		vaultInfo.vaultIsUnlocked.value = true
 		try withTestDatabase {

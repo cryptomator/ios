@@ -1,0 +1,46 @@
+//
+//  VaultListViewControllerTests.swift
+//  CryptomatorTests
+//
+//  Created by Tobias Hagemann on 27.12.26.
+//  Copyright © 2026 Skymatic GmbH. All rights reserved.
+//
+
+import Combine
+import CryptomatorCommonCore
+import UIKit
+import XCTest
+@testable import Cryptomator
+
+@MainActor
+class VaultListViewControllerTests: XCTestCase {
+	func testReturningToAppRefreshesLockStates() async throws {
+		let viewModel = VaultListViewModelStub()
+		let viewController = VaultListViewController(with: viewModel)
+		viewController.loadViewIfNeeded()
+
+		NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+
+		try await waitUntil { viewModel.refreshVaultLockStatesCallsCount == 1 }
+	}
+}
+
+private class VaultListViewModelStub: VaultListViewModelProtocol {
+	let headerTitle = ""
+	let emptyListMessage = ""
+	let removeAlert = ListViewModelAlertContent(title: "", message: "", confirmButtonText: "")
+	let rowUIDs = [String]()
+	private(set) var refreshVaultLockStatesCallsCount = 0
+
+	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
+
+	func removeRow(at index: Int) throws {}
+
+	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
+		return Empty().eraseToAnyPublisher()
+	}
+
+	func refreshVaultLockStates() async throws {
+		refreshVaultLockStatesCallsCount += 1
+	}
+}

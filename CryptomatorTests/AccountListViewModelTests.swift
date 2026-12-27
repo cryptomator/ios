@@ -708,6 +708,42 @@ class AccountListViewModelTests: XCTestCase {
 		}
 	}
 
+	func testAccountIsOnlySignedOutAfterConfirmation() async throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())
+		let viewController = AccountListViewController(with: AccountListViewModelMock(with: .s3(type: .custom), dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock))
+		let window = try showInWindow(viewController)
+		defer { window.isHidden = true }
+		dbManagerMock.onChange?([])
+		window.layoutIfNeeded()
+		let accountButton = try XCTUnwrap(viewController.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? AccountCell).accessoryButton
+		func askForConfirmation() async throws {
+			viewController.showLogoutActionSheet(accountButton)
+			let actionSheet = try await dismissAlert(of: viewController)
+			try XCTUnwrap(actionSheet.actions.first { $0.style == .destructive }).trigger()
+		}
+
+		// UIKit refuses the confirmation while the action sheet is open.
+		viewController.showLogoutActionSheet(accountButton)
+		try await waitForPresentedViewController(of: viewController)
+		XCTAssert(accountButton.isSelected)
+		try XCTUnwrap((viewController.presentedViewController as? UIAlertController)?.actions.first { $0.style == .destructive }).trigger()
+		try await waitUntil { !accountButton.isSelected }
+		try await dismissAlert(of: viewController)
+
+		try await askForConfirmation()
+		var alert = try await dismissAlert(of: viewController)
+		try XCTUnwrap(alert.actions.first { $0.style == .cancel }).trigger()
+
+		try await askForConfirmation()
+		alert = try await dismissAlert(of: viewController)
+		XCTAssertEqual([], cloudAuthenticatorMock.deauthenticatedAccounts.map(\.accountUID))
+		try XCTUnwrap(alert.actions.first { $0.style == .destructive }).trigger()
+
+		try await waitUntil { !cloudAuthenticatorMock.deauthenticatedAccounts.isEmpty }
+		XCTAssertEqual(["account1"], cloudAuthenticatorMock.deauthenticatedAccounts.map(\.accountUID))
+	}
+
 	private func assertSignOutKeepsItsAccount(line: UInt = #line, askForConfirmation: (AccountListViewController) async throws -> Void) async throws {
 		let dbManagerMock = DatabaseManagerMock()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager())
