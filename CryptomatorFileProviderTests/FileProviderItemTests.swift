@@ -73,6 +73,22 @@ class FileProviderItemTests: XCTestCase {
 		XCTAssertTrue(expectedError.isEqual(actualError))
 	}
 
+	func testUploadErrorIsReadableWhateverItsDomain() throws {
+		let expectedDescription = LocalizedString.getValue("fileProvider.error.uploadFailed")
+		for type in [CloudItemType.file, .folder] {
+			let metadata = ItemMetadata(id: 2, name: "test", type: type, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+			for error in [WebDAVError.httpError(statusCode: 500), URLError(.badServerResponse)] as [Error] {
+				let item = FileProviderItem(metadata: metadata, domainIdentifier: .test, error: error)
+
+				let uploadingError = try XCTUnwrap(item.uploadingError as NSError?)
+				XCTAssertEqual(NSCocoaErrorDomain, uploadingError.domain, "Files shows a wrong text for any other domain")
+				XCTAssertEqual(expectedDescription, uploadingError.localizedDescription)
+			}
+			let cocoaError = CocoaError(.fileWriteOutOfSpace)
+			XCTAssertEqual(cocoaError as NSError, FileProviderItem(metadata: metadata, domainIdentifier: .test, error: cocoaError).uploadingError as NSError?)
+		}
+	}
+
 	func testFailedFolderKeepsAnUploadErrorWhenReadAgain() {
 		let metadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
 		let item = FileProviderItem(metadata: metadata, domainIdentifier: .test)

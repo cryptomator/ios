@@ -184,9 +184,9 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		}
 		// A folder keeps its failure only in memory, because only a file has an upload task record to save it in. A folder that is gone from the cloud has no failure of its own.
 		if metadata.type == .folder {
-			return error ?? CocoaError(.fileWriteUnknown)
+			return (error ?? CocoaError(.fileWriteUnknown)).displayableUploadError
 		}
-		return error
+		return error?.displayableUploadError
 	}
 
 	public var downloadingError: Error? {
@@ -215,6 +215,16 @@ public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable
 		return ["enableRetryWaitingUploadAction": uploadingError == nil && isUploading && !isFolder,
 		        "enableRetryFailedUploadAction": uploadingError != nil && !isFolder,
 		        "enableEvictFileFromCacheAction": isUploaded && !isDownloading && isDownloaded && !isFolder]
+	}
+}
+
+private extension Error {
+	/// Files says "Couldn't communicate with a helper application." for an error outside the Cocoa and File Provider domains, even if the error has a description (iOS 27.3).
+	var displayableUploadError: Error {
+		guard ![NSCocoaErrorDomain, NSFileProviderErrorDomain].contains((self as NSError).domain) else {
+			return self
+		}
+		return CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.uploadFailed")])
 	}
 }
 

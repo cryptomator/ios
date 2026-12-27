@@ -506,7 +506,8 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let item = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
 
 		XCTAssertEqual(["fetch /File", "download /File"], cloud.requests)
-		XCTAssertEqual(CryptoError.unauthenticCiphertext as NSError, item.uploadingError as NSError?)
+		XCTAssertEqual(CryptoError.unauthenticCiphertext as NSError, item.error as NSError?)
+		XCTAssertNotNil(item.uploadingError)
 	}
 
 	private func createDamagedCloudVersionFixture(content: String) throws -> (DatabaseFixture, CloudStub) {
@@ -1183,7 +1184,8 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let item = try await fixture.execute(fixture.restart(), provider: cloud.provider)
 
 		XCTAssertEqual(["fetch /File", "download /File"], cloud.requests)
-		XCTAssertEqual(CryptoError.unauthenticCiphertext as NSError, item.uploadingError as NSError?)
+		XCTAssertEqual(CryptoError.unauthenticCiphertext as NSError, item.error as NSError?)
+		XCTAssertNotNil(item.uploadingError)
 		XCTAssertEqual(contentHash, try fixture.getTaskRecord()?.baseContentHash)
 	}
 
@@ -1441,7 +1443,8 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func assertUploadErrorReported(by updatedItem: FileProviderItem, expectedError: NSError, itemMetadata: ItemMetadata, localURL: URL?, file: StaticString = #filePath, line: UInt = #line) throws {
-		XCTAssertEqual(expectedError, updatedItem.uploadingError as NSError?, file: file, line: line)
+		XCTAssertEqual(expectedError, updatedItem.error as NSError?, file: file, line: line)
+		XCTAssertNotNil(updatedItem.uploadingError, "Files offers no Retry without the error", file: file, line: line)
 		XCTAssertEqual(ItemStatus.uploadError, updatedItem.metadata.statusCode, file: file, line: line)
 		XCTAssertEqual(localURL, updatedItem.localURL, file: file, line: line)
 
