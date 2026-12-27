@@ -74,13 +74,13 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			let adapter: FileProviderAdapterType
 			if let cachedAdapter = cachedAdapterItem?.adapter {
 				if vaultKeepUnlockedHelper.shouldAutoLockVault(withVaultUID: vaultUID) {
-					DDLogDebug("Try to automatically lock \(domain.displayName) - \(domain.identifier)")
+					DDLogDebug("Try to automatically lock vault \(vaultUID)")
 					autoLockVault(with: domain.identifier)
 					throw unlockMonitor.getUnlockError(forVaultUID: vaultUID)
 				}
 				adapter = cachedAdapter
 			} else {
-				DDLogDebug("Try to automatically unlock \(domain.displayName) - \(domain.identifier)")
+				DDLogDebug("Try to automatically unlock vault \(vaultUID)")
 				// First, because a running operation has removed the cached masterkey, and a missing masterkey throws the ordinary unlock error.
 				try refuseUnlockDuringOperation(dbPath: dbPath)
 				let autoUnlockItem = try autoUnlockVault(withVaultUID: vaultUID, domainIdentifier: domain.identifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)

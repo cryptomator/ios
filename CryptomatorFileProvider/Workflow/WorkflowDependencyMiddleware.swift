@@ -6,6 +6,7 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import Foundation
 
@@ -34,9 +35,17 @@ class WorkflowDependencyMiddleware<T>: WorkflowMiddleware {
 	}
 
 	func execute(task: CloudTask) async throws -> T {
-		defer { workflowDependency.notifyDependents() }
+		let lockNumber = workflowDependency.lockNumber
+		var isAcquired = false
+		defer {
+			DDLogInfo(isAcquired ? "Lock \(lockNumber) released" : "Lock \(lockNumber) given up before it was acquired")
+			workflowDependency.notifyDependents()
+		}
 		let nextMiddleware = try getNext()
+		DDLogInfo("Lock \(lockNumber) (\(workflowDependency.lockType), \(type(of: task)), item \(task.itemMetadata.id ?? -1)) waits for \(workflowDependency.predecessorDescription)")
 		try await workflowDependency.awaitPreconditions()
+		isAcquired = true
+		DDLogInfo("Lock \(lockNumber) acquired")
 		return try await nextMiddleware.execute(task: task)
 	}
 }

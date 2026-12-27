@@ -296,7 +296,7 @@ class FileProviderCoordinator: Coordinator {
 			if await extensionContext.open(url) {
 				endRequest(.canceled)
 			} else {
-				DDLogError("Opening \(url) failed")
+				DDLogError("Opening the app failed")
 				onFailure()
 			}
 		}

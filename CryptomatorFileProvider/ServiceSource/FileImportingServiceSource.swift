@@ -49,6 +49,7 @@ public class FileImportingServiceSource: ServiceSource, FileImporting, @unchecke
 				let identifier = try await getIdentifierForItem(at: path)
 				reply(identifier, nil)
 			} catch {
+				logRequestFailure(of: "Getting the identifier of an item", error: error)
 				reply(nil, XPCErrorHelper.bridgeError(error))
 			}
 		}
@@ -99,9 +100,11 @@ public class FileImportingServiceSource: ServiceSource, FileImporting, @unchecke
 			                                        notificator: notificator,
 			                                        taskRegistrator: taskRegistrator)
 		} catch {
+			logRequestFailure(of: "Importing a file into \(parentItemIdentifier)", error: error)
 			throw ErrorWrapper.wrapError(error, domain: domain)._nsError
 		}
 		let parentItemIdentifier = NSFileProviderItemIdentifier(parentItemIdentifier)
+		// The adapter logs a failed import itself.
 		_ = try await adapter.importDocument(at: localURL, toParentItemIdentifier: parentItemIdentifier)
 	}
 }

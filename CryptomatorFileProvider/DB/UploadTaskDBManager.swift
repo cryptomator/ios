@@ -462,7 +462,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 			do {
 				return try cachedFile.unreportedEditDate(ofFileAt: cachedFile.localURL) != nil
 			} catch {
-				DDLogError("Looking for an unreported edit of item \(cachedFile.correspondingItem) failed with \(error.domainAndCode)")
+				DDLogError("Looking for an unreported edit of item \(cachedFile.correspondingItem) failed with \(error)")
 				return false
 			}
 		}.map(\.correspondingItem)

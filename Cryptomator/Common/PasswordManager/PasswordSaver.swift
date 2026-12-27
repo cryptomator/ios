@@ -52,7 +52,7 @@ extension UIViewController {
 				try await passwordSaver.save(password: password, as: entry, in: window)
 			}
 		} catch {
-			DDLogError("Offering to save the vault password failed with error: \(error.domainAndCode)")
+			DDLogError("Offering to save the vault password failed with error: \(error)")
 		}
 	}
 

@@ -172,10 +172,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			let account = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultPath.lastPathComponent)
 			try vaultAccountManager.saveNewAccount(account)
 			try vaultCache.cache(cachedVault)
-			DDLogInfo("Created new vault \"\(vaultPath.lastPathComponent)\" (\(vaultUID))")
+			DDLogInfo("Created new vault \(vaultUID)")
 			return await RecoveryKeyEncoder.encode(rawKey: masterkey.rawKey)
 		} catch {
-			DDLogError("Creating new vault \"\(vaultPath.lastPathComponent)\" (\(vaultUID)) failed with error: \(error)")
+			DDLogError("Creating new vault \(vaultUID) failed with error: \(error)")
 			throw error
 		}
 	}
@@ -210,7 +210,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			guard await(try? VaultDBManager.downloadData(at: masterkeyPath, provider: provider)) == data else {
 				throw error
 			}
-			DDLogInfo("The masterkey file of vault \(vaultAccount.vaultUID) has reached the cloud although its upload failed with error: \(error.domainAndCode)")
+			DDLogInfo("The masterkey file of vault \(vaultAccount.vaultUID) has reached the cloud although its upload failed with error: \(error)")
 		}
 	}
 
@@ -267,7 +267,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultItem.name)
 		try vaultAccountManager.saveNewAccount(vaultAccount)
 		try vaultCache.cache(cachedVault)
-		DDLogInfo("Opened existing vault \"\(vaultItem.name)\" (\(vaultUID))")
+		DDLogInfo("Opened existing vault \(vaultUID)")
 	}
 
 	public func getUnverifiedVaultConfig(delegateAccountUID: String, vaultItem: VaultItem) async throws -> DownloadedVaultConfig {
@@ -332,7 +332,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			}
 			throw error
 		}
-		DDLogInfo("Opened existing vault \"\(vaultItem.name)\" (\(vaultUID))")
+		DDLogInfo("Opened existing vault \(vaultUID)")
 	}
 
 	/**
@@ -366,9 +366,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			let vaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, vaultPath: vaultPath, vaultName: vaultItem.name)
 			try vaultAccountManager.saveNewAccount(vaultAccount)
 			try vaultCache.cache(cachedVault)
-			DDLogInfo("Opened existing legacy vault \"\(vaultItem.name)\" (\(vaultUID))")
+			DDLogInfo("Opened existing legacy vault \(vaultUID)")
 		} catch {
-			DDLogError("Opening existing legacy vault \"\(vaultItem.name)\" (\(vaultUID)) failed with error: \(error)")
+			DDLogError("Opening existing legacy vault \(vaultUID) failed with error: \(error)")
 			throw error
 		}
 	}
@@ -461,9 +461,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		for domain in domains {
 			do {
 				try await removeFileProviderDomain(domain)
-				DDLogInfo("Successfully removed the unused FileProvider domain: \(domain)")
+				DDLogInfo("Successfully removed the unused FileProvider domain: \(domain.identifier.rawValue)")
 			} catch {
-				DDLogError("Remove unused FileProvider domain: \(domain) failed with error: \(error)")
+				DDLogError("Remove unused FileProvider domain: \(domain.identifier.rawValue) failed with error: \(error)")
 			}
 		}
 	}
@@ -605,7 +605,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try self.cacheRelinkedVault(previousCachedVault, validated: validated)
 		}
 		try performRelinkWrites(writes)
-		DDLogInfo("Relinked vault \(account.vaultUID) to \(targetVaultPath.path)")
+		DDLogInfo("Relinked vault \(account.vaultUID)")
 		await updateFileProviderDomainAfterRelink(forVaultUID: account.vaultUID, displayName: targetVaultPath.lastPathComponent)
 	}
 
@@ -974,7 +974,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
 			return try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
 		} catch where error.isTransientConnectivityError || error.relinkNeed == .folderAccessLost {
-			DDLogInfo("Downloading the masterkey file of vault \(vaultUID) failed, using the cached one instead (\(error.domainAndCode))")
+			DDLogInfo("Downloading the masterkey file of vault \(vaultUID) failed, using the cached one instead (\(error))")
 			return nil
 		}
 	}
@@ -1077,9 +1077,9 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		for vault in vaults {
 			do {
 				try await addFileProviderDomain(forVaultUID: vault.vaultUID, displayName: vault.vaultName)
-				DDLogInfo("Successfully recovered FileProvider domain for vault: \(vault.vaultName) - \(vault.vaultUID)")
+				DDLogInfo("Successfully recovered FileProvider domain for vault: \(vault.vaultUID)")
 			} catch {
-				DDLogError("Recover FileProvider domain for vault: \(vault.vaultName) - \(vault.vaultUID) failed with error: \(error)")
+				DDLogError("Recover FileProvider domain for vault: \(vault.vaultUID) failed with error: \(error)")
 			}
 		}
 	}

@@ -88,7 +88,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		do {
 			try reparentTaskManager.cancelDeletion(ofFolderLeftBy: taskRecord)
 		} catch {
-			DDLogError("Canceling the deletion of the folder that item \(taskRecord.correspondingItem) had left failed with \(error.domainAndCode)")
+			DDLogError("Canceling the deletion of the folder that item \(taskRecord.correspondingItem) had left failed with \(error)")
 		}
 	}
 

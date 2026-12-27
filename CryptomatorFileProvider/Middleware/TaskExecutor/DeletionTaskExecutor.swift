@@ -111,7 +111,7 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 			}
 			onItemsRemoved?(removedItemIDs)
 		} catch {
-			DDLogError("Removing the local copies of deleted item \(itemID) failed with \(error.domainAndCode)")
+			DDLogError("Removing the local copies of deleted item \(itemID) failed with \(error)")
 		}
 	}
 

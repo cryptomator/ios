@@ -200,7 +200,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			do {
 				try FileManager.default.removeItem(at: scratchFolder)
 			} catch {
-				DDLogError("Removing the scratch folder of an upload failed with \(error.domainAndCode)")
+				DDLogError("Removing the scratch folder of an upload failed with \(error)")
 			}
 		}
 		return try await body(scratchFolder)
@@ -330,7 +330,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	/// Counts as a connectivity failure, so that the next unlock tries again.
 	private func heldBackError(for taskRecord: UploadTaskRecord, reason: String) -> Error {
-		DDLogInfo("Upload of item \(taskRecord.correspondingItem) holds the edit back, because \(reason)")
+		DDLogError("Upload of item \(taskRecord.correspondingItem) holds the edit back, because \(reason)")
 		return NSFileProviderError(.serverUnreachable)
 	}
 
@@ -408,7 +408,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		do {
 			try uploadTaskManager.replaceSentContentHash(contentHash, with: earlierContentHash, forItemWithID: taskRecord.correspondingItem)
 		} catch {
-			DDLogError("Taking back the hash of item \(taskRecord.correspondingItem) after its refused upload failed with \(error.domainAndCode)")
+			DDLogError("Taking back the hash of item \(taskRecord.correspondingItem) after its refused upload failed with \(error)")
 		}
 	}
 
@@ -442,6 +442,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	/// - Parameter finishedTransfer: The upload when only the bookkeeping after it failed.
 	private func recordFailure(_ error: Error, of taskRecord: UploadTaskRecord, finishedTransfer: FinishedTransfer?) throws -> FileProviderItem {
+		DDLogError("Upload of item \(taskRecord.correspondingItem) failed with \(error)")
 		var convertedError = error.toPresentableError()
 		if convertedError.isTransientConnectivityError {
 			convertedError = NSFileProviderError(.serverUnreachable)

@@ -170,7 +170,7 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		do {
 			cacheSizeInBytes = try await cacheController.getLocalCacheSizeInBytes()
 		} catch {
-			DDLogError("Settings: refresh cache size failed with error: \(error.domainAndCode)")
+			DDLogError("Settings: refresh cache size failed with error: \(error)")
 		}
 		showLoadingTask?.cancel()
 		cacheSizeCellViewModel.isLoading.value = false

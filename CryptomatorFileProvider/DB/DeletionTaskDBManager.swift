@@ -174,7 +174,7 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 			try FileManager.default.removeItem(at: stagingFolder)
 		} catch {
 			// The startup purge reclaims the folder.
-			DDLogError("Removing the cached files of a finished deletion failed with \(error.domainAndCode)")
+			DDLogError("Removing the cached files of a finished deletion failed with \(error)")
 		}
 	}
 
@@ -189,14 +189,14 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 				_ = try fileManagerHelper.moveItem(at: stagedFile.stagedURL, to: stagedFile.originalURL)
 			} catch {
 				allRestored = false
-				DDLogError("Putting back a cached file after a failed deletion cleanup failed with \(error.domainAndCode)")
+				DDLogError("Putting back a cached file after a failed deletion cleanup failed with \(error)")
 				continue
 			}
 			if stagedFile.wasImmutable {
 				do {
 					try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stagedFile.originalURL.path)
 				} catch {
-					DDLogError("Making a put-back cached file immutable again failed with \(error.domainAndCode)")
+					DDLogError("Making a put-back cached file immutable again failed with \(error)")
 				}
 			}
 		}

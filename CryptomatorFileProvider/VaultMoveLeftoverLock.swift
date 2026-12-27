@@ -304,7 +304,7 @@ enum MoveLeftoverLockError: Error, LocalizedError, CustomStringConvertible {
 	case folderMoveLocked(name: String)
 	case missingVaultProvider
 
-	/// Leaves out the cleartext folder name, because logs interpolate the error.
+	/// Leaves out the folder name, which is cleartext.
 	var description: String {
 		switch self {
 		case .folderDeletionLocked:

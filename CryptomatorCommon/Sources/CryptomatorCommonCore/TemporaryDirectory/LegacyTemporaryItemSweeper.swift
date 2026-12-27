@@ -124,7 +124,7 @@ enum LegacyTemporaryItemSweeper {
 		// `.path` drops a directory URL's trailing slash, with which `rmdir` would follow a symbolic link and remove its target.
 		guard remove(url.path) == 0 else {
 			let error = errno
-			DDLogError("LegacyTemporaryItemSweeper: Deleting \(description) \(url.lastPathComponent) failed with errno \(error)")
+			DDLogError("LegacyTemporaryItemSweeper: Deleting a \(description) failed with errno \(error)")
 			return false
 		}
 		return true

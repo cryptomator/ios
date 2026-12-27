@@ -43,6 +43,11 @@ custom_rules:
     match_kinds:
       - identifier
     severity: error
+  log_name:
+    name: "Name in a log line"
+    message: "Users send the logs to support. Log the item ID or the vault ID in place of a name, path or URL, and interpolate the error itself, which leaves out its text."
+    regex: '\b(?:DDLog(?:Error|Info|Debug|Verbose)|logRequestFailure)\([^\n]*\\\((?:[^\n]*\b(?:displayName|vaultName|itemName|directoryName|filename|lastPathComponent|localizedDescription)\b|[^)\n]*(?:\.path\b|\.name\b)|(?:String\(describing: )?(?:[\w.]+\.)?(?:\w*URL|url|domain|\w*[cC]loudPath)\)|String\(describing: \w*[eE]rror\))'
+    severity: error
   ui_image_named:
     name: "UIImage(named:)"
     message: "Use UIImage(cryptomatorAsset:); the images are in CryptomatorCommonCore's asset catalog, where UIImage(named:) doesn't look."

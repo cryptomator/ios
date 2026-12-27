@@ -73,7 +73,6 @@ public class CryptomatorDatabase {
 		do {
 			try CryptomatorDatabase.migrator.migrate(database)
 		} catch {
-			let error = (error as? DatabaseError)?.removingRowValues() ?? error
 			DDLogError("Failed to migrate database: \(error)")
 		}
 		return database

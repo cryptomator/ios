@@ -179,7 +179,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	   - If the `identifier` belongs to a file: `FileProviderItemList` with exactly one `FileProviderItem`, which corresponds to the `identifier`.
 	 */
 	@MainActor public func enumerateItems(for identifier: NSFileProviderItemIdentifier, withPageToken pageToken: String?) async throws -> FileProviderItemList {
-		// TODO: Check for internet connection here
 		if identifier == .workingSet {
 			return try enumerateWorkingSet()
 		}
@@ -218,13 +217,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// The file name and a `FileManager` error's `NSFilePath` are cleartext, and a failed import hands back no item id to log instead.
+	/// The file name is cleartext, and a failed import hands back no item id to log instead.
 	private func reportLocalImportFailure(_ error: NSError, importing fileURL: URL, completionHandler: (NSFileProviderItem?, Error?) -> Void) {
+		logRequestFailure(of: "FPExt: local import of an item with extension \(fileURL.pathExtension)", error: error)
 		if error.domain == NSFileProviderErrorDomain, error.code == NSFileProviderError.filenameCollision.rawValue {
-			DDLogInfo("FPExt: filenameCollision for item with extension: \(fileURL.pathExtension)")
 			return completionHandler(nil, error)
 		}
-		DDLogError("FPExt: local import failed for item with extension: \(fileURL.pathExtension) with \(error.domainAndCode)")
 		// Returning the underlying error instead makes the Files app render "Couldn't communicate with a helper
 		// application", which says even less than `noSuchItem`.
 		completionHandler(nil, NSFileProviderError(.noSuchItem))
@@ -457,7 +455,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			do {
 				try FileManager.default.removeItem(at: localURL)
 			} catch let removalError {
-				DDLogError("Local import: cleartext left behind for item \(itemMetadata.id ?? -1), removal failed with \(removalError.domainAndCode)")
+				DDLogError("Local import: cleartext left behind for item \(itemMetadata.id ?? -1), removal failed with \(removalError)")
 			}
 			throw error
 		}
@@ -471,7 +469,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			try FileManager.default.setAttributes([.modificationDate: itemDate], ofItemAtPath: localURL.path)
 		} catch {
-			DDLogError("Local import: replacing a modification date in the future failed with \(error.domainAndCode)")
+			DDLogError("Local import: replacing a modification date in the future failed with \(error)")
 		}
 	}
 
@@ -487,7 +485,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			try uploadTaskManager.removeTaskRecord(for: itemMetadata)
 			try deleteItemHelper.removeItemFromCache(itemMetadata)
 		} catch {
-			DDLogError("Local import: removing the task record or cached files during rollback failed with \(error.domainAndCode)")
+			DDLogError("Local import: removing the task record or cached files during rollback failed with \(error)")
 		}
 		do {
 			// Descendants go with it, because `itemMetadata.parentID` cascades. Attempted even when the cache removal failed,
@@ -603,7 +601,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			item = try await run(createUploadWorkflow(taskRecord: taskRecord, itemIdentifier: itemIdentifier), for: itemIdentifier)
 		} catch {
 			// The upload executor returns an item for every failure it handled, so a thrown error is one nothing has recorded.
-			DDLogError("Package import: uploading item \(itemMetadata.id ?? -1) failed with \(error.domainAndCode)")
+			DDLogError("Package import: uploading item \(itemMetadata.id ?? -1) failed with \(error)")
 			recordUploadFailure(of: taskRecord)
 			return
 		}
@@ -659,7 +657,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			upload = restartedUpload
 		} catch {
 			// Records nothing, because a failed restart leaves the item as it was, with its Retry.
-			DDLogError("retryUpload - failed for identifier: \(itemIdentifier) with \(error.domainAndCode)")
+			DDLogError("retryUpload - failed for identifier: \(itemIdentifier) with \(error)")
 			return
 		}
 		let item = FileProviderItem.item(from: upload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
@@ -683,7 +681,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		do {
 			itemIDs = try uploadTaskManager.getIDsOfItemsWithUnreportedEdits()
 		} catch {
-			DDLogError("registerUnreportedEdits - failed to get the items with unreported edits with \(error.domainAndCode)")
+			DDLogError("registerUnreportedEdits - failed to get the items with unreported edits with \(error)")
 			return
 		}
 		for itemID in itemIDs {
@@ -697,7 +695,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				DDLogInfo("registerUnreportedEdits - registered an edit of item \(itemID)")
 			} catch {
 				// The file's date still shows the edit at the next unlock.
-				DDLogError("registerUnreportedEdits - failed for item \(itemID) with \(error.domainAndCode)")
+				DDLogError("registerUnreportedEdits - failed for item \(itemID) with \(error)")
 			}
 		}
 	}
@@ -797,7 +795,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				self.uploadFile(taskRecord: newTaskRecord, itemIdentifier: itemIdentifier)
 			}
 		} catch {
-			DDLogError("rescheduleUpload - failed for item \(itemID) with \(error.domainAndCode)")
+			DDLogError("rescheduleUpload - failed for item \(itemID) with \(error)")
 			// A record with an error keeps it, because a connectivity error is what the next recovery looks for.
 			recordUploadFailure(of: taskRecord, error: taskRecord.failedWithError ?? NSFileProviderError(.noSuchItem))
 		}
@@ -904,7 +902,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			let lastModifiedDate = try lastModifiedDateOfItem(at: localURL)
 			return try uploadTaskManager.registerUpload(forItemWithID: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate).taskRecord
 		} catch {
-			DDLogError("Register file in upload queue for item \(itemMetadata.id ?? -1) failed with \(error.domainAndCode)")
+			DDLogError("Register file in upload queue for item \(itemMetadata.id ?? -1) failed with \(error)")
 			throw NSFileProviderError(.noSuchItem)
 		}
 	}
@@ -935,7 +933,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			do {
 				placeholderItem = try self.createPlaceholderItemForFolder(withName: directoryName, in: parentItemIdentifier)
 			} catch {
-				DDLogError("Create directory: createPlaceholderItemForFolder failed with error: \(error) ")
 				return completionHandler(nil, error)
 			}
 
@@ -944,7 +941,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				let cloudPath = try self.itemMetadataManager.getCloudPath(for: placeholderItem.metadata.id!)
 				task = FolderCreationTask(itemMetadata: placeholderItem.metadata, cloudPath: cloudPath)
 			} catch {
-				DDLogError("Create directory: getCloudPath failed with error: \(error)")
 				self.rollBackLocalImport(of: placeholderItem.metadata)
 				return completionHandler(nil, error)
 			}
@@ -1125,7 +1121,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 					self.notificator?.requestRelist(of: [self.convertIDToItemIdentifier(taskRecord.parentID)])
 				}
 			} catch {
-				DDLogError("DeleteItem failed with \(error.domainAndCode)")
+				DDLogError("DeleteItem failed with \(error)")
 				self.restoreItem(withIdentifier: itemIdentifier, afterFailedDeletion: taskRecord)
 			}
 			InFlightDeletions.shared.release(itemID: taskRecord.correspondingItem, in: self.domainIdentifier)
@@ -1238,7 +1234,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			do {
 				try await self.scheduler.schedule(workflow)
 			} catch {
-				DDLogInfo("Deletion of item \(taskRecord.correspondingItem) was not confirmed: \(error.domainAndCode)")
+				DDLogError("Deletion of item \(taskRecord.correspondingItem) was not confirmed: \(error)")
 				self.restoreItem(withIdentifier: itemIdentifier, afterInterruptedDeletion: taskRecord)
 			}
 			InFlightDeletions.shared.release(itemID: taskRecord.correspondingItem, in: self.domainIdentifier)
@@ -1402,7 +1398,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			try cachedFileManager.forgetReplacedVersion(for: convertFileProviderItemIdentifierToInt64(identifier), at: url)
 		} catch {
 			// The next save can then only cost an unneeded copy.
-			DDLogError("startProvidingItem - forgetting the replaced version of identifier: \(identifier) failed with \(error.domainAndCode)")
+			DDLogError("startProvidingItem - forgetting the replaced version of identifier: \(identifier) failed with \(error)")
 		}
 	}
 
@@ -1822,7 +1818,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 					self.signalUpdateUnlessDeletionIsPending(for: item)
 				}
 			} catch {
-				DDLogError("Workflow for identifier: \(identifier) failed with \(error.domainAndCode)")
+				DDLogError("Workflow for identifier: \(identifier) failed with \(error)")
 				onFailure?(error)
 			}
 		}

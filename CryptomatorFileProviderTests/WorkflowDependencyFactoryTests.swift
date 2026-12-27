@@ -6,8 +6,10 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import XCTest
+@testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
 
 @MainActor
@@ -31,6 +33,36 @@ class WorkflowDependencyFactoryTests: XCTestCase {
 		// once notified, the workflow no longer blocks a new writer on its path
 		let bar = factory.createDependencies(for: CloudPath("/a/b"), lockType: .write)
 		try await bar.awaitPreconditions()
+	}
+
+	func testLogLinesTieAWaitingWorkflowToTheOneItWaitsFor() async throws {
+		let logger = CapturingLogger()
+		DDLog.add(logger)
+		defer {
+			DDLog.remove(logger)
+		}
+		let itemMetadata = ItemMetadata(id: 42, name: "Secret", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		let task = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 42, replaceExisting: false, localURL: URL(fileURLWithPath: "/Secret")), itemMetadata: itemMetadata, cloudPath: CloudPath("/Secret"), onURLSessionTaskCreation: nil)
+		let writeDependency = factory.createDependencies(for: task.cloudPath, lockType: .write)
+		let readDependency = factory.createDependencies(for: task.cloudPath, lockType: .read)
+
+		for dependency in [writeDependency, readDependency] {
+			let middleware = WorkflowDependencyMiddleware<Void>(dependency: dependency)
+			middleware.setNext(WorkflowMiddlewareMock<Void> { _ in }.eraseToAnyWorkflowMiddleware())
+			try await middleware.execute(task: task)
+		}
+
+		DDLog.flushLog()
+		let (first, second) = (writeDependency.lockNumber, readDependency.lockNumber)
+		let expectedMessages = [
+			"Lock \(first) (write, DownloadTask, item 42) waits for nothing",
+			"Lock \(first) acquired",
+			"Lock \(first) released",
+			"Lock \(second) (read, DownloadTask, item 42) waits for \(first)",
+			"Lock \(second) acquired",
+			"Lock \(second) released"
+		]
+		XCTAssertEqual(expectedMessages, logger.messages.filter { $0.hasPrefix("Lock ") })
 	}
 
 	// MARK: Write / Write

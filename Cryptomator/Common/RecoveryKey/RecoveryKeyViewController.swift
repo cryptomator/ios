@@ -63,7 +63,7 @@ class RecoveryKeyViewController: UIViewController {
 					try await viewModel.save(in: window)
 				}
 			} catch {
-				DDLogError("Saving the recovery key failed with error: \(error.domainAndCode)")
+				DDLogError("Saving the recovery key failed with error: \(error)")
 				await presentAlert(title: LocalizedString.getValue("recoveryKey.saveFailed.alert.title"), message: LocalizedString.getValue("recoveryKey.saveFailed.alert.message"))
 			}
 		}

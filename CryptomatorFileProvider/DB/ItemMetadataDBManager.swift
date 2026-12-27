@@ -245,7 +245,6 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	// TODO: find a more meaningful name
 	func flagAllItemsAsMaybeOutdated(withParentID parentId: Int64) throws {
 		_ = try database.write { db in
 			try ItemMetadata

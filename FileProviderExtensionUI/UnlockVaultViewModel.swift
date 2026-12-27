@@ -104,7 +104,7 @@ class UnlockVaultViewModel {
 		if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) {
 			return true
 		} else {
-			DDLogError("Can not evaluate policy due to error: \(error?.description ?? "")")
+			DDLogError("Can not evaluate policy due to error: \(error)")
 			return false
 		}
 	}()

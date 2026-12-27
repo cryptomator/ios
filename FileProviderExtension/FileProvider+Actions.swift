@@ -14,11 +14,12 @@ import Foundation
 
 extension FileProviderExtension {
 	override func importDocument(at fileURL: URL, toParentItemIdentifier parentItemIdentifier: NSFileProviderItemIdentifier, completionHandler: @escaping (NSFileProviderItem?, Error?) -> Void) {
-		DDLogDebug("FPExt: importDocument(at: \(fileURL), toParentItemIdentifier: \(parentItemIdentifier.rawValue)) called")
+		DDLogDebug("FPExt: importDocument(withExtension: \(fileURL.pathExtension), toParentItemIdentifier: \(parentItemIdentifier.rawValue)) called")
 		let adapter: FileProviderAdapterType
 		do {
 			adapter = try getAdapterWithWrappedError()
 		} catch {
+			logRequestFailure(of: "FPExt: importDocument into \(parentItemIdentifier.rawValue)", error: error)
 			return completionHandler(nil, error)
 		}
 		// nonisolated(unsafe): fileproviderd reply block, invoked once from any thread
@@ -27,20 +28,19 @@ extension FileProviderExtension {
 	}
 
 	override func createDirectory(withName directoryName: String, inParentItemIdentifier parentItemIdentifier: NSFileProviderItemIdentifier, completionHandler: @escaping (NSFileProviderItem?, Error?) -> Void) {
-		DDLogDebug("FPExt: createDirectory(withName: \(directoryName), inParentItemIdentifier: \(parentItemIdentifier.rawValue)) called")
+		DDLogDebug("FPExt: createDirectory(inParentItemIdentifier: \(parentItemIdentifier.rawValue)) called")
+		let completionHandler = loggingFailure(for: parentItemIdentifier, completionHandler)
 		let adapter: FileProviderAdapterType
 		do {
 			adapter = try getAdapterWithWrappedError()
 		} catch {
 			return completionHandler(nil, error)
 		}
-		// nonisolated(unsafe): fileproviderd reply block, invoked once from any thread
-		nonisolated(unsafe) let completionHandler = completionHandler
-		adapter.createDirectory(withName: directoryName, inParentItemIdentifier: parentItemIdentifier, completionHandler: { completionHandler($0, $1) })
+		adapter.createDirectory(withName: directoryName, inParentItemIdentifier: parentItemIdentifier, completionHandler: completionHandler)
 	}
 
 	override func renameItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toName itemName: String, completionHandler: @escaping (NSFileProviderItem?, Error?) -> Void) {
-		DDLogDebug("FPExt: renameItem(withIdentifier: \(itemIdentifier.rawValue), toName: \(itemName)) called")
+		DDLogDebug("FPExt: renameItem(withIdentifier: \(itemIdentifier.rawValue)) called")
 		let completionHandler = loggingFailure(for: itemIdentifier, completionHandler)
 		let adapter: FileProviderAdapterType
 		do {
@@ -118,9 +118,15 @@ func loggingFailure(of action: String = #function, for itemIdentifier: NSFilePro
 	}
 }
 
-private func logFailure(_ error: Error?, of action: String, for itemIdentifier: NSFileProviderItemIdentifier?) {
+func logFailure(_ error: Error?, of action: String, for itemIdentifier: NSFileProviderItemIdentifier?) {
 	guard let error else {
 		return
 	}
-	DDLogError("FPExt: \(action) for \(itemIdentifier?.rawValue ?? "unknown item") failed with \(error.domainAndCode)")
+	logRequestFailure(of: "FPExt: \(action) for \(itemIdentifier.logDescription)", error: error)
+}
+
+extension NSFileProviderItemIdentifier? {
+	var logDescription: String {
+		return self?.rawValue ?? "unknown item"
+	}
 }

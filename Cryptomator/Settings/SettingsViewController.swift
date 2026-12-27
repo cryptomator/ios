@@ -70,7 +70,7 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 			do {
 				try await viewModel.clearCache()
 			} catch {
-				DDLogError("Settings: clear cache failed with error: \(error.domainAndCode)")
+				DDLogError("Settings: clear cache failed with error: \(error)")
 			}
 		}
 	}

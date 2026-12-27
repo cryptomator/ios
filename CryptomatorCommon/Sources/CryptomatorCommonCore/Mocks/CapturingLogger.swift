@@ -12,14 +12,18 @@ import os
 
 /// @unchecked Sendable: adds only guarded state
 final class CapturingLogger: DDAbstractLogger, @unchecked Sendable {
-	private let capturedMessages = OSAllocatedUnfairLock(initialState: [String]())
+	private let capturedMessages = OSAllocatedUnfairLock(initialState: [(message: String, flag: DDLogFlag)]())
 
 	var messages: [String] {
-		capturedMessages.withLock { $0 }
+		capturedMessages.withLock { $0.map(\.message) }
+	}
+
+	func messages(with flag: DDLogFlag) -> [String] {
+		capturedMessages.withLock { $0.filter { $0.flag == flag }.map(\.message) }
 	}
 
 	override func log(message logMessage: DDLogMessage) {
-		capturedMessages.withLock { $0.append(logMessage.message) }
+		capturedMessages.withLock { $0.append((logMessage.message, logMessage.flag)) }
 	}
 }
 #endif

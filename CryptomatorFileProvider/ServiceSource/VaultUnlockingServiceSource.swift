@@ -47,11 +47,11 @@ public class VaultUnlockingServiceSource: ServiceSource, VaultUnlocking, @unchec
 			do {
 				try FileProviderAdapterManager.shared.unlockVault(with: self.domain.identifier, kek: kek, dbPath: self.dbPath, delegate: self.localURLProvider, notificator: notificator, taskRegistrator: self.taskRegistrator)
 				FileProviderAdapterManager.shared.unlockMonitor.unlockSucceeded(forVaultUID: vaultUID)
-				DDLogInfo("Unlocked vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue))")
+				DDLogInfo("Unlocked vault \(vaultUID)")
 				reply(nil)
 			} catch {
 				FileProviderAdapterManager.shared.unlockMonitor.unlockFailed(forVaultUID: vaultUID, error: error)
-				DDLogError("Unlocking vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue)) failed with error: \(error)")
+				DDLogError("Unlocking vault \(vaultUID) failed with error: \(error)")
 				reply(XPCErrorHelper.bridgeError(error))
 			}
 		}
@@ -80,11 +80,11 @@ public class VaultUnlockingServiceSource: ServiceSource, VaultUnlocking, @unchec
 			do {
 				try FileProviderAdapterManager.shared.unlockVault(with: self.domain.identifier, rawKey: rawKey, dbPath: self.dbPath, delegate: self.localURLProvider, notificator: notificator, taskRegistrator: self.taskRegistrator)
 				FileProviderAdapterManager.shared.unlockMonitor.unlockSucceeded(forVaultUID: vaultUID)
-				DDLogInfo("Unlocked vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue))")
+				DDLogInfo("Unlocked vault \(vaultUID)")
 				reply(nil)
 			} catch {
 				FileProviderAdapterManager.shared.unlockMonitor.unlockFailed(forVaultUID: vaultUID, error: error)
-				DDLogError("Unlocking vault \"\(self.domain.displayName)\" (\(self.domain.identifier.rawValue)) failed with error: \(error)")
+				DDLogError("Unlocking vault \(vaultUID) failed with error: \(error)")
 				reply(XPCErrorHelper.bridgeError(error))
 			}
 		}

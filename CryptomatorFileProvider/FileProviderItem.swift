@@ -18,8 +18,6 @@ import MobileCoreServices
 public class FileProviderItem: NSObject, NSFileProviderItem, @unchecked Sendable {
 	static let readOnlyCapabilities: NSFileProviderItemCapabilities = .allowsReading
 
-	// TODO: implement an initializer to create an item from your extension's backing model
-	// TODO: implement the accessors to return the values from your extension's backing model
 	let metadata: ItemMetadata
 	let error: Error?
 	let newestVersionLocallyCached: Bool

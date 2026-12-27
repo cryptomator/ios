@@ -85,7 +85,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		do {
 			return try await url.contentHash()
 		} catch {
-			DDLogError("Download: hashing the file of item \(taskRecord.correspondingItem) failed with \(error.domainAndCode)")
+			DDLogError("Download: hashing the file of item \(taskRecord.correspondingItem) failed with \(error)")
 			return nil
 		}
 	}
@@ -130,7 +130,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		do {
 			try FileManager.default.removeItem(at: downloadDestination)
 		} catch {
-			DDLogError("Download: cleartext left behind for item \(taskRecord.correspondingItem), removal failed with \(error.domainAndCode)")
+			DDLogError("Download: cleartext left behind for item \(taskRecord.correspondingItem), removal failed with \(error)")
 		}
 	}
 }

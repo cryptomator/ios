@@ -145,7 +145,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			}
 			return try cacheAndBuildItemList(from: itemList, folderMetadata: folderMetadata, scan: scan)
 		} catch let error where error.isNoInternetConnectionError {
-			return try buildOfflineItemList(folderMetadata: folderMetadata, folderCloudPath: folderCloudPath, originalError: error)
+			return try buildOfflineItemList(folderMetadata: folderMetadata, originalError: error)
 		}
 	}
 
@@ -206,7 +206,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		return try FileProviderItemList(items: items, nextPageToken: nextPageToken?.stringValue)
 	}
 
-	private func buildOfflineItemList(folderMetadata: ItemMetadata, folderCloudPath: CloudPath, originalError: Error) throws -> FileProviderItemList {
+	private func buildOfflineItemList(folderMetadata: ItemMetadata, originalError: Error) throws -> FileProviderItemList {
 		guard folderMetadata.lastEnumeratedAt != nil else {
 			throw originalError
 		}
@@ -214,10 +214,10 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			// The children of a folder deleted during the failed fetch carry no records of their own, so the cached list's filter would still serve them.
 			try refuseHiddenItem(folderMetadata)
 			let itemList = try buildCachedItemList(folderMetadata: folderMetadata)
-			DDLogInfo("Offline fallback: serving \(itemList.items.count) cached items for folder \(folderCloudPath.path)")
+			DDLogInfo("Offline fallback: serving \(itemList.items.count) cached items for folder \(folderMetadata.id ?? -1)")
 			return itemList
 		} catch {
-			DDLogError("Offline fallback failed for folder \(folderCloudPath.path): \(error)")
+			DDLogError("Offline fallback failed for folder \(folderMetadata.id ?? -1): \(error)")
 			throw error
 		}
 	}

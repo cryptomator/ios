@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
 import GRDB
@@ -220,6 +221,24 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let item = try await uploadTaskExecutor.execute(task: uploadTask)
 		try assertUploadErrorReported(by: item, expectedError: NSFileProviderError(.serverUnreachable)._nsError, itemMetadata: itemMetadata, localURL: localURL)
 		XCTAssertEqual(true, metadataManagerMock.persistedSnapshots[2]?.isPlaceholderItem, "Retry would overwrite whatever the cloud holds at the path, and a deletion would remove it")
+	}
+
+	/// The item only holds the converted error, which no longer names the reason.
+	func testFailedUploadLogsTheOriginalError() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: baseDate)
+		cloud.onRequest { _ in
+			throw URLError(.timedOut)
+		}
+		let logger = CapturingLogger()
+		DDLog.add(logger)
+		defer {
+			DDLog.remove(logger)
+		}
+
+		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
+
+		DDLog.flushLog()
+		XCTAssertEqual(["Upload of item \(fixture.itemID) failed with NSURLErrorDomain -1001"], logger.messages(with: .error))
 	}
 
 	func testUploadSourceSizeMismatchReportsRetryableUploadError() async throws {

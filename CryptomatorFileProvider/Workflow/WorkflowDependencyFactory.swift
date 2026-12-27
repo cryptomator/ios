@@ -6,7 +6,6 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
 import Foundation
@@ -20,7 +19,10 @@ import Foundation
  */
 @MainActor
 final class WorkflowDependencyFactory {
-	private typealias Registry = [CloudPath: [ObjectIdentifier: OneShotSignal<Void>]]
+	private typealias Registry = [CloudPath: [Int: OneShotSignal<Void>]]
+
+	/// Counts across all vaults, because their lines share one log.
+	private static var lastLockNumber = 0
 
 	private var readers = Registry()
 	private var writers = Registry()
@@ -36,27 +38,29 @@ final class WorkflowDependencyFactory {
 	 */
 	func createDependencies(paths: [CloudPath], lockType: LockType) -> WorkflowDependency {
 		let registrations = createRegistrations(paths: paths, lockType: lockType)
-		var predecessors = [ObjectIdentifier: OneShotSignal<Void>]()
+		var predecessors = [Int: OneShotSignal<Void>]()
 		for registration in registrations {
 			predecessors.merge(writers[registration.path] ?? [:]) { current, _ in current }
 			if registration.lockType == .write {
 				predecessors.merge(readers[registration.path] ?? [:]) { current, _ in current }
 			}
 		}
+		Self.lastLockNumber += 1
+		let lockNumber = Self.lastLockNumber
 		let completion = OneShotSignal<Void>()
 		for registration in registrations {
-			updateRegistry(for: registration.lockType) { $0[registration.path, default: [:]][ObjectIdentifier(completion)] = completion }
+			updateRegistry(for: registration.lockType) { $0[registration.path, default: [:]][lockNumber] = completion }
 		}
-		return WorkflowDependency(predecessors: Array(predecessors.values), completion: completion, registrations: registrations, factory: self)
+		return WorkflowDependency(lockNumber: lockNumber, lockType: lockType, predecessors: predecessors, completion: completion, registrations: registrations, factory: self)
 	}
 
 	func createDependencies(for path: CloudPath, lockType: LockType) -> WorkflowDependency {
 		return createDependencies(paths: [path], lockType: lockType)
 	}
 
-	fileprivate func unregister(_ completion: OneShotSignal<Void>, registrations: [LockRegistration]) {
+	fileprivate func unregister(lockNumber: Int, registrations: [LockRegistration]) {
 		for registration in registrations {
-			updateRegistry(for: registration.lockType) { $0[registration.path]?[ObjectIdentifier(completion)] = nil }
+			updateRegistry(for: registration.lockType) { $0[registration.path]?[lockNumber] = nil }
 		}
 	}
 
@@ -96,12 +100,20 @@ struct LockRegistration: Equatable {
 
 @MainActor
 struct WorkflowDependency {
-	private let predecessors: [OneShotSignal<Void>]
+	let lockNumber: Int
+	let lockType: LockType
+	private let predecessors: [Int: OneShotSignal<Void>]
 	private let completion: OneShotSignal<Void>
 	let registrations: [LockRegistration]
 	private let factory: WorkflowDependencyFactory
 
-	fileprivate init(predecessors: [OneShotSignal<Void>], completion: OneShotSignal<Void>, registrations: [LockRegistration], factory: WorkflowDependencyFactory) {
+	var predecessorDescription: String {
+		return predecessors.isEmpty ? "nothing" : predecessors.keys.sorted().map(String.init).joined(separator: ", ")
+	}
+
+	fileprivate init(lockNumber: Int, lockType: LockType, predecessors: [Int: OneShotSignal<Void>], completion: OneShotSignal<Void>, registrations: [LockRegistration], factory: WorkflowDependencyFactory) {
+		self.lockNumber = lockNumber
+		self.lockType = lockType
 		self.predecessors = predecessors
 		self.completion = completion
 		self.registrations = registrations
@@ -109,20 +121,14 @@ struct WorkflowDependency {
 	}
 
 	func awaitPreconditions() async throws {
-		for predecessor in predecessors {
+		for predecessor in predecessors.values {
 			_ = try? await predecessor.value
 		}
 		try Task.checkCancellation()
-		for registration in registrations {
-			DDLogInfo("acquired lock for path: \(registration.path) - type: \(registration.lockType)")
-		}
 	}
 
 	func notifyDependents() {
-		factory.unregister(completion, registrations: registrations)
-		for registration in registrations {
-			DDLogInfo("released lock for path: \(registration.path) - type: \(registration.lockType)")
-		}
+		factory.unregister(lockNumber: lockNumber, registrations: registrations)
 		completion.fulfill(())
 	}
 }

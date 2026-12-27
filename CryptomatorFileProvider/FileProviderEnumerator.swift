@@ -65,19 +65,6 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	 This is mitigated by cancelling the FileProviderExtensionUI request when the Files app moves to the background (see `RootViewController.extensionHostDidEnterBackground`).
 	 */
 	public func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
-		/* TODO:
-		 - inspect the page to determine whether this is an initial or a follow-up request
-
-		 If this is an enumerator for a directory, the root container or all directories:
-		 - perform a server request to fetch directory contents
-		 If this is an enumerator for the active set:
-		 - perform a server request to update your local database
-		 - fetch the active set from your local database
-
-		 - inform the observer about the items returned by the server (possibly multiple times)
-		 - inform the observer that you are finished with this page
-		 */
-
 		let isInitialPage = page == NSFileProviderPage.initialPageSortedByDate as NSFileProviderPage || page == NSFileProviderPage.initialPageSortedByName as NSFileProviderPage
 		DDLogDebug("enumerateItems called for identifier: \(enumeratedItemIdentifier) - initialPage \(isInitialPage)")
 		// nonisolated(unsafe): fileproviderd observer, used sequentially by a single closure until it finishes enumerating
@@ -110,7 +97,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the sign-in error.
 					self.handleEnumerateItemsError(error, for: observer)
 				} catch {
-					DDLogError("enumerateItems failed with: \(error.domainAndCode) for identifier: \(self.enumeratedItemIdentifier)")
+					logRequestFailure(of: "enumerateItems for identifier: \(self.enumeratedItemIdentifier)", error: error)
 					observer.finishEnumeratingWithError(error)
 				}
 			}
@@ -188,16 +175,6 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	}
 
 	public func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) {
-		/* TODO:
-		 - query the server for updates since the passed-in sync anchor
-
-		 If this is an enumerator for the active set:
-		 - note the changes in your local database
-
-		 - inform the observer about item deletions and updates (modifications + insertions)
-		 - inform the observer when you have finished enumerating up to a subsequent sync anchor
-		 */
-
 		guard enumeratedItemIdentifier == .workingSet else {
 			enumerateContainerChanges(for: observer, from: anchor)
 			return
@@ -208,7 +185,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 		do {
 			workingSetSyncAnchor = try JSONDecoder().decode(SyncAnchor.self, from: anchor.rawValue)
 		} catch {
-			DDLogDebug("Invalidate working set because the sync anchor for vault \(domain.displayName) is invalid")
+			DDLogDebug("Invalidate working set because the sync anchor for vault \(domain.identifier.rawValue) is invalid")
 			invalidateWorkingSet(observer: observer)
 			return
 		}
@@ -218,10 +195,10 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 			adapter = try getAdapter()
 		} catch {
 			if notificator.isListedWorkingSetEmpty {
-				DDLogDebug("Working set for \(domain.displayName) is already empty -> return empty array")
+				DDLogDebug("Working set for \(domain.identifier.rawValue) is already empty -> return empty array")
 				observer.finishEnumeratingChanges(upTo: anchor, moreComing: false)
 			} else {
-				DDLogDebug("Invalidate working set because the vault \(domain.displayName) is locked")
+				DDLogDebug("Invalidate working set because the vault \(domain.identifier.rawValue) is locked")
 				invalidateWorkingSet(observer: observer)
 			}
 			return
@@ -241,7 +218,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 			observer.didUpdate(itemsUpdate)
 		}
 		guard isUnlocked else {
-			DDLogDebug("Invalidate working set because the vault \(domain.displayName) was locked during the request")
+			DDLogDebug("Invalidate working set because the vault \(domain.identifier.rawValue) was locked during the request")
 			invalidateWorkingSet(observer: observer)
 			return
 		}
@@ -319,7 +296,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 	}
 
 	private func handleEnumerateRestError(_ error: Error, from anchor: Data, for observer: NSFileProviderChangeObserver) {
-		DDLogError("Enumerate the rest of: \(enumeratedItemIdentifier.rawValue) failed with: \(error.domainAndCode)")
+		logRequestFailure(of: "Enumerate the rest of: \(enumeratedItemIdentifier.rawValue)", error: error)
 		var isCurrent = false
 		_ = adapterProvider.performWhileUnlocked(domainIdentifier: domain.identifier) {
 			isCurrent = notificator.isCurrent(anchor)
@@ -371,7 +348,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 			observer.finishEnumerating(upTo: nil)
 			return
 		}
-		DDLogError("enumerateItems failed with: \(error) for identifier: \(enumeratedItemIdentifier)")
+		logRequestFailure(of: "enumerateItems for identifier: \(enumeratedItemIdentifier)", error: error)
 		observer.finishEnumeratingWithError(ErrorWrapper.wrapError(error, domain: domain))
 	}
 

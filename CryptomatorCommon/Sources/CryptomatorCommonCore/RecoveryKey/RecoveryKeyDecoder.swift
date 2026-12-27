@@ -27,7 +27,7 @@ public enum RecoveryKeyError: LocalizedError, Equatable {
 }
 
 extension RecoveryKeyError: CustomStringConvertible {
-	/// Leaves the word out, because errors are logged with their description and a mistyped word reveals a part of the key.
+	/// Leaves the word out, because a mistyped word reveals a part of the key.
 	public var description: String {
 		switch self {
 		case .unknownWord:

@@ -50,7 +50,7 @@ public enum AppTemporaryDirectory {
 				try clearImmutableFlags(of: entry)
 				try FileManager.default.removeItem(at: entry)
 			} catch {
-				DDLogError("AppTemporaryDirectory: Deleting \(entry.lastPathComponent) from the scratch folder failed with error: \(error)")
+				DDLogError("AppTemporaryDirectory: Deleting an entry of the scratch folder failed with error: \(error)")
 			}
 		}
 	}
