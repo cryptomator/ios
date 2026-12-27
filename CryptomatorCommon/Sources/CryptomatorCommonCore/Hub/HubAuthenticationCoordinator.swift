@@ -87,14 +87,10 @@ public final class HubAuthenticationCoordinator: Coordinator {
 
 	@MainActor
 	private func checkHostTrust(hubConfig: HubConfig) async throws {
-		guard let vaultBaseURL = getVaultBaseURL() else {
-			DDLogError("Hub host trust check failed: unable to extract vault base URL from keyId")
-			try await rejectHostTrust(message: LocalizedString.getValue("hubAuthentication.trustHost.error.inconsistentAuthority"))
-		}
 		let settings = CryptomatorUserDefaults.shared
 		let result: HubHostTrustResult
 		do {
-			result = try HubHostTrustValidator.validate(hubConfig: hubConfig, vaultBaseURL: vaultBaseURL, trustedAuthorities: settings.trustedHubAuthorities)
+			result = try HubHostTrustValidator.validate(hubConfig: hubConfig, vaultBaseURL: getVaultBaseURL(), trustedAuthorities: settings.trustedHubAuthorities)
 		} catch {
 			DDLogError("Hub host trust validation failed: \(error)")
 			try await rejectHostTrust(message: error.localizedDescription)
@@ -117,49 +113,30 @@ public final class HubAuthenticationCoordinator: Coordinator {
 
 	@MainActor
 	private func rejectHostTrust(message: String) async throws -> Never {
-		await showUntrustedHostAlert(message: message)
+		await navigationController.presentAlert(title: LocalizedString.getValue("hubAuthentication.untrustedHost.alert.title"), message: message)
 		finishAfterErrorMessage()
 		throw CancellationError()
 	}
 
 	private static let hubSchemePrefix = "hub+"
 
-	private func getVaultBaseURL() -> URL? {
-		guard let keyId = vaultConfig.keyId, keyId.hasPrefix(Self.hubSchemePrefix) else {
-			return nil
+	private func getVaultBaseURL() throws -> URL {
+		let keyId = vaultConfig.keyId ?? ""
+		guard keyId.hasPrefix(Self.hubSchemePrefix), let vaultBaseURL = URL(string: keyId.deletingPrefix(Self.hubSchemePrefix)) else {
+			throw HubHostTrustError.invalidURL(keyId)
 		}
-		let baseURLPath = keyId.deletingPrefix(Self.hubSchemePrefix)
-		return URL(string: baseURLPath)
+		return vaultBaseURL
 	}
 
 	@MainActor
 	private func showTrustHostAlert(untrustedAuthorities: Set<String>) async -> Bool {
-		await withCheckedContinuation { continuation in
-			let hostList = untrustedAuthorities.sorted().joined(separator: "\n")
-			let alertController = UIAlertController(title: LocalizedString.getValue("hubAuthentication.trustHost.alert.title"),
-			                                        message: String(format: LocalizedString.getValue("hubAuthentication.trustHost.alert.message"), hostList),
-			                                        preferredStyle: .alert)
-			alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel) { _ in
-				continuation.resume(returning: false)
-			})
-			alertController.addAction(UIAlertAction(title: LocalizedString.getValue("hubAuthentication.trustHost.alert.trustButton"), style: .default) { _ in
-				continuation.resume(returning: true)
-			})
-			navigationController.present(alertController, animated: true)
-		}
-	}
-
-	@MainActor
-	private func showUntrustedHostAlert(message: String) async {
-		await withCheckedContinuation { continuation in
-			let alertController = UIAlertController(title: LocalizedString.getValue("hubAuthentication.untrustedHost.alert.title"),
-			                                        message: message,
-			                                        preferredStyle: .alert)
-			alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.ok"), style: .default) { _ in
-				continuation.resume()
-			})
-			navigationController.present(alertController, animated: true)
-		}
+		let hostList = untrustedAuthorities.sorted().joined(separator: "\n")
+		return await navigationController.presentAlert(title: LocalizedString.getValue("hubAuthentication.trustHost.alert.title"),
+		                                               message: String(format: LocalizedString.getValue("hubAuthentication.trustHost.alert.message"), hostList),
+		                                               buttons: [
+		                                               	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false),
+		                                               	AlertButton(title: LocalizedString.getValue("hubAuthentication.trustHost.alert.trustButton"), style: .default, value: true)
+		                                               ]) ?? false
 	}
 
 	private func showProgressHUD() {

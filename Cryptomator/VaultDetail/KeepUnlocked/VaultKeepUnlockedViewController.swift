@@ -95,18 +95,12 @@ class VaultKeepUnlockedViewController: BaseUITableViewController {
 	}
 
 	private func askForLockConfirmation() async -> Bool {
-		let confirmation = OneShotSignal<Bool>()
-		let alertController = UIAlertController(title: LocalizedString.getValue("keepUnlocked.alert.title"), message: LocalizedString.getValue("keepUnlocked.alert.message"), preferredStyle: .alert)
-		let okAction = UIAlertAction(title: LocalizedString.getValue("keepUnlocked.alert.confirm"), style: .default) { _ in
-			confirmation.fulfill(true)
-		}
-		alertController.addAction(okAction)
-		alertController.preferredAction = okAction
-		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel) { _ in
-			confirmation.fulfill(false)
-		})
-		present(alertController, animated: true)
-		return (try? await confirmation.value) ?? false
+		return await presentAlert(title: LocalizedString.getValue("keepUnlocked.alert.title"),
+		                          message: LocalizedString.getValue("keepUnlocked.alert.message"),
+		                          buttons: [
+		                          	AlertButton(title: LocalizedString.getValue("keepUnlocked.alert.confirm"), style: .default, value: true, isPreferred: true),
+		                          	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false)
+		                          ]) ?? false
 	}
 
 	private func lockConfirmed(with selectedDuration: KeepUnlockedDuration) async throws {

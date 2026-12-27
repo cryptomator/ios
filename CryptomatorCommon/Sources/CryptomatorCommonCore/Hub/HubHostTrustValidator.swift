@@ -17,10 +17,12 @@ public enum HubHostTrustError: Error, LocalizedError {
 
 	public var errorDescription: String? {
 		switch self {
-		case .inconsistentHubAuthority, .inconsistentAuthAuthority, .invalidURL:
+		case .inconsistentHubAuthority, .inconsistentAuthAuthority:
 			return LocalizedString.getValue("hubAuthentication.trustHost.error.inconsistentAuthority")
 		case let .httpNotAllowed(url):
 			return String(format: LocalizedString.getValue("hubAuthentication.trustHost.error.httpNotAllowed"), url)
+		case .invalidURL:
+			return LocalizedString.getValue("hubAuthentication.error.incompleteHubConfig")
 		}
 	}
 }

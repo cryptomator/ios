@@ -238,7 +238,7 @@ class FileProviderCoordinator: Coordinator {
 				}
 				let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 				if let vaultConfigToken = cachedVault.vaultConfigToken {
-					let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
+					let unverifiedVaultConfig = try UnverifiedVaultConfig.parse(vaultConfigToken)
 					switch VaultConfigHelper.getType(for: unverifiedVaultConfig) {
 					case .hub:
 						showHubLoginScreen(vaultConfig: unverifiedVaultConfig, domain: domain)

@@ -17,8 +17,6 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 	weak var coordinator: MainCoordinator?
 
 	private let viewModel: VaultListViewModelProtocol
-	private var willEnterForegroundObserver: NSObjectProtocol?
-	private var premiumStatusDidRefreshObserver: NSObjectProtocol?
 	@Dependency(\.fullVersionChecker) private var fullVersionChecker
 
 	#if !ALWAYS_PREMIUM
@@ -44,17 +42,12 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 		let addNewVaulButton = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(addNewVault))
 		navigationItem.rightBarButtonItem = addNewVaulButton
 
-		willEnterForegroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated {
-				self?.refreshVaultLockStates()
-			}
-		}
-
-		premiumStatusDidRefreshObserver = NotificationCenter.default.addObserver(forName: .premiumStatusDidRefresh, object: PremiumManager.shared, queue: .main) { [weak self] _ in
-			MainActor.assumeIsolated {
-				self?.premiumStatusDidRefresh()
-			}
-		}
+		NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in
+			self?.refreshVaultLockStates()
+		}.store(in: &subscribers)
+		NotificationCenter.default.publisher(for: .premiumStatusDidRefresh, object: PremiumManager.shared).sink { [weak self] _ in
+			self?.premiumStatusDidRefresh()
+		}.store(in: &subscribers)
 
 		#if !ALWAYS_PREMIUM
 		if SalePromo.shared.shouldShowDecember2026Banner() {

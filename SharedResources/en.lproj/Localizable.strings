@@ -166,6 +166,7 @@
 "hubAuthentication.trustHost.error.inconsistentAuthority" = "The vault configuration contains inconsistent server URLs. Please contact the vault owner.";
 "hubAuthentication.trustHost.error.httpNotAllowed" = "Insecure connection (HTTP) to \"%@\" is not allowed. Please use HTTPS.";
 "hubAuthentication.untrustedHost.alert.title" = "Host Not Trusted";
+"hubAuthentication.error.incompleteHubConfig" = "The vault configuration contains incomplete information about Cryptomator Hub. Please contact the vault owner.";
 "hubAuthentication.vaultArchived" = "This vault has been archived. Please ask the vault owner to unarchive it.";
 
 "intents.clearCache.description" = "Clears Cryptomator's local file cache.";
@@ -240,7 +241,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "You can now use the full version of Cryptomator for a limited time. Your trial expires on %@. After that, your vaults will still be accessible in read-only mode.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Restore Successful";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "No Full Version";
-"purchase.restorePurchase.noPurchaseFound.alert.message" = "We couldn't find a full version purchase for your Apple Account. Common reasons:\n\n• You bought the separate app \"Cryptomator: Full Version\". Its purchase doesn't carry over, so keep using that app.\n• You bought it with a different Apple Account. Check Settings > [your name] > Media & Purchases.\n• A purchase shared through Family Sharing can take a while to arrive. Try again later.";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "We couldn't find a full version purchase for your Apple Account. Common reasons:\n\n• You bought the separate app \"Cryptomator: Full Version\". Its purchase doesn't carry over, so keep using that app.\n• You bought it with a different Apple Account. Check Settings > [your name] > Media & Purchases.\n• A purchase shared through Family Sharing can take a while to arrive. Try again later.\n• You bought Cryptomator 1.x. Send us your App Store receipt, and we'll help you get your free upgrade.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Eligible for Upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "It seems like that you are trying to upgrade from an older version of Cryptomator. In that case, please select the \"Upgrade Offer\" option instead.";
 "purchase.retry.button" = "Retry";
@@ -408,6 +409,9 @@
 "urlSession.error.unexpectedResponse" = "There was an unexpected network response.";
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "You have already added this vault.";
+
+"vaultConfigFile.error.keyMismatch" = "The vault configuration file \"vault.cryptomator\" doesn't match the vault's key. Restore an earlier version of it from your cloud storage or a backup.";
+"vaultConfigFile.error.unreadable" = "The vault configuration file \"vault.cryptomator\" is damaged. Restore an earlier version of it from your cloud storage or a backup.";
 
 "vaultDetail.button.changeVaultPassword" = "Change Password";
 "vaultDetail.button.editAccount" = "Edit Account";

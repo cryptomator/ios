@@ -18,9 +18,11 @@ class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEd
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: AddVaultCoordinator?
+	private let vaultManager: VaultDBManager
 
-	init(navigationController: UINavigationController) {
+	init(navigationController: UINavigationController, vaultManager: VaultDBManager = VaultDBManager.shared) {
 		self.navigationController = navigationController
+		self.vaultManager = vaultManager
 	}
 
 	func start() {
@@ -62,7 +64,7 @@ class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEd
 	}
 
 	private func startFolderChooser(with provider: CloudProvider, account: CloudProviderAccount) {
-		let child = AuthenticatedOpenExistingVaultCoordinator(navigationController: navigationController, provider: provider, account: account)
+		let child = AuthenticatedOpenExistingVaultCoordinator(navigationController: navigationController, provider: provider, account: account, vaultManager: vaultManager)
 		childCoordinators.append(child)
 		child.parentCoordinator = self
 		child.start()
@@ -89,7 +91,7 @@ class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEd
 			handleError(error, for: navigationController)
 			return
 		}
-		let child = AuthenticatedOpenExistingVaultCoordinator(navigationController: navigationController, provider: provider, account: account)
+		let child = AuthenticatedOpenExistingVaultCoordinator(navigationController: navigationController, provider: provider, account: account, vaultManager: vaultManager)
 		childCoordinators.append(child)
 		child.parentCoordinator = self
 		child.chooseItem(item)
@@ -103,11 +105,13 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 
 	let provider: CloudProvider
 	let account: CloudProviderAccount
+	private let vaultManager: VaultDBManager
 
-	init(navigationController: UINavigationController, provider: CloudProvider, account: CloudProviderAccount) {
+	init(navigationController: UINavigationController, provider: CloudProvider, account: CloudProviderAccount, vaultManager: VaultDBManager) {
 		self.navigationController = navigationController
 		self.provider = provider
 		self.account = account
+		self.vaultManager = vaultManager
 	}
 
 	func start() {
@@ -144,7 +148,7 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 		hud.show(text: LocalizedString.getValue("addVault.openExistingVault.downloadVault.progress"), presentingViewController: navigationController)
 		Task {
 			do {
-				let downloadedMasterkeyFile = try await VaultDBManager.shared.downloadMasterkeyFile(delegateAccountUID: account.accountUID, vaultItem: vaultItem)
+				let downloadedMasterkeyFile = try await vaultManager.downloadMasterkeyFile(delegateAccountUID: account.accountUID, vaultItem: vaultItem)
 				await hud.dismiss(animated: true)
 				processDownloadedMasterkeyFile(downloadedMasterkeyFile, vaultItem: vaultItem)
 			} catch {
@@ -170,9 +174,19 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 		hud.show(text: LocalizedString.getValue("addVault.openExistingVault.downloadVault.progress"), presentingViewController: navigationController)
 		Task {
 			do {
-				let downloadedVaultConfig = try await VaultDBManager.shared.getUnverifiedVaultConfig(delegateAccountUID: account.accountUID, vaultItem: vaultItem)
-				await hud.dismiss(animated: true)
-				processDownloadedVaultConfig(downloadedVaultConfig, vaultItem: vaultItem)
+				let downloadedVaultConfig = try await vaultManager.getUnverifiedVaultConfig(delegateAccountUID: account.accountUID, vaultItem: vaultItem)
+				switch VaultConfigHelper.getType(for: downloadedVaultConfig.vaultConfig) {
+				case .masterkeyFile:
+					let downloadedMasterkeyFile = try await vaultManager.downloadMasterkeyFile(delegateAccountUID: account.accountUID, vaultItem: vaultItem)
+					await hud.dismiss(animated: true)
+					showPasswordScreen(downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkeyFile: downloadedMasterkeyFile, vaultItem: vaultItem)
+				case .hub:
+					await hud.dismiss(animated: true)
+					handleHubVaultConfig(downloadedVaultConfig, vaultItem: vaultItem)
+				case .unknown:
+					await hud.dismiss(animated: true)
+					handleError(error: VaultProviderFactoryError.unsupportedVaultConfig)
+				}
 			} catch {
 				await hud.dismiss(animated: true)
 				handleError(error, for: navigationController)
@@ -180,27 +194,11 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 		}
 	}
 
-	private func processDownloadedVaultConfig(_ downloadedVaultConfig: DownloadedVaultConfig, vaultItem: VaultItem) {
-		switch VaultConfigHelper.getType(for: downloadedVaultConfig.vaultConfig) {
-		case .masterkeyFile:
-			handleMasterkeyFileVaultConfig(downloadedVaultConfig, vaultItem: vaultItem)
-		case .hub:
-			handleHubVaultConfig(downloadedVaultConfig, vaultItem: vaultItem)
-		case .unknown:
-			handleError(error: VaultProviderFactoryError.unsupportedVaultConfig)
-		}
-	}
-
-	private func handleMasterkeyFileVaultConfig(_ downloadedVaultConfig: DownloadedVaultConfig, vaultItem: VaultItem) {
-		Task {
-			guard let downloadedMasterkeyFile = try? await VaultDBManager.shared.downloadMasterkeyFile(delegateAccountUID: account.accountUID, vaultItem: vaultItem) else {
-				return
-			}
-			let viewModel = OpenExistingVaultPasswordViewModel(provider: provider, account: account, vault: vaultItem, vaultUID: UUID().uuidString, downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkeyFile: downloadedMasterkeyFile)
-			let passwordVC = OpenExistingVaultPasswordViewController(viewModel: viewModel)
-			passwordVC.coordinator = self
-			navigationController.pushViewController(passwordVC, animated: true)
-		}
+	private func showPasswordScreen(downloadedVaultConfig: DownloadedVaultConfig, downloadedMasterkeyFile: DownloadedMasterkeyFile, vaultItem: VaultItem) {
+		let viewModel = OpenExistingVaultPasswordViewModel(provider: provider, account: account, vault: vaultItem, vaultUID: UUID().uuidString, downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkeyFile: downloadedMasterkeyFile)
+		let passwordVC = OpenExistingVaultPasswordViewController(viewModel: viewModel)
+		passwordVC.coordinator = self
+		navigationController.pushViewController(passwordVC, animated: true)
 	}
 
 	private func handleHubVaultConfig(_ downloadedVaultConfig: DownloadedVaultConfig, vaultItem: VaultItem) {

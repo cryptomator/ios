@@ -13,10 +13,17 @@ import UIKit
 class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewModel {
 	private let vault: VaultInfo
 	private let credentialMissing: Bool
+	private let cachedLoginInfo: (CloudProviderType, String) throws -> OAuthLoginInfo?
+	private let fetchLoginInfo: (CloudProviderType, String) async throws -> OAuthLoginInfo
 
-	init(vault: VaultInfo, credentialMissing: Bool) {
+	init(vault: VaultInfo,
+	     credentialMissing: Bool,
+	     cachedLoginInfo: @escaping (CloudProviderType, String) throws -> OAuthLoginInfo? = OAuthLogins.cachedLoginInfo,
+	     fetchLoginInfo: @escaping (CloudProviderType, String) async throws -> OAuthLoginInfo = OAuthLogins.fetchLoginInfo) {
 		self.vault = vault
 		self.credentialMissing = credentialMissing
+		self.cachedLoginInfo = cachedLoginInfo
+		self.fetchLoginInfo = fetchLoginInfo
 		super.init(attributedText: NSAttributedString(string: ""))
 		let loggedInText = createLoggedInText()
 		let attributedText = createAttributedText(loggedInText: loggedInText)
@@ -47,9 +54,9 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 		switch vault.cloudProviderType {
 		case .box, .dropbox, .pCloud:
 			fetchUsername()
-			return (try? OAuthLogins.cachedLoginInfo(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID))?.username ?? "(…)"
+			return getCachedAccountName() ?? "(…)"
 		case .googleDrive:
-			return (try? OAuthLogins.cachedLoginInfo(for: vault.cloudProviderType, accountUID: vault.delegateAccountUID))?.username
+			return getCachedAccountName()
 		case .localFileSystem:
 			return nil
 		case .microsoftGraph:
@@ -68,14 +75,25 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 		}
 	}
 
+	private func getCachedAccountName() -> String? {
+		return (try? cachedLoginInfo(vault.cloudProviderType, vault.delegateAccountUID)).map(getAccountName)
+	}
+
+	private func getAccountName(from loginInfo: OAuthLoginInfo) -> String {
+		guard let teamName = loginInfo.teamName else {
+			return loginInfo.username
+		}
+		return "\(loginInfo.username) (\(teamName))"
+	}
+
 	func fetchUsername() {
 		let cloudProviderType = vault.cloudProviderType
 		let accountUID = vault.delegateAccountUID
 		Task {
-			guard let loginInfo = try? await OAuthLogins.fetchLoginInfo(for: cloudProviderType, accountUID: accountUID) else {
+			guard let loginInfo = try? await fetchLoginInfo(cloudProviderType, accountUID) else {
 				return
 			}
-			let loggedInText = createLoggedInText(forUsername: loginInfo.username)
+			let loggedInText = createLoggedInText(forUsername: getAccountName(from: loginInfo))
 			let attributedText = createAttributedText(loggedInText: loggedInText)
 			self.attributedText.value = attributedText
 		}

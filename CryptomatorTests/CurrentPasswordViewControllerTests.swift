@@ -106,4 +106,20 @@ class CurrentPasswordViewControllerTests: XCTestCase {
 		XCTAssertFalse(viewModel.showsIncorrectPasswordError)
 		XCTAssert(coordinator.verifiedPasswords.isEmpty)
 	}
+
+	func testRefusedLoginReleasesClosedScreen() async throws {
+		let pendingCheck = OneShotSignal<Void>()
+		vaultManagerMock.verifyPasswordForVaultUIDClosure = { _, _ in try await pendingCheck.value }
+		viewModel.passwordCellViewModel.input.value = "PW"
+		viewController.confirm()
+		try await waitUntil { vaultManagerMock.verifyPasswordForVaultUIDCalled }
+		weak let closedViewController = viewController
+
+		viewController.navigationController?.setViewControllers([UIViewController()], animated: false)
+		viewController = nil
+		XCTAssertNotNil(closedViewController)
+		pendingCheck.reject(CloudProviderError.unauthorized)
+
+		try await waitUntil { closedViewController == nil }
+	}
 }

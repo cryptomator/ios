@@ -8,9 +8,18 @@ import Foundation
 import JOSESwift
 import UIKit
 
-public enum HubAuthenticationViewModelError: Error {
+public enum HubAuthenticationViewModelError: LocalizedError {
 	case missingHubConfig
 	case missingAuthState
+
+	public var errorDescription: String? {
+		switch self {
+		case .missingHubConfig:
+			return LocalizedString.getValue("hubAuthentication.error.incompleteHubConfig")
+		case .missingAuthState:
+			return nil
+		}
+	}
 }
 
 public protocol HubAuthenticationViewModelDelegate: AnyObject {

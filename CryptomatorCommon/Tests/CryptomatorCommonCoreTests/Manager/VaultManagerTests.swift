@@ -263,6 +263,50 @@ class VaultManagerTests: XCTestCase {
 		assertLocalFilesInRemovedScratchFolders()
 	}
 
+	func testGetUnverifiedVaultConfigFailsWithDamagedFile() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultPath = CloudPath("/ExistingVault/")
+		let tokenWithoutConfig = ["{\"alg\":\"HS256\"}", "{}", "signature"].map { Data($0.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }.joined(separator: ".")
+		for damagedToken in ["", "malformed", tokenWithoutConfig] {
+			cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("vault.cryptomator").path] = Data(damagedToken.utf8)
+
+			await XCTAssertThrowsAsyncError(try await manager.getUnverifiedVaultConfig(delegateAccountUID: delegateAccountUID, vaultItem: VaultDetails(name: "ExistingVault", vaultPath: vaultPath))) { error in
+				XCTAssertEqual(.unreadable, error as? VaultConfigFileError)
+			}
+		}
+	}
+
+	func testCreateFromExistingFailsWithVaultConfigOfOtherKey() async throws {
+		let delegateAccountUID = UUID().uuidString
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		let vaultPath = CloudPath("/ExistingVault/")
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = try exportMasterkey(masterkey, vaultVersion: 999)
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("vault.cryptomator").path] = try createVaultConfigToken(masterkey: Masterkey.createNew())
+		let vaultDetails = VaultDetails(name: "ExistingVault", vaultPath: vaultPath)
+		let downloadedVaultConfig = try await manager.getUnverifiedVaultConfig(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+		let downloadedMasterkey = try await manager.downloadMasterkeyFile(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+
+		await XCTAssertThrowsAsyncError(try await manager.createFromExisting(withVaultUID: vaultUID, delegateAccountUID: delegateAccountUID, downloadedVaultConfig: downloadedVaultConfig, downloadedMasterkey: downloadedMasterkey, vaultItem: vaultDetails, password: passphrase)) { error in
+			XCTAssertEqual(.keyMismatch, error as? VaultConfigFileError)
+		}
+	}
+
+	func testAddExistingHubVaultFailsWithVaultConfigOfOtherKey() async throws {
+		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
+		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("vault.cryptomator").path] = try createVaultConfigToken(keyId: "hub+https://example.com/api/vaults/1", masterkey: Masterkey.createNew())
+		let vaultDetails = VaultDetails(name: "Vault", vaultPath: vaultPath)
+		let downloadedVaultConfig = try await manager.getUnverifiedVaultConfig(delegateAccountUID: delegateAccountUID, vaultItem: vaultDetails)
+		let hubVault = try ExistingHubVault(vaultUID: vaultUID, delegateAccountUID: delegateAccountUID, jweData: Data(HubTestFixtures.unlockResponseVaultKey.utf8), privateKey: .init(pemRepresentation: HubTestFixtures.unlockResponsePrivateKey), vaultItem: vaultDetails, downloadedVaultConfig: downloadedVaultConfig)
+
+		await XCTAssertThrowsAsyncError(try await manager.addExistingHubVault(hubVault)) { error in
+			XCTAssertEqual(.keyMismatch, error as? VaultConfigFileError)
+		}
+
+		XCTAssertThrowsError(try accountManager.getAccount(with: vaultUID))
+		XCTAssert(try XCTUnwrap(manager as? VaultManagerMock).addedFileProviderDomainDisplayName.isEmpty)
+	}
+
 	func testDownloadMasterkeyFile() async throws {
 		let delegateAccountUID = UUID().uuidString
 		try providerAccountManager.saveNewAccount(CloudProviderAccount(accountUID: delegateAccountUID, cloudProviderType: .dropbox))
@@ -415,6 +459,32 @@ class VaultManagerTests: XCTestCase {
 		let decorator = try manager.createVaultProvider(withUID: vaultUID, masterkey: masterkey)
 
 		XCTAssert(decorator is VaultFormat7ProviderDecorator, "Decorator is not a VaultFormat7ProviderDecorator")
+	}
+
+	func testUnlockFailsWithDamagedOrOtherVaultConfig() throws {
+		masterkeyCacheHelperMock.shouldCacheMasterkeyForVaultUIDReturnValue = true
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		let tokenSegments = try XCTUnwrap(String(bytes: createVaultConfigToken(), encoding: .utf8)).split(separator: ".")
+		let unsupportedAlgorithmToken = ([Data("{\"alg\":\"RS256\",\"kid\":\"masterkeyfile:masterkey.cryptomator\"}".utf8).base64URLEncodedString()] + tokenSegments.dropFirst().map(String.init)).joined(separator: ".")
+		let testCases: [(vaultConfigToken: Data, isExpected: (Error) -> Bool)] = try [
+			(Data("malformed".utf8), { $0 as? VaultConfigFileError == .unreadable }),
+			(createVaultConfigToken(masterkey: Masterkey.createNew()), { $0 as? VaultConfigFileError == .keyMismatch }),
+			(Data(unsupportedAlgorithmToken.utf8), {
+				guard case VaultProviderFactoryError.unsupportedVaultConfig = $0 else {
+					return false
+				}
+				return true
+			})
+		]
+		for testCase in testCases {
+			cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: testCase.vaultConfigToken)
+
+			XCTAssertThrowsError(try manager.createVaultProvider(withUID: vaultUID, masterkey: masterkey)) { error in
+				XCTAssert(testCase.isExpected(error), "\(error)")
+			}
+		}
+		XCTAssertFalse(masterkeyCacheManagerMock.cacheMasterkeyForVaultUIDCalled)
 	}
 
 	// MARK: - Duplicate Vault prevention

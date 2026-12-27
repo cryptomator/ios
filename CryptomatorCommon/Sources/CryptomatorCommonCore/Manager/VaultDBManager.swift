@@ -258,7 +258,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let masterkeyFileData = downloadedMasterkey.masterkeyFileData
 		let masterkeyFileMetadata = downloadedMasterkey.metadata
 		let masterkey = try masterkeyFile.unlock(passphrase: password)
-		_ = try VaultProviderFactory.createVaultProvider(from: downloadedVaultConfig.vaultConfig, masterkey: masterkey, vaultPath: vaultPath, with: provider.delegate)
+		_ = try downloadedVaultConfig.vaultConfig.createVaultProvider(masterkey: masterkey, vaultPath: vaultPath, with: provider.delegate)
 		let vaultConfigLastModifiedDate = vaultConfigMetadata.lastModifiedDate
 		let masterkeyFileLastModifiedDate = masterkeyFileMetadata.lastModifiedDate
 		let lastUpToDateCheck: Date = (vaultConfigLastModifiedDate ?? .distantPast) < (masterkeyFileLastModifiedDate ?? .distantPast) ? masterkeyFileLastModifiedDate! : vaultConfigLastModifiedDate ?? Date()
@@ -281,7 +281,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let vaultConfigPath = vaultPath.appendingPathComponent("vault.cryptomator")
 		let vaultConfigMetadata = try await provider.downloadFile(from: vaultConfigPath, to: localVaultConfigURL)
 		let vaultConfigToken = try Data(contentsOf: localVaultConfigURL)
-		let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
+		let unverifiedVaultConfig = try UnverifiedVaultConfig.parse(vaultConfigToken)
 		return DownloadedVaultConfig(vaultConfig: unverifiedVaultConfig, token: vaultConfigToken, metadata: vaultConfigMetadata)
 	}
 
@@ -312,7 +312,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let vaultConfigToken = downloadedVaultConfig.token
 		let jwe = try JWE(compactSerialization: jweData)
 		let masterkey = try JWEHelper.decryptVaultKey(jwe: jwe, with: vault.privateKey)
-		_ = try VaultProviderFactory.createVaultProvider(from: downloadedVaultConfig.vaultConfig, masterkey: masterkey, vaultPath: vaultPath, with: provider.delegate)
+		_ = try downloadedVaultConfig.vaultConfig.createVaultProvider(masterkey: masterkey, vaultPath: vaultPath, with: provider.delegate)
 		let vaultUID = vault.vaultUID
 		let cachedVault = CachedVault(vaultUID: vaultUID,
 		                              masterkeyFileData: jweData,
@@ -506,8 +506,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		let provider = try providerManager.getBackgroundSessionProvider(with: vaultAccount.delegateAccountUID, sessionIdentifier: vaultUID)
 		let decorator: CloudProvider
 		if let vaultConfigToken = cachedVault.vaultConfigToken {
-			let unverifiedVaultConfig = try UnverifiedVaultConfig(token: vaultConfigToken)
-			decorator = try VaultProviderFactory.createVaultProvider(from: unverifiedVaultConfig, masterkey: masterkey, vaultPath: vaultAccount.vaultPath, with: provider)
+			decorator = try UnverifiedVaultConfig.parse(vaultConfigToken).createVaultProvider(masterkey: masterkey, vaultPath: vaultAccount.vaultPath, with: provider)
 		} else if let legacyVaultVersion = legacyVaultVersion {
 			decorator = try VaultProviderFactory.createLegacyVaultProvider(from: masterkey, vaultVersion: legacyVaultVersion, vaultPath: vaultAccount.vaultPath, with: provider)
 		} else {

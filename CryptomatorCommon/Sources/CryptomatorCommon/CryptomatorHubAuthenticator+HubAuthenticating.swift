@@ -12,10 +12,19 @@ import CryptomatorCommonCore
 import Dependencies
 import UIKit
 
-enum HubAuthenticationError: Error {
+enum HubAuthenticationError: LocalizedError {
 	case invalidAuthEndpoint
 	case invalidTokenEndpoint
 	case invalidRedirectURL
+
+	var errorDescription: String? {
+		switch self {
+		case .invalidAuthEndpoint, .invalidTokenEndpoint:
+			return LocalizedString.getValue("hubAuthentication.error.incompleteHubConfig")
+		case .invalidRedirectURL:
+			return nil
+		}
+	}
 }
 
 extension CryptomatorHubAuthenticator: HubAuthenticating {

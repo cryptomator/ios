@@ -24,9 +24,9 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 		return splitViewController
 	}()
 
-	private weak var lastVaultInfo: VaultInfo?
-	private var vaultDetailCoordinators: [VaultDetailCoordinator] {
-		return childCoordinators.compactMap { $0 as? VaultDetailCoordinator }
+	/// The details of the vault that was opened last, unless the vault was removed.
+	private var vaultDetailCoordinator: VaultDetailCoordinator? {
+		return childCoordinators.lazy.compactMap { $0 as? VaultDetailCoordinator }.last
 	}
 
 	private var purchaseAlertChain: Task<Void, Never>?
@@ -63,14 +63,16 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	}
 
 	func showVaultDetail(for vaultInfo: VaultInfo) {
-		lastVaultInfo = vaultInfo
+		let previousCoordinator = vaultDetailCoordinator
 		let detailNavigationController = BaseNavigationController()
 		let child = VaultDetailCoordinator(vaultInfo: vaultInfo, navigationController: detailNavigationController)
 		childCoordinators.append(child)
 		child.start()
 		child.removedVaultDelegate = self
 		rootViewController.showDetailViewController(detailNavigationController, sender: nil)
-		vaultDetailCoordinators.forEach(closeScreensWithSecrets)
+		if let previousCoordinator = previousCoordinator {
+			releaseVaultDetail(of: previousCoordinator)
+		}
 	}
 
 	/// Temporarily added for December 2026 Sale
@@ -107,23 +109,28 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 	}
 
 	/**
-	 The screens that a vault's details lead to can hold its password or recovery key. The details themselves have to keep working, because the split view can show them again when it expands.
+	 Closes the screens and sheets that the vault's details led to. They can hold its password or recovery key, and the split view can keep the details until it expands.
 
 	 If the details are being replaced, this has to run afterwards. Otherwise, the closed screens don't get `viewWillDisappear`, which empties the password form.
 	 */
-	private func closeScreensWithSecrets(of coordinator: VaultDetailCoordinator) {
+	private func releaseVaultDetail(of coordinator: VaultDetailCoordinator) {
 		coordinator.navigationController.popToRootViewController(animated: false)
+		coordinator.closeSheets()
+		childDidFinish(coordinator)
 	}
 }
 
 extension MainCoordinator: RemoveVaultDelegate {
 	func removedVault(_ vault: VaultInfo) {
-		if !rootViewController.isCollapsed, vault.vaultUID == lastVaultInfo?.vaultUID {
-			hideVaultDetail()
-		} else if let navigationController = rootViewController.viewControllers.first as? UINavigationController {
-			navigationController.popToRootViewController(animated: true)
+		guard let removedCoordinator = vaultDetailCoordinator, removedCoordinator.vaultInfo.vaultUID == vault.vaultUID else {
+			return
 		}
-		vaultDetailCoordinators.filter { $0.vaultInfo.vaultUID == vault.vaultUID }.forEach(closeScreensWithSecrets)
+		if rootViewController.isCollapsed {
+			navigationController.popToRootViewController(animated: true)
+		} else {
+			hideVaultDetail()
+		}
+		releaseVaultDetail(of: removedCoordinator)
 	}
 }
 
@@ -141,8 +148,8 @@ extension MainCoordinator: StoreObserverDelegate {
 
 	private func showFullVersionAlert() {
 		enqueuePurchaseAlert { presentingViewController in
-			await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: presentingViewController)
-			if let windowScene = presentingViewController.view.window?.windowScene {
+			let wasAnswered = await PurchaseAlert.showForFullVersion(title: LocalizedString.getValue("purchase.unlockedFullVersion.title"), on: presentingViewController)
+			if wasAnswered, let windowScene = presentingViewController.view.window?.windowScene {
 				AppStore.requestReview(in: windowScene)
 			}
 		}
@@ -150,7 +157,7 @@ extension MainCoordinator: StoreObserverDelegate {
 
 	private func showTrialAlert(expirationDate: Date) {
 		enqueuePurchaseAlert { presentingViewController in
-			await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: presentingViewController)
+			_ = await PurchaseAlert.showForTrialStarted(expirationDate: expirationDate, on: presentingViewController)
 		}
 	}
 
@@ -167,6 +174,12 @@ extension MainCoordinator: StoreObserverDelegate {
 extension MainCoordinator: UISplitViewControllerDelegate {
 	func splitViewController(_ splitViewController: UISplitViewController, collapseSecondary secondaryViewController: UIViewController, onto primaryViewController: UIViewController) -> Bool {
 		return true
+	}
+
+	/// Without this, UIKit brings back the details that it showed before it collapsed, even if their vault was removed.
+	func splitViewController(_ splitViewController: UISplitViewController, separateSecondaryFrom primaryViewController: UIViewController) -> UIViewController? {
+		navigationController.popToRootViewController(animated: false)
+		return vaultDetailCoordinator?.navigationController ?? EmptyDetailViewController()
 	}
 }
 

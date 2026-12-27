@@ -22,6 +22,7 @@ protocol VaultDetailViewModelProtocol {
 	var title: Bindable<String> { get }
 	var actionPublisher: AnyPublisher<Result<VaultDetailButtonAction, Error>, Never> { get }
 	var sectionsDidChange: AnyPublisher<Void, Never> { get }
+	var vaultWasRemoved: AnyPublisher<Void, Never> { get }
 
 	func numberOfRows(in section: Int) -> Int
 	func cellViewModel(for indexPath: IndexPath) -> BindableTableViewCellViewModel
@@ -90,6 +91,13 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	private let sectionsDidChangeSubject = PassthroughSubject<Void, Never>()
+
+	/// Covers every removal, e.g., the one that signing out of the vault's account causes.
+	var vaultWasRemoved: AnyPublisher<Void, Never> {
+		return vaultWasRemovedSubject.eraseToAnyPublisher()
+	}
+
+	private let vaultWasRemovedSubject = PassthroughSubject<Void, Never>()
 
 	private let vaultInfo: VaultInfo
 	private let vaultManager: VaultManager
@@ -237,6 +245,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			DDLogError("Observe Vault Account error: \(error)")
 		}, onChange: { [weak self] vaultAccount in
 			guard let vaultAccount = vaultAccount else {
+				self?.vaultWasRemovedSubject.send()
 				return
 			}
 			self?.vaultInfo.vaultAccount = vaultAccount
