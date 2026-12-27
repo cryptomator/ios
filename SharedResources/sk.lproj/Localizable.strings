@@ -227,7 +227,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Teraz môžte používať plnú verziu Cryptomator-a na obmedzeny čas. Vaša skúšobná doba expiruje %@. Potom Vaše trezory zostanú naďalej dostupné v read-only móde.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnovenie úspešné";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nie Plná Verzia";
-"purchase.restorePurchase.noPurchaseFound.alert.message" = "Nepodarilo sa nám nájsť plnú verziu aplikácie pre váš účet Apple. Bežné dôvody:\n\n• Kúpili ste si samostatnú aplikáciu „Cryptomator: Plná verzia“. Jej nákup sa neprenáša, preto túto aplikáciu používajte naďalej.\n• Kúpili ste si ju s iným účtom Apple. Skontrolujte Nastavenia > [vaše meno] > Médiá a nákupy.\n• Doručenie nákupu zdieľaného prostredníctvom Rodinného zdieľania môže chvíľu trvať. Skúste to znova neskôr.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Vhodný pre aktualizáciu";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdá sa že sa pokúšate o aktualizáciu zo staršej verzie Cryptomator-a. V tomto prípade prosím radšej vyberte voľbu \"Aktualizačná ponuka\".";
 "purchase.retry.button" = "Skúsiť znovu";
