@@ -237,7 +237,6 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "제한된 기간 동안 Cryptomator의 정식 버전을 사용할 수 있습니다. 체험판은 %@에 만료됩니다. 그 후, Vault는 읽기 전용 모드로 접근할 수 있습니다.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "복원 완료";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "정식 버전 없음";
-"purchase.restorePurchase.noPurchaseFound.alert.message" = "Apple 계정에서 전체 버전 구매 내역을 찾을 수 없습니다. 주요 원인은 다음과 같습니다:\n\n• 별도의 앱인 \"Cryptomator: Full Version\"을 구매하신 경우입니다. 해당 구매 내역은 이 앱으로 이전되지 않으므로 기존 앱을 계속 사용해 주세요.\n• 다른 Apple 계정으로 구매하신 경우입니다. 설정 > [사용자 이름] > 미디어 및 구입 항목에서 확인하세요.\n• 가족 공유를 통해 공유된 구매 항목은 반영되는 데 시간이 걸릴 수 있습니다. 나중에 다시 시도하세요.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "업그레이드 자격 있음";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Cryptomator의 구버전에서 업그레이드 하려는 것 같습니다. 만약 그렇다면 대신 \"업그레이드 제안\" 옵션을 선택해주십시오.";
 "purchase.retry.button" = "다시 시도";
