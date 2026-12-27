@@ -179,8 +179,11 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 	}
 
 	func clearCache() async throws {
+		defer {
+			// Also after an error, because the caches of other vaults may have been cleared.
+			await refreshCacheSize()
+		}
 		try await cacheController.clearCache()
-		await refreshCacheSize()
 	}
 
 	func restorePurchase() -> Task<RestoreTransactionsResult, Error> {

@@ -326,6 +326,23 @@ class SettingsViewModelTests: XCTestCase {
 		checkEmptyCacheBehaviour()
 	}
 
+	func testFailedClearCacheRefreshesTheCacheSize() async {
+		settingsViewModel = withDependencies {
+			$0.fileProviderConnector = fileProviderConnectorMock
+			$0.cacheController = cacheControllerMock
+		} operation: {
+			createSettingsViewModel()
+		}
+		cacheControllerMock.clearCacheClosure = {
+			throw CocoaError(.fileWriteUnknown)
+		}
+		setCacheControllerResponse(to: 0)
+
+		await XCTAssertThrowsAsyncError(try await settingsViewModel.clearCache())
+
+		checkEmptyCacheBehaviour()
+	}
+
 	func checkEmptyCacheBehaviour() {
 		guard let cacheSection = getSection(for: .cacheSection) else {
 			XCTFail("Missing cacheSection")

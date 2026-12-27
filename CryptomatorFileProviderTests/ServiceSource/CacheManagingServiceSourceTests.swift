@@ -51,6 +51,28 @@ class CacheManagingServiceSourceTests: XCTestCase {
 		XCTAssertEqual(1, cacheManagerMocks[1].clearCacheCallsCount)
 	}
 
+	func testClearCacheGoesOnAfterAFailedVaultAndReportsTheFirstError() {
+		let expectation = XCTestExpectation()
+		let cacheManagerMocks = [CachedFileManagerMock(), CachedFileManagerMock(), CachedFileManagerMock()]
+		let domains = domains + [NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("3"))]
+		cacheManagerMocks[0].clearCacheThrowableError = DatabaseError(resultCode: .SQLITE_BUSY)
+		cacheManagerMocks[1].clearCacheThrowableError = CocoaError(.fileWriteUnknown)
+		domainProviderMock.getDomainsReturnValue = domains
+		cacheManagerFactoryMock.createCachedFileManagerForClosure = { domain in
+			try cacheManagerMocks[XCTUnwrap(domains.firstIndex(of: domain))]
+		}
+
+		var receivedError: NSError?
+		serviceSource.clearCache { error in
+			receivedError = error
+			expectation.fulfill()
+		}
+		wait(for: [expectation], timeout: 120.0)
+
+		XCTAssertEqual(VaultDatabaseError.errorDomain, receivedError?.domain)
+		XCTAssertEqual(1, cacheManagerMocks[2].clearCacheCallsCount)
+	}
+
 	func testEvictFileFromCache() {
 		let expectation = XCTestExpectation()
 		let cacheManagerMock = CachedFileManagerMock()

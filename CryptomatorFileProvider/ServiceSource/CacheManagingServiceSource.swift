@@ -77,11 +77,20 @@ public class CacheManagingServiceSource: ServiceSource, CacheManaging, @unchecke
 	}
 
 	private func clearCache(for domains: [NSFileProviderDomain]) throws {
-		try VaultDatabaseError.wrapDatabaseError(during: "Clearing the cache") {
-			for domain in domains {
-				let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
-				try cacheManager.clearCache()
+		var firstError: Error?
+		for domain in domains {
+			do {
+				try VaultDatabaseError.wrapDatabaseError(during: "Clearing the cache") {
+					let cacheManager = try cachedManagerFactory.createCachedFileManager(for: domain)
+					try cacheManager.clearCache()
+				}
+			} catch {
+				DDLogError("Clearing the cache of vault \(domain.identifier.rawValue) failed with error: \(error)")
+				firstError = firstError ?? error
 			}
+		}
+		if let firstError = firstError {
+			throw firstError
 		}
 	}
 
