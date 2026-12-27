@@ -146,6 +146,8 @@
 "getFolderIntent.error.missingPath" = "Шлях не надано. Будь ласка, надайте дійсний шлях, для якого потрібно повернути папку.";
 "getFolderIntent.error.noVaultSelected" = "Сховище не вибрано.";
 
+"googleDriveAuthenticator.error.driveAccessNotGranted" = "Cryptomator потрібен дозвіл на доступ до ваших файлів у Google Диску. Будь ласка, увійдіть знову та встановіть прапорець біля пункту «Google Диск».";
+
 "hubAuthentication.title" = "Сховище Hub";
 "hubAuthentication.accessNotGranted" = "У вас немає дозволу на доступ до цього сховища. Попросіть власника сховища авторизувати вас.";
 "hubAuthentication.licenseExceeded" = "Ваш екземпляр Cryptomator Hub має недійсну ліцензію. Будь ласка, повідомте адміністратора Hub для оновлення або поновлення ліцензії.";
