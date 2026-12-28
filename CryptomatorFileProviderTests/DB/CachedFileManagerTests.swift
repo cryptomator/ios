@@ -6,22 +6,22 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
+import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import FileProvider
 import GRDB
+import os
 import XCTest
+@testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
 
 class CachedFileManagerTests: CacheTestCase {
 	var manager: CachedFileDBManager!
 	var metadataManager: ItemMetadataDBManager!
 
-	var inMemoryDB: DatabaseQueue!
-
 	override func setUpWithError() throws {
 		try super.setUpWithError()
-		inMemoryDB = try DatabaseQueue()
-		try DatabaseHelper.migrate(inMemoryDB)
-		manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: .init(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests"))
+		manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: .init(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests"), storageFolder: StorageFolder(url: tmpDirURL))
 		metadataManager = ItemMetadataDBManager(database: inMemoryDB)
 	}
 
@@ -86,15 +86,12 @@ class CachedFileManagerTests: CacheTestCase {
 		// Simulate Pending Upload of file foo
 		try inMemoryDB.insertUploadTaskRecord(for: metadata)
 
-		XCTAssertThrowsError(try manager.removeCachedFile(for: XCTUnwrap(metadata.id))) { error in
-			guard case CachedFileManagerError.fileHasUnsyncedEdits = error else {
-				XCTFail("Throws the wrong error: \(error)")
-				return
-			}
-		}
+		for removal in [manager.removeCachedFile, manager.evictCachedFile] as [(Int64) throws -> Void] {
+			assertThrowsUnsyncedEdits(try removal(XCTUnwrap(metadata.id)))
 
-		XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
-		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: XCTUnwrap(metadata.id)))
+			XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+			XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: XCTUnwrap(metadata.id)))
+		}
 	}
 
 	func testEvictCachedFileRefusesItemThatNeverReachedTheCloud() throws {
@@ -131,7 +128,7 @@ class CachedFileManagerTests: CacheTestCase {
 
 		let cachedFileManagerHelperMock = CachedFileManagerHelperMock()
 		var removedFiles = [URL]()
-		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: cachedFileManagerHelperMock)
+		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: cachedFileManagerHelperMock, storageFolder: StorageFolder(url: tmpDirURL))
 
 		try createTestData(localURL: url, data: data, metadata: metadata, cacheManager: manager)
 
@@ -233,7 +230,7 @@ class CachedFileManagerTests: CacheTestCase {
 
 		let cachedFileManagerHelperMock = CachedFileManagerHelperMock()
 		var removedFiles = [URL]()
-		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: cachedFileManagerHelperMock)
+		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: cachedFileManagerHelperMock, storageFolder: StorageFolder(url: tmpDirURL))
 
 		for (index, url) in urls.enumerated() {
 			try createTestData(localURL: url, data: data, metadata: metadata[index], cacheManager: manager)
@@ -260,13 +257,14 @@ class CachedFileManagerTests: CacheTestCase {
 
 	func testClearCacheKeepsFileThatChangedAfterItWasCached() throws {
 		let (editedID, editedURL) = try cacheFile(named: "Edited", sizeInBytes: 256)
-		try setCachingDateBackByAnHour(for: editedID)
+		try editedURL.saveEdit()
 
 		try assertClearCacheKeepsOnly(editedID, at: editedURL)
 	}
 
 	func testClearCacheKeepsFileWithADateInTheFuture() throws {
 		let (futureID, futureURL) = try cacheFile(named: "Future", sizeInBytes: 256)
+		_ = try setGenerationIdentifier(nil, for: futureID)
 		try setModificationDate(Date().addingTimeInterval(3600), of: futureURL)
 
 		try assertClearCacheKeepsOnly(futureID, at: futureURL)
@@ -312,9 +310,10 @@ class CachedFileManagerTests: CacheTestCase {
 
 	func testRemoveCachedFileKeepsUnreportedEdit() throws {
 		let (id, url) = try cacheFile(named: "Edited", sizeInBytes: 256)
-		try setCachingDateBackByAnHour(for: id)
+		try url.saveEdit()
 
 		assertThrowsUnsyncedEdits(try manager.removeCachedFile(for: id))
+		assertThrowsUnsyncedEdits(try manager.evictCachedFile(for: id))
 
 		XCTAssert(FileManager.default.fileExists(atPath: url.path))
 		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
@@ -322,7 +321,7 @@ class CachedFileManagerTests: CacheTestCase {
 
 	func testRemoveContentsRemovesNothingWhileADescendantHoldsAnUnreportedEdit() throws {
 		let tree = try createFolderTree()
-		try setCachingDateBackByAnHour(for: XCTUnwrap(tree.fileIDs.last))
+		try XCTUnwrap(tree.fileURLs.last).saveEdit()
 
 		assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: tree.folderID))
 
@@ -333,9 +332,9 @@ class CachedFileManagerTests: CacheTestCase {
 	func testRemoveContentsRemovesNothingWhileTheFolderHoldsAnUnreportedEditOfItsOwn() throws {
 		let tree = try createFolderTree()
 		let url = tmpDirURL.appendingPathComponent("Former File")
-		try Data("Edit".utf8).write(to: url)
+		try Data("Original".utf8).write(to: url)
 		try manager.cacheLocalFileInfo(for: tree.folderID, localURL: url, lastModifiedDate: nil)
-		try setCachingDateBackByAnHour(for: tree.folderID)
+		try url.saveEdit()
 
 		assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: tree.folderID))
 
@@ -354,7 +353,7 @@ class CachedFileManagerTests: CacheTestCase {
 			try self.setModificationDate(Date().addingTimeInterval(1), of: url)
 			try helper.removeItem(at: url, check: check)
 		}
-		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper)
+		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirURL))
 
 		try manager.clearCache()
 		XCTAssertEqual("Saved meanwhile", try String(contentsOf: url, encoding: .utf8))
@@ -363,6 +362,345 @@ class CachedFileManagerTests: CacheTestCase {
 		assertThrowsUnsyncedEdits(try manager.removeCachedFile(for: id))
 		XCTAssertEqual("Saved meanwhile", try String(contentsOf: url, encoding: .utf8))
 		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id))
+	}
+
+	func testSaveThatRestoredTheModificationDateIsAnEdit() throws {
+		let (id, url) = try cacheFile(named: "File", sizeInBytes: 256)
+		let modificationDate = Date(timeIntervalSince1970: 1)
+		try setModificationDate(modificationDate, of: url)
+		let entry = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id))
+		XCTAssertNil(try entry.unreportedEditDate(ofFileAt: url))
+
+		try url.saveEdit()
+
+		XCTAssertEqual(modificationDate, try entry.unreportedEditDate(ofFileAt: url))
+		XCTAssert(entry.mayHoldUnreportedEdit)
+	}
+
+	func testModificationDateDecidesOnlyWithoutAGenerationIdentifier() throws {
+		let (id, url) = try cacheFile(named: "File", sizeInBytes: 256)
+		let recordedGeneration = try XCTUnwrap(url.generationIdentifier())
+		try setCachingDateBackByAnHour(for: id)
+		for modificationDate in [Date(), Date().addingTimeInterval(3600)] {
+			try setModificationDate(modificationDate, of: url)
+			let isInTheFuture = modificationDate > Date()
+
+			XCTAssertFalse(try setGenerationIdentifier(recordedGeneration, for: id).mayHoldUnreportedEdit, "The contents are the recorded ones")
+			XCTAssertNotNil(try setGenerationIdentifier(Data([1]), for: id).unreportedEditDate(ofFileAt: url), "The date doesn't matter for other contents")
+
+			let entry = try setGenerationIdentifier(nil, for: id)
+			XCTAssert(entry.mayHoldUnreportedEdit)
+			XCTAssertEqual(isInTheFuture, try entry.unreportedEditDate(ofFileAt: url) == nil)
+		}
+	}
+
+	func testMissingFileIsNoEditWhateverItsEntrySays() throws {
+		let (id, url) = try cacheFile(named: "File", sizeInBytes: 256)
+		let uneditedEntry = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id))
+		XCTAssertNotNil(uneditedEntry.generationIdentifier)
+		let entryWithUnknownContents = try setGenerationIdentifier(LocalCachedFileInfo.unknownGeneration, for: id)
+		XCTAssertNotNil(try entryWithUnknownContents.unreportedEditDate(ofFileAt: url))
+		let entryWithoutIdentifier = try setGenerationIdentifier(nil, for: id)
+
+		try FileManager.default.removeItem(at: url)
+
+		XCTAssertNil(try url.generationIdentifier())
+		for entry in [uneditedEntry, entryWithUnknownContents, entryWithoutIdentifier] {
+			XCTAssertEqual(.missing, try entry.state(ofFileAt: url))
+			XCTAssertFalse(entry.mayHoldUnreportedEdit)
+		}
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertNil(try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier)
+	}
+
+	/// Between two looks at the file, it can go at any moment.
+	func testFileThatIsRemovedDuringTheCheckIsNoEdit() throws {
+		let editCount = OSAllocatedUnfairLock(initialState: 0)
+		for _ in 1 ... 200 {
+			let (id, url) = try cacheFile(named: "File", sizeInBytes: 16)
+			let entry = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id))
+			DispatchQueue.concurrentPerform(iterations: 2) { iteration in
+				guard iteration == 0 else {
+					try? FileManager.default.removeItem(at: url)
+					return
+				}
+				for _ in 1 ... 20 where entry.mayHoldUnreportedEdit {
+					editCount.withLock { $0 += 1 }
+				}
+			}
+			XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+		}
+		XCTAssertEqual(0, editCount.withLock { $0 })
+	}
+
+	/// The file has no identifier as long as the mapping exists, and the app gives it its earlier date back.
+	func testFileThatAnAppWritesToThroughAMappingIsAnEdit() throws {
+		let (id, url) = try cacheFile(named: "Mapped", sizeInBytes: 256)
+		try cacheMainFile(at: url, ofItemWithID: id, contentHash: url.computeContentHash())
+		let modificationDate = Date(timeIntervalSince1970: 1)
+		let mapping = try WritableMapping(of: url)
+
+		for isMapped in [true, false] {
+			if isMapped {
+				mapping.write("Edit")
+			} else {
+				mapping.unmap()
+			}
+			try setModificationDate(modificationDate, of: url)
+			XCTAssertEqual(isMapped, try url.generationIdentifier() == nil, "The mapping has to hide the identifier")
+			try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+
+			let entry = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id))
+			XCTAssertNotNil(entry.generationIdentifier)
+			XCTAssertEqual(modificationDate, try entry.unreportedEditDate(ofFileAt: url), "Mapped: \(isMapped)")
+			XCTAssert(try entry.mayHoldUnreportedEdit(at: url), "Mapped: \(isMapped)")
+			try assertClearCacheKeepsOnly(id, at: url)
+		}
+	}
+
+	/// An app that maps a file for writing changes the identifier even if it writes nothing.
+	func testKnownContentsAreAnEditOnlyIfTheirDateIsLater() throws {
+		let (id, url) = try cacheFile(named: "File", sizeInBytes: 256)
+		let contents = try Data(contentsOf: url)
+		let modificationDate = Date(timeIntervalSince1970: 1)
+		try cacheMainFile(at: url, ofItemWithID: id, contentHash: url.computeContentHash())
+		let entry = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id))
+
+		try contents.write(to: url)
+		try setModificationDate(Date().addingTimeInterval(60), of: url)
+		XCTAssertNotEqual(entry.generationIdentifier, try url.generationIdentifier())
+		XCTAssertNotNil(try entry.unreportedEditDate(ofFileAt: url))
+
+		try setModificationDate(modificationDate, of: url)
+		XCTAssertNil(try entry.unreportedEditDate(ofFileAt: url))
+		XCTAssertFalse(entry.mayHoldUnreportedEdit)
+
+		let mapping = try WritableMapping(of: url)
+		XCTAssertNil(try url.generationIdentifier(), "The mapping has to hide the identifier")
+		XCTAssertNil(try entry.unreportedEditDate(ofFileAt: url))
+		XCTAssert(entry.mayHoldUnreportedEdit, "The app can still write to the file")
+		mapping.unmap()
+		XCTAssertFalse(entry.mayHoldUnreportedEdit)
+
+		try url.saveEdit()
+		XCTAssertEqual(modificationDate, try entry.unreportedEditDate(ofFileAt: url))
+	}
+
+	func testListingBringsTheIdentifierUpToDateOnlyIfTheFileHoldsTheKnownContents() throws {
+		let (id, url) = try cacheFile(named: "File", sizeInBytes: 256)
+		let contents = try Data(contentsOf: url)
+		let modificationDate = Date(timeIntervalSince1970: 1)
+		try setModificationDate(modificationDate, of: url)
+		try cacheMainFile(at: url, ofItemWithID: id, contentHash: url.computeContentHash())
+		let recordedGeneration = try url.generationIdentifier()
+		try url.saveEdit()
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertEqual(recordedGeneration, try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier, "The edit would no longer be recognized")
+
+		try contents.write(to: url)
+		try setModificationDate(Date().addingTimeInterval(60), of: url)
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertEqual(recordedGeneration, try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier, "The later date shows an edit")
+
+		try setModificationDate(modificationDate, of: url)
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertEqual(try url.generationIdentifier(), try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier)
+
+		// A save that waits for another file's upload and brings back the contents that its own entry describes.
+		_ = try setGenerationIdentifier(LocalCachedFileInfo.unknownGeneration, for: id)
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertEqual(modificationDate, try manager.getLocalCachedFileInfo(for: id)?.unreportedEditDate(ofFileAt: url))
+		try assertClearCacheKeepsOnly(id, at: url)
+	}
+
+	/// The button for Clear Cache is only enabled if the size isn't zero.
+	func testCacheSizeCountsAMappedFileOnlyOnceTheAppReleasedIt() throws {
+		let (releasedID, releasedURL) = try cacheFile(named: "Released", sizeInBytes: 256)
+		let (mappedID, mappedURL) = try cacheFile(named: "Mapped", sizeInBytes: 128)
+		for (id, url) in [(releasedID, releasedURL), (mappedID, mappedURL)] {
+			try cacheMainFile(at: url, ofItemWithID: id, contentHash: url.computeContentHash())
+		}
+		try WritableMapping(of: releasedURL).unmap()
+		let mapping = try WritableMapping(of: mappedURL)
+
+		XCTAssertEqual(256, try manager.getLocalCacheSizeInBytes())
+		try manager.clearCache()
+
+		XCTAssertFalse(FileManager.default.fileExists(atPath: releasedURL.path))
+		XCTAssert(FileManager.default.fileExists(atPath: mappedURL.path))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: mappedID))
+		XCTAssertEqual(0, try manager.getLocalCacheSizeInBytes())
+		mapping.unmap()
+		XCTAssertEqual(128, try manager.getLocalCacheSizeInBytes())
+	}
+
+	func testUntrackedFileHoldsAnEditIfItIsLaterThanTheCachedFile() throws {
+		let (id, _) = try cacheFile(named: "New", sizeInBytes: 256)
+		let oldURL = tmpDirURL.appendingPathComponent("Old")
+		try assertUntrackedFile(at: oldURL, ofItemWithID: id, holdsEdit: false, "There is no file")
+		try Data("Old".utf8).write(to: oldURL)
+
+		try setModificationDate(Date().addingTimeInterval(-60), of: oldURL)
+		try assertUntrackedFile(at: oldURL, ofItemWithID: id, holdsEdit: false)
+		try setModificationDate(Date().addingTimeInterval(60), of: oldURL)
+		try assertUntrackedFile(at: oldURL, ofItemWithID: id, holdsEdit: true)
+	}
+
+	func testUntrackedFileHoldsAnEditIfItsNameOrTheWholeItemWasEvicted() throws {
+		let (id, url) = try cacheFile(named: "Erho\u{308}hung", sizeInBytes: 256)
+		let otherURL = tmpDirURL.appendingPathComponent("Other")
+		let neverCachedID = try cacheItem(named: "Never Cached", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		try manager.evictCachedFile(for: id)
+		try assertUntrackedFile(at: url, ofItemWithID: id, holdsEdit: false, "There is no file")
+		for url in [url, otherURL] {
+			try Data("Saved".utf8).write(to: url)
+			try setModificationDate(Date(timeIntervalSince1970: 1), of: url)
+			try assertUntrackedFile(at: url, ofItemWithID: id, holdsEdit: true)
+			try assertUntrackedFile(at: url, ofItemWithID: neverCachedID, holdsEdit: false)
+		}
+
+		try manager.cacheLocalFileInfo(for: id, localURL: tmpDirURL.appendingPathComponent("New"), lastModifiedDate: nil)
+		try assertUntrackedFile(at: tmpDirURL.appendingPathComponent("Erh\u{F6}hung"), ofItemWithID: id, holdsEdit: true)
+		try assertUntrackedFile(at: otherURL, ofItemWithID: id, holdsEdit: false)
+	}
+
+	/// Version 3.3.0 could be ended between the record of a save and the entry of its file.
+	func testUntrackedFileHoldsAnEditIfTheItemHasARecordAndNoCachedFile() throws {
+		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let url = tmpDirURL.appendingPathComponent("New")
+		try Data("Saved".utf8).write(to: url)
+		try assertUntrackedFile(at: url, ofItemWithID: id, holdsEdit: false)
+
+		try inMemoryDB.insertUploadTaskRecord(for: XCTUnwrap(metadataManager.getCachedMetadata(for: id)))
+
+		try assertUntrackedFile(at: url, ofItemWithID: id, holdsEdit: true)
+	}
+
+	/// An app that was ended while it saved left the file, so its contents can be incomplete.
+	func testTemporaryFileOfASaveHoldsNoEdit() throws {
+		let (id, _) = try cacheFile(named: "Report.pdf", sizeInBytes: 256)
+		let cases = [
+			("Report.pdf.sb-b7468d91-8pPXen", false), (".dat.nosync75BF.6zeifl", false),
+			("Report.pdf.sb-b7468d91", true), ("Report.pdf.sb-b7468d9-8pPXen", true), ("Report.pdf.sb-b7468d91-8pPXen.pdf", true), (".sb-b7468d91-8pPXen", true),
+			("Report.sb-budget22-review", true), (".dat.nosync75BF", true), ("Report.dat.nosync75BF.6zeifl", true), (".dat.nosync75BF.6zeifl.pdf", true)
+		]
+		for (name, holdsEdit) in cases {
+			let url = tmpDirURL.appendingPathComponent(name)
+			try Data("Saved".utf8).write(to: url)
+			try setModificationDate(Date().addingTimeInterval(60), of: url)
+			try assertUntrackedFile(at: url, ofItemWithID: id, holdsEdit: holdsEdit, name)
+		}
+	}
+
+	func testTemporaryFileOfASaveNeverBecomesAnEdit() throws {
+		let uploadTaskManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: metadataManager)
+		let states: [(String, (Int64) throws -> Void)] = [
+			("cached", { _ = try self.cacheItemFile("Latest", named: "Report.pdf", ofItemWithID: $0) }),
+			("evicted", { _ = try self.cacheItemFile("Latest", named: "Report.pdf", ofItemWithID: $0); try self.manager.evictCachedFile(for: $0) }),
+			("with only a record", { try self.inMemoryDB.insertUploadTaskRecord(for: XCTUnwrap(self.metadataManager.getCachedMetadata(for: $0))) })
+		]
+		for (description, seed) in states {
+			let id = try cacheItem(named: "Report \(description).pdf", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			try seed(id)
+			// Another save can break off at the same name after a clean-up.
+			for _ in 1 ... 2 {
+				let url = try writeItemFile("Half", named: "Report.pdf.sb-0123abcd-ABCDEF", ofItemWithID: id, modificationDate: Date().addingTimeInterval(60))
+				try manager.trackFilesOnDisk()
+				XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: id, at: url), description)
+
+				try url.saveEdit("Half written")
+
+				XCTAssertEqual([], try uploadTaskManager.getIDsOfItemsWithUnreportedEdits(), description)
+				XCTAssertNil(try uploadTaskManager.restartUpload(forItemWithID: id), description)
+				try manager.clearCache()
+				XCTAssertEqual([], try fetchNamesOnDisk(ofItemWithID: id), description)
+				XCTAssertNil(try inMemoryDB.read { try EvictedVersion.fetchOne($0, key: url.localFileKey(forItemWithID: id)) }, description)
+			}
+		}
+	}
+
+	func testTemporaryFileOfASaveStaysOneWhenTheEntryOfAnotherFileIsBroughtUpToDate() throws {
+		let id = try cacheItem(named: "Report.pdf", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let mainURL = try cacheItemFile("Latest", named: "Report.pdf", ofItemWithID: id)
+		let url = try writeItemFile("Half", named: "Report.pdf.sb-0123abcd-ABCDEF", ofItemWithID: id)
+		try manager.trackFilesOnDisk()
+		_ = try setGenerationIdentifier(nil, for: id)
+
+		try manager.trackFilesOnDisk()
+
+		XCTAssertEqual(try mainURL.generationIdentifier(), try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier)
+		try url.saveEdit("Half written")
+		XCTAssertEqual(false, try manager.getLocalCachedFileInfo(for: id, at: url)?.mayHoldUnreportedEdit)
+	}
+
+	func testDocumentNamedLikeATemporaryFileOfASaveKeepsItsEdit() throws {
+		let name = "Report.pdf.sb-0123abcd-ABCDEF"
+		// A server can leave out the date, and the hash of a file can be unknown.
+		let edits: [(String, (Int64, URL) throws -> Void)] = [
+			("downloaded with a date", { try self.cacheMainFile(at: $1, ofItemWithID: $0); try $1.saveEdit() }),
+			("downloaded with a hash", { id, url in
+				try self.cacheMainFile(at: url, ofItemWithID: id, contentHash: "HASH")
+				try self.inMemoryDB.write { db in
+					_ = try LocalCachedFileInfo.filter(key: id).updateAll(db, LocalCachedFileInfo.Columns.lastModifiedDate.set(to: nil))
+				}
+				try url.saveEdit()
+			}),
+			("evicted", { id, _ in
+				try self.manager.evictCachedFile(for: id)
+				_ = try self.writeItemFile("Edit", named: name, ofItemWithID: id)
+			}),
+			("downloaded without a date by an earlier version", { id, url in
+				try self.inMemoryDB.write { db in
+					try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: id, localLastModifiedDate: Date(), localURL: url).save(db)
+				}
+				try self.manager.trackFilesOnDisk()
+				try url.saveEdit()
+			})
+		]
+		for (description, edit) in edits {
+			let id = try cacheItem(named: description, type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			let url = try cacheItemFile("Latest", named: name, ofItemWithID: id)
+			try edit(id, url)
+
+			assertThrowsUnsyncedEdits(try manager.evictCachedFile(for: id))
+			try manager.clearCache()
+
+			XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8), description)
+			XCTAssertNotNil(try UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: metadataManager).restartUpload(forItemWithID: id), description)
+		}
+	}
+
+	func testOtherLocalFileIsStoredUnderItsComposedNameWithAllColumns() throws {
+		let (id, _) = try cacheFile(named: "New", sizeInBytes: 256)
+		let composedURL = tmpDirURL.appendingPathComponent("Erh\u{F6}hung")
+		let decomposedURL = tmpDirURL.appendingPathComponent("Erho\u{308}hung")
+		let date = Date(timeIntervalSince1970: 1)
+		let cachedFile = LocalCachedFileInfo(lastModifiedDate: date, correspondingItem: id, localLastModifiedDate: date, localURL: decomposedURL, contentHash: "HASH", downloadedContentHash: "DOWNLOADED", replacedAnotherVersion: true, generationIdentifier: Data([1]))
+		try inMemoryDB.write { try OtherLocalFile(cachedFile: cachedFile, copiedGeneration: Data([2])).save($0) }
+
+		let otherLocalFile = try XCTUnwrap(inMemoryDB.read { try OtherLocalFile.fetchOne($0, key: composedURL.localFileKey(forItemWithID: id)) })
+		XCTAssertEqual(date, otherLocalFile.cachedFile.lastModifiedDate)
+		XCTAssertEqual(id, otherLocalFile.cachedFile.correspondingItem)
+		XCTAssertEqual(date, otherLocalFile.cachedFile.localLastModifiedDate)
+		XCTAssertEqual(decomposedURL, otherLocalFile.cachedFile.localURL)
+		XCTAssertEqual("HASH", otherLocalFile.cachedFile.contentHash)
+		XCTAssertEqual("DOWNLOADED", otherLocalFile.cachedFile.downloadedContentHash)
+		XCTAssert(otherLocalFile.cachedFile.replacedAnotherVersion)
+		XCTAssertEqual(Data([1]), otherLocalFile.cachedFile.generationIdentifier)
+		XCTAssertEqual(Data([2]), otherLocalFile.copiedGeneration)
+	}
+
+	private func setGenerationIdentifier(_ generationIdentifier: Data?, for id: Int64) throws -> LocalCachedFileInfo {
+		return try inMemoryDB.write { db in
+			var entry = try XCTUnwrap(LocalCachedFileInfo.fetchOne(db, key: id))
+			entry.generationIdentifier = generationIdentifier
+			try entry.update(db)
+			return try XCTUnwrap(LocalCachedFileInfo.fetchOne(db, key: id))
+		}
+	}
+
+	private func assertUntrackedFile(at url: URL, ofItemWithID id: Int64, holdsEdit: Bool, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) throws {
+		XCTAssertEqual(holdsEdit, try inMemoryDB.read { try CachedFileDBManager.untrackedFileHoldsEdit(at: url, ofItemWithID: id, in: $0) }, message, file: file, line: line)
 	}
 
 	private func assertThrowsUnsyncedEdits<T>(_ expression: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line) {
@@ -382,15 +720,841 @@ class CachedFileManagerTests: CacheTestCase {
 		return (id, url)
 	}
 
-	/// Makes the file look changed after it was cached.
+	/// Makes the file look changed after it was cached if only the dates can tell.
 	private func setCachingDateBackByAnHour(for id: Int64) throws {
 		try inMemoryDB.write { db in
 			_ = try LocalCachedFileInfo.filter(key: id).updateAll(db, LocalCachedFileInfo.Columns.localLastModifiedDate.set(to: Date().addingTimeInterval(-3600)))
 		}
 	}
 
-	private func setModificationDate(_ modificationDate: Date, of url: URL) throws {
-		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: url.path)
+	// MARK: Files under Several Names
+
+	func testPreparedFileIsAnUneditedCloneOfTheMainFile() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssert(preparation.wasCloned)
+		XCTAssertNil(preparation.registeredUpload)
+		XCTAssertEqual("Latest", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertEqual("Latest", try String(contentsOf: mainURL, encoding: .utf8))
+		XCTAssertEqual(mainURL, try manager.getLocalCachedFileInfo(for: id)?.localURL)
+		let cachedFile = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url))
+		XCTAssertEqual(cloudDate, cachedFile.lastModifiedDate)
+		XCTAssertEqual("HASH", cachedFile.contentHash)
+		XCTAssertFalse(cachedFile.replacedAnotherVersion)
+		XCTAssertFalse(try cachedFile.mayHoldUnreportedEdit(at: url))
+		XCTAssertNotEqual(try mainURL.generationIdentifier(), try url.generationIdentifier(), "An open would take the clone for the main file")
+	}
+
+	func testCloneOfAFileWithoutAHashGetsTheHashOfItsContents() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		try cacheMainFile(at: mainURL, ofItemWithID: id)
+		let url = tmpDirURL.appendingPathComponent("Old")
+
+		XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned)
+
+		let clone = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url))
+		XCTAssertEqual(cloudDate, clone.lastModifiedDate)
+		XCTAssertNil(clone.contentHash)
+		XCTAssertEqual(try mainURL.computeContentHash(), clone.downloadedContentHash)
+	}
+
+	/// An edit whose only trace is a date in the future isn't registered. The entry of its file still describes the version before it.
+	func testCloneOfAnUnregisteredEditNamesNoCloudVersion() throws {
+		let (id, mainURL) = try cacheMainFile("Edit")
+		_ = try setGenerationIdentifier(nil, for: id)
+		try setModificationDate(Date().addingTimeInterval(3600), of: mainURL)
+		let url = tmpDirURL.appendingPathComponent("Old")
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssert(preparation.wasCloned)
+		XCTAssertNil(preparation.registeredUpload)
+		let clone = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url))
+		XCTAssertNil(clone.lastModifiedDate)
+		XCTAssertNil(clone.contentHash)
+		XCTAssertEqual(try mainURL.computeContentHash(), clone.downloadedContentHash)
+	}
+
+	func testFileIsClonedAgainOnlyIfItIsGoneOrTheMainFileChanged() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned)
+		let generationIdentifier = try url.generationIdentifier()
+
+		XCTAssertFalse(try manager.prepareFile(for: id, at: url).wasCloned)
+		XCTAssertFalse(try manager.prepareFile(for: id, at: mainURL).wasCloned)
+		XCTAssertEqual(generationIdentifier, try url.generationIdentifier())
+
+		try FileManager.default.removeItem(at: url)
+		XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned)
+
+		try Data("Newer".utf8).write(to: mainURL)
+		try cacheMainFile(at: mainURL, ofItemWithID: id, contentHash: "HASH")
+		XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned)
+		XCTAssertEqual("Newer", try String(contentsOf: url, encoding: .utf8))
+
+		try FileManager.default.removeItem(at: mainURL)
+		XCTAssertFalse(try manager.prepareFile(for: id, at: url).wasCloned)
+	}
+
+	func testPreparationKeepsAnEditOfAClone() throws {
+		let (id, _) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		_ = try manager.prepareFile(for: id, at: url)
+		try url.saveEdit()
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssertFalse(preparation.wasCloned)
+		XCTAssertNil(preparation.registeredUpload, "The edit's own report registers it")
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	/// An entry of an earlier version has no identifier, and nothing uploads such an edit before the clone would replace it.
+	func testPreparationKeepsAFileWithADateInTheFuture() throws {
+		let (id, _) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		try cacheOtherFile("Edit", at: url, ofItemWithID: id)
+		try inMemoryDB.write { try $0.execute(sql: "UPDATE otherLocalFiles SET generationIdentifier = NULL") }
+		try setModificationDate(Date().addingTimeInterval(3600), of: url)
+
+		XCTAssertFalse(try manager.prepareFile(for: id, at: url).wasCloned)
+
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	func testPreparationKeepsAnEditWithoutARow() throws {
+		let (id, _) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		try Data("Edit".utf8).write(to: url)
+		try setModificationDate(Date().addingTimeInterval(60), of: url)
+
+		XCTAssertFalse(try manager.prepareFile(for: id, at: url).wasCloned)
+
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertEqual(LocalCachedFileInfo.unknownGeneration, try manager.getLocalCachedFileInfo(for: id, at: url)?.generationIdentifier)
+	}
+
+	/// Without the full version, every provided file is immutable.
+	func testPreparationReplacesAnImmutableFileByACloneOfAnImmutableOne() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent(UUID().uuidString)
+		try cacheOtherFile("Older", at: url, ofItemWithID: id)
+		for url in [mainURL, url] {
+			try setImmutable(true, of: url)
+		}
+		defer {
+			try? setImmutable(false, of: mainURL)
+		}
+
+		XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned)
+
+		XCTAssertEqual("Latest", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertFalse(try manager.prepareFile(for: id, at: url).wasCloned)
+		try assertNoScratchFolderHolds(url.lastPathComponent)
+	}
+
+	func testFailedPublicationRollsTheRowsBack() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let folderURL = tmpDirURL.appendingPathComponent("Folder")
+		try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+		let url = folderURL.appendingPathComponent(UUID().uuidString)
+		try cacheOtherFile("Older", at: url, ofItemWithID: id)
+		try setImmutable(true, of: url)
+		try inMemoryDB.write { try EvictedVersion(correspondingItem: id, name: url.nfcFileName, lastModifiedDate: nil).insert($0) }
+		// An edit under a third name, which would be registered.
+		let editedURL = tmpDirURL.appendingPathComponent("Edited")
+		try cacheOtherFile("Older", at: editedURL, ofItemWithID: id)
+		try editedURL.saveEdit()
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folderURL.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folderURL.path)
+			try? setImmutable(false, of: url)
+		}
+
+		XCTAssertThrowsError(try manager.prepareFile(for: id, at: url))
+
+		XCTAssertEqual("Older", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertEqual(true, try FileManager.default.attributesOfItem(atPath: url.path)[.immutable] as? Bool)
+		XCTAssertEqual("OLDER", try manager.getLocalCachedFileInfo(for: id, at: url)?.contentHash)
+		XCTAssertEqual(mainURL, try manager.getLocalCachedFileInfo(for: id)?.localURL)
+		XCTAssertEqual(0, try inMemoryDB.read { try UploadTaskRecord.fetchCount($0) })
+		XCTAssertEqual(1, try inMemoryDB.read { try EvictedVersion.fetchCount($0) })
+		try assertNoScratchFolderHolds(url.lastPathComponent)
+	}
+
+	private struct DisplacementTestCase {
+		let description: String
+		var mainDate: Date? = Date(timeIntervalSince1970: 10)
+		var mainHash: String?
+		var mainReplacedAnotherVersion = false
+		let displace: (Int64, URL) throws -> Void
+		let replacedAnotherVersion: Bool
+		var isHashKept = true
+	}
+
+	/// An app can still hold the version that the clone takes the place of.
+	func testCloneTellsWhetherItReplacedAnotherVersion() throws {
+		func evict(_ date: Date?) -> (Int64, URL) throws -> Void {
+			return { id, _ in try self.inMemoryDB.write { try EvictedVersion(correspondingItem: id, name: "Old", lastModifiedDate: date).insert($0) } }
+		}
+		let cases = [
+			DisplacementTestCase(description: "nothing", mainHash: "HASH", displace: { _, _ in }, replacedAnotherVersion: false),
+			DisplacementTestCase(description: "mark of the main file", mainHash: "HASH", mainReplacedAnotherVersion: true, displace: { _, _ in }, replacedAnotherVersion: true),
+			DisplacementTestCase(description: "older file", mainHash: "HASH", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0) }, replacedAnotherVersion: true),
+			DisplacementTestCase(description: "older file that is gone", mainHash: "HASH", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0); try FileManager.default.removeItem(at: $1) }, replacedAnotherVersion: true),
+			DisplacementTestCase(description: "file of the same version", mainHash: "OLDER", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0) }, replacedAnotherVersion: false),
+			DisplacementTestCase(description: "file of the same date", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0, lastModifiedDate: self.cloudDate, contentHash: nil) }, replacedAnotherVersion: false),
+			DisplacementTestCase(description: "file without a date", mainDate: nil, displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0, contentHash: nil) }, replacedAnotherVersion: true),
+			DisplacementTestCase(description: "file without a row", mainHash: "HASH", displace: { try Data("Older".utf8).write(to: $1); try self.setModificationDate(Date(timeIntervalSince1970: 1), of: $1) }, replacedAnotherVersion: true),
+			DisplacementTestCase(description: "evicted version", mainHash: "HASH", displace: evict(Date(timeIntervalSince1970: 5)), replacedAnotherVersion: true),
+			DisplacementTestCase(description: "evicted version of the same date", mainHash: "HASH", displace: evict(cloudDate), replacedAnotherVersion: false, isHashKept: false),
+			DisplacementTestCase(description: "evicted version without a date", mainDate: nil, mainHash: "HASH", displace: evict(nil), replacedAnotherVersion: true)
+		]
+		for testCase in cases {
+			let (id, mainURL) = try cacheMainFile("Latest")
+			let url = tmpDirURL.appendingPathComponent("Old")
+			try inMemoryDB.write { db in
+				var mainFile = try XCTUnwrap(LocalCachedFileInfo.fetchOne(db, key: id))
+				mainFile.lastModifiedDate = testCase.mainDate
+				mainFile.contentHash = testCase.mainHash
+				mainFile.replacedAnotherVersion = testCase.mainReplacedAnotherVersion
+				try mainFile.update(db)
+			}
+			try testCase.displace(id, url)
+
+			XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned, testCase.description)
+
+			let cachedFile = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url), testCase.description)
+			XCTAssertEqual(testCase.replacedAnotherVersion, cachedFile.replacedAnotherVersion, testCase.description)
+			XCTAssertEqual(testCase.isHashKept ? testCase.mainHash : nil, cachedFile.contentHash, testCase.description)
+			XCTAssertEqual(0, try inMemoryDB.read { try EvictedVersion.fetchCount($0) }, testCase.description)
+			try removeEverything()
+			for url in [mainURL, url] {
+				try FileManager.default.removeItem(at: url)
+			}
+		}
+	}
+
+	/// A hard link stands in for the other spelling on a volume that ignores case, because the test process doesn't find a file under another spelling even there.
+	func testMainFileUnderAnotherSpellingKeepsItsFile() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Other Spelling")
+		try FileManager.default.linkItem(at: mainURL, to: url)
+		let generationIdentifier = try mainURL.generationIdentifier()
+		try inMemoryDB.write { try CachedFileDBManager.trackWaitingEdit(at: url, ofItemWithID: id, $0) }
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssertFalse(preparation.wasCloned)
+		XCTAssertEqual(url, try manager.getLocalCachedFileInfo(for: id)?.localURL)
+		XCTAssertEqual(0, try inMemoryDB.read { try OtherLocalFile.fetchCount($0) }, "Described the file twice")
+		XCTAssertEqual(generationIdentifier, try url.generationIdentifier(), "Replaced the file by a clone of itself")
+	}
+
+	func testPreparationRegistersAndClonesAnEditUnderAnotherName() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let otherURL = tmpDirURL.appendingPathComponent("Old")
+		_ = try manager.prepareFile(for: id, at: otherURL)
+		try otherURL.saveEdit()
+
+		let preparation = try manager.prepareFile(for: id, at: mainURL)
+
+		let registeredUpload = try XCTUnwrap(preparation.registeredUpload)
+		XCTAssertEqual(cloudDate, registeredUpload.baseCloudDate)
+		XCTAssertEqual(otherURL, try manager.getLocalCachedFileInfo(for: id)?.localURL)
+		XCTAssert(preparation.wasCloned)
+		XCTAssertEqual("Edit", try String(contentsOf: mainURL, encoding: .utf8))
+	}
+
+	func testPreparationRegistersNoEditOfTheOpenedFileItself() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		_ = try manager.prepareFile(for: id, at: url)
+		try url.saveEdit("Saved first")
+		Thread.sleep(forTimeInterval: 0.01)
+		try mainURL.saveEdit("Saved second")
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssertNotNil(preparation.registeredUpload)
+		XCTAssertEqual(mainURL, try manager.getLocalCachedFileInfo(for: id)?.localURL)
+		XCTAssertFalse(preparation.wasCloned)
+		XCTAssertEqual("Saved first", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	/// Reading a big file would delay the open.
+	func testPreparationOfTheMainFileDoesNotReadItsContents() throws {
+		let (id, urls) = try cacheFilesThatAnAppOnlyMapped()
+		let mainURL = urls[0]
+		try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: mainURL.path)
+		let logger = CapturingLogger()
+		DDLog.add(logger)
+		defer {
+			DDLog.remove(logger)
+			try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: mainURL.path)
+		}
+
+		XCTAssertFalse(try manager.prepareFile(for: id, at: mainURL).wasCloned)
+
+		DDLog.flushLog()
+		XCTAssertEqual([], logger.messages.filter { $0.contains("unreported edit of item \(id)") }, "Tried to read the file")
+	}
+
+	func testReplacedVersionIsForgottenForTheOpenedFileOnly() throws {
+		let (id, mainURL) = try cacheMainFile("Latest", replacedAnotherVersion: true)
+		let url = tmpDirURL.appendingPathComponent("Old")
+		_ = try manager.prepareFile(for: id, at: url)
+
+		try manager.forgetReplacedVersion(for: id, at: url)
+
+		XCTAssertEqual(false, try manager.getLocalCachedFileInfo(for: id, at: url)?.replacedAnotherVersion)
+		XCTAssertEqual(true, try manager.getLocalCachedFileInfo(for: id, at: mainURL)?.replacedAnotherVersion)
+	}
+
+	private func cacheMainFile(_ content: String, replacedAnotherVersion: Bool = false) throws -> (Int64, URL) {
+		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let url = tmpDirURL.appendingPathComponent("New")
+		try Data(content.utf8).write(to: url)
+		try cacheMainFile(at: url, ofItemWithID: id, contentHash: "HASH", replacedAnotherVersion: replacedAnotherVersion)
+		return (id, url)
+	}
+
+	private func cacheOtherFile(_ content: String, at url: URL, ofItemWithID id: Int64, lastModifiedDate: Date? = nil, contentHash: String? = "OLDER") throws {
+		try Data(content.utf8).write(to: url)
+		try cacheOtherFile(at: url, ofItemWithID: id, lastModifiedDate: lastModifiedDate, contentHash: contentHash)
+	}
+
+	private func assertNoScratchFolderHolds(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws {
+		let scratchURL = AppTemporaryDirectory.url()
+		for folder in try FileManager.default.contentsOfDirectory(atPath: scratchURL.path) {
+			XCTAssertFalse(FileManager.default.fileExists(atPath: scratchURL.appendingPathComponent(folder).appendingPathComponent(name).path), "Left a decrypted copy behind", file: file, line: line)
+		}
+	}
+
+	// MARK: Files on Disk
+
+	private struct UntrackedFileTestCase {
+		let description: String
+		let seed: (Int64) throws -> Void
+		let modificationDate: Date
+		let holdsEdit: Bool
+	}
+
+	func testUntrackedFileGetsAnEntryThatTellsWhetherItHoldsAnEdit() throws {
+		let (earlier, later) = (Date().addingTimeInterval(-60), Date().addingTimeInterval(60))
+		func evict(_ name: String) -> (Int64) throws -> Void {
+			return { id in try self.inMemoryDB.write { try EvictedVersion(correspondingItem: id, name: name, lastModifiedDate: nil).insert($0) } }
+		}
+		func cacheMain(_ id: Int64) throws {
+			_ = try cacheItemFile("Latest", named: "New", ofItemWithID: id)
+		}
+		let cases = [
+			UntrackedFileTestCase(description: "later than the main file", seed: cacheMain, modificationDate: later, holdsEdit: true),
+			UntrackedFileTestCase(description: "earlier than the main file", seed: cacheMain, modificationDate: earlier, holdsEdit: false),
+			UntrackedFileTestCase(description: "evicted name", seed: { try cacheMain($0); try evict("Old")($0) }, modificationDate: earlier, holdsEdit: true),
+			UntrackedFileTestCase(description: "another evicted name", seed: { try cacheMain($0); try evict("Older")($0) }, modificationDate: earlier, holdsEdit: false),
+			UntrackedFileTestCase(description: "evicted item", seed: evict("Older"), modificationDate: earlier, holdsEdit: true)
+		]
+		for testCase in cases {
+			let id = try cacheItem(named: testCase.description, type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			try testCase.seed(id)
+			let url = try writeItemFile("Old", named: "Old", ofItemWithID: id, modificationDate: testCase.modificationDate)
+
+			try manager.trackFilesOnDisk()
+
+			let entry = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url), testCase.description)
+			XCTAssertEqual(testCase.holdsEdit, try entry.mayHoldUnreportedEdit(at: url), testCase.description)
+			XCTAssertEqual(testCase.holdsEdit ? LocalCachedFileInfo.unknownGeneration : try url.generationIdentifier(), entry.generationIdentifier, testCase.description)
+			XCTAssertNil(entry.lastModifiedDate, testCase.description)
+			XCTAssertEqual("Old", try String(contentsOf: url, encoding: .utf8), testCase.description)
+		}
+	}
+
+	/// A first download that was interrupted before its commit leaves such a file.
+	func testFileOfAnItemWithoutAnyEntryIsFoundOnlyAmongAllItems() throws {
+		let id = try cacheItem(named: "File", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let url = try writeItemFile("Downloaded", named: "File", ofItemWithID: id)
+
+		try manager.trackFilesOnDisk()
+		XCTAssertNil(try manager.getLocalCachedFileInfo(for: id, at: url))
+
+		try manager.trackFilesOnDiskOfAllItems()
+		XCTAssertEqual(false, try manager.getLocalCachedFileInfo(for: id, at: url)?.mayHoldUnreportedEdit(at: url))
+	}
+
+	func testOnlyFilesOfTheirOwnGetAnEntry() throws {
+		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let mainURL = try cacheItemFile("Latest", named: "Erho\u{308}hung", ofItemWithID: id)
+		let folderURL = mainURL.deletingLastPathComponent()
+		// Stands in for the other spelling, see `testMainFileUnderAnotherSpellingKeepsItsFile()`.
+		try FileManager.default.linkItem(at: mainURL, to: folderURL.appendingPathComponent("Other Spelling"))
+		try FileManager.default.createDirectory(at: folderURL.appendingPathComponent("Folder"), withIntermediateDirectories: false)
+		try FileManager.default.createSymbolicLink(at: folderURL.appendingPathComponent("Link"), withDestinationURL: mainURL)
+		for name in ["New", "Old Name.txt", ".hidden", "Erho\u{308}hung"] {
+			try Data("Placeholder".utf8).write(to: NSFileProviderManager.placeholderURL(for: folderURL.appendingPathComponent(name)))
+		}
+
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertEqual([], try fetchOtherNames())
+
+		for name in ["File.icloud", ".File", ".icloud"] {
+			_ = try writeItemFile("Old", named: name, ofItemWithID: id)
+		}
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+		XCTAssertEqual([".File", ".icloud", "File.icloud"], try fetchOtherNames())
+	}
+
+	/// Its item never reached the cloud, so the file must not count as an older version, which a clean-up may remove.
+	func testFileOfAnInterruptedImportGetsNoEntry() throws {
+		let itemMetadata = ItemMetadata(name: "Import", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try metadataManager.cacheMetadata(itemMetadata)
+		let url = try writeItemFile("Imported", named: "Import", ofItemWithID: XCTUnwrap(itemMetadata.id))
+
+		try manager.trackFilesOnDiskOfAllItems()
+
+		XCTAssertEqual([], try fetchOtherNames())
+		XCTAssertEqual("Imported", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	func testEntryOfAnEarlierVersionGetsTheIdentifierOfItsUneditedFile() throws {
+		let importedMetadata = ItemMetadata(name: "Import", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try metadataManager.cacheMetadata(importedMetadata)
+		let ids = try [cacheItem(named: "Unedited", type: .file, parentID: 1), cacheItem(named: "Edited", type: .file, parentID: 1), XCTUnwrap(importedMetadata.id)]
+		let mainURLs = try ids.map { try cacheItemFile("Content", named: "Main", ofItemWithID: $0) }
+		let otherURL = try writeItemFile("Older", named: "Other", ofItemWithID: ids[0])
+		try inMemoryDB.write { try OtherLocalFile(cachedFile: CachedFileDBManager.makeLocalFileInfo(for: ids[0], localURL: otherURL, lastModifiedDate: nil)).insert($0) }
+		try inMemoryDB.write { db in
+			for table in [LocalCachedFileInfo.databaseTableName, OtherLocalFile.databaseTableName] {
+				try db.execute(sql: "UPDATE \(table) SET generationIdentifier = NULL")
+			}
+		}
+		try setModificationDate(Date().addingTimeInterval(60), of: mainURLs[1])
+
+		try manager.trackFilesOnDisk()
+
+		XCTAssertEqual(try mainURLs[0].generationIdentifier(), try manager.getLocalCachedFileInfo(for: ids[0])?.generationIdentifier)
+		XCTAssertEqual(try otherURL.generationIdentifier(), try manager.getLocalCachedFileInfo(for: ids[0], at: otherURL)?.generationIdentifier)
+		XCTAssertNil(try manager.getLocalCachedFileInfo(for: ids[1])?.generationIdentifier, "The edit would no longer be recognized")
+		XCTAssertEqual(try mainURLs[2].generationIdentifier(), try manager.getLocalCachedFileInfo(for: ids[2])?.generationIdentifier)
+	}
+
+	func testListingUpdatesTheIdentifiersOfAFileAndItsCloneThatAnAppOnlyMapped() throws {
+		let (id, urls) = try cacheFilesThatAnAppOnlyMapped()
+		let (mainURL, cloneURL) = (urls[0], urls[1])
+		let recordedClone = try fetchOtherFile(at: cloneURL, ofItemWithID: id)
+
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+
+		XCTAssertEqual(try mainURL.generationIdentifier(), try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier)
+		let clone = try fetchOtherFile(at: cloneURL, ofItemWithID: id)
+		XCTAssertNotEqual(recordedClone.cachedFile.generationIdentifier, clone.cachedFile.generationIdentifier)
+		XCTAssertEqual(try cloneURL.generationIdentifier(), clone.cachedFile.generationIdentifier)
+		XCTAssertNotNil(clone.copiedGeneration)
+		XCTAssertEqual(recordedClone.copiedGeneration, clone.copiedGeneration)
+	}
+
+	/// A save that is registered between the listing's read and its write stores another identifier.
+	func testEntryThatChangesDuringTheListingKeepsItsIdentifier() throws {
+		let (id, urls) = try cacheFilesThatAnAppOnlyMapped()
+		let registeredGeneration = Data([1])
+		let database = try XCTUnwrap(inMemoryDB)
+		var isPending = true
+		database.inDatabase { db in
+			db.trace { [weak database] event in
+				if isPending, "\(event)".contains(LocalCachedFileInfo.databaseTableName) {
+					isPending = false
+					// Runs after the read that is under way.
+					database?.asyncWrite({ db in
+						for table in [LocalCachedFileInfo.databaseTableName, OtherLocalFile.databaseTableName] {
+							try db.execute(sql: "UPDATE \(table) SET generationIdentifier = ?", arguments: [registeredGeneration])
+						}
+					}, completion: { _, _ in })
+				}
+			}
+		}
+
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+
+		XCTAssertEqual(registeredGeneration, try manager.getLocalCachedFileInfo(for: id)?.generationIdentifier)
+		XCTAssertEqual(registeredGeneration, try fetchOtherFile(at: urls[1], ofItemWithID: id).cachedFile.generationIdentifier)
+	}
+
+	/// Returns the item's ID and the URLs of its main file and of a clone. Their identifiers changed, but their contents didn't.
+	private func cacheFilesThatAnAppOnlyMapped() throws -> (Int64, [URL]) {
+		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let mainURL = try writeItemFile("Latest", named: "New", ofItemWithID: id)
+		try cacheMainFile(at: mainURL, ofItemWithID: id, contentHash: mainURL.computeContentHash())
+		let cloneURL = mainURL.deletingLastPathComponent().appendingPathComponent("Old")
+		XCTAssert(try manager.prepareFile(for: id, at: cloneURL).wasCloned)
+		let urls = [mainURL, cloneURL]
+		for url in urls {
+			try WritableMapping(of: url).unmap()
+		}
+		return (id, urls)
+	}
+
+	private func fetchOtherFile(at url: URL, ofItemWithID id: Int64) throws -> OtherLocalFile {
+		return try XCTUnwrap(inMemoryDB.read { try OtherLocalFile.fetchOne($0, key: url.localFileKey(forItemWithID: id)) })
+	}
+
+	func testOnlyFoldersWithoutAnItemAreRemoved() throws {
+		let id = try cacheItem(named: "Deleted", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let hiddenURL = try writeItemFile("Content", named: "Deleted", ofItemWithID: id)
+		_ = try DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests"), storageFolder: StorageFolder(url: tmpDirURL)).createTask(for: XCTUnwrap(metadataManager.getCachedMetadata(for: id)), cloudPath: CloudPath("/Deleted"))
+		let outerURL = tmpDirURL.appendingPathComponent("Outer")
+		try FileManager.default.createDirectory(at: outerURL, withIntermediateDirectories: false)
+		let outerFileURL = outerURL.appendingPathComponent("File")
+		try Data("Outer".utf8).write(to: outerFileURL)
+		let storageURL = try XCTUnwrap(tmpDirURL)
+		for name in ["db.sqlite", "db.sqlite-wal", "db.sqlite-shm", "900"] {
+			try Data("Kept".utf8).write(to: storageURL.appendingPathComponent(name))
+		}
+		for name in ["007", "0", "12a", "-3", "+5", "99999999999999999999", " 8"] {
+			let folderURL = storageURL.appendingPathComponent(name, isDirectory: true)
+			try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+			try Data("Kept".utf8).write(to: folderURL.appendingPathComponent("File"))
+		}
+		try FileManager.default.createSymbolicLink(at: storageURL.appendingPathComponent("901"), withDestinationURL: outerURL)
+		let keptPaths = try Set(FileManager.default.subpathsOfDirectory(atPath: storageURL.path))
+		let immutableURL = try writeItemFile("Left behind", named: "File", ofItemWithID: 902)
+		try setImmutable(true, of: immutableURL)
+		try setImmutable(true, of: immutableURL.deletingLastPathComponent())
+		_ = try writeItemFile("Left behind", named: "File", ofItemWithID: 903)
+		try FileManager.default.createSymbolicLink(at: storageURL.appendingPathComponent("903/Link"), withDestinationURL: outerFileURL)
+		try setImmutable(true, of: outerFileURL)
+		defer {
+			for url in [outerFileURL, immutableURL.deletingLastPathComponent(), immutableURL] {
+				try? setImmutable(false, of: url)
+			}
+		}
+
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [902])
+		XCTAssert(FileManager.default.fileExists(atPath: immutableURL.path))
+		XCTAssertEqual([], try fetchOtherNames(), "The item is gone")
+
+		try manager.trackFilesOnDisk()
+
+		XCTAssertEqual(keptPaths, try Set(FileManager.default.subpathsOfDirectory(atPath: storageURL.path)))
+		XCTAssertEqual("Content", try String(contentsOf: hiddenURL, encoding: .utf8))
+		XCTAssertEqual(true, try FileManager.default.attributesOfItem(atPath: outerFileURL.path)[.immutable] as? Bool, "Followed the link out of the storage folder")
+	}
+
+	/// A new item gets its row before its folder.
+	func testFolderOfAnItemThatAppearsDuringTheListingStays() throws {
+		let id = try cacheItem(named: "Known", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		_ = try cacheItemFile("Latest", named: "Known", ofItemWithID: id)
+		let folderURL = tmpDirURL.appendingPathComponent("900", isDirectory: true)
+		let database = try XCTUnwrap(inMemoryDB)
+		var isPending = true
+		database.inDatabase { db in
+			db.trace { [weak database] event in
+				if isPending, "\(event)".contains("itemMetadata") {
+					isPending = false
+					try? FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+					// Runs after the query that is about to start.
+					database?.asyncWrite({ db in
+						try ItemMetadata(id: 900, name: "New", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false).insert(db)
+					}, completion: { _, _ in })
+				}
+			}
+		}
+
+		try manager.trackFilesOnDisk()
+
+		XCTAssert(FileManager.default.fileExists(atPath: folderURL.path))
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: 900))
+	}
+
+	func testFoldersOfManyItemsStay() throws {
+		let ids = try inMemoryDB.write { db in
+			try (1 ... 600).map { index in
+				let itemMetadata = ItemMetadata(name: "File \(index)", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+				try itemMetadata.insert(db)
+				return try XCTUnwrap(itemMetadata.id)
+			}
+		}
+		let ownerlessID = try XCTUnwrap(ids.last) + 1
+		for id in ids + [ownerlessID] {
+			try FileManager.default.createDirectory(at: tmpDirURL.appendingPathComponent("\(id)"), withIntermediateDirectories: false)
+		}
+
+		try manager.trackFilesOnDisk()
+
+		XCTAssertEqual(ids, try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(tmpDirURL).path).compactMap { Int64($0) }.sorted())
+	}
+
+	/// The unlock can run inside `startProvidingItem`, where a coordinated removal would wait for the access that waits for the unlock.
+	func testFolderWithoutAnItemIsRemovedWithoutCoordination() throws {
+		let folderURL = try writeItemFile("Left behind", named: "File", ofItemWithID: 900).deletingLastPathComponent()
+		let fileManagerHelper = CachedFileManagerHelperMock()
+		fileManagerHelper.removeItemClosure = { _ in XCTFail("Coordinated the removal") }
+
+		try CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirURL)).trackFilesOnDisk()
+
+		XCTAssertFalse(FileManager.default.fileExists(atPath: folderURL.path))
+	}
+
+	func testFolderThatCannotBeReadEndsOnlyAListingOfGivenItems() throws {
+		let unreadableID = try cacheItem(named: "Unreadable", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let unreadableURL = try cacheItemFile("Latest", named: "New", ofItemWithID: unreadableID).deletingLastPathComponent()
+		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		_ = try cacheItemFile("Latest", named: "New", ofItemWithID: id)
+		_ = try writeItemFile("Old", named: "Old", ofItemWithID: id)
+		let lockedURL = try writeItemFile("Left behind", named: "File", ofItemWithID: 900).deletingLastPathComponent()
+		for (url, permissions) in [(unreadableURL, 0), (lockedURL, 0o500)] {
+			try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
+		}
+		defer {
+			for url in [unreadableURL, lockedURL] {
+				try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
+			}
+		}
+
+		XCTAssertThrowsError(try manager.trackFilesOnDisk(ofItemsWithIDs: [id, unreadableID]))
+		XCTAssertEqual([], try fetchOtherNames())
+
+		XCTAssertNoThrow(try manager.trackFilesOnDisk())
+		XCTAssertEqual(["Old"], try fetchOtherNames())
+	}
+
+	func testFileThatVanishesBeforeTheWriteGetsNoEntry() throws {
+		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		_ = try cacheItemFile("Latest", named: "New", ofItemWithID: id)
+		let vanishingURL = try writeItemFile("Old", named: "Vanishing", ofItemWithID: id)
+		_ = try writeItemFile("Old", named: "Old", ofItemWithID: id)
+		inMemoryDB.inDatabase { db in
+			db.trace { event in
+				if "\(event)".hasPrefix("BEGIN IMMEDIATE") {
+					try? FileManager.default.removeItem(at: vanishingURL)
+				}
+			}
+		}
+
+		try manager.trackFilesOnDisk(ofItemsWithIDs: [id])
+
+		XCTAssertFalse(FileManager.default.fileExists(atPath: vanishingURL.path))
+		XCTAssertEqual(["Old"], try fetchOtherNames())
+	}
+
+	func testCoordinatedRemovalOfAFolderTakesImmutableFilesToo() throws {
+		let url = try writeItemFile("Content", named: "File", ofItemWithID: 900)
+		try setImmutable(true, of: url)
+		defer {
+			try? setImmutable(false, of: url)
+		}
+		let storageFolder = StorageFolder(url: tmpDirURL)
+		let fileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests")
+
+		try storageFolder.removeFolder(ofItemWithID: 900, coordinatedBy: fileManagerHelper)
+
+		XCTAssertFalse(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path))
+		XCTAssertNoThrow(try storageFolder.removeFolder(ofItemWithID: 900, coordinatedBy: fileManagerHelper))
+	}
+
+	// MARK: Clean-up of Every Name
+
+	func testClearFromCacheRemovesTheFilesUnderEveryName() throws {
+		for removal in [manager.evictCachedFile, manager.removeCachedFile] as [(Int64) throws -> Void] {
+			let files = try createItemWithThreeNames()
+
+			try removal(files.id)
+
+			XCTAssertEqual([], try fetchNamesOnDisk(ofItemWithID: files.id))
+			XCTAssertNil(try manager.getLocalCachedFileInfo(for: files.id))
+			XCTAssertEqual([], try fetchOtherNames())
+			let evictedVersions = try inMemoryDB.read { try EvictedVersion.filter(EvictedVersion.Columns.correspondingItem == files.id).order(EvictedVersion.Columns.name).fetchAll($0) }
+			XCTAssertEqual(["Clone", "Main", "Older"], evictedVersions.map(\.name))
+			XCTAssertEqual([cloudDate, cloudDate, nil], evictedVersions.map(\.lastModifiedDate))
+		}
+	}
+
+	func testClearFromCacheRemovesNothingWhileAnyFileOfTheItemHoldsAnEdit() throws {
+		let edits: [(String, (URL) throws -> Void)] = [
+			("clone with its date restored", { try $0.appendingPathComponent("Clone").saveEdit() }),
+			("file without an entry", { try Data("Edit".utf8).write(to: $0.appendingPathComponent("New")); try self.setModificationDate(Date().addingTimeInterval(60), of: $0.appendingPathComponent("New")) })
+		]
+		for (description, edit) in edits {
+			let files = try createItemWithThreeNames()
+			try edit(files.folderURL)
+			let names = try fetchNamesOnDisk(ofItemWithID: files.id)
+
+			assertThrowsUnsyncedEdits(try manager.evictCachedFile(for: files.id))
+			assertThrowsUnsyncedEdits(try manager.removeCachedFile(for: files.id))
+
+			XCTAssertEqual(names, try fetchNamesOnDisk(ofItemWithID: files.id), description)
+			XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: files.id), description)
+			XCTAssertEqual(0, try inMemoryDB.read { try EvictedVersion.fetchCount($0) }, description)
+		}
+	}
+
+	/// An app that still held the file open saved it into the locked vault.
+	func testClearFromCacheIsRefusedForASaveAfterAnEviction() throws {
+		let files = try createItemWithThreeNames()
+		try manager.evictCachedFile(for: files.id)
+		let url = try writeItemFile("Edit", named: "Main", ofItemWithID: files.id)
+
+		assertThrowsUnsyncedEdits(try manager.evictCachedFile(for: files.id))
+		try manager.clearCache()
+
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	func testClearCacheRemovesEveryFileThatTheCloudHolds() throws {
+		let unedited = try createItemWithThreeNames()
+		let edited = try createItemWithThreeNames()
+		let editedURL = edited.folderURL.appendingPathComponent("Clone")
+		try editedURL.saveEdit()
+		let uploading = try createItemWithThreeNames()
+		try inMemoryDB.insertUploadTaskRecord(for: XCTUnwrap(metadataManager.getCachedMetadata(for: uploading.id)))
+		let imported = try createItemWithThreeNames()
+		_ = try metadataManager.getCachedMetadata(for: imported.id).map { itemMetadata in
+			itemMetadata.isPlaceholderItem = true
+			try inMemoryDB.update(itemMetadata)
+		}
+		let interruptedID = try cacheItem(named: "Interrupted Download", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		_ = try writeItemFile("Downloaded", named: "File", ofItemWithID: interruptedID)
+		let uneditedID = try cacheItem(named: "Placeholder", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let placeholderURL = try NSFileProviderManager.placeholderURL(for: writeItemFile("", named: "File", ofItemWithID: uneditedID))
+		try Data("Placeholder".utf8).write(to: placeholderURL)
+		let databaseURL = try XCTUnwrap(tmpDirURL).appendingPathComponent("db.sqlite")
+		try Data("Database".utf8).write(to: databaseURL)
+		// "Main" and "Clone" of the unedited item, "Main" of the edited one, and "Clone" of the one with an upload. The files without an entry are missing.
+		XCTAssertEqual((2 + 1 + 1) * "Content".utf8.count, try manager.getLocalCacheSizeInBytes())
+
+		try manager.clearCache()
+
+		XCTAssertEqual([], try fetchNamesOnDisk(ofItemWithID: unedited.id))
+		XCTAssertEqual(["Clone"], try fetchNamesOnDisk(ofItemWithID: edited.id))
+		XCTAssertEqual("Edit", try String(contentsOf: editedURL, encoding: .utf8))
+		XCTAssertEqual(["Main"], try fetchNamesOnDisk(ofItemWithID: uploading.id))
+		XCTAssertEqual(["Clone", "Main", "Older"], try fetchNamesOnDisk(ofItemWithID: imported.id))
+		XCTAssertEqual([], try fetchNamesOnDisk(ofItemWithID: interruptedID))
+		XCTAssertEqual([placeholderURL.lastPathComponent], try fetchNamesOnDisk(ofItemWithID: uneditedID))
+		XCTAssertEqual("Database", try String(contentsOf: databaseURL, encoding: .utf8))
+		XCTAssertEqual(0, try manager.getLocalCacheSizeInBytes())
+
+		let registeredUpload = try XCTUnwrap(UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: metadataManager).registerWaitingEdit(forItemWithID: edited.id))
+		XCTAssertEqual(cloudDate, registeredUpload.taskRecord.baseCloudDate)
+		XCTAssertEqual(editedURL.lastPathComponent, try manager.getLocalCachedFileInfo(for: edited.id)?.localURL.lastPathComponent)
+	}
+
+	/// Without its main file, the item's older version would count as an edit from then on.
+	func testClearCacheLeavesOutAnItemWhoseFolderCannotBeRead() throws {
+		let unreadable = try createItemWithThreeNames()
+		let readable = try createItemWithThreeNames()
+		try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: unreadable.folderURL.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: unreadable.folderURL.path)
+		}
+
+		try manager.clearCache()
+
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: unreadable.folderURL.path)
+		XCTAssertEqual(["Clone", "Main", "Older"], try fetchNamesOnDisk(ofItemWithID: unreadable.id))
+		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: unreadable.id))
+		XCTAssertEqual([], try fetchNamesOnDisk(ofItemWithID: readable.id))
+	}
+
+	func testRemovalOfAFolderTakesTheFilesUnderEveryName() throws {
+		for removal in [manager.removeContents, { _ = try self.manager.removeVanishedItem(withID: $0) }] as [(Int64) throws -> Void] {
+			let folderID = try cacheItem(named: "Former File", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			// An earlier version made the folder out of a file.
+			_ = try cacheItemFile("Content", named: "Main", ofItemWithID: folderID)
+			_ = try writeItemFile("Older", named: "Older", ofItemWithID: folderID)
+			let files = try createItemWithThreeNames(parentID: folderID)
+
+			try removal(folderID)
+
+			XCTAssertNil(try metadataManager.getCachedMetadata(for: files.id))
+			XCTAssertEqual([], try fetchNamesOnDisk(ofItemWithID: folderID) + fetchNamesOnDisk(ofItemWithID: files.id))
+			XCTAssertEqual([], try fetchOtherNames())
+		}
+	}
+
+	func testRemovalOfAFolderKeepsAnEditUnderAnyName() throws {
+		let edits: [(String, (ItemFiles) throws -> URL)] = [
+			("clone with its date restored", { files in
+				let url = files.folderURL.appendingPathComponent("Clone")
+				try url.saveEdit()
+				return url
+			}),
+			("save after an eviction", { files in
+				try self.manager.evictCachedFile(for: files.id)
+				return try self.writeItemFile("Edit", named: "Main", ofItemWithID: files.id)
+			})
+		]
+		for (description, edit) in edits {
+			let folderID = try cacheItem(named: description, type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			let files = try createItemWithThreeNames(parentID: folderID)
+			let url = try edit(files)
+
+			assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: folderID))
+			let removal = try manager.removeVanishedItem(withID: folderID)
+
+			XCTAssertEqual([], removal.removedIDs, description)
+			XCTAssertEqual([folderID], removal.changedFolderIDs, description)
+			XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8), description)
+			XCTAssertEqual(true, try inMemoryDB.read { try UploadTaskRecord.fetchOne($0, key: files.id) }?.failed(with: .noSuchItem), description)
+			XCTAssertEqual(url.lastPathComponent, try manager.getLocalCachedFileInfo(for: files.id)?.localURL.lastPathComponent, "\(description): Retry would send another file")
+		}
+	}
+
+	func testRemovalOfAFolderKeepsEverythingIfAFolderOfItsFilesCannotBeRead() throws {
+		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let files = try createItemWithThreeNames(parentID: folderID)
+		try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: files.folderURL.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: files.folderURL.path)
+		}
+
+		assertThrowsUnsyncedEdits(try manager.removeContents(ofFolderWithID: folderID))
+		assertThrowsUnsyncedEdits(try manager.removeVanishedItem(withID: folderID))
+
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: files.folderURL.path)
+		XCTAssertEqual(["Clone", "Main", "Older"], try fetchNamesOnDisk(ofItemWithID: files.id))
+		XCTAssertNotNil(try metadataManager.getCachedMetadata(for: files.id))
+	}
+
+	private struct ItemFiles {
+		let id: Int64
+		let folderURL: URL
+	}
+
+	/// The main file "Main" with its clone "Clone", and the older version "Older", which has no entry.
+	private func createItemWithThreeNames(parentID: Int64 = NSFileProviderItemIdentifier.rootContainerDatabaseValue) throws -> ItemFiles {
+		let id = try cacheItem(named: UUID().uuidString, type: .file, parentID: parentID)
+		let folderURL = try cacheItemFile("Content", named: "Main", ofItemWithID: id).deletingLastPathComponent()
+		XCTAssert(try manager.prepareFile(for: id, at: folderURL.appendingPathComponent("Clone")).wasCloned)
+		_ = try writeItemFile("Older", named: "Older", ofItemWithID: id)
+		return ItemFiles(id: id, folderURL: folderURL)
+	}
+
+	private func fetchNamesOnDisk(ofItemWithID id: Int64) throws -> [String] {
+		return try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(tmpDirURL).appendingPathComponent("\(id)").path).sorted()
+	}
+
+	private func fetchOtherNames() throws -> [String] {
+		return try inMemoryDB.read { try OtherLocalFile.fetchAll($0).map(\.cachedFile.localURL.nfcFileName).sorted() }
+	}
+
+	/// At the place that `LocalURLProvider` gives the item's file.
+	private func writeItemFile(_ content: String, named name: String, ofItemWithID id: Int64, modificationDate: Date = Date(timeIntervalSince1970: 1)) throws -> URL {
+		let folderURL = tmpDirURL.appendingPathComponent("\(id)", isDirectory: true)
+		try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+		let url = folderURL.appendingPathComponent(name)
+		try Data(content.utf8).write(to: url)
+		try setModificationDate(modificationDate, of: url)
+		return url
+	}
+
+	private func cacheItemFile(_ content: String, named name: String, ofItemWithID id: Int64) throws -> URL {
+		let url = try writeItemFile(content, named: name, ofItemWithID: id)
+		try manager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: cloudDate)
+		return url
 	}
 
 	// MARK: Remove Contents
@@ -442,7 +1606,7 @@ class CachedFileManagerTests: CacheTestCase {
 	func testRemoveContentsKeepsAllRowsWhenAFileCannotBeRemovedAndFinishesOnTheNextCall() throws {
 		let tree = try createFolderTree()
 		let fileManagerHelper = CachedFileManagerHelperMock()
-		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper)
+		let manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirURL))
 		let helper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests")
 		var removalCount = 0
 		fileManagerHelper.removeItemClosure = { url in
@@ -511,9 +1675,9 @@ class CachedFileManagerTests: CacheTestCase {
 				return id
 			}),
 			("unreported edit", { parentID in
-				let id = try self.downloadFile(named: "Kept", parentID: parentID).id
-				try self.setCachingDateBackByAnHour(for: id)
-				return id
+				let file = try self.downloadFile(named: "Kept", parentID: parentID)
+				try file.url.saveEdit()
+				return file.id
 			}),
 			("import", { try self.importFile(named: "Kept", parentID: $0).id })
 		]
@@ -626,7 +1790,7 @@ class CachedFileManagerTests: CacheTestCase {
 		try inMemoryDB.write { db in
 			_ = try LocalCachedFileInfo.filter(key: editedID).updateAll(db, LocalCachedFileInfo.Columns.lastModifiedDate.set(to: baseCloudDate), LocalCachedFileInfo.Columns.contentHash.set(to: "BASE"))
 		}
-		try setCachingDateBackByAnHour(for: editedID)
+		try tree.fileURLs[1].saveEdit()
 
 		_ = try manager.removeVanishedItem(withID: tree.folderID)
 
@@ -649,8 +1813,8 @@ class CachedFileManagerTests: CacheTestCase {
 	}
 
 	func testVanishedFileWithAnEditStaysUnchanged() throws {
-		let (id, _) = try cacheFile(named: "Edited", sizeInBytes: 16)
-		try setCachingDateBackByAnHour(for: id)
+		let (id, url) = try cacheFile(named: "Edited", sizeInBytes: 16)
+		try url.saveEdit()
 		let itemMetadata = try metadataManager.getCachedMetadata(for: id)
 
 		let removal = try manager.removeVanishedItem(withID: id)
@@ -666,9 +1830,9 @@ class CachedFileManagerTests: CacheTestCase {
 		let folderID = try cacheItem(named: "Former File", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		let emptyFolderID = try cacheItem(named: "Empty", type: .folder, parentID: folderID)
 		let url = tmpDirURL.appendingPathComponent("Former File")
-		try Data("Edit".utf8).write(to: url)
+		try Data("Original".utf8).write(to: url)
 		try manager.cacheLocalFileInfo(for: folderID, localURL: url, lastModifiedDate: nil)
-		try setCachingDateBackByAnHour(for: folderID)
+		try url.saveEdit()
 
 		var removal = try manager.removeVanishedItem(withID: folderID)
 		XCTAssertEqual([], removal.removedIDs + removal.changedFolderIDs)
@@ -699,7 +1863,7 @@ class CachedFileManagerTests: CacheTestCase {
 			try helper.removeItem(at: url, check: check)
 		}
 
-		assertThrowsUnsyncedEdits(try CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper).removeVanishedItem(withID: folderID))
+		assertThrowsUnsyncedEdits(try CachedFileDBManager(database: inMemoryDB, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirURL)).removeVanishedItem(withID: folderID))
 
 		XCTAssertEqual("Saved meanwhile", try String(contentsOf: file.url, encoding: .utf8))
 		XCTAssertNotNil(try manager.getLocalCachedFileInfo(for: file.id))
@@ -709,7 +1873,6 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertEqual("Saved meanwhile", try String(contentsOf: file.url, encoding: .utf8))
 	}
 
-	/// With a caching date after the file's own, so that the file doesn't look edited.
 	private func downloadFile(named name: String, parentID: Int64) throws -> (id: Int64, url: URL) {
 		let id = try cacheItem(named: name, type: .file, parentID: parentID)
 		let url = tmpDirURL.appendingPathComponent("\(id)")
@@ -785,9 +1948,13 @@ class CachedFileManagerTests: CacheTestCase {
 }
 
 class CacheTestCase: XCTestCase {
+	let cloudDate = Date(timeIntervalSince1970: 10)
 	var tmpDirURL: URL!
+	var inMemoryDB: DatabaseQueue!
 
 	override func setUpWithError() throws {
+		inMemoryDB = try DatabaseQueue()
+		try DatabaseHelper.migrate(inMemoryDB)
 		tmpDirURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: tmpDirURL, withIntermediateDirectories: true)
 	}
@@ -803,9 +1970,78 @@ class CacheTestCase: XCTestCase {
 		try cacheManager.cacheLocalFileInfo(for: metadata.id!, localURL: localURL, lastModifiedDate: date)
 	}
 
+	/// Describes the file as it is now, so it counts as unedited.
+	func cacheMainFile(at url: URL, ofItemWithID id: Int64, cachingDate: Date = Date(), contentHash: String? = nil, replacedAnotherVersion: Bool = false) throws {
+		try inMemoryDB.write { db in
+			try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: id, localLastModifiedDate: cachingDate, localURL: url, contentHash: contentHash, replacedAnotherVersion: replacedAnotherVersion, generationIdentifier: url.generationIdentifier()).save(db)
+		}
+	}
+
+	/// Gives the file a row of its own next to the item's main file.
+	func cacheOtherFile(at url: URL, ofItemWithID id: Int64, lastModifiedDate: Date? = nil, contentHash: String? = nil, downloadedContentHash: String? = nil, replacedAnotherVersion: Bool = false, copiedGeneration: Data? = nil) throws {
+		let cachedFile = try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: url, contentHash: contentHash, downloadedContentHash: downloadedContentHash, replacedAnotherVersion: replacedAnotherVersion, generationIdentifier: url.generationIdentifier())
+		try inMemoryDB.write { try OtherLocalFile(cachedFile: cachedFile, copiedGeneration: copiedGeneration).insert($0) }
+	}
+
+	func setModificationDate(_ modificationDate: Date, of url: URL) throws {
+		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: url.path)
+	}
+
+	func setImmutable(_ isImmutable: Bool, of url: URL) throws {
+		try FileManager.default.setAttributes([.immutable: isImmutable], ofItemAtPath: url.path)
+	}
+
 	func getRandomData(sizeInBytes: Int) -> Data {
 		let bytes = [UInt32](repeating: 0, count: sizeInBytes).map { _ in UInt32.random(in: UInt32.min ... UInt32.max) }
 		return Data(bytes: bytes, count: sizeInBytes)
+	}
+}
+
+extension URL {
+	/// Saves the file without a report, like an app that gives the file its earlier modification date back.
+	func saveEdit(_ content: String = "Edit") throws {
+		let modificationDate = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+		try Data(content.utf8).write(to: self)
+		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: path)
+	}
+}
+
+/// Maps a file for writing like an app can, which hides the file's generation identifier as long as the mapping exists.
+final class WritableMapping {
+	private let address: UnsafeMutableRawPointer
+	private let size: Int
+	private var isMapped = true
+
+	init(of url: URL) throws {
+		self.size = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+		let fileDescriptor = open(url.path, O_RDWR)
+		guard fileDescriptor != -1 else {
+			throw POSIXError(.init(rawValue: errno) ?? .EIO)
+		}
+		// The mapping outlives the descriptor.
+		defer { close(fileDescriptor) }
+		guard let address = mmap(nil, size, PROT_READ | PROT_WRITE, MAP_SHARED, fileDescriptor, 0), address != MAP_FAILED else {
+			throw POSIXError(.init(rawValue: errno) ?? .EIO)
+		}
+		self.address = address
+	}
+
+	deinit {
+		unmap()
+	}
+
+	/// Replaces the first bytes of the file.
+	func write(_ content: String) {
+		let bytes = Array(content.utf8)
+		precondition(isMapped && bytes.count <= size)
+		address.copyMemory(from: bytes, byteCount: bytes.count)
+	}
+
+	func unmap() {
+		if isMapped {
+			munmap(address, size)
+			isMapped = false
+		}
 	}
 }
 

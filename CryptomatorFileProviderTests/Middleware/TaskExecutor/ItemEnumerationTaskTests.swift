@@ -345,7 +345,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		try DatabaseHelper.migrate(database)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
 		let reparentTaskManager = try ReparentTaskDBManager(database: database)
-		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let deletionTaskManager = createDeletionTaskManager(database: database)
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let outdatedFile = ItemMetadata(name: "Outdated", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
@@ -429,7 +429,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		try DatabaseHelper.migrate(database)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
 		let reparentTaskManager = try ReparentTaskDBManager(database: database)
-		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let deletionTaskManager = createDeletionTaskManager(database: database)
 		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, lastEnumeratedAt: Date())
 		try itemMetadataManager.cacheMetadata(folder)
 		let folderID = try XCTUnwrap(folder.id)
@@ -483,7 +483,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		}
 		let deferredPlaceholderIDs = OSAllocatedUnfairLock(initialState: [Set<Int64>]())
 		let reparentTaskManager = try ReparentTaskDBManager(database: database)
-		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManager, deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, onListingDeferred: { ids in deferredPlaceholderIDs.withLock { $0.append(ids) } })
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManager, deletionTaskManager: createDeletionTaskManager(database: database), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, onListingDeferred: { ids in deferredPlaceholderIDs.withLock { $0.append(ids) } })
 		let task = ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: folderID, pageToken: nil), itemMetadata: folder, cloudPath: CloudPath("/Folder"))
 
 		let items = try await taskExecutor.execute(task: task).items
@@ -833,18 +833,14 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		try fixture.database.insertUploadTaskRecord(for: XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: failedID)), error: NSFileProviderError(.insufficientQuota) as NSError)
 		let editedID = try fixture.cacheFile(named: "Edited")
 		let editedURL = tmpDirectory.appendingPathComponent("Edited")
-		try Data("Edit".utf8).write(to: editedURL)
-		let cleanURL = tmpDirectory.appendingPathComponent("Clean")
-		try Data("Clean".utf8).write(to: cleanURL)
+		try cacheDownloadedFile(at: editedURL, forItemWithID: editedID, database: fixture.database)
+		try editedURL.saveEdit()
 		let cleanID = try fixture.cacheFile(named: "Clean")
-		try await fixture.database.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: editedID, localLastModifiedDate: .distantPast, localURL: editedURL).insert(db)
-			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: cleanID, localLastModifiedDate: Date().addingTimeInterval(60), localURL: cleanURL).insert(db)
-		}
+		try cacheDownloadedFile(at: tmpDirectory.appendingPathComponent("Clean"), forItemWithID: cleanID, database: fixture.database)
 		let hiddenID = try fixture.cacheFile(named: "Hidden")
 		let hiddenFile = try XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: hiddenID))
 		try fixture.database.insertUploadTaskRecord(for: hiddenFile)
-		_ = try DeletionTaskDBManager(database: fixture.database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")).createTask(for: hiddenFile, cloudPath: CloudPath("/Hidden"))
+		_ = try createDeletionTaskManager(database: fixture.database).createTask(for: hiddenFile, cloudPath: CloudPath("/Hidden"))
 		fixture.cloud.withLock { $0 = [["First"], ["Second"]] }
 
 		let olderFirstPage = try await enumerate(fixture.root, with: fixture.taskExecutor)
@@ -889,12 +885,15 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		try metadataManagerMock.cacheMetadata([root, editedFile])
 		metadataManagerMock.cachedFileItemIDs = { [2] }
 		let localURL = tmpDirectory.appendingPathComponent("Edited")
-		try Data("Edit".utf8).write(to: localURL)
+		try Data("Original".utf8).write(to: localURL)
 		let cachedFileManager = LookupReportingCachedFileManagerMock()
-		cachedFileManager.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: .distantPast, localURL: localURL)
+		var cachedFile = try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL, generationIdentifier: localURL.generationIdentifier())
+		cachedFileManager.cachedLocalFileInfo[2] = cachedFile
+		try localURL.saveEdit()
+		cachedFile.generationIdentifier = try localURL.generationIdentifier()
 		var taskRecord: UploadTaskRecord?
 		let registerEdit = {
-			cachedFileManager.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date().addingTimeInterval(60), localURL: localURL)
+			cachedFileManager.cachedLocalFileInfo[2] = cachedFile
 			taskRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		}
 		// Whichever of the two lookups comes first, the edit is registered before the other one.
@@ -913,12 +912,29 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(["Edited"], lastPage.items.map(\.filename))
 	}
 
+	/// Looking for an unreported edit reads the attributes of every local file, and the listing delivers a listed item anyway.
+	func testListingLooksForUnreportedEditsOnlyInFilesThatItDoesNotDeliver() async throws {
+		let rootMetadata = ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let files = [(2, "Listed"), (3, "Unlisted")].map { ItemMetadata(id: $0, name: $1, type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false) }
+		try metadataManagerMock.cacheMetadata([rootMetadata] + files)
+		metadataManagerMock.cachedFileItemIDs = { [2, 3] }
+		let provider = createListingProvider(pages: [[], [file("Listed")]])
+		let cachedFileManager = LookupReportingCachedFileManagerMock()
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock)
+
+		// A page of a listing that began before the known ones doesn't clean up, so the file that isn't listed stays.
+		let lastPage = try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: rootID, pageToken: cloudPageToken("1")), itemMetadata: rootMetadata, cloudPath: CloudPath("/")))
+
+		XCTAssertEqual([2], lastPage.items.map(\.metadata.id))
+		XCTAssertEqual([3], cachedFileManager.lookedUpIDs)
+	}
+
 	func testPendingDeletionHidesNoFileOfTheSameNameInAnotherFolder() async throws {
 		let fixture = try OverlappingListingsFixture(test: self)
 		let listedID = try fixture.cacheFile(named: "Notes")
 		let folderID = try cacheItem(named: "Folder", type: .folder, parentID: XCTUnwrap(fixture.root.id), in: fixture.itemMetadataManager)
 		let deletedID = try cacheItem(named: "Notes", type: .file, parentID: folderID, in: fixture.itemMetadataManager)
-		_ = try DeletionTaskDBManager(database: fixture.database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")).createTask(for: XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: deletedID)), cloudPath: CloudPath("/Folder/Notes"))
+		_ = try createDeletionTaskManager(database: fixture.database).createTask(for: XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: deletedID)), cloudPath: CloudPath("/Folder/Notes"))
 		fixture.cloud.withLock { $0 = [["Notes"]] }
 
 		let page = try await enumerate(fixture.root, with: fixture.taskExecutor)
@@ -1097,7 +1113,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 			let itemMetadata = try XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: knownID))
 			XCTAssertEqual("Report", itemMetadata.name)
 			if isDeleted {
-				_ = try DeletionTaskDBManager(database: fixture.database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")).createTask(for: itemMetadata, cloudPath: CloudPath("/Report"))
+				_ = try createDeletionTaskManager(database: fixture.database).createTask(for: itemMetadata, cloudPath: CloudPath("/Report"))
 			} else {
 				_ = try admitRename(ofItemWithID: knownID, to: "Renamed", in: fixture, with: ReparentTaskDBManager(database: fixture.database))
 			}
@@ -1496,7 +1512,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let fixture = try LostFolderFixture(test: self)
 		_ = try await fixture.list(rootID)
 		let folder = try XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: fixture.folderID))
-		let deletionTaskManager = DeletionTaskDBManager(database: fixture.database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let deletionTaskManager = createDeletionTaskManager(database: fixture.database)
 		_ = try deletionTaskManager.createTask(for: folder, cloudPath: CloudPath("/Folder"))
 
 		let items = try await fixture.list(rootID)
@@ -1522,7 +1538,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 
 	func testFolderThatIsLostAndDeletedDuringItsListingStaysHidden() async throws {
 		let fixture = try LostFolderFixture(test: self)
-		let deletionTaskManager = DeletionTaskDBManager(database: fixture.database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let deletionTaskManager = createDeletionTaskManager(database: fixture.database)
 		fixture.onNextRequest {
 			_ = try await fixture.list(NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 			_ = try deletionTaskManager.createTask(for: XCTUnwrap(fixture.itemMetadataManager.getCachedMetadata(for: fixture.folderID)), cloudPath: CloudPath("/Folder"))
@@ -1607,6 +1623,68 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		}
 	}
 
+	/// An app that still held the evicted file open saved it into the locked vault.
+	func testVanishedFileWithASaveThatHasNoEntryStays() async throws {
+		let fixture = try LostFolderFixture(test: self, hasFailedUpload: false)
+		let evictedID = try cacheItem(named: "Evicted", type: .file, parentID: rootID, in: fixture.itemMetadataManager)
+		let savedID = try cacheItem(named: "Saved", type: .file, parentID: rootID, in: fixture.itemMetadataManager)
+		for id in [evictedID, savedID, fixture.fileID] {
+			try fixture.evictFile(ofItemWithID: id)
+		}
+		let savedURLs = try [savedID, fixture.fileID].map { try saveItemFile(ofItemWithID: $0) }
+
+		let rootItems = try await fixture.list(rootID)
+		let subfolderItems = try await fixture.list(fixture.subfolderID)
+
+		XCTAssertEqual([fixture.folderID, savedID], Set(rootItems.map(\.metadata.id)))
+		XCTAssertEqual([fixture.fileID], subfolderItems.map(\.metadata.id))
+		XCTAssertNotNil(subfolderItems.first?.uploadingError)
+		XCTAssertNil(try fixture.itemMetadataManager.getCachedMetadata(for: evictedID))
+		for url in savedURLs {
+			XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+		}
+	}
+
+	func testVanishedFileStaysWhileItsFolderCannotBeRead() async throws {
+		let fixture = try LostFolderFixture(test: self, hasFailedUpload: false)
+		let evictedID = try cacheItem(named: "Evicted", type: .file, parentID: rootID, in: fixture.itemMetadataManager)
+		let unreadableID = try cacheItem(named: "Unreadable", type: .file, parentID: rootID, in: fixture.itemMetadataManager)
+		for id in [evictedID, unreadableID] {
+			try fixture.evictFile(ofItemWithID: id)
+		}
+		let folderURL = try saveItemFile(ofItemWithID: unreadableID).deletingLastPathComponent()
+		try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folderURL.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folderURL.path)
+		}
+
+		_ = try await fixture.list(rootID)
+
+		XCTAssertNotNil(try fixture.itemMetadataManager.getCachedMetadata(for: unreadableID))
+		XCTAssertNil(try fixture.itemMetadataManager.getCachedMetadata(for: evictedID))
+	}
+
+	func testVanishedFileWithAnEditUnderAnotherNameStays() async throws {
+		let fixture = try LostFolderFixture(test: self, hasFailedUpload: false)
+		let id = try cacheItem(named: "New", type: .file, parentID: rootID, in: fixture.itemMetadataManager)
+		let url = try saveItemFile(ofItemWithID: id)
+		try fixture.trackEdit(at: url, ofItemWithID: id)
+
+		let items = try await fixture.list(rootID)
+
+		XCTAssertEqual([id], items.map(\.metadata.id))
+		XCTAssertEqual("Edit", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	/// At the place that `LocalURLProvider` gives the item's file.
+	private func saveItemFile(ofItemWithID id: Int64) throws -> URL {
+		let folderURL = tmpDirectory.appendingPathComponent("\(id)", isDirectory: true)
+		try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+		let url = folderURL.appendingPathComponent("File")
+		try Data("Edit".utf8).write(to: url)
+		return url
+	}
+
 	func testVanishedFolderWithAnImportedFileStays() async throws {
 		let fixture = try LostFolderFixture(test: self, hasFailedUpload: false)
 		let importedID = try fixture.importFile(named: "Imported", parentID: fixture.folderID)
@@ -1627,7 +1705,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		}
 
 		override func removeItem(at url: URL, check: (URL) throws -> Void) throws {
-			try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(3600)], ofItemAtPath: url.path)
+			try url.saveEdit()
 			try super.removeItem(at: url, check: check)
 		}
 	}
@@ -1696,6 +1774,18 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 			return try await taskExecutor.execute(task: task).items
 		}
 
+		/// Leaves the item as it is after Clear from Cache.
+		func evictFile(ofItemWithID id: Int64) throws {
+			try database.write { db in
+				try LocalCachedFileInfo.deleteOne(db, key: id)
+				try EvictedVersion(correspondingItem: id, name: "File", lastModifiedDate: nil).insert(db)
+			}
+		}
+
+		func trackEdit(at url: URL, ofItemWithID id: Int64) throws {
+			try database.write { try CachedFileDBManager.trackWaitingEdit(at: url, ofItemWithID: id, $0) }
+		}
+
 		func isMarked(_ id: Int64) throws -> Bool {
 			return try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: id)).isGoneFromTheCloud
 		}
@@ -1758,29 +1848,34 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		return try XCTUnwrap(itemMetadata.id)
 	}
 
-	/// With a caching date after the file's own, so that the file doesn't look edited.
 	private func cacheDownloadedFile(at url: URL, forItemWithID id: Int64, database: DatabaseWriter) throws {
 		try Data("Content".utf8).write(to: url)
 		try database.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: id, localLastModifiedDate: Date().addingTimeInterval(60), localURL: url).insert(db)
+			try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil, in: db)
 		}
 	}
 
 	private func createCleanUpExecutor(database: DatabaseWriter, provider: CloudProvider? = nil, fileManagerHelper: CachedFileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"), reportingTo reportedIDs: OSAllocatedUnfairLock<[[Int64]]>, onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil) throws -> ItemEnumerationTaskExecutor {
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
-		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper)
-		return try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider ?? cloudProviderMock, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager), reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, onItemsRemoved: { ids in
+		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirectory))
+		return try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider ?? cloudProviderMock, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager), reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: createDeletionTaskManager(database: database, fileManagerHelper: fileManagerHelper), itemEnumerationTaskManager: itemEnumerationTaskManagerMock, onItemsRemoved: { ids in
 			reportedIDs.withLock { $0.append(ids) }
 		}, onFoldersChanged: onFoldersChanged)
+	}
+
+	private func createDeletionTaskManager(database: DatabaseWriter, fileManagerHelper: CachedFileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests")) -> DeletionTaskDBManager {
+		return DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirectory))
 	}
 
 	/// @unchecked Sendable: test double, never touched concurrently
 	private final class LookupReportingCachedFileManagerMock: CachedFileManagerMock, @unchecked Sendable {
 		var afterLookup: (() -> Void)?
+		private(set) var lookedUpIDs = [Int64]()
 
-		override func getLocalCachedFileInfo(forIds ids: [Int64]) throws -> [LocalCachedFileInfo?] {
+		override func getIDsOfItemsThatMayHoldUnreportedEdit(among ids: [Int64]) throws -> Set<Int64> {
+			lookedUpIDs += ids
 			defer { afterLookup?() }
-			return try super.getLocalCachedFileInfo(forIds: ids)
+			return try super.getIDsOfItemsThatMayHoldUnreportedEdit(among: ids)
 		}
 	}
 
@@ -2003,7 +2098,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 		let database = try DatabaseQueue()
 		try DatabaseHelper.migrate(database)
 		let itemMetadataManager = ItemMetadataDBManager(database: database)
-		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "ItemEnumerationTaskTests"))
+		let deletionTaskManager = createDeletionTaskManager(database: database)
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		let files = (1 ... 1200).map { ItemMetadata(name: "File \($0)", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false) }
 		try itemMetadataManager.cacheMetadata(files)

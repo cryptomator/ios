@@ -20,7 +20,7 @@ class MetadataManagerTests: XCTestCase {
 		inMemoryDB = try DatabaseQueue()
 		try DatabaseHelper.migrate(inMemoryDB)
 		manager = ItemMetadataDBManager(database: inMemoryDB)
-		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MetadataManagerTests"))
+		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MetadataManagerTests"), storageFolder: StorageFolder(url: FileManager.default.temporaryDirectory))
 	}
 
 	func testCacheMetadataForFile() throws {

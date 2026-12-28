@@ -768,6 +768,8 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	private let filePath = CloudPath("/File")
 	/// Named after the hash of "Cloud".
 	private let copyPath = CloudPath("/File (B977B)")
+	/// Named after the hash of "First".
+	private let firstEditCopyPath = CloudPath("/File (A151C)")
 
 	func testSaveMadeWhileTheVaultWasLockedIsUploadedAtTheUnlock() async throws {
 		let cloud = createCloud(lastModifiedDate: Self.baseDate)
@@ -924,6 +926,426 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		try assertSettled(database)
 	}
 
+	// MARK: Files under Several Names
+
+	/// The save that unlocked the vault is reported only afterwards.
+	func testSavesMadeWhileTheVaultWasLockedAreUploadedOnceAtTheUnlock() async throws {
+		let edit = "replace /File Edit"
+		let copyAndEdit = ["create /File (B977B) Cloud", edit]
+		let saves: [String: ([String], (CachedFileDBManager, URL) throws -> URL)] = [
+			"Restored date": ([edit], { _, localURL in
+				try localURL.saveEdit()
+				return localURL
+			}),
+			"Old name": ([edit], { cachedFileManager, localURL in
+				let otherURL = self.otherURL(besides: localURL)
+				XCTAssert(try cachedFileManager.prepareFile(for: self.getItemID(ofFileAt: localURL), at: otherURL).wasCloned)
+				try otherURL.saveEdit()
+				return otherURL
+			}),
+			"Evicted file": (copyAndEdit, { cachedFileManager, localURL in
+				try cachedFileManager.evictCachedFile(for: self.getItemID(ofFileAt: localURL))
+				try Data("Edit".utf8).write(to: localURL)
+				return localURL
+			})
+		]
+		for (message, (expectedUploads, save)) in saves {
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			let (database, localURL) = try seedUploadedFile()
+			let savedURL = try save(createCachedFileManager(for: database), localURL)
+
+			let adapter = try createUnlock(providing: cloud)()
+			await awaitDelayedUploads(of: adapter)
+			XCTAssertEqual(expectedUploads, cloud.uploads, "\(message), before the report")
+			adapter.itemChanged(at: savedURL)
+			await awaitDelayedUploads(of: adapter)
+
+			XCTAssertEqual(expectedUploads, cloud.uploads, message)
+			XCTAssertEqual("Edit", cloud[filePath]?.content, message)
+			XCTAssertEqual(expectedUploads == copyAndEdit ? "Cloud" : nil, cloud[copyPath]?.content, message)
+			try assertSettled(database)
+		}
+	}
+
+	func testLateReportsOfSavesUnderBothNamesUploadNothingAgain() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let (database, localURL) = try seedUploadedFile()
+		let otherURL = otherURL(besides: localURL)
+		_ = try createCachedFileManager(for: database).prepareFile(for: getItemID(ofFileAt: localURL), at: otherURL)
+		try localURL.saveEdit("First")
+		try otherURL.saveEdit("Second")
+		let adapter = try createUnlock(providing: cloud)()
+		await awaitDelayedUploads(of: adapter)
+
+		for url in [localURL, otherURL] {
+			adapter.itemChanged(at: url)
+			await awaitDelayedUploads(of: adapter)
+		}
+
+		try assertSecondEditIsUploadedAfterTheFirst(cloud, database)
+	}
+
+	func testEditsUnderBothNamesMadeOfflineAreUploadedAfterEachOther() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		cloud.onRequest { _ in throw CloudProviderError.noInternetConnection }
+		let (database, localURL) = try seedUploadedFile()
+		let adapter = try createUnlock(providing: cloud)()
+		for (url, content) in [(localURL, "First"), (otherURL(besides: localURL), "Second")] {
+			try Data(content.utf8).write(to: url)
+			adapter.itemChanged(at: url)
+			await awaitDelayedUploads(of: adapter)
+		}
+		XCTAssert(cloud.uploads.isEmpty)
+		cloud.onRequest { _ in }
+
+		try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+		try assertSecondEditIsUploadedAfterTheFirst(cloud, database)
+	}
+
+	func testSaveUnderAnotherNameIsUploadedAfterAnEarlierSaveWithoutAReport() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let (database, localURL) = try seedUploadedFile()
+		let adapter = try createUnlock(providing: cloud)()
+		await awaitDelayedUploads(of: adapter)
+		let otherURL = otherURL(besides: localURL)
+		try Data("First".utf8).write(to: localURL)
+		try await Task.sleep(for: .milliseconds(10))
+		try Data("Second".utf8).write(to: otherURL)
+
+		adapter.itemChanged(at: otherURL)
+		await awaitDelayedUploads(of: adapter)
+
+		try assertSecondEditIsUploadedAfterTheFirst(cloud, database)
+
+		adapter.itemChanged(at: localURL)
+		await awaitDelayedUploads(of: adapter)
+
+		try assertSecondEditIsUploadedAfterTheFirst(cloud, database)
+	}
+
+	func testSaveUnderAnotherNameBehindAFailedUploadIsUploadedWithoutARetry() async throws {
+		for error in [CloudProviderError.noInternetConnection, .quotaInsufficient] {
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			cloud.onRequest { _ in throw error }
+			let (database, localURL) = try seedUploadedFile()
+			let adapter = try createUnlock(providing: cloud)()
+			try Data("First".utf8).write(to: localURL)
+			adapter.itemChanged(at: localURL)
+			await awaitDelayedUploads(of: adapter)
+			XCTAssertEqual("Cloud", cloud[filePath]?.content)
+			cloud.onRequest { _ in }
+			fileProviderNotificatorMock.signalUpdateForReceivedInvocations.removeAll()
+
+			let otherURL = otherURL(besides: localURL)
+			try Data("Second".utf8).write(to: otherURL)
+			adapter.itemChanged(at: otherURL)
+			await awaitDelayedUploads(of: adapter)
+
+			try assertSecondEditIsUploadedAfterTheFirst(cloud, database)
+			let signalledStatuses = fileProviderNotificatorMock.signalUpdateForReceivedInvocations.compactMap { ($0 as? FileProviderItem)?.metadata.statusCode }
+			XCTAssertEqual([.isUploaded, .isUploading, .isUploaded], signalledStatuses, "Files would show the second upload as finished")
+		}
+	}
+
+	func testSaveUnderAnotherNameDuringThePackageImportIsUploadedNext() async throws {
+		let packageURL = tmpURL.appendingPathComponent("Design Notes.rtfd", isDirectory: true)
+		try FileManager.default.createDirectory(at: packageURL, withIntermediateDirectories: false)
+		try Data("First".utf8).write(to: packageURL.appendingPathComponent("File"))
+		let cloud = CloudStub()
+		cloud.provider.createFolderResponse = { [unowned cloud] in cloud[$0] = CloudStub.File(itemType: .folder) }
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		localURLProviderMock.domainIdentifier = domain.identifier
+		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { [tmpURL] identifier in
+			identifier.databaseValue.map { tmpURL!.appendingPathComponent("\($0)", isDirectory: true) }
+		}
+		let adapter = try createUnlock(providing: cloud)()
+		cloud.onRequest { [tmpURL] request in
+			guard request == "create /Design Notes.rtfd/File First" else {
+				return
+			}
+			let fileID = try await database.read { try XCTUnwrap(Int64.fetchOne($0, sql: "SELECT id FROM itemMetadata WHERE name = 'File'")) }
+			let otherURL = tmpURL!.appendingPathComponent("\(fileID)/Old Name")
+			try Data("Second".utf8).write(to: otherURL)
+			adapter.itemChanged(at: otherURL)
+		}
+
+		_ = try await adapter.importDocument(at: packageURL, toParentItemIdentifier: .rootContainer)
+		await awaitDelayedUploads(of: adapter)
+
+		XCTAssertEqual("Second", cloud[CloudPath("/Design Notes.rtfd/File")]?.content)
+		XCTAssertEqual("First", cloud[CloudPath("/Design Notes.rtfd/File (A151C)")]?.content)
+		try assertSettled(database)
+	}
+
+	func testFirstUnlockAfterTheUpdateUploadsOnlyALeftoverThatIsNewerThanTheKnownVersion() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let (database, localURL) = try seedUploadedFile(recordsGenerationIdentifier: false)
+		let outdatedURL = localURL.deletingLastPathComponent().appendingPathComponent("Outdated")
+		try write("Outdated", to: outdatedURL, lastModifiedDate: Date().addingTimeInterval(-60))
+		try write("Edit", to: otherURL(besides: localURL), lastModifiedDate: Date().addingTimeInterval(1))
+
+		try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+		XCTAssertEqual(["create /File (B977B) Cloud", "replace /File Edit"], cloud.uploads)
+		XCTAssertEqual("Edit", cloud[filePath]?.content)
+		XCTAssertEqual("Cloud", cloud[copyPath]?.content)
+		XCTAssertEqual("Outdated", try String(contentsOf: outdatedURL, encoding: .utf8))
+		try assertSettled(database)
+	}
+
+	/// Version 3.3.0 could be ended between the record of a save and the entry of its file.
+	func testSaveWhoseRegistrationBrokeOffIsUploadedAtTheUnlock() async throws {
+		let errors: [NSFileProviderError.Code?] = [nil, .serverUnreachable, .insufficientQuota]
+		for error in errors {
+			for isUnderAnotherName in [false, true] {
+				let message = "Failure: \(String(describing: error)), another name: \(isUnderAnotherName)"
+				try setUpNewDatabase()
+				let cloud = createCloud(lastModifiedDate: Self.baseDate)
+				let (database, localURL) = try seedUploadedFile("Edit")
+				let fileID = try getItemID(ofFileAt: localURL)
+				_ = try await database.write { try LocalCachedFileInfo.deleteOne($0, key: fileID) }
+				let itemMetadata = try ItemMetadataDBManager(database: database).setStatusCode(to: error == nil ? .isUploading : .uploadError, forItemWithID: fileID)
+				try database.insertUploadTaskRecord(for: itemMetadata, error: error.map { NSFileProviderError($0) as NSError })
+				if isUnderAnotherName {
+					try FileManager.default.moveItem(at: localURL, to: otherURL(besides: localURL))
+				}
+
+				try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+				XCTAssertEqual(["create /File (B977B) Cloud", "replace /File Edit"], cloud.uploads, message)
+				XCTAssertEqual("Edit", cloud[filePath]?.content, message)
+				try assertSettled(database)
+			}
+		}
+	}
+
+	/// Neither the entry of version 3.3.0 nor a record without one tells the document apart from what a broken-off save leaves.
+	func testEditOfADocumentNamedLikeATemporaryFileIsUploadedAtTheUnlock() async throws {
+		let name = "File.sb-0123abcd-ABCDEF"
+		for hasOnlyARecord in [false, true] {
+			try setUpNewDatabase()
+			let cloud = CloudStub()
+			cloud[CloudPath("/\(name)")] = CloudStub.File(content: "Cloud")
+			let (database, localURL) = try seedUploadedFile(hasOnlyARecord ? "Edit" : "Cloud", named: name, recordsGenerationIdentifier: false)
+			let fileID = try getItemID(ofFileAt: localURL)
+			if hasOnlyARecord {
+				_ = try await database.write { try LocalCachedFileInfo.deleteOne($0, key: fileID) }
+				try database.insertUploadTaskRecord(for: ItemMetadataDBManager(database: database).setStatusCode(to: .isUploading, forItemWithID: fileID))
+			} else {
+				_ = try await database.write { try LocalCachedFileInfo.updateAll($0, LocalCachedFileInfo.Columns.lastModifiedDate.set(to: nil)) }
+				try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+				XCTAssertEqual([], cloud.uploads)
+				try localURL.saveEdit()
+			}
+
+			try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+			XCTAssertEqual("Edit", cloud[CloudPath("/\(name)")]?.content, "Only a record: \(hasOnlyARecord)")
+			try assertSettled(database)
+		}
+	}
+
+	/// The mapping changed the file's generation identifier.
+	func testFileThatAnAppOnlyMappedWhileTheVaultWasLockedIsNotUploaded() async throws {
+		let cloud = createCloud(lastModifiedDate: Date(timeIntervalSince1970: 20))
+		let (database, localURL) = try seedUploadedFile(recordedHash: .contentHash)
+		let recordedGeneration = try localURL.generationIdentifier()
+		try WritableMapping(of: localURL).unmap()
+		let currentGeneration = try XCTUnwrap(localURL.generationIdentifier())
+		XCTAssertNotEqual(recordedGeneration, currentGeneration)
+
+		try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+		XCTAssertEqual([], cloud.requests, "An upload would find its contents in the cloud, but fail without a connection")
+		try assertSettled(database)
+		let cachedFileManager = createCachedFileManager(for: database)
+		XCTAssertEqual(currentGeneration, try cachedFileManager.getLocalCachedFileInfo(for: getItemID(ofFileAt: localURL))?.generationIdentifier)
+		try cachedFileManager.clearCache()
+		XCTAssertFalse(FileManager.default.fileExists(atPath: localURL.path))
+	}
+
+	/// Going back to the version before the edit is an edit as well, because the cloud can hold the version in between.
+	func testUndoOfAnUploadWhoseAnswerWasLostIsUploadedAtTheUnlock() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let (database, localURL) = try seedUploadedFile(recordedHash: .contentHash)
+		let adapter = try createUnlock(providing: cloud)()
+		let respond = try XCTUnwrap(cloud.provider.uploadFileResponse)
+		cloud.provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
+			_ = try await respond(localURL, cloudPath, replaceExisting)
+			throw CloudProviderError.noInternetConnection
+		}
+		try localURL.saveEdit("First")
+		adapter.itemChanged(at: localURL)
+		await awaitDelayedUploads(of: adapter)
+		XCTAssertEqual(["replace /File First"], cloud.uploads)
+		cloud.provider.uploadFileResponse = respond
+
+		try localURL.saveEdit("Cloud")
+		try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+		XCTAssertEqual("Cloud", cloud[filePath]?.content)
+		XCTAssertEqual("First", cloud[firstEditCopyPath]?.content)
+		try assertSettled(database)
+	}
+
+	/// A listing in the meantime must not take the earlier contents for the version that the entry describes.
+	func testUndoDuringTheRetryOfASaveThatCouldNotBeRegisteredIsUploadedNext() async throws {
+		for recordedHash in [LocalCachedFileInfo.Columns.contentHash, .downloadedContentHash] {
+			let message = "Recorded: \(recordedHash)"
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			let (database, localURL) = try seedUploadedFile(recordedHash: recordedHash)
+			let adapter = try createUnlock(providing: cloud)()
+			let cachedFileManager = createCachedFileManager(for: database)
+			try await reportSaveThatCannotBeRegistered("First", at: localURL, to: adapter, database)
+			cloud.onRequest { request in
+				if request == "replace /File First" {
+					try localURL.saveEdit("Cloud")
+					try cachedFileManager.clearCache()
+				}
+			}
+
+			try adapter.retryUpload(for: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: getItemID(ofFileAt: localURL)))
+			await awaitDelayedUploads(of: adapter)
+
+			XCTAssertEqual(["replace /File First", "replace /File Cloud"], cloud.uploads, message)
+			XCTAssertEqual("Cloud", try String(contentsOf: localURL, encoding: .utf8), message)
+			try assertSettled(database)
+		}
+	}
+
+	func testUndoInACloneOfASaveThatCouldNotBeRegisteredIsUploadedAtTheUnlock() async throws {
+		for (isRetriedOffline, recordedHash) in [(false, .contentHash), (true, .contentHash), (false, .downloadedContentHash), (true, .downloadedContentHash)] as [(Bool, LocalCachedFileInfo.Columns)] {
+			let message = "Retried: \(isRetriedOffline), recorded: \(recordedHash)"
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			let (database, localURL) = try seedUploadedFile(recordedHash: recordedHash)
+			let fileID = try getItemID(ofFileAt: localURL)
+			let adapter = try createUnlock(providing: cloud)()
+			try await reportSaveThatCannotBeRegistered("First", at: localURL, to: adapter, database)
+			if isRetriedOffline {
+				cloud.onRequest { _ in throw CloudProviderError.noInternetConnection }
+				adapter.retryUpload(for: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: fileID))
+				await awaitDelayedUploads(of: adapter)
+				cloud.onRequest { _ in }
+			}
+			let cachedFileManager = createCachedFileManager(for: database)
+			let otherURL = otherURL(besides: localURL)
+			XCTAssert(try cachedFileManager.prepareFile(for: fileID, at: otherURL).wasCloned, message)
+			XCTAssertEqual("First", try String(contentsOf: otherURL, encoding: .utf8), message)
+
+			try otherURL.saveEdit("Cloud")
+			try cachedFileManager.clearCache()
+			XCTAssertEqual("Cloud", try? String(contentsOf: otherURL, encoding: .utf8), "\(message): removed the only copy of the edit")
+			try await awaitDelayedUploads(of: createUnlock(providing: cloud)())
+
+			XCTAssertEqual(["replace /File First", "create /File (A151C) First", "replace /File Cloud"], cloud.uploads, message)
+			try assertSettled(database)
+		}
+	}
+
+	/// Refuses the new entry of the file, but not the record of the failure, so that Retry can send the save.
+	private func reportSaveThatCannotBeRegistered(_ content: String, at localURL: URL, to adapter: FileProviderAdapter, _ database: DatabaseWriter, file: StaticString = #filePath, line: UInt = #line) async throws {
+		try localURL.saveEdit(content)
+		try await database.write { try $0.execute(sql: "CREATE TRIGGER refuseEntry BEFORE UPDATE ON cachedFiles BEGIN SELECT RAISE(ABORT, 'Refused'); END") }
+		adapter.itemChanged(at: localURL)
+		await adapter.awaitWorkflows()
+		try await database.write { try $0.execute(sql: "DROP TRIGGER refuseEntry") }
+		try readSynchronously(database) { db in
+			XCTAssertEqual([NSFileProviderError.noSuchItem.rawValue], try UploadTaskRecord.fetchAll(db).map(\.uploadErrorCode), file: file, line: line)
+		}
+	}
+
+	/// The app gives the file its earlier date back, so nothing shows the save until its report.
+	func testFirstSaveAfterTheUpdateIsUploadedOnceWhenItsReportFollowsTheUnlock() async throws {
+		let earlierFailures: [NSFileProviderError.Code?] = [nil, .serverUnreachable, .insufficientQuota]
+		for earlierFailure in earlierFailures {
+			for isUnderAnotherName in [false, true] {
+				for finishesBeforeTheReport in [false, true] {
+					let message = "Failure: \(String(describing: earlierFailure)), another name: \(isUnderAnotherName), finished: \(finishesBeforeTheReport)"
+					try setUpNewDatabase()
+					let cloud = createCloud(lastModifiedDate: Self.baseDate)
+					let (database, localURL) = try seedUploadedFile(earlierFailure == nil ? "Cloud" : "First", recordsGenerationIdentifier: false)
+					if let earlierFailure = earlierFailure {
+						try seedFailedUpload(ofItemWithID: getItemID(ofFileAt: localURL), error: NSFileProviderError(earlierFailure), in: database)
+					}
+					let otherURL = otherURL(besides: localURL)
+					try write("Outdated", to: otherURL, lastModifiedDate: Date().addingTimeInterval(-60))
+					let savedURL = isUnderAnotherName ? otherURL : localURL
+					try savedURL.saveEdit()
+
+					let adapter = try createUnlock(providing: cloud)()
+					if finishesBeforeTheReport {
+						await awaitDelayedUploads(of: adapter)
+					}
+					adapter.itemChanged(at: savedURL)
+					await awaitDelayedUploads(of: adapter)
+
+					let isBehindAnotherEdit = earlierFailure != nil && isUnderAnotherName
+					XCTAssertEqual(isBehindAnotherEdit ? ["replace /File First", "create /File (A151C) First", "replace /File Edit"] : isUnderAnotherName ? ["create /File (B977B) Cloud", "replace /File Edit"] : ["replace /File Edit"], cloud.uploads, message)
+					XCTAssertEqual("Edit", cloud[filePath]?.content, message)
+					XCTAssertEqual(isBehindAnotherEdit ? "First" : nil, cloud[firstEditCopyPath]?.content, message)
+					try assertSettled(database)
+				}
+			}
+		}
+	}
+
+	func testImportThatWasInterruptedBeforeItsRowWasWrittenStillOpens() async throws {
+		let (database, localURL) = try seedUploadedFile("Import")
+		let fileID = try getItemID(ofFileAt: localURL)
+		try await database.write { db in
+			_ = try LocalCachedFileInfo.deleteOne(db, key: fileID)
+			try db.execute(sql: "UPDATE itemMetadata SET isPlaceholderItem = 1, statusCode = 'isUploading' WHERE id = ?", arguments: [fileID])
+		}
+		let fullVersionChecker = FullVersionCheckerMock()
+		fullVersionChecker.isFullVersion = true
+		let adapter = try withDependencies {
+			$0.fullVersionChecker = fullVersionChecker
+		} operation: {
+			try createUnlock(providing: CloudStub())()
+		}
+		await adapter.awaitWorkflows()
+
+		try await adapter.startProvidingItem(at: localURL)
+
+		XCTAssertEqual("Import", try String(contentsOf: localURL, encoding: .utf8))
+	}
+
+	private func assertSecondEditIsUploadedAfterTheFirst(_ cloud: CloudStub, _ database: DatabaseWriter, file: StaticString = #filePath, line: UInt = #line) throws {
+		XCTAssertEqual(["replace /File First", "create /File (A151C) First", "replace /File Second"], cloud.uploads, file: file, line: line)
+		XCTAssertEqual("Second", cloud[filePath]?.content, file: file, line: line)
+		XCTAssertEqual("First", cloud[firstEditCopyPath]?.content, file: file, line: line)
+		try assertSettled(database, file: file, line: line)
+	}
+
+	private func createCachedFileManager(for database: DatabaseWriter) -> CachedFileDBManager {
+		return CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL))
+	}
+
+	private func getItemID(ofFileAt localURL: URL) throws -> Int64 {
+		return try XCTUnwrap(Int64(localURL.deletingLastPathComponent().lastPathComponent))
+	}
+
+	private func otherURL(besides localURL: URL) -> URL {
+		return localURL.deletingLastPathComponent().appendingPathComponent("Old Name")
+	}
+
+	private func write(_ content: String, to url: URL, lastModifiedDate: Date) throws {
+		try Data(content.utf8).write(to: url)
+		try FileManager.default.setAttributes([.modificationDate: lastModifiedDate], ofItemAtPath: url.path)
+	}
+
+	private func seedFailedUpload(ofItemWithID id: Int64, error: NSFileProviderError, in database: DatabaseWriter) throws {
+		let itemMetadata = try ItemMetadataDBManager(database: database).setStatusCode(to: .uploadError, forItemWithID: id)
+		try database.write { db in
+			try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: Date(), uploadErrorCode: error.errorCode, uploadErrorDomain: NSFileProviderErrorDomain, uploadStartedAt: Date(), baseCloudDate: Self.baseDate).insert(db)
+		}
+	}
+
 	private func createCloud(lastModifiedDate: Date) -> CloudStub {
 		let cloud = CloudStub()
 		cloud[filePath] = CloudStub.File(content: "Cloud", lastModifiedDate: lastModifiedDate)
@@ -951,19 +1373,30 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		try FileManager.default.createDirectory(at: tmpURL, withIntermediateDirectories: false)
 	}
 
-	/// Seeds an uploaded file that an editor saved again while the vault was locked.
+	/// Seeds an uploaded file that an editor saved again while the vault was locked. Its row comes from an earlier version, so only the date shows the save.
 	private func seedUnreportedEdit() throws -> (DatabaseWriter, localURL: URL) {
+		return try seedUploadedFile("Edit", cachingDate: Date().addingTimeInterval(-60), recordsGenerationIdentifier: false)
+	}
+
+	/**
+	 - Parameter cachingDate: `nil` for now, which leaves the file without an edit.
+	 - Parameter recordedHash: The column that gets the hash of the file. `nil` for none.
+	 */
+	private func seedUploadedFile(_ content: String = "Cloud", named name: String = "File", cachingDate: Date? = nil, recordsGenerationIdentifier: Bool = true, recordedHash: LocalCachedFileInfo.Columns? = nil) throws -> (DatabaseWriter, localURL: URL) {
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
-		let fileMetadata = ItemMetadata(name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: Self.baseDate, statusCode: .isUploaded, isPlaceholderItem: false)
+		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: Self.baseDate, statusCode: .isUploaded, isPlaceholderItem: false)
 		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
 		let fileID = try XCTUnwrap(fileMetadata.id)
 		localURLProviderMock.domainIdentifier = domain.identifier
 		let itemDirectory = tmpURL.appendingPathComponent("\(fileID)", isDirectory: true)
 		try FileManager.default.createDirectory(at: itemDirectory, withIntermediateDirectories: false)
-		let localURL = itemDirectory.appendingPathComponent("File")
-		try Data("Edit".utf8).write(to: localURL)
+		let localURL = itemDirectory.appendingPathComponent(name)
+		try Data(content.utf8).write(to: localURL)
 		try database.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: Self.baseDate, correspondingItem: fileID, localLastModifiedDate: Date().addingTimeInterval(-60), localURL: localURL).insert(db)
+			try LocalCachedFileInfo(lastModifiedDate: Self.baseDate, correspondingItem: fileID, localLastModifiedDate: cachingDate ?? Date(), localURL: localURL, generationIdentifier: recordsGenerationIdentifier ? localURL.generationIdentifier() : nil).insert(db)
+			if let recordedHash = recordedHash {
+				_ = try LocalCachedFileInfo.filter(key: fileID).updateAll(db, recordedHash.set(to: localURL.computeContentHash()))
+			}
 		}
 		return (database, localURL)
 	}
@@ -972,7 +1405,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssert(try UploadTaskDBManager(database: database, itemMetadataManager: ItemMetadataDBManager(database: database)).getIDsOfItemsWithUnreportedEdits().isEmpty, file: file, line: line)
 		try readSynchronously(database) { db in
 			XCTAssertEqual(0, try UploadTaskRecord.fetchCount(db), file: file, line: line)
-			XCTAssertEqual(["isUploaded"], try String.fetchAll(db, sql: "SELECT statusCode FROM itemMetadata WHERE name = 'File'"), file: file, line: line)
+			XCTAssertEqual(["isUploaded"], try String.fetchAll(db, sql: "SELECT statusCode FROM itemMetadata WHERE type = ?", arguments: [CloudItemType.file]), file: file, line: line)
 		}
 	}
 
@@ -1083,7 +1516,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try ItemMetadataDBManager(database: database).cacheMetadata(folderMetadata)
 		let fileMetadata = try seedFileWithActiveUpload(named: "File", in: XCTUnwrap(folderMetadata.id), database: database)
-		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier))
+		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL))
 		_ = try deletionTaskManager.createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
 		_ = try deletionTaskManager.createTask(for: fileMetadata, cloudPath: CloudPath("/Folder/File"))
 
@@ -1122,7 +1555,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let packageFileMetadata = ItemMetadata(name: "TXT.rtf", type: .file, size: nil, parentID: packageID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
 		try itemMetadataManager.cacheMetadata(packageFileMetadata)
 		let packageFileID = try XCTUnwrap(packageFileMetadata.id)
-		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
+		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL)).createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
 
 		let adapter = try unlockVault(providing: provider)
 		await adapter.awaitWorkflows()
@@ -1248,7 +1681,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let fileID = try XCTUnwrap(fileMetadata.id)
 		let localURL = tmpURL.appendingPathComponent(name)
 		try Data("Content".utf8).write(to: localURL)
-		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
+		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
 		try database.write { db in
 			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date(), baseCloudDate: Self.baseDate).insert(db)
 		}
@@ -1282,11 +1715,11 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let fileID = try XCTUnwrap(fileMetadata.id)
 		let localURL = tmpURL.appendingPathComponent("File")
 		try Data("Content".utf8).write(to: localURL)
-		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
+		try CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL)).cacheLocalFileInfo(for: fileID, localURL: localURL, lastModifiedDate: nil)
 		try database.write { db in
 			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: uploadErrorCode.map { _ in Date() }, uploadErrorCode: uploadErrorCode, uploadErrorDomain: uploadErrorCode.map { _ in NSFileProviderErrorDomain }, uploadStartedAt: Date(), baseCloudDate: Self.baseDate).insert(db)
 		}
-		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier)).createTask(for: fileMetadata, cloudPath: CloudPath("/File"))
+		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL)).createTask(for: fileMetadata, cloudPath: CloudPath("/File"))
 		return (database, fileID)
 	}
 

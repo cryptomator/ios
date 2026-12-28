@@ -32,7 +32,8 @@ struct CachedFileDBManagerFactory: CachedFileManagerFactory {
 		}
 		let database = try DatabaseHelper.default.getMigratedDB(at: databaseURL, purposeIdentifier: providerIdentifier)
 		return CachedFileDBManager(database: database,
-		                           fileManagerHelper: .init(fileCoordinatorPurposeIdentifier: providerIdentifier))
+		                           fileManagerHelper: .init(fileCoordinatorPurposeIdentifier: providerIdentifier),
+		                           storageFolder: StorageFolder(databaseURL: databaseURL))
 	}
 }
 

@@ -12,7 +12,6 @@ import GRDB
 struct DownloadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	static let databaseTableName = "downloadTasks"
 	let correspondingItem: Int64
-	let replaceExisting: Bool
 	let localURL: URL
 
 	enum Columns: String, ColumnExpression {
@@ -23,7 +22,8 @@ struct DownloadTaskRecord: Decodable, FetchableRecord, TableRecord {
 extension DownloadTaskRecord: PersistableRecord {
 	func encode(to container: inout PersistenceContainer) throws {
 		container[Columns.correspondingItem] = correspondingItem
-		container[Columns.replaceExisting] = replaceExisting
+		// The column is NOT NULL, but nothing reads it.
+		container[Columns.replaceExisting] = false
 		container[Columns.localURL] = localURL
 	}
 }

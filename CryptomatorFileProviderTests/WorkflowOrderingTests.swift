@@ -286,7 +286,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 
 	private func makeDownloadTask(id: Int64, at cloudPath: CloudPath) -> DownloadTask {
 		let itemMetadata = ItemMetadata(id: id, name: cloudPath.lastPathComponent, type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let taskRecord = DownloadTaskRecord(correspondingItem: id, replaceExisting: false, localURL: tmpDirectory.appendingPathComponent("\(id)", isDirectory: false))
+		let taskRecord = DownloadTaskRecord(correspondingItem: id, localURL: tmpDirectory.appendingPathComponent("\(id)", isDirectory: false))
 		return DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
 	}
 

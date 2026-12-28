@@ -135,6 +135,27 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		assertLocalItemImportRolledBack()
 	}
 
+	/// Nothing would ever remove the decrypted copy.
+	func testImportAfterTheVaultWasRemovedFailsAndLeavesNoFile() throws {
+		let vaultURL = tmpDirectory.appendingPathComponent("Vault", isDirectory: true)
+		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { identifier in
+			identifier.databaseValue.map { vaultURL.appendingPathComponent("\($0)", isDirectory: true) }
+		}
+		try cacheRootItemMetadata()
+		let imports = try [
+			(createFileToImport(), { _ = try self.adapter.localItemImport(fileURL: $0, parentIdentifier: .rootContainer) }),
+			(createPackage(), { _ = try self.adapter.localPackageImport(fileURL: $0, parentIdentifier: .rootContainer) })
+		] as [(URL, (URL) throws -> Void)]
+		for (url, importItem) in imports {
+			XCTAssertThrowsError(try importItem(url), url.lastPathComponent) { error in
+				XCTAssertEqual(.fileNoSuchFile, (error as? CocoaError)?.code, url.lastPathComponent)
+			}
+
+			XCTAssertFalse(FileManager.default.fileExists(atPath: vaultURL.path), url.lastPathComponent)
+			assertPackageImportRolledBack()
+		}
+	}
+
 	/// A copy that counts as edited can neither be rolled back nor evicted.
 	func testImportedFileWithADateInTheFutureDoesNotCountAsEdited() throws {
 		try cacheRootItemMetadata()
@@ -595,12 +616,39 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 
 		XCTAssertThrowsError(try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer))
 
+		try assertNoCopyLeftBehind()
+		assertPackageImportRolledBack()
+	}
+
+	/// The copy of an immutable file is immutable as well.
+	func testImportOfAnImmutableFileThatCannotBeCachedLeavesNoCopyBehind() throws {
+		try cacheRootItemMetadata()
+		let fileURL = try createFileToImport()
+		let packageURL = try createPackage()
+		for url in [fileURL, packageURL.appendingPathComponent("TXT.rtf")] {
+			try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: url.path)
+		}
+		defer {
+			for subpath in FileManager.default.subpaths(atPath: tmpDirectory.path) ?? [] {
+				try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: tmpDirectory.appendingPathComponent(subpath).path)
+			}
+		}
+		cachedFileManagerMock.cacheLocalFileInfoThrowableError = MockError.notMocked
+
+		XCTAssertThrowsError(try adapter.localItemImport(fileURL: fileURL, parentIdentifier: .rootContainer))
+		XCTAssertThrowsError(try adapter.localPackageImport(fileURL: packageURL, parentIdentifier: .rootContainer))
+
+		try assertNoCopyLeftBehind()
+		assertPackageImportRolledBack()
+	}
+
+	private func assertNoCopyLeftBehind(file: StaticString = #filePath, line: UInt = #line) throws {
 		let itemDirectories = try FileManager.default.contentsOfDirectory(atPath: tmpDirectory.path).filter { Int64($0) != nil }
+		XCTAssertFalse(itemDirectories.isEmpty, file: file, line: line)
 		for itemDirectory in itemDirectories {
 			let contents = try FileManager.default.contentsOfDirectory(atPath: tmpDirectory.appendingPathComponent(itemDirectory).path)
-			XCTAssert(contents.isEmpty, "Left cleartext behind in \(itemDirectory): \(contents)")
+			XCTAssert(contents.isEmpty, "Left cleartext behind in \(itemDirectory): \(contents)", file: file, line: line)
 		}
-		assertPackageImportRolledBack()
 	}
 
 	/// Only reachable through `localPackageImport` directly: `isPackage` reports `false` for a link, so `importDocument`

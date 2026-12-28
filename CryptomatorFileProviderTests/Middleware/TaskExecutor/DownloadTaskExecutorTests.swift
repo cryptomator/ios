@@ -22,7 +22,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		metadataManagerMock.cachedMetadata[itemID] = itemMetadata
 
-		let downloadTaskRecord = try DownloadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), replaceExisting: false, localURL: localURL)
+		let downloadTaskRecord = try DownloadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), localURL: localURL)
 		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
 
 		let taskExecutor = createTaskExecutor(provider: cloudProviderMock)
@@ -50,7 +50,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 			try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: localURL.path)
 			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 7)
 		}
-		let downloadTask = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: localURL), itemMetadata: itemMetadata, cloudPath: CloudPath("/File 1"), onURLSessionTaskCreation: nil)
+		let downloadTask = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 2, localURL: localURL), itemMetadata: itemMetadata, cloudPath: CloudPath("/File 1"), onURLSessionTaskCreation: nil)
 		try Data("Old".utf8).write(to: localURL)
 
 		_ = try await createTaskExecutor(provider: provider).execute(task: downloadTask)
@@ -65,12 +65,13 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		let errorCloudProviderMock = CloudProviderErrorMock()
-		errorCloudProviderMock.downloadFileResponse = { cloudPath, _ in
-			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 14)
+		errorCloudProviderMock.downloadFileResponse = { cloudPath, localURL in
+			try Data("File 1 content".utf8).write(to: localURL)
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 14)
 		}
 
 		let hookInvoked = XCTestExpectation(description: "Task creation hook invoked")
-		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: localURL)
+		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: localURL)
 		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: { _ in
 			hookInvoked.fulfill()
 		})
@@ -91,7 +92,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 			throw CloudTaskTestError.correctPassthrough
 		}
 
-		let downloadTaskRecord = try DownloadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), replaceExisting: false, localURL: localURL)
+		let downloadTaskRecord = try DownloadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), localURL: localURL)
 		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
 
 		let taskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
@@ -115,7 +116,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		errorCloudProviderMock.downloadFileResponse = { [errorCloudProviderMock] _, _ in
 			try await errorCloudProviderMock.downloadUntilCancelled(urlSessionTask, started: downloadStarted)
 		}
-		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: localURL)
+		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: localURL)
 		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
 		let taskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
 
@@ -138,14 +139,14 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.noInternetConnection
 		}
 		let failingItemMetadata = ItemMetadata(id: 3, name: "File 2", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let failingTaskRecord = DownloadTaskRecord(correspondingItem: 3, replaceExisting: false, localURL: tmpDirectory.appendingPathComponent("failing.txt", isDirectory: false))
+		let failingTaskRecord = DownloadTaskRecord(correspondingItem: 3, localURL: tmpDirectory.appendingPathComponent("failing.txt", isDirectory: false))
 		let failingTask = DownloadTask(taskRecord: failingTaskRecord, itemMetadata: failingItemMetadata, cloudPath: CloudPath("/File 2"), onURLSessionTaskCreation: nil)
 		await XCTAssertThrowsAsyncError(try await createTaskExecutor(provider: errorCloudProviderMock, limiter: limiter).execute(task: failingTask))
 
 		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
 		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
-		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: localURL)
+		let taskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: localURL)
 		let task = DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File 1"), onURLSessionTaskCreation: nil)
 		let taskExecutor = createTaskExecutor(provider: cloudProviderMock, limiter: limiter)
 		let finished = XCTestExpectation(description: "Second download finished")
@@ -179,7 +180,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
-		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: localURL)
+		let downloadTaskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: localURL)
 		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
 
 		_ = try await createTaskExecutor(provider: errorCloudProviderMock).execute(task: downloadTask)
@@ -188,84 +189,84 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual(downloadedLastModifiedDate, cachedFileManagerMock.cachedLocalFileInfo[2]?.lastModifiedDate)
 	}
 
-	func testDownloadFileReplaceExisting() async throws {
+	func testDownloadReturnsTheFinishedRowWithItsCachedFile() async throws {
+		let itemMetadata = cacheItemMetadata()
+		itemMetadata.lastModifiedDate = cloudProviderMock.lastModifiedDate["/File 1"] ?? nil
 		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
-		let existingLocalContent = "Old Local FileContent"
-		try existingLocalContent.write(to: localURL, atomically: true, encoding: .utf8)
-		let existingLocalContentData = try Data(contentsOf: localURL)
-		let cloudPath = CloudPath("/File 1")
-		let itemID: Int64 = 2
-		let itemMetadata = ItemMetadata(id: itemID, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 
-		metadataManagerMock.cachedMetadata[itemID] = itemMetadata
-		let downloadTaskRecord = try DownloadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), replaceExisting: true, localURL: localURL)
-		let downloadTask = DownloadTask(taskRecord: downloadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
+		let item = try await createTaskExecutor(provider: cloudProviderMock).execute(task: createTask(for: itemMetadata, localURL: localURL))
 
-		let taskExecutor = createTaskExecutor(provider: cloudProviderMock)
-
-		_ = try await taskExecutor.execute(task: downloadTask)
-		let localContent = try Data(contentsOf: localURL)
-		XCTAssertEqual(cloudProviderMock.files[cloudPath.path], localContent)
-		XCTAssertNotEqual(existingLocalContentData, localContent)
-		let cachedLocalFileInfo = cachedFileManagerMock.cachedLocalFileInfo[itemID]
-		XCTAssertNotNil(cachedLocalFileInfo)
-		let lastModifiedDate = cachedLocalFileInfo?.lastModifiedDate
-		XCTAssertNotNil(lastModifiedDate)
-		XCTAssertEqual(cloudProviderMock.lastModifiedDate[cloudPath.path], lastModifiedDate)
-
-		try assertPersisted(itemMetadata, statusCode: .isUploaded)
-	}
-
-	func testDownloadPostProcessingReturnsTheFinishedRowWithItsCachedFile() throws {
-		let cloudDate = Date(timeIntervalSince1970: 0)
-		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: cloudDate, statusCode: .isUploaded, isPlaceholderItem: false)
-		metadataManagerMock.cachedMetadata[2] = itemMetadata
-		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
-		try Data("Old".utf8).write(to: localURL)
-		let downloadDestination = tmpDirectory.appendingPathComponent("localItem-12345.txt", isDirectory: false)
-		try Data("Downloaded".utf8).write(to: downloadDestination)
-		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: localURL)
-
-		let item = try createTaskExecutor(provider: cloudProviderMock).downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudDate, contentHash: nil, downloadDestination: downloadDestination)
-
-		XCTAssertEqual("Downloaded", try String(contentsOf: localURL, encoding: .utf8))
-		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path))
 		XCTAssertEqual(localURL, item.localURL)
 		XCTAssert(item.newestVersionLocallyCached)
 		XCTAssertEqual(itemMetadata, item.metadata)
 	}
 
-	func testFailedReplacingDownloadLeavesNoDownloadedFileBehind() throws {
+	/// Until the database decides, a file at the item's URL could take the place of an edit or pass for one.
+	func testDownloadArrivesOutsideTheItemsFolderAndLeavesNothingBehind() async throws {
+		let itemMetadata = cacheItemMetadata()
 		let localURL = tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)
-		try Data("Old".utf8).write(to: localURL)
-		let downloadDestination = tmpDirectory.appendingPathComponent("localItem-12345.txt", isDirectory: false)
-		try Data("Downloaded".utf8).write(to: downloadDestination)
-		downloadTaskManagerMock.finishDownloadThrowableError = CloudTaskTestError.correctPassthrough
-		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: localURL)
+		let outcomes: [(String, () -> Void)] = [
+			("published", {}),
+			("kept an edit", { [downloadTaskManagerMock] in
+				downloadTaskManagerMock!.finishDownloadClosure = { _, _ in FinishedDownload(itemMetadata: itemMetadata, outcome: .keptEdit(registeredUpload: nil)) }
+			}),
+			("not finished", { [downloadTaskManagerMock] in downloadTaskManagerMock!.finishDownloadThrowableError = CloudTaskTestError.correctPassthrough }),
+			("broken off", {})
+		]
+		for (description, prepare) in outcomes {
+			for replacesAFile in [false, true] {
+				let message = "\(description), replaces a file: \(replacesAFile)"
+				prepare()
+				try? FileManager.default.removeItem(at: localURL)
+				if replacesAFile {
+					try Data("Old".utf8).write(to: localURL)
+				}
+				let expectedContent = description == "published" ? "Downloaded" : replacesAFile ? "Old" : nil
+				let destination = OSAllocatedUnfairLock<URL?>(initialState: nil)
+				let provider = CloudProviderErrorMock()
+				provider.downloadFileResponse = { cloudPath, downloadURL in
+					destination.withLock { $0 = downloadURL }
+					try Data("Downloaded".utf8).write(to: downloadURL)
+					if description == "broken off" {
+						throw CancellationError()
+					}
+					return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 10)
+				}
 
-		XCTAssertThrowsError(try createTaskExecutor(provider: cloudProviderMock).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, contentHash: nil, downloadDestination: downloadDestination))
+				_ = try? await createTaskExecutor(provider: provider).execute(task: createTask(for: itemMetadata, localURL: localURL))
 
-		XCTAssertEqual("Old", try String(contentsOf: localURL, encoding: .utf8))
-		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path))
+				let scratchFolder = try XCTUnwrap(destination.withLock { $0 }, message).deletingLastPathComponent()
+				XCTAssertNotEqual(tmpDirectory.standardizedFileURL, scratchFolder.standardizedFileURL, message)
+				XCTAssertFalse(FileManager.default.fileExists(atPath: scratchFolder.path), "Left a decrypted file behind, \(message)")
+				XCTAssertEqual(expectedContent, try? String(contentsOf: localURL, encoding: .utf8), message)
+			}
+		}
 	}
 
-	func testDownloadThatKeptAnEditRemovesTheDownloadedFile() throws {
-		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: false)
+	func testDownloadThatKeptAnEditReturnsItsUploadError() async throws {
+		let itemMetadata = cacheItemMetadata()
+		itemMetadata.statusCode = .uploadError
 		let uploadError = NSFileProviderError(.serverUnreachable) as NSError
 		uploadTaskManagerMock.getTaskRecordForReturnValue = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: uploadError.code, uploadErrorDomain: uploadError.domain)
 		downloadTaskManagerMock.finishDownloadClosure = { _, _ in
 			FinishedDownload(itemMetadata: itemMetadata, outcome: .keptEdit(registeredUpload: nil))
 		}
-		let downloadDestination = tmpDirectory.appendingPathComponent("localItem-12345.txt", isDirectory: false)
-		try Data("Downloaded".utf8).write(to: downloadDestination)
-		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: true, localURL: tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false))
 
-		let item = try createTaskExecutor(provider: cloudProviderMock, onEditKept: { _ in
+		let item = try await createTaskExecutor(provider: cloudProviderMock, onEditKept: { _ in
 			XCTFail("Handed over an edit that already has an upload")
-		}).downloadPostProcessing(for: taskRecord, lastModifiedDate: nil, contentHash: nil, downloadDestination: downloadDestination)
+		}).execute(task: createTask(for: itemMetadata, localURL: tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)))
 
-		XCTAssertFalse(FileManager.default.fileExists(atPath: downloadDestination.path), "Left a decrypted file behind")
 		XCTAssertEqual(uploadError, item.uploadingError as NSError?, "Files offers no Retry without the error")
+	}
+
+	private func cacheItemMetadata() -> ItemMetadata {
+		let itemMetadata = ItemMetadata(id: 2, name: "File 1", type: .file, size: 14, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
+		return itemMetadata
+	}
+
+	private func createTask(for itemMetadata: ItemMetadata, localURL: URL) -> DownloadTask {
+		return DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 2, localURL: localURL), itemMetadata: itemMetadata, cloudPath: CloudPath("/File 1"), onURLSessionTaskCreation: nil)
 	}
 
 	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1), onEditKept: @escaping KeptEditHandler = { _ in }) -> DownloadTaskExecutor {
@@ -275,6 +276,6 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 extension DownloadTaskRecord: Equatable {
 	public static func == (lhs: DownloadTaskRecord, rhs: DownloadTaskRecord) -> Bool {
-		return lhs.correspondingItem == rhs.correspondingItem && lhs.replaceExisting == rhs.replaceExisting && lhs.localURL == rhs.localURL
+		return lhs.correspondingItem == rhs.correspondingItem && lhs.localURL == rhs.localURL
 	}
 }

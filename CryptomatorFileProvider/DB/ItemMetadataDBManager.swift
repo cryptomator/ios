@@ -36,7 +36,7 @@ protocol ItemMetadataManager: Sendable {
 	func getUnfinishedPlaceholdersWithoutUploadTask() throws -> [ItemMetadata]
 	/// Returns the folder's children ordered by id, without those whose deletion is pending. `afterID` goes on after a row that an earlier call returned.
 	func getVisibleCachedMetadata(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
-	/// Returns the folder's files that have an upload task record or a cached file, ordered by id, without those whose deletion is pending.
+	/// Returns the folder's files that have an upload task record or the entry of a local file under any name, ordered by id, without those whose deletion is pending.
 	func getFilesWithLocalContent(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	/// Returns the folder's lost folders ordered by id, without those whose deletion is pending.
 	func getFoldersGoneFromTheCloud(withParentID parentID: Int64) throws -> [ItemMetadata]
@@ -52,7 +52,7 @@ protocol ItemMetadataManager: Sendable {
 	/// Returns the flagged children ordered by id. Those that a clean-up leaves in place stay flagged, so a caller goes on after the last id rather than reading from the start again.
 	func getMaybeOutdatedItems(withParentID parentID: Int64, afterID: Int64?, limit: Int) throws -> [ItemMetadata]
 	func removeItemMetadata(with id: Int64) throws
-	/// Removes, in one write, those of the files that have neither an upload task record nor a cached file. Returns the ids of the removed rows.
+	/// Removes, in one write, those of the files that have neither an upload task record nor the entry of a local file under any name. Doesn't look at the disk. Returns the ids of the removed rows.
 	func removeFilesWithoutLocalContent(withIDs ids: [Int64]) throws -> [Int64]
 	func getCachedMetadata(forIDs ids: [Int64]) throws -> [ItemMetadata]
 	func getIDsOfDescendants(ofFolderWithID id: Int64) throws -> [Int64]
@@ -199,7 +199,8 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	private static let hasLocalContent = """
 	(EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)
-	OR EXISTS (SELECT 1 FROM cachedFiles WHERE cachedFiles.correspondingItem = itemMetadata.id))
+	OR EXISTS (SELECT 1 FROM cachedFiles WHERE cachedFiles.correspondingItem = itemMetadata.id)
+	OR EXISTS (SELECT 1 FROM otherLocalFiles WHERE otherLocalFiles.correspondingItem = itemMetadata.id))
 	"""
 
 	func getFoldersGoneFromTheCloud(withParentID parentID: Int64) throws -> [ItemMetadata] {

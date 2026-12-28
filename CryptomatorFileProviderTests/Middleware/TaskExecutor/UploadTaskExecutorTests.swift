@@ -953,7 +953,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		init(database: DatabaseQueue, localURL: URL, itemID: Int64) {
 			self.database = database
 			self.itemMetadataManager = ItemMetadataDBManager(database: database)
-			self.cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper)
+			self.cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: localURL.deletingLastPathComponent()))
 			self.uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 			self.localURL = localURL
 			self.itemID = itemID
@@ -980,7 +980,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		nonisolated func register(_ content: String) throws -> UploadTaskRecord {
 			try Data(content.utf8).write(to: localURL)
-			return try uploadTaskManager.registerUpload(forItemWithID: itemID, localURL: localURL, lastModifiedDate: Date()).taskRecord
+			return try XCTUnwrap(uploadTaskManager.registerUpload(forItemWithID: itemID, localURL: localURL, lastModifiedDate: Date())).taskRecord
 		}
 
 		/// As a retry leaves an edit whose first upload failed.
@@ -1007,10 +1007,12 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 
 		func cacheDownload(_ content: String, lastModifiedDate: Date?) async throws {
-			try Data(content.utf8).write(to: localURL)
-			let contentHash = try await localURL.contentHash()
+			let downloadedFileURL = localURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+			try Data(content.utf8).write(to: downloadedFileURL)
+			let contentHash = try await downloadedFileURL.contentHash()
 			try await database.write { [itemID, localURL] db in
-				try CachedFileDBManager.cacheDownloadedFileInfo(of: DownloadTaskRecord(correspondingItem: itemID, replaceExisting: false, localURL: localURL), lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
+				try CachedFileDBManager.cacheDownloadedFileInfo(of: DownloadTaskRecord(correspondingItem: itemID, localURL: localURL), downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
+				try CachedFileDBManager.publish(downloadedFileURL, at: localURL)
 			}
 		}
 
@@ -1024,7 +1026,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 
 		private nonisolated var deletionTaskManager: DeletionTaskDBManager {
-			return DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper)
+			return DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: localURL.deletingLastPathComponent()))
 		}
 
 		func listFolder(provider: CloudProvider) async throws -> [FileProviderItem] {

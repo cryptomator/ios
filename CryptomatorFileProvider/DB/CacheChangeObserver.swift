@@ -14,7 +14,7 @@ final class CacheChangeObserver: TransactionObserver {
 	private var hasChanges = false
 
 	func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool {
-		return [LocalCachedFileInfo.databaseTableName, UploadTaskRecord.databaseTableName].contains(eventKind.tableName)
+		return [LocalCachedFileInfo.databaseTableName, OtherLocalFile.databaseTableName, UploadTaskRecord.databaseTableName].contains(eventKind.tableName)
 	}
 
 	func databaseDidChange(with event: DatabaseEvent) {

@@ -29,7 +29,7 @@ class MaintenanceManagerTests: XCTestCase {
 		itemMetadataManager = ItemMetadataDBManager(database: inMemoryDB)
 		uploadTaskManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 		reparentTaskManager = try ReparentTaskDBManager(database: inMemoryDB)
-		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MaintenanceManagerTests"))
+		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MaintenanceManagerTests"), storageFolder: StorageFolder(url: FileManager.default.temporaryDirectory))
 		itemEnumerationTaskManager = try ItemEnumerationTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 		downloadTaskManager = try DownloadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 	}
@@ -184,7 +184,7 @@ class MaintenanceManagerTests: XCTestCase {
 
 		// Prevent INSERT
 		try manager.enableMaintenanceMode()
-		try checkThrowsMaintenanceError(downloadTaskManager.createTask(for: itemMetadata, replaceExisting: true, localURL: XCTUnwrap(URL(string: "/Test")), onURLSessionTaskCreation: nil))
+		try checkThrowsMaintenanceError(downloadTaskManager.createTask(for: itemMetadata, localURL: XCTUnwrap(URL(string: "/Test")), onURLSessionTaskCreation: nil))
 	}
 
 	// MARK: - Prevent enabling maintenance mode for running tasks
@@ -235,7 +235,7 @@ class MaintenanceManagerTests: XCTestCase {
 	func testPreventEnablingMaintenanceModeForRunningDownloadTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
-		_ = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: false, localURL: XCTUnwrap(URL(string: "/Test")), onURLSessionTaskCreation: nil)
+		_ = try downloadTaskManager.createTask(for: itemMetadata, localURL: XCTUnwrap(URL(string: "/Test")), onURLSessionTaskCreation: nil)
 		try assertOnlyFalseAllowedForInsertOrUpdate()
 	}
 

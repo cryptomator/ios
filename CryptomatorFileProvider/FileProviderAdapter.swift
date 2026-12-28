@@ -74,8 +74,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 	private let forgetItems: @Sendable ([Int64]) -> Void
 	private let deferredListings: DeferredListings
-	/// The status-change dates of the files whose edits this adapter's recovery registered, by item ID.
-	private let recoveredEdits = OSAllocatedUnfairLock(initialState: [Int64: Date]())
+	/// The states of the files whose edits this adapter registered without a report, by item ID and file name.
+	private let recoveredEdits = OSAllocatedUnfairLock(initialState: [Int64: [String: RecoveredEdit]]())
+	/// When the last access to a file reset its `replacedAnotherVersion`, by item ID and file name.
+	private let endedProtections = OSAllocatedUnfairLock(initialState: [Int64: [String: Date]]())
+	/// The longest time between the access that the system makes right before a save and the report of that save. Without a report, the time of the save counts.
+	private let saveDelayLimit: TimeInterval
 	@Dependency(\.permissionProvider) private var permissionProvider
 	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, isDownload: Bool, task: Task<Void, Never>)]()
 
@@ -96,7 +100,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	                 notificator: FileProviderItemUpdateDelegate? = nil,
 	                 localURLProvider: LocalURLProviderType,
 	                 taskRegistrator: SessionTaskRegistrator,
-	                 moveLeftoverLock: MoveLeftoverLockGeneration?) {
+	                 moveLeftoverLock: MoveLeftoverLockGeneration?,
+	                 saveDelayLimit: TimeInterval = 2) {
 		self.lastUnlockedDate = Date()
 		self.domainIdentifier = domainIdentifier
 		self.uploadTaskManager = uploadTaskManager
@@ -140,6 +145,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		self.fileCoordinatorFactory = fileCoordinatorFactory
 		self.taskRegistrator = taskRegistrator
 		self.moveLeftoverLock = moveLeftoverLock
+		self.saveDelayLimit = saveDelayLimit
 	}
 
 	/**
@@ -255,7 +261,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			try copyItem(from: fileURL, to: localURL, itemMetadata: placeholderMetadata)
 			try cacheCopiedFile(at: localURL, for: placeholderMetadata)
-			let uploadTaskRecord = try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: placeholderMetadata)
+			// An imported item has only this file, so its save never waits.
+			guard let uploadTaskRecord = try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: placeholderMetadata) else {
+				throw NSFileProviderError(.noSuchItem)
+			}
 			let uploadWorkflow = try createUploadWorkflow(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
 			let item = FileProviderItem(metadata: placeholderMetadata, domainIdentifier: domainIdentifier, newestVersionLocallyCached: true, localURL: localURL)
 			return LocalItemImportResult(item: item, uploadTaskRecord: uploadTaskRecord, uploadWorkflow: uploadWorkflow)
@@ -274,7 +283,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		var fileCoordinatorError: NSError?
 		makeFileCoordinator().coordinate(readingItemAt: sourceURL, options: .withoutChanges, error: &fileCoordinatorError) { _ in
 			do {
-				try FileManager.default.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+				try targetURL.createItemFolder()
 				try FileManager.default.copyItem(at: sourceURL, to: targetURL)
 			} catch let error as NSError {
 				fileManagerError = error as NSError
@@ -440,7 +449,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		// Uncoordinated on purpose: the whole walk already runs inside one coordinated read of the package root, and taking a
 		// second reservation per file is what would let a writer tear the copy apart.
-		try FileManager.default.createDirectory(at: localURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+		try localURL.createItemFolder()
 		try FileManager.default.copyItem(at: sourceURL, to: localURL)
 		try cacheCopiedFile(at: localURL, for: itemMetadata)
 		return localURL
@@ -453,7 +462,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			try cachedFileManager.cacheLocalFileInfo(for: itemMetadata.id!, localURL: localURL, lastModifiedDate: nil)
 		} catch {
 			do {
-				try FileManager.default.removeItem(at: localURL)
+				try localURL.removeWithImmutableFiles()
 			} catch let removalError {
 				DDLogError("Local import: cleartext left behind for item \(itemMetadata.id ?? -1), removal failed with \(removalError)")
 			}
@@ -461,7 +470,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// A copy keeps the date of its source. With a date in the future it would count as edited, so it could be neither rolled back nor evicted. The item's date never lies in the future.
+	/// A copy keeps the date of its source. On a volume without generation identifiers, a date in the future would make it count as edited, so it could be neither rolled back nor evicted. The item's date never lies in the future.
 	private func replaceFutureModificationDate(ofFileAt localURL: URL, for itemMetadata: ItemMetadata) {
 		do {
 			guard let itemDate = itemMetadata.lastModifiedDate, let modificationDate = try FileManager.default.attributesOfItem(atPath: localURL.path)[.modificationDate] as? Date, modificationDate > Date() else {
@@ -605,7 +614,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			recordUploadFailure(of: taskRecord)
 			return
 		}
-		signalUpdateUnlessDeletionIsPending(for: item)
+		handleFinishedUpload(of: item)
 	}
 
 	/**
@@ -629,7 +638,16 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) is already registered")
 				return
 			}
-			uploadTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata)
+			restoreProtection(ofVersionReplacedAt: url, forItemWithID: itemMetadata.id!, savedAt: Date())
+			restoreProtectionsForUnreportedSaves(ofItemWithID: itemMetadata.id!, besides: url)
+			guard let registeredTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata) else {
+				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) waits for the upload of an earlier one under another name")
+				try restartFailedUpload(ofItemWithID: itemMetadata.id!)
+				return
+			}
+			uploadTaskRecord = registeredTaskRecord
+			// An earlier save under another name can have gone first, and its report can still arrive.
+			rememberRecoveredEdit(ofItemWithID: itemMetadata.id!, besides: url)
 		} catch {
 			DDLogError("itemChanged - register file in upload queue for identifier: \(itemIdentifier) failed with error: \(error)")
 			return
@@ -639,12 +657,62 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// Whether this adapter's recovery registered the save and the file is still as it was then. The file's modification date can't tell, because an app can give a later save the date of the earlier one.
+	/**
+	 The system also accesses a file right before an app writes a save. If the app still had an older document open, that access is the only one since the file replaced the older version, so it says nothing about what the save is based on. Opening the file anew makes several accesses at once, long before a save.
+
+	 Measured with Preview on iOS 27.3: the save follows its access within 0.3 seconds.
+	 */
+	private nonisolated func restoreProtection(ofVersionReplacedAt url: URL, forItemWithID id: Int64, savedAt saveDate: Date) {
+		guard let accessDate = endedProtections.withLock({ $0[id]?.removeValue(forKey: url.lastPathComponent) }), saveDate.timeIntervalSince(accessDate) < saveDelayLimit else {
+			return
+		}
+		do {
+			try cachedFileManager.rememberReplacedVersion(for: id, at: url)
+		} catch {
+			DDLogError("Remembering the replaced version of item \(id) failed with \(error)")
+		}
+	}
+
+	/// Call it before anything that can register an edit of another file than the one at the URL.
+	private nonisolated func restoreProtectionsForUnreportedSaves(ofItemWithID id: Int64, besides url: URL) {
+		let fileNames = endedProtections.withLock { $0[id].map { Array($0.keys) } } ?? []
+		for fileName in fileNames where fileName != url.lastPathComponent {
+			let fileURL = url.deletingLastPathComponent().appendingPathComponent(fileName)
+			// Without an edit, the access stays known for a save that is still to come.
+			guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id, at: fileURL), cachedFile.mayHoldUnreportedEdit, let saveDate = fileURL.getStatusChangeDate() else {
+				continue
+			}
+			restoreProtection(ofVersionReplacedAt: fileURL, forItemWithID: id, savedAt: saveDate)
+		}
+	}
+
+	private nonisolated func restartFailedUpload(ofItemWithID id: Int64) throws {
+		guard let taskRecord = try uploadTaskManager.getTaskRecord(for: id), taskRecord.uploadErrorCode != nil else {
+			return
+		}
+		rescheduleUpload(for: taskRecord)
+	}
+
+	/// Whether this adapter registered the save without its report and the file is still as it was then. The file's modification date can't tell, because an app can give a later save the date of the earlier one. The status change date alone can't tell either, because it doesn't move while an app writes through a mapping, which hides the generation identifier.
 	private nonisolated func holdsRecoveredEdit(_ itemMetadata: ItemMetadata, at url: URL) -> Bool {
-		guard let itemID = itemMetadata.id, let recoveredDate = recoveredEdits.withLock({ $0[itemID] }) else {
+		guard let itemID = itemMetadata.id, let recoveredEdit = recoveredEdits.withLock({ $0[itemID]?[url.lastPathComponent] }) else {
 			return false
 		}
-		return url.getStatusChangeDate() == recoveredDate
+		return url.getStatusChangeDate() == recoveredEdit.statusChangeDate && (try? url.generationIdentifier()) == recoveredEdit.generationIdentifier
+	}
+
+	/// Call it after the registration, because only that decides which of the item's files is sent. Without an entry in `recoveredEdits`, the save's report uploads it once more, also over a later save under another name.
+	///
+	/// - Parameter url: A file whose save is left out, because it was reported.
+	private nonisolated func rememberRecoveredEdit(ofItemWithID id: Int64, besides url: URL? = nil) {
+		guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id), url.map({ !cachedFile.describesFile(at: $0) }) ?? true, let statusChangeDate = cachedFile.localURL.getStatusChangeDate() else {
+			return
+		}
+		// Read after the date, so that a save since the registration doesn't count as recovered.
+		guard let registeredGeneration = cachedFile.generationIdentifier, (try? cachedFile.localURL.generationIdentifier()) == registeredGeneration else {
+			return
+		}
+		recoveredEdits.withLock { $0[id, default: [:]][cachedFile.localURL.lastPathComponent] = RecoveredEdit(statusChangeDate: statusChangeDate, generationIdentifier: registeredGeneration) }
 	}
 
 	public nonisolated func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier) {
@@ -655,6 +723,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return
 			}
 			upload = restartedUpload
+			// The restart can have registered a save whose report is still to come.
+			rememberRecoveredEdit(ofItemWithID: upload.taskRecord.correspondingItem)
 		} catch {
 			// Records nothing, because a failed restart leaves the item as it was, with its Retry.
 			DDLogError("retryUpload - failed for identifier: \(itemIdentifier) with \(error)")
@@ -668,11 +738,21 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	public nonisolated func recoverStuckUploads() {
-		// First, because an interrupted import can no longer be told apart once `failInterruptedCreations()` gave it a record.
+		trackFilesOnDisk()
+		// Before `failInterruptedCreations()`, because an interrupted import can no longer be told apart once that gave it a record.
 		registerUnreportedEdits()
 		failInterruptedCreations()
 		recoverActiveUploads()
 		retryConnectivityFailedUploads()
+	}
+
+	/// Finds the files that nothing in the database describes. A failure hides their edits only until the next unlock.
+	private nonisolated func trackFilesOnDisk() {
+		do {
+			try cachedFileManager.trackFilesOnDisk()
+		} catch {
+			DDLogError("trackFilesOnDisk - failed with \(error)")
+		}
 	}
 
 	/// Finds the saves that were made while the vault was locked. Schedules nothing, because each becomes an active upload that `recoverActiveUploads()` picks up.
@@ -686,15 +766,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		for itemID in itemIDs {
 			do {
-				// Before the restart, so that a save in between doesn't count as recovered. Without a date, the save's report only uploads it once more.
-				let statusChangeDate = try? cachedFileManager.getLocalCachedFileInfo(for: itemID)?.localURL.getStatusChangeDate()
 				guard try uploadTaskManager.restartUpload(forItemWithID: itemID) != nil else {
 					continue
 				}
-				recoveredEdits.withLock { $0[itemID] = statusChangeDate }
+				rememberRecoveredEdit(ofItemWithID: itemID)
 				DDLogInfo("registerUnreportedEdits - registered an edit of item \(itemID)")
 			} catch {
-				// The file's date still shows the edit at the next unlock.
+				// The edit still counts as unreported, so the next unlock finds it.
 				DDLogError("registerUnreportedEdits - failed for item \(itemID) with \(error)")
 			}
 		}
@@ -775,6 +853,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				try uploadTaskManager.removeTaskRecord(for: itemID)
 				return
 			}
+			// Refuses while the file that the record stands for exists.
+			if let waitingUpload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) {
+				DDLogInfo("rescheduleUpload - scheduling an edit of item \(itemID) that waited behind the upload")
+				submitUpload(waitingUpload.taskRecord)
+				return
+			}
 			guard let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemID) else {
 				DDLogInfo("rescheduleUpload - no local cached file for item \(itemID), marking as error")
 				recordUploadFailure(of: taskRecord)
@@ -790,14 +874,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return
 			}
 			DDLogInfo("rescheduleUpload - re-scheduling upload for item \(itemID)")
-			let itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: itemID)
-			submit {
-				self.uploadFile(taskRecord: newTaskRecord, itemIdentifier: itemIdentifier)
-			}
+			submitUpload(newTaskRecord)
 		} catch {
 			DDLogError("rescheduleUpload - failed for item \(itemID) with \(error)")
 			// A record with an error keeps it, because a connectivity error is what the next recovery looks for.
 			recordUploadFailure(of: taskRecord, error: taskRecord.failedWithError ?? NSFileProviderError(.noSuchItem))
+		}
+	}
+
+	private nonisolated func submitUpload(_ taskRecord: UploadTaskRecord) {
+		// Not only once the upload starts, because the report of the edit can arrive before that.
+		rememberRecoveredEdit(ofItemWithID: taskRecord.correspondingItem)
+		let itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: taskRecord.correspondingItem)
+		submit {
+			self.uploadFile(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 		}
 	}
 
@@ -858,10 +948,35 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		startUpload(workflow, taskRecord: taskRecord, itemIdentifier: itemIdentifier)
 	}
 
+	/// Starts the upload of an edit that was registered without its report.
+	private func uploadRecoveredEdit(_ taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) {
+		rememberRecoveredEdit(ofItemWithID: taskRecord.correspondingItem)
+		uploadFile(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
+	}
+
 	private func startUpload(_ workflow: Workflow<FileProviderItem>, taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) {
-		startWorkflow(workflow, for: itemIdentifier, onFailure: { _ in
+		startWorkflow(workflow, for: itemIdentifier, onSuccess: { item in
+			self.handleFinishedUpload(of: item)
+		}, onFailure: { _ in
 			self.recordUploadFailure(of: taskRecord)
 		})
+	}
+
+	/// Also called for an upload whose failure is recorded. Its record then lets no edit under another name go first, unless its own file is gone.
+	private func handleFinishedUpload(of item: FileProviderItem) {
+		signalUpdateUnlessDeletionIsPending(for: item)
+		let itemID = item.metadata.id!
+		do {
+			guard let upload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) else {
+				return
+			}
+			DDLogInfo("Uploading an edit of item \(itemID) that waited for the upload of another file")
+			signalUpdateUnlessDeletionIsPending(for: FileProviderItem.item(from: upload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager))
+			uploadRecoveredEdit(upload.taskRecord, itemIdentifier: item.itemIdentifier)
+		} catch {
+			// The edit still waits, so the next unlock finds it.
+			DDLogError("Registering an edit of item \(itemID) that waited for the upload of another file failed with \(error)")
+		}
 	}
 
 	private func createUploadWorkflow(taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) throws -> Workflow<FileProviderItem> {
@@ -869,7 +984,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		return workflowFactory.createWorkflow(for: task)
 	}
 
-	nonisolated func registerFileInUploadQueue(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord {
+	/// Returns `nil` when the save has to wait and the edit that goes first already has its record. A returned record can also belong to an earlier edit under another name.
+	nonisolated func registerFileInUploadQueue(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord? {
 		do {
 			return try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: itemMetadata)
 		} catch {
@@ -894,13 +1010,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// A failure leaves the item's record and status as they were, so the caller has to record it or remove the item.
-	private nonisolated func registerFileInUploadQueueWithoutRecordingFailure(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord {
+	private nonisolated func registerFileInUploadQueueWithoutRecordingFailure(with localURL: URL, itemMetadata: ItemMetadata) throws -> UploadTaskRecord? {
 		precondition(localURL.isFileURL)
 		precondition(itemMetadata.type == .file)
 
 		do {
 			let lastModifiedDate = try lastModifiedDateOfItem(at: localURL)
-			return try uploadTaskManager.registerUpload(forItemWithID: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate).taskRecord
+			return try uploadTaskManager.registerUpload(forItemWithID: itemMetadata.id!, localURL: localURL, lastModifiedDate: lastModifiedDate)?.taskRecord
 		} catch {
 			DDLogError("Register file in upload queue for item \(itemMetadata.id ?? -1) failed with \(error)")
 			throw NSFileProviderError(.noSuchItem)
@@ -1342,6 +1458,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	public nonisolated func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
 		submit {
 			let identifier: NSFileProviderItemIdentifier
+			let wasCloned: Bool
 			let download: Download?
 			do {
 				guard let persistentIdentifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
@@ -1357,6 +1474,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 					completionHandler(nil)
 					return
 				}
+				wasCloned = try self.prepareFile(with: identifier, at: url)
 				// Created before the run starts, so the download captures the cloud path and registers its dependencies ahead of anything submitted after it.
 				download = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownload(of: itemMetadata, with: identifier, to: url)
 			} catch {
@@ -1367,8 +1485,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				do {
 					if let download = download {
 						try await self.runDownload(download, for: identifier)
+						_ = try self.prepareFile(with: identifier, at: url)
 					} else {
-						try await self.startProvidingItemWithLocalFile(identifier: identifier, url: url)
+						try await self.startProvidingItemWithLocalFile(identifier: identifier, url: url, wasCloned: wasCloned)
+					}
+					guard FileManager.default.fileExists(atPath: url.path) else {
+						throw NSFileProviderError(.noSuchItem)
 					}
 					try self.postProcessStartProvidingItem(at: url)
 					completionHandler(nil)
@@ -1390,30 +1512,53 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		notificator?.requestRelist(of: [convertIDToItemIdentifier(itemMetadata.parentID)])
 	}
 
-	func startProvidingItemWithLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		guard try await localFileIsCurrent(with: identifier) else {
-			return try await startProvidingItemWithOutdatedLocalFile(identifier: identifier, url: url)
+	/**
+	 Lets the URL hold the item's latest version on this device, and starts the upload of an edit that this registered.
+
+	 An open calls it before it looks at the file, and once more before it completes, because another app can save the file under another name in between.
+
+	 - Returns: Whether the file at the URL is a new clone.
+	 */
+	private func prepareFile(with identifier: NSFileProviderItemIdentifier, at url: URL) throws -> Bool {
+		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
+		restoreProtectionsForUnreportedSaves(ofItemWithID: itemID, besides: url)
+		let preparation = try cachedFileManager.prepareFile(for: itemID, at: url)
+		if let registeredUpload = preparation.registeredUpload {
+			uploadRecoveredEdit(registeredUpload, itemIdentifier: identifier)
 		}
-		do {
-			try cachedFileManager.forgetReplacedVersion(for: convertFileProviderItemIdentifierToInt64(identifier), at: url)
-		} catch {
-			// The next save can then only cost an unneeded copy.
-			DDLogError("startProvidingItem - forgetting the replaced version of identifier: \(identifier) failed with \(error)")
+		return preparation.wasCloned
+	}
+
+	/// - Parameter wasCloned: Whether this access already replaced the file. An app can then still hold the version that was there before.
+	func startProvidingItemWithLocalFile(identifier: NSFileProviderItemIdentifier, url: URL, wasCloned: Bool) async throws {
+		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
+		endedProtections.withLock { $0[itemID]?[url.lastPathComponent] = nil }
+		let wasProtected = protectsReplacedVersion(at: url, forItemWithID: itemID)
+		let isCurrent = try await localFileIsCurrent(with: identifier, at: url)
+		if !isCurrent {
+			try await downloadFile(with: identifier, to: url)
+		}
+		let wasClonedAgain = try prepareFile(with: identifier, at: url)
+		if isCurrent, !wasCloned, !wasClonedAgain {
+			do {
+				try cachedFileManager.forgetReplacedVersion(for: itemID, at: url)
+			} catch {
+				// The next save can then only cost an unneeded copy.
+				DDLogError("startProvidingItem - forgetting the replaced version of identifier: \(identifier) failed with \(error)")
+			}
+		}
+		// A download of the same contents ends the protection as well.
+		if wasProtected, !protectsReplacedVersion(at: url, forItemWithID: itemID) {
+			endedProtections.withLock { $0[itemID, default: [:]][url.lastPathComponent] = .now }
 		}
 	}
 
-	func startProvidingItemWithOutdatedLocalFile(identifier: NSFileProviderItemIdentifier, url: URL) async throws {
-		try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
-		do {
-			try await downloadFile(with: identifier, to: url, replaceExisting: true)
-		} catch {
-			try? FileManager.default.setAttributes([.immutable: !fullVersionChecker.isFullVersion], ofItemAtPath: url.path)
-			throw error
-		}
+	private func protectsReplacedVersion(at url: URL, forItemWithID id: Int64) -> Bool {
+		return (try? cachedFileManager.getLocalCachedFileInfo(for: id, at: url))?.replacedAnotherVersion ?? false
 	}
 
 	/**
-	 Checks if the local file is still up-to-date compared to the file in the cloud.
+	 Checks if the local file is the item's latest version on this device and still up-to-date compared to the file in the cloud.
 
 	 For performance reasons, it should be ensured, before the call, that the local file exists for which this check is performed.
 
@@ -1422,11 +1567,20 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 If a cloud shows inconsistency here (e.g., change of the file without change of the `lastModifiedDate`), this is not taken into account, although it might be possible with an additional comparison of the file size.
 
 	 - Returns:
-	   - `true` if the cloud still holds the version that the item's cached file info describes, if the item's status says that an upload or a move is pending or that an upload failed, or if we have no internet connection.
-	   - `false` if the file in the cloud is a newer version, the cloud did not return a `lastModifiedDate`, there is no `localCachedFileInfo` for the passed `identifier`, or it is marked as outdated after an upload.
+	   - `true` if the item is a placeholder, because nothing in the cloud can stand in for its file.
+	   - `true` for the latest local version if the cloud still holds the version that the file's cached file info describes, if the item's status says that an upload or a move is pending or that an upload failed, or if we have no internet connection.
+	   - `false` if the item had a later local version than this file, the file in the cloud is a newer version, the cloud did not return a `lastModifiedDate`, there is no `localCachedFileInfo` for the file, or it is marked as outdated after an upload.
 	 */
-	func localFileIsCurrent(with identifier: NSFileProviderItemIdentifier) async throws -> Bool {
+	func localFileIsCurrent(with identifier: NSFileProviderItemIdentifier, at url: URL) async throws -> Bool {
 		let itemMetadata = try getCachedMetadata(for: identifier)
+		guard !itemMetadata.isPlaceholderItem else {
+			return true
+		}
+		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
+		guard try cachedFileManager.isLatestLocalVersion(for: itemID, at: url) else {
+			// Without a connection, the download then fails, so that no app takes the older version for the current one.
+			return false
+		}
 		if itemMetadata.statusCode == .isUploading || itemMetadata.statusCode == .uploadError {
 			return true
 		}
@@ -1435,13 +1589,10 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			guard let item = itemList.items.first else {
 				throw NSFileProviderError(.noSuchItem)
 			}
-			let itemMetadata = item.metadata
-			guard let lastModifiedDateInCloud = itemMetadata.lastModifiedDate else {
+			guard let lastModifiedDateInCloud = item.metadata.lastModifiedDate else {
 				return false
 			}
-			let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemMetadata)
-			// After a rename, this can describe a file under another name than the opened one. That is no reason to download, because the opened file can hold an edit that was never uploaded.
-			return localCachedFileInfo?.isCurrentVersion(lastModifiedDateInCloud: lastModifiedDateInCloud) ?? false
+			return try cachedFileManager.getLocalCachedFileInfo(for: itemID, at: url)?.isCurrentVersion(lastModifiedDateInCloud: lastModifiedDateInCloud) ?? false
 		} catch {
 			guard error.isNoInternetConnectionError else {
 				throw error
@@ -1450,19 +1601,19 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) async throws {
-		try await runDownload(createDownload(of: getCachedMetadata(for: identifier), with: identifier, to: localURL, replaceExisting: replaceExisting), for: identifier)
+	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL) async throws {
+		try await runDownload(createDownload(of: getCachedMetadata(for: identifier), with: identifier, to: localURL), for: identifier)
 	}
 
 	private typealias Download = (workflow: Workflow<FileProviderItem>, taskRecord: DownloadTaskRecord)
 
-	private func createDownload(of itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier, to localURL: URL, replaceExisting: Bool = false) throws -> Download {
+	private func createDownload(of itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier, to localURL: URL) throws -> Download {
 		// Until an upload confirms it, what the cloud holds at a placeholder's path can be another item's.
 		guard !itemMetadata.isPlaceholderItem else {
 			throw NSFileProviderError(.noSuchItem)
 		}
-		let task = try downloadTaskManager.createTask(for: itemMetadata, replaceExisting: replaceExisting, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		let workflow = workflowFactory.createWorkflow(for: task, onEditKept: { self.uploadFile(taskRecord: $0, itemIdentifier: identifier) })
+		let task = try downloadTaskManager.createTask(for: itemMetadata, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
+		let workflow = workflowFactory.createWorkflow(for: task, onEditKept: { self.uploadRecoveredEdit($0, itemIdentifier: identifier) })
 		return (workflow, task.taskRecord)
 	}
 
@@ -1485,7 +1636,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 The file located at `url` is immutable unless the full version of Cryptomator has been unlocked. Otherwise, it would still be possible to edit the file locally with a third-party app.
 	 */
 	func postProcessStartProvidingItem(at url: URL) throws {
-		try FileManager.default.setAttributes([.immutable: !fullVersionChecker.isFullVersion], ofItemAtPath: url.path)
+		let shouldBeImmutable = !fullVersionChecker.isFullVersion
+		// Setting the attribute moves the file's status change date even if the value stays the same. That date tells whether a registered save is reported late, and which of several edits was saved first.
+		if try FileManager.default.attributesOfItem(atPath: url.path)[.immutable] as? Bool != shouldBeImmutable {
+			try FileManager.default.setAttributes([.immutable: shouldBeImmutable], ofItemAtPath: url.path)
+		}
 		guard let identifier = localURLProvider.persistentIdentifierForItem(at: url) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
@@ -1882,11 +2037,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 }
 
-private extension URL {
-	/// Unlike the modification date, no app can set it.
-	func getStatusChangeDate() -> Date? {
-		var url = self
-		url.removeAllCachedResourceValues()
-		return try? url.resourceValues(forKeys: [.attributeModificationDateKey]).attributeModificationDate
-	}
+private struct RecoveredEdit {
+	let statusChangeDate: Date
+	let generationIdentifier: Data
 }

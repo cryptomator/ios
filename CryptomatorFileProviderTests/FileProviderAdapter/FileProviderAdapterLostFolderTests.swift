@@ -28,15 +28,15 @@ class FileProviderAdapterLostFolderTests: FileProviderAdapterTestCase {
 
 	override func setUp() async throws {
 		try await super.setUp()
+		let tmpDirectory = tmpDirectory!
 		database = try DatabaseQueue()
 		try DatabaseHelper.migrate(database)
 		let fileManagerHelper = CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier)
 		itemMetadataManager = ItemMetadataDBManager(database: database)
-		cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper)
+		cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirectory))
 		uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
-		deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper)
+		deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirectory))
 		reparentTaskManager = try ReparentTaskDBManager(database: database)
-		let tmpDirectory = tmpDirectory!
 		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { identifier in
 			identifier.databaseValue.map { tmpDirectory.appendingPathComponent(String($0), isDirectory: true) }
 		}

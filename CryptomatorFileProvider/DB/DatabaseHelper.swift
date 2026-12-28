@@ -274,11 +274,28 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			}
 			try db.alter(table: "cachedFiles") { table in
 				table.add(column: "contentHash", .text)
+				table.add(column: "downloadedContentHash", .text)
 				table.add(column: "replacedAnotherVersion", .boolean).notNull().defaults(to: false)
+				table.add(column: "generationIdentifier", .blob)
+			}
+			try db.create(table: "otherLocalFiles") { table in
+				table.column("correspondingItem", .integer).notNull().references("itemMetadata", onDelete: .cascade)
+				table.column("name", .text).notNull()
+				table.column("lastModifiedDate", .date)
+				table.column("localLastModifiedDate", .date).notNull()
+				table.column("localURL", .text).notNull()
+				table.column("contentHash", .text)
+				table.column("downloadedContentHash", .text)
+				table.column("replacedAnotherVersion", .boolean).notNull().defaults(to: false)
+				table.column("generationIdentifier", .blob)
+				table.column("copiedGeneration", .blob)
+				table.primaryKey(["correspondingItem", "name"])
 			}
 			try db.create(table: "evictedVersions") { table in
-				table.column("correspondingItem", .integer).primaryKey().references("itemMetadata", onDelete: .cascade)
+				table.column("correspondingItem", .integer).notNull().references("itemMetadata", onDelete: .cascade)
+				table.column("name", .text).notNull()
 				table.column("lastModifiedDate", .date)
+				table.primaryKey(["correspondingItem", "name"])
 			}
 			try db.alter(table: "itemMetadata") { table in
 				table.add(column: "isGoneFromTheCloud", .boolean).notNull().defaults(to: false)
