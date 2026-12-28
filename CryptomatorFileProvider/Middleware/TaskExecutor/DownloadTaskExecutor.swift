@@ -14,6 +14,9 @@ import FileProvider
 import Foundation
 import os
 
+/// Called right before a workflow looks for edits, which it can register without their report. The registration fixes what an edit is based on, so anything that changes this has to happen in the handler.
+typealias EditRegistrationPreparation = @MainActor () -> Void
+
 /// Receives the record of an edit that the download registered. Nothing has scheduled its upload yet.
 typealias KeptEditHandler = @MainActor (_ registeredUpload: UploadTaskRecord) -> Void
 
@@ -37,6 +40,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let limiter: ConcurrencyLimiter
+	private let beforeEditRegistration: EditRegistrationPreparation
 	private let onEditKept: KeptEditHandler
 	@Dependency(\.permissionProvider) private var permissionProvider
 
@@ -46,6 +50,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	     cachedFileManager: CachedFileManager,
 	     uploadTaskManager: UploadTaskManager,
 	     limiter: ConcurrencyLimiter,
+	     beforeEditRegistration: @escaping EditRegistrationPreparation,
 	     onEditKept: @escaping KeptEditHandler) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
@@ -53,6 +58,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		self.cachedFileManager = cachedFileManager
 		self.uploadTaskManager = uploadTaskManager
 		self.limiter = limiter
+		self.beforeEditRegistration = beforeEditRegistration
 		self.onEditKept = onEditKept
 	}
 
@@ -97,6 +103,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	 - Returns: A `FileProviderItem` for the item's current row with its cached file info and the error of its upload, if there is one.
 	 */
 	private func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, contentHash: String?, downloadDestination: URL) throws -> FileProviderItem {
+		beforeEditRegistration()
 		guard let finishedDownload = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate, contentHash: contentHash) else {
 			throw NSFileProviderError(.noSuchItem)
 		}

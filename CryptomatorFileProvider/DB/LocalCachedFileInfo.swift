@@ -15,6 +15,8 @@ struct LocalCachedFileInfo: Decodable, FetchableRecord, TableRecord {
 	static let unknownGeneration = Data()
 	/// Marks what an app left of a save that never finished. Such a file never counts as edited, whatever is written to it. No file has this identifier.
 	static let unfinishedSave = Data([0])
+	/// Marks an edit that was recorded for its upload while its file had no identifier, usually because an app had the file mapped for writing. The file counts as edited until the upload finished. From then on, only the contents tell whether it changed. No file has this identifier.
+	static let mappedEdit = Data([1])
 
 	var lastModifiedDate: Date?
 	let correspondingItem: Int64
@@ -30,7 +32,7 @@ struct LocalCachedFileInfo: Decodable, FetchableRecord, TableRecord {
 	 The system provides the file before an app writes a save, so the download or clone that this triggers can replace the version that the save is based on.
 	 */
 	var replacedAnotherVersion = false
-	/// The file's `URL.generationIdentifier()` when the app last recorded its contents, or one of the marks `unknownGeneration` and `unfinishedSave`. `nil` for an entry from an earlier app version, or if the file had none at that moment.
+	/// The file's `URL.generationIdentifier()` when the app last recorded its contents, or one of the marks `unknownGeneration`, `unfinishedSave` and `mappedEdit`. `nil` for an entry from an earlier app version, or if the file had none at that moment and wasn't recorded for an upload.
 	var generationIdentifier: Data?
 
 	enum Columns: String, ColumnExpression {
@@ -52,6 +54,13 @@ extension LocalCachedFileInfo: PersistableRecord {
 }
 
 extension LocalCachedFileInfo {
+	/// Call it when the file's upload is recorded. Without the mark, only the date would tell a later save apart.
+	mutating func markAsMappedEditIfNeeded() {
+		if generationIdentifier == nil {
+			generationIdentifier = Self.mappedEdit
+		}
+	}
+
 	enum FileState: Equatable {
 		case missing
 		case unedited
@@ -63,7 +72,7 @@ extension LocalCachedFileInfo {
 	/**
 	 Compares the item's file at `url` with the entry. Everything that asks whether a file with an entry holds an edit goes through here, so that the answers agree.
 
-	 A generation identifier that changed or is missing doesn't prove an edit, because an app that maps a file for writing causes both without changing the contents. If the date shows no edit either, the contents decide. Going back to the version before an unsent edit still counts as an edit, because the file's entry doesn't keep the hash of that version once the edit is registered.
+	 A generation identifier that changed or is missing doesn't prove an edit, because an app that maps a file for writing causes both without changing the contents. If the date shows no edit either, the contents decide. With the mark `mappedEdit`, they decide whatever the date is. Going back to the version before an unsent edit still counts as an edit, because the file's entry doesn't keep the hash of that version once the edit is registered.
 
 	 Reads the file without coordination, because this also runs inside `startProvidingItem`, where coordinating the item's URL is forbidden.
 	 */
@@ -82,7 +91,9 @@ extension LocalCachedFileInfo {
 			guard let modificationDate = try Self.modificationDate(ofFileAt: url) else {
 				return .missing
 			}
-			guard let contentHash = contentHash ?? downloadedContentHash, !wasCached(before: modificationDate), try url.computeContentHash() == contentHash else {
+			// If the date counted for `mappedEdit`, a mapped file with a date in the future would look edited after every upload, and each upload would lead to another one.
+			let mayBeUnedited = recordedGeneration == Self.mappedEdit || !wasCached(before: modificationDate)
+			guard let contentHash = contentHash ?? downloadedContentHash, mayBeUnedited, try url.computeContentHash() == contentHash else {
 				return .edited(modificationDate: modificationDate)
 			}
 			return currentGeneration == nil ? .mapped : .unedited

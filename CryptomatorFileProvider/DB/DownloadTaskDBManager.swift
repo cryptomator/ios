@@ -108,7 +108,7 @@ final class DownloadTaskDBManager: DownloadTaskManager {
 		if let editDate = try getEditDate(ofFileAt: taskRecord.localURL, ofItemWithID: id, db) {
 			return try UploadTaskDBManager.registerUpload(forItemWithID: id, localURL: taskRecord.localURL, lastModifiedDate: editDate, in: db)
 		}
-		return try UploadTaskDBManager.registerWaitingEdit(forItemWithID: id, besides: taskRecord.localURL, in: db)
+		return try UploadTaskDBManager.registerWaitingEdit(forItemWithID: id, in: db)
 	}
 
 	private func getEditDate(ofFileAt url: URL, ofItemWithID id: Int64, _ db: Database) throws -> Date? {

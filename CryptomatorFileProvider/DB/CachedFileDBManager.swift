@@ -19,7 +19,7 @@ protocol CachedFileManager: Sendable {
 	/// Unlike `getLocalCachedFileInfo(for:)`, which returns the entry of the item's main file, this one also finds a file under another name.
 	func getLocalCachedFileInfo(for id: Int64, at url: URL) throws -> LocalCachedFileInfo?
 	/**
-	 Called before an access is given the file at the URL. If the item's latest version on this device lies under another name, the URL gets a clone of it. An edit under another name is registered first, unless the item has an upload task record whose file still exists, because the edit is the latest version then.
+	 Called before an access is given the file at the URL. If the item's latest version on this device lies under another name, the URL gets a clone of it. An edit under another name is registered first, because the edit is the latest version then. It has to wait if the item has an upload task record whose file still exists, or if the file at the URL holds an edit that was saved earlier.
 
 	 Never replaces an edited file. Doesn't coordinate the URL, because that is forbidden inside `startProvidingItem`.
 	 */
@@ -198,6 +198,10 @@ final class CachedFileDBManager: CachedFileManager {
 
 	func prepareFile(for id: Int64, at url: URL) throws -> FilePreparation {
 		return try database.write { db in
+			// Before the registration, because that sees only the edit of a file with an entry. The main file's new entry would also make a file without one look outdated.
+			if try Self.fetchCachedFile(for: id, at: url, in: db) == nil, try Self.untrackedFileHoldsEdit(at: url, ofItemWithID: id, in: db) {
+				try Self.trackWaitingEdit(at: url, ofItemWithID: id, db)
+			}
 			let registeredUpload = try UploadTaskDBManager.registerWaitingEdit(forItemWithID: id, besides: url, in: db)?.taskRecord
 			return try FilePreparation(wasCloned: Self.cloneMainFile(ofItemWithID: id, to: url, db), registeredUpload: registeredUpload)
 		}
@@ -221,13 +225,7 @@ final class CachedFileDBManager: CachedFileManager {
 				try OtherLocalFile.deleteOne(db, key: key)
 				return false
 			}
-			guard try !holdsEdit(at: url, describedBy: otherFile, ofItemWithID: id, db) else {
-				if otherFile == nil {
-					try trackWaitingEdit(at: url, ofItemWithID: id, db)
-				}
-				return false
-			}
-			guard otherFile?.isClone(of: mainGeneration) != true else {
+			guard try !holdsEdit(at: url, describedBy: otherFile, ofItemWithID: id, db), otherFile?.isClone(of: mainGeneration) != true else {
 				return false
 			}
 		}
@@ -320,12 +318,8 @@ final class CachedFileDBManager: CachedFileManager {
 
 	func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws {
 		try database.write { db in
-			try Self.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate, in: db)
+			try Self.makeMain(Self.makeLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate), in: db)
 		}
-	}
-
-	static func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?, in db: Database) throws {
-		try makeMain(makeLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate), in: db)
 	}
 
 	/// Makes the file the one that the item's `cachedFiles` row describes. The entry of the file that the row described before moves to `otherLocalFiles`, so an edit of that file stays recognizable.
@@ -364,6 +358,13 @@ final class CachedFileDBManager: CachedFileManager {
 		// First, so that a save in between still counts as an edit.
 		let generationIdentifier = try localURL.generationIdentifier()
 		return LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: localURL, generationIdentifier: generationIdentifier)
+	}
+
+	/// Like `makeLocalFileInfo(for:localURL:lastModifiedDate:)`, for a file whose upload is being recorded.
+	static func makeEditedFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws -> LocalCachedFileInfo {
+		var cachedFile = try makeLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate)
+		cachedFile.markAsMappedEditIfNeeded()
+		return cachedFile
 	}
 
 	/// Makes the downloaded file the item's cached file. Call it before the file is published, because it looks at the file that the download replaces. The published file keeps the generation identifier that it has at `downloadedFileURL`.

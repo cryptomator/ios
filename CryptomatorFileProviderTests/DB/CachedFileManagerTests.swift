@@ -974,16 +974,80 @@ class CachedFileManagerTests: CacheTestCase {
 		let (id, mainURL) = try cacheMainFile("Latest")
 		let url = tmpDirURL.appendingPathComponent("Old")
 		_ = try manager.prepareFile(for: id, at: url)
-		try url.saveEdit("Saved first")
+		try mainURL.saveEdit("Saved first")
 		Thread.sleep(forTimeInterval: 0.01)
-		try mainURL.saveEdit("Saved second")
+		try url.saveEdit("Saved second")
 
 		let preparation = try manager.prepareFile(for: id, at: url)
 
 		XCTAssertNotNil(preparation.registeredUpload)
 		XCTAssertEqual(mainURL, try manager.getLocalCachedFileInfo(for: id)?.localURL)
 		XCTAssertFalse(preparation.wasCloned)
+		XCTAssertEqual("Saved second", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	func testPreparationRegistersNoEditThatIsLaterThanThatOfTheOpenedFile() throws {
+		try assertPreparationKeepsTheOrderOfTheEdits(isTracked: true)
+	}
+
+	func testPreparationRegistersNoEditThatIsLaterThanThatOfAnOpenedFileWithoutAnEntry() throws {
+		try assertPreparationKeepsTheOrderOfTheEdits(isTracked: false)
+	}
+
+	/// If the later edit were uploaded first, the opened file's edit would then replace it in the cloud.
+	private func assertPreparationKeepsTheOrderOfTheEdits(isTracked: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		if isTracked {
+			_ = try manager.prepareFile(for: id, at: url)
+		}
+		Thread.sleep(forTimeInterval: 0.01)
+		try Data("Saved first".utf8).write(to: url)
+		Thread.sleep(forTimeInterval: 0.01)
+		try mainURL.saveEdit("Saved second")
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssertNil(preparation.registeredUpload, file: file, line: line)
+		XCTAssertFalse(preparation.wasCloned, file: file, line: line)
+		XCTAssertEqual("Saved first", try String(contentsOf: url, encoding: .utf8), file: file, line: line)
+		_ = try manager.prepareFile(for: id, at: tmpDirURL.appendingPathComponent("Third"))
+		XCTAssertEqual(url, try manager.getLocalCachedFileInfo(for: id)?.localURL, file: file, line: line)
+	}
+
+	func testPreparationKeepsAnOpenedFileWithoutAnEntryThatWasSavedAfterTheRegisteredEdit() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		Thread.sleep(forTimeInterval: 0.01)
+		try mainURL.saveEdit("Saved first")
+		Thread.sleep(forTimeInterval: 0.01)
+		try Data("Saved second".utf8).write(to: url)
+
+		let preparation = try manager.prepareFile(for: id, at: url)
+
+		XCTAssertNotNil(preparation.registeredUpload)
+		XCTAssertFalse(preparation.wasCloned)
+		XCTAssertEqual("Saved second", try String(contentsOf: url, encoding: .utf8))
+	}
+
+	/// The entry of the next edit is later than the opened file. Without an entry of its own, the opened file would then look like an older version.
+	func testEditInAnOpenedFileWithoutAnEntryOutlastsTheNextEditIfTheMainFileIsGone() throws {
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let url = tmpDirURL.appendingPathComponent("Old")
+		let otherURL = tmpDirURL.appendingPathComponent("Other")
+		_ = try manager.prepareFile(for: id, at: otherURL)
+		try FileManager.default.removeItem(at: mainURL)
+		Thread.sleep(forTimeInterval: 0.01)
+		try Data("Saved first".utf8).write(to: url)
+		Thread.sleep(forTimeInterval: 0.01)
+		try otherURL.saveEdit("Saved second")
+
+		_ = try manager.prepareFile(for: id, at: url)
+		_ = try UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: metadataManager).registerUpload(forItemWithID: id, localURL: otherURL, lastModifiedDate: nil)
+		_ = try manager.prepareFile(for: id, at: url)
+
 		XCTAssertEqual("Saved first", try String(contentsOf: url, encoding: .utf8))
+		XCTAssertEqual(url, try manager.getLocalCachedFileInfo(for: id)?.localURL, "The earlier edit goes first")
 	}
 
 	/// Reading a big file would delay the open.

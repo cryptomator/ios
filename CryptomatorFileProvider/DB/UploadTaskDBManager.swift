@@ -92,9 +92,11 @@ protocol UploadTaskManager: Sendable {
 	/**
 	 Records a failure that belongs to no attempt. It counts as a new attempt, so that the success of a running upload does not erase it. A name collision makes the file a placeholder here as well. Returns `nil` when the item is gone.
 
-	 A save that has to wait for the upload of another file leaves the record and the item's status as they are. Without a saved file and without a record, the edit that was saved first becomes the cached file.
+	 While the item has a record whose cached file exists, a save of another file has to wait. The record and the item's status then stay as they are.
 
-	 - Parameter savedFileURL: The file of a save that could not be registered, which Retry then sends. `nil` if there is none.
+	 Otherwise, the edit that was saved first becomes the cached file, which Retry then sends, and a later save waits. That needs a saved file if the item has a record. A placeholder without a record keeps the saved file, if there is one.
+
+	 - Parameter savedFileURL: The file of a save that could not be registered. `nil` if there is none.
 	 */
 	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata?
 	/// Stores the hash of what a placeholder's attempt is about to send. Returns `false` and changes nothing when the record is gone, belongs to another attempt or no longer holds the expected hash.
@@ -183,7 +185,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 
 	private static func startUpload(of itemMetadata: ItemMetadata, _ id: Int64, localURL: URL, lastModifiedDate: Date?, _ db: Database) throws -> RegisteredUpload {
 		// Before the attempt, so that a save in between still counts as unreported.
-		let cachedFile = try CachedFileDBManager.makeLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate)
+		let cachedFile = try CachedFileDBManager.makeEditedFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate)
 		let upload = try startAttempt(UUID(), for: itemMetadata, savedFileURL: localURL, db)
 		// Only now, because until then the file's row describes the cloud version that the edit is based on.
 		try CachedFileDBManager.makeMain(cachedFile, in: db)
@@ -204,9 +206,12 @@ final class UploadTaskDBManager: UploadTaskManager {
 		}
 	}
 
-	/// - Parameter url: A file whose edit is left out.
+	/// - Parameter url: A file whose edit is left to its report. If that edit was saved first, the others have to wait for it. That takes an entry for the file.
 	static func registerWaitingEdit(forItemWithID id: Int64, besides url: URL? = nil, in db: Database) throws -> RegisteredUpload? {
 		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id), itemMetadata.type == .file, let edit = try fetchWaitingEdit(of: itemMetadata, id, besides: url, db) else {
+			return nil
+		}
+		if let url = url, try hasEarlierEdit(at: url, ofItemWithID: id, than: edit, db) {
 			return nil
 		}
 		// Again, because an app that replaces the main file can bring it back during the search.
@@ -214,6 +219,14 @@ final class UploadTaskDBManager: UploadTaskManager {
 			return nil
 		}
 		return try startUpload(of: itemMetadata, id, localURL: edit.cachedFile.localURL, lastModifiedDate: edit.lastModifiedDate, db)
+	}
+
+	private static func hasEarlierEdit(at url: URL, ofItemWithID id: Int64, than edit: UnreportedEdit, _ db: Database) throws -> Bool {
+		// The date first, because the look for an edit can read the whole file.
+		guard let saveDate = url.getStatusChangeDate(), saveDate < edit.savedAt, let cachedFile = try CachedFileDBManager.fetchCachedFile(for: id, at: url, in: db) else {
+			return false
+		}
+		return unreportedEditDate(of: cachedFile) != nil
 	}
 
 	/// Returns `nil` while the item has a record whose cached file exists, because that file's edit goes first. Leaves out a placeholder without a record as well.
@@ -287,10 +300,11 @@ final class UploadTaskDBManager: UploadTaskManager {
 			}
 		}
 		let upload = try Self.startAttempt(UUID(), for: itemMetadata, savedFileURL: cachedFile.localURL, db)
-		// The upload also sends a save that was never registered, so that save must no longer count as unreported.
+		// The upload also sends a save that was never registered, so that save must not count as unreported once the upload finished.
 		if let editDate = editDate {
 			cachedFile.localLastModifiedDate = editDate
 			cachedFile.generationIdentifier = generationIdentifier
+			cachedFile.markAsMappedEditIfNeeded()
 			// The hashes belong to the version that the edit is based on, which the record knows.
 			cachedFile.contentHash = nil
 			cachedFile.downloadedContentHash = nil
@@ -457,13 +471,16 @@ final class UploadTaskDBManager: UploadTaskManager {
 			return nil
 		}
 		// A file that is missing can neither wait nor take the place of the one that Retry sends.
-		var editedFileURL = savedFileURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+		let existingFileURL = savedFileURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+		let earlierEdit = try existingFileURL.flatMap { try fetchWaitingEdit(savedBefore: $0, of: itemMetadata, id, db) }
+		// Only now, because an app that replaces the main file can bring it back during the search.
 		if let savedFileURL = savedFileURL, try hasToWait(savedFileURL: savedFileURL, ofItemWithID: id, db) {
-			if let editedFileURL = editedFileURL {
-				try CachedFileDBManager.trackWaitingEdit(at: editedFileURL, ofItemWithID: id, db)
+			if let existingFileURL = existingFileURL {
+				try CachedFileDBManager.trackWaitingEdit(at: existingFileURL, ofItemWithID: id, db)
 			}
 			return itemMetadata
 		}
+		var editedFileURL = earlierEdit?.cachedFile.localURL ?? existingFileURL
 		if editedFileURL == nil, try !UploadTaskRecord.exists(db, key: id) {
 			editedFileURL = try fetchUnreportedEdits(ofItemWithID: id, db).first?.cachedFile.localURL
 		}
@@ -472,7 +489,11 @@ final class UploadTaskDBManager: UploadTaskManager {
 		try recordFailure(error, on: taskRecord, of: itemMetadata, db)
 		// Retry sends the file that the entry describes.
 		if let editedFileURL = editedFileURL, cachedFile?.describesFile(at: editedFileURL) != true {
-			try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: editedFileURL, lastModifiedDate: nil, in: db)
+			try CachedFileDBManager.makeMain(CachedFileDBManager.makeEditedFileInfo(for: id, localURL: editedFileURL, lastModifiedDate: nil), in: db)
+		}
+		if earlierEdit != nil, let existingFileURL = existingFileURL {
+			// Only now, because the file can have been the main one before.
+			try CachedFileDBManager.trackWaitingEdit(at: existingFileURL, ofItemWithID: id, db)
 		}
 		return itemMetadata
 	}

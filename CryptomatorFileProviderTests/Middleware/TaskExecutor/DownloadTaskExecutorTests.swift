@@ -270,7 +270,7 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1), onEditKept: @escaping KeptEditHandler = { _ in }) -> DownloadTaskExecutor {
-		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, downloadTaskManager: downloadTaskManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: limiter, onEditKept: onEditKept)
+		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, downloadTaskManager: downloadTaskManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: limiter, beforeEditRegistration: {}, onEditKept: onEditKept)
 	}
 }
 

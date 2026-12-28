@@ -161,7 +161,7 @@ class UploadTaskManagerTests: CacheTestCase {
 	}
 
 	/// As long as the mapping exists, the entry can't get an identifier.
-	func testRestartedSaveOfAMappedFileIsNotFoundAgain() throws {
+	func testRestartedSaveOfAMappedFileIsNotFoundAgainAfterItsUpload() throws {
 		for hasRecord in [false, true] {
 			let id = try cacheFile()
 			try cacheMainFile(at: localURL, ofItemWithID: id, contentHash: localURL.computeContentHash())
@@ -173,13 +173,66 @@ class UploadTaskManagerTests: CacheTestCase {
 			XCTAssertNil(try localURL.generationIdentifier(), "The mapping has to hide the identifier")
 			XCTAssertEqual([id], try manager.getIDsOfItemsWithUnreportedEdits(), "Record: \(hasRecord)")
 
-			XCTAssertNotNil(try manager.restartUpload(forItemWithID: id), "Record: \(hasRecord)")
+			let upload = try XCTUnwrap(manager.restartUpload(forItemWithID: id), "Record: \(hasRecord)")
+			_ = try manager.finishUpload(of: upload.taskRecord, transfer: transfer(contentHash: localURL.computeContentHash()))
 
 			XCTAssertEqual([], try manager.getIDsOfItemsWithUnreportedEdits(), "Record: \(hasRecord)")
 			mapping.unmap()
 			try removeItem(id)
 			try Data("Content".utf8).write(to: localURL)
 		}
+	}
+
+	func testSaveWithARestoredDateIsFoundAfterTheUploadOfAMappedFile() throws {
+		try assertSaveWithARestoredDateIsFoundAfterTheUploadOfAMappedFile { try self.register($0) }
+	}
+
+	func testSaveWithARestoredDateIsFoundAfterTheRestartedUploadOfAMappedFile() throws {
+		try assertSaveWithARestoredDateIsFoundAfterTheUploadOfAMappedFile { id in
+			// Without a record, the restart registers the save like a reported one.
+			try self.inMemoryDB.insertUploadTaskRecord(for: self.getRow(id), error: self.uploadError)
+			return try XCTUnwrap(self.manager.restartUpload(forItemWithID: id))
+		}
+	}
+
+	func testSaveWithARestoredDateIsFoundAfterTheUploadOfAMappedFileThatCouldNotBeRegistered() throws {
+		try assertSaveWithARestoredDateIsFoundAfterTheUploadOfAMappedFile(hasEntry: false) { id in
+			_ = try self.manager.recordFailure(forItemWithID: id, savedFileURL: self.localURL, error: self.uploadError)
+			return try XCTUnwrap(self.manager.restartUpload(forItemWithID: id))
+		}
+	}
+
+	private func assertSaveWithARestoredDateIsFoundAfterTheUploadOfAMappedFile(hasEntry: Bool = true, file: StaticString = #filePath, line: UInt = #line, _ register: (Int64) throws -> RegisteredUpload) throws {
+		let id = try cacheFile()
+		if hasEntry {
+			try cacheMainFile(at: localURL, ofItemWithID: id, contentHash: localURL.computeContentHash())
+		}
+		let mapping = try WritableMapping(of: localURL)
+		mapping.write("Mapped!")
+		let taskRecord = try register(id).taskRecord
+		_ = try manager.finishUpload(of: taskRecord, transfer: transfer(contentHash: localURL.computeContentHash()))
+		mapping.unmap()
+		XCTAssertEqual([], try manager.getIDsOfItemsWithUnreportedEdits(), file: file, line: line)
+
+		try localURL.saveEdit()
+		try setModificationDate(Date(timeIntervalSinceNow: -60), of: localURL)
+
+		XCTAssertEqual([id], try manager.getIDsOfItemsWithUnreportedEdits(), "The save would never be uploaded", file: file, line: line)
+	}
+
+	/// A second upload would find the file mapped and dated in the future again, and so would every later one.
+	func testMappedFileWithADateInTheFutureIsUploadedOnlyOnce() throws {
+		let id = try cacheFile()
+		try cacheMainFile(at: localURL, ofItemWithID: id, contentHash: localURL.computeContentHash())
+		let mapping = try WritableMapping(of: localURL)
+		defer { mapping.unmap() }
+		mapping.write("Mapped!")
+		try setModificationDate(Date(timeIntervalSinceNow: 3600), of: localURL)
+
+		let taskRecord = try register(id).taskRecord
+		_ = try manager.finishUpload(of: taskRecord, transfer: transfer(contentHash: localURL.computeContentHash()))
+
+		XCTAssertNil(try manager.registerWaitingEdit(forItemWithID: id))
 	}
 
 	func testSaveDuringARestartStillCountsAsUnreported() throws {
@@ -1352,6 +1405,30 @@ class UploadTaskManagerTests: CacheTestCase {
 		XCTAssertNotNil(try getOtherFile(at: localURL, ofItemWithID: id))
 	}
 
+	/// It makes no difference whether the saved file is the item's main one, another one or one without an entry.
+	func testFailedRegistrationLeavesTheRecordToAnEarlierEdit() throws {
+		let localURL = try XCTUnwrap(localURL)
+		let otherURL = tmpDirURL.appendingPathComponent("Old Name")
+		for (earlierURL, laterURL) in [(otherURL, localURL), (localURL, otherURL), (localURL, tmpDirURL.appendingPathComponent("Older Name"))] {
+			let message = "Saved last: \(laterURL.lastPathComponent)"
+			let id = try cacheFileUnderTwoNames(otherURL)
+			try earlierURL.saveEdit("First")
+			Thread.sleep(forTimeInterval: 0.01)
+			try Data("Second".utf8).write(to: laterURL)
+
+			_ = try manager.recordFailure(forItemWithID: id, savedFileURL: laterURL, error: uploadError)
+
+			for url in [earlierURL, laterURL] {
+				let upload = try XCTUnwrap(manager.restartUpload(forItemWithID: id), message)
+				XCTAssertEqual(url, try cachedFileManager.getLocalCachedFileInfo(for: id)?.localURL, message)
+				_ = try manager.finishUpload(of: upload.taskRecord, transfer: transfer(of: url))
+			}
+			XCTAssertEqual([], try manager.getIDsOfItemsWithUnreportedEdits(), message)
+			try removeItem(id)
+			try Data("Content".utf8).write(to: localURL)
+		}
+	}
+
 	/// `localURL` holds the item's current version, and `otherURL` an older one.
 	private func cacheFileUnderTwoNames(_ otherURL: URL) throws -> Int64 {
 		let id = try cacheFile()
@@ -1490,8 +1567,8 @@ class UploadTaskManagerTests: CacheTestCase {
 		return CloudItemMetadata(name: "File", cloudPath: CloudPath("/File"), itemType: .file, lastModifiedDate: cloudDate, size: size)
 	}
 
-	private func transfer(of localURL: URL? = nil, cloudSize: Int = 7, uploadedSize: Int = 7) -> FinishedTransfer {
-		return FinishedTransfer(cloudItemMetadata: cloudItemMetadata(size: cloudSize), uploadedSize: uploadedSize, contentHash: uploadedContentHash, fileName: (localURL ?? self.localURL).lastPathComponent)
+	private func transfer(of localURL: URL? = nil, cloudSize: Int = 7, uploadedSize: Int = 7, contentHash: String? = nil) -> FinishedTransfer {
+		return FinishedTransfer(cloudItemMetadata: cloudItemMetadata(size: cloudSize), uploadedSize: uploadedSize, contentHash: contentHash ?? uploadedContentHash, fileName: (localURL ?? self.localURL).lastPathComponent)
 	}
 
 	private func createTaskRecordWithError(domain: String, code: Int) throws {

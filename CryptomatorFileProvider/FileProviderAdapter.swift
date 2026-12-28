@@ -76,8 +76,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let deferredListings: DeferredListings
 	/// The states of the files whose edits this adapter registered without a report, by item ID and file name.
 	private let recoveredEdits = OSAllocatedUnfairLock(initialState: [Int64: [String: RecoveredEdit]]())
-	/// When the last access to a file reset its `replacedAnotherVersion`, by item ID and file name.
-	private let endedProtections = OSAllocatedUnfairLock(initialState: [Int64: [String: Date]]())
+	/// The last access that reset a file's `replacedAnotherVersion`, by item ID and file name.
+	private let endedProtections = OSAllocatedUnfairLock(initialState: [Int64: [String: EndedProtection]]())
 	/// The longest time between the access that the system makes right before a save and the report of that save. Without a report, the time of the save counts.
 	private let saveDelayLimit: TimeInterval
 	@Dependency(\.permissionProvider) private var permissionProvider
@@ -193,7 +193,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			throw CloudProviderError.itemNotFound
 		}
 		let enumerationTask = try itemEnumerationTaskManager.createTask(for: cachedItemMetadata, pageToken: pageToken)
-		return try await run(workflowFactory.createWorkflow(for: enumerationTask), for: identifier)
+		return try await run(workflowFactory.createWorkflow(for: enumerationTask, beforeEditRegistration: { self.restoreProtectionsForUnreportedSaves() }), for: identifier)
 	}
 
 	private func enumerateWorkingSet() throws -> FileProviderItemList {
@@ -639,7 +639,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return
 			}
 			restoreProtection(ofVersionReplacedAt: url, forItemWithID: itemMetadata.id!, savedAt: Date())
-			restoreProtectionsForUnreportedSaves(ofItemWithID: itemMetadata.id!, besides: url)
+			restoreProtectionsForUnreportedSaves(ofItemWithID: itemMetadata.id!)
 			guard let registeredTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata) else {
 				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) waits for the upload of an earlier one under another name")
 				try restartFailedUpload(ofItemWithID: itemMetadata.id!)
@@ -663,7 +663,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 Measured with Preview on iOS 27.3: the save follows its access within 0.3 seconds.
 	 */
 	private nonisolated func restoreProtection(ofVersionReplacedAt url: URL, forItemWithID id: Int64, savedAt saveDate: Date) {
-		guard let accessDate = endedProtections.withLock({ $0[id]?.removeValue(forKey: url.lastPathComponent) }), saveDate.timeIntervalSince(accessDate) < saveDelayLimit else {
+		guard let endedProtection = endedProtections.withLock({ $0[id]?.removeValue(forKey: url.lastPathComponent) }), saveDate.timeIntervalSince(endedProtection.accessDate) < saveDelayLimit else {
 			return
 		}
 		do {
@@ -673,16 +673,22 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// Call it before anything that can register an edit of another file than the one at the URL.
-	private nonisolated func restoreProtectionsForUnreportedSaves(ofItemWithID id: Int64, besides url: URL) {
-		let fileNames = endedProtections.withLock { $0[id].map { Array($0.keys) } } ?? []
-		for fileName in fileNames where fileName != url.lastPathComponent {
-			let fileURL = url.deletingLastPathComponent().appendingPathComponent(fileName)
-			// Without an edit, the access stays known for a save that is still to come.
-			guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id, at: fileURL), cachedFile.mayHoldUnreportedEdit, let saveDate = fileURL.getStatusChangeDate() else {
+	/// Call it before anything that can register an edit without its report, because the registration fixes what the edit is based on.
+	private nonisolated func restoreProtectionsForUnreportedSaves(ofItemWithID id: Int64) {
+		let fileURLs = endedProtections.withLock { $0[id]?.values.map(\.fileURL) ?? [] }
+		for fileURL in fileURLs {
+			// Without an edit, the access stays known for a save that is still to come. A file that can't be read may hold one.
+			guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id, at: fileURL), (try? cachedFile.holdsUnreportedEdit(at: fileURL)) ?? true, let saveDate = fileURL.getStatusChangeDate() else {
 				continue
 			}
 			restoreProtection(ofVersionReplacedAt: fileURL, forItemWithID: id, savedAt: saveDate)
+		}
+	}
+
+	/// Covers every item, because a listing can register the edits of any item below a folder.
+	private nonisolated func restoreProtectionsForUnreportedSaves() {
+		for id in endedProtections.withLock({ Array($0.keys) }) {
+			restoreProtectionsForUnreportedSaves(ofItemWithID: id)
 		}
 	}
 
@@ -718,13 +724,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	public nonisolated func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier) {
 		let upload: RegisteredUpload
 		do {
-			guard let restartedUpload = try uploadTaskManager.restartUpload(forItemWithID: getCachedMetadata(for: itemIdentifier).id!) else {
+			let itemID = try getCachedMetadata(for: itemIdentifier).id!
+			restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
+			guard let restartedUpload = try uploadTaskManager.restartUpload(forItemWithID: itemID) else {
 				DDLogInfo("retryUpload - nothing to upload for identifier: \(itemIdentifier)")
 				return
 			}
 			upload = restartedUpload
 			// The restart can have registered a save whose report is still to come.
-			rememberRecoveredEdit(ofItemWithID: upload.taskRecord.correspondingItem)
+			rememberRecoveredEdit(ofItemWithID: itemID)
 		} catch {
 			// Records nothing, because a failed restart leaves the item as it was, with its Retry.
 			DDLogError("retryUpload - failed for identifier: \(itemIdentifier) with \(error)")
@@ -853,6 +861,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				try uploadTaskManager.removeTaskRecord(for: itemID)
 				return
 			}
+			restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 			// Refuses while the file that the record stands for exists.
 			if let waitingUpload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) {
 				DDLogInfo("rescheduleUpload - scheduling an edit of item \(itemID) that waited behind the upload")
@@ -966,6 +975,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private func handleFinishedUpload(of item: FileProviderItem) {
 		signalUpdateUnlessDeletionIsPending(for: item)
 		let itemID = item.metadata.id!
+		restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 		do {
 			guard let upload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) else {
 				return
@@ -1521,7 +1531,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 */
 	private func prepareFile(with identifier: NSFileProviderItemIdentifier, at url: URL) throws -> Bool {
 		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
-		restoreProtectionsForUnreportedSaves(ofItemWithID: itemID, besides: url)
+		restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 		let preparation = try cachedFileManager.prepareFile(for: itemID, at: url)
 		if let registeredUpload = preparation.registeredUpload {
 			uploadRecoveredEdit(registeredUpload, itemIdentifier: identifier)
@@ -1549,7 +1559,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		// A download of the same contents ends the protection as well.
 		if wasProtected, !protectsReplacedVersion(at: url, forItemWithID: itemID) {
-			endedProtections.withLock { $0[itemID, default: [:]][url.lastPathComponent] = .now }
+			endedProtections.withLock { $0[itemID, default: [:]][url.lastPathComponent] = EndedProtection(fileURL: url, accessDate: .now) }
 		}
 	}
 
@@ -1613,7 +1623,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		let task = try downloadTaskManager.createTask(for: itemMetadata, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		let workflow = workflowFactory.createWorkflow(for: task, onEditKept: { self.uploadRecoveredEdit($0, itemIdentifier: identifier) })
+		let itemID = task.taskRecord.correspondingItem
+		let workflow = workflowFactory.createWorkflow(for: task, beforeEditRegistration: { self.restoreProtectionsForUnreportedSaves(ofItemWithID: itemID) }, onEditKept: { self.uploadRecoveredEdit($0, itemIdentifier: identifier) })
 		return (workflow, task.taskRecord)
 	}
 
@@ -2040,4 +2051,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 private struct RecoveredEdit {
 	let statusChangeDate: Date
 	let generationIdentifier: Data
+}
+
+private struct EndedProtection {
+	let fileURL: URL
+	let accessDate: Date
 }

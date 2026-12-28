@@ -1851,7 +1851,7 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 	private func cacheDownloadedFile(at url: URL, forItemWithID id: Int64, database: DatabaseWriter) throws {
 		try Data("Content".utf8).write(to: url)
 		try database.write { db in
-			try CachedFileDBManager.cacheLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil, in: db)
+			try CachedFileDBManager.makeMain(CachedFileDBManager.makeLocalFileInfo(for: id, localURL: url, lastModifiedDate: nil), in: db)
 		}
 	}
 

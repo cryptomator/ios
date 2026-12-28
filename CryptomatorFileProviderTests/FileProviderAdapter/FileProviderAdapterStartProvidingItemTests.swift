@@ -383,6 +383,21 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		}
 	}
 
+	func testSaveOfTheOpenedVersionThatAnAppMappedBeforeNeedsNoCopy() async throws {
+		downloadRelease.fulfill(())
+		try cacheLocalFile(at: url)
+		for _ in 1 ... 2 {
+			try await adapter.startProvidingItem(at: url)
+		}
+		let mapping = try WritableMapping(of: url)
+		try await adapter.startProvidingItem(at: url)
+		mapping.unmap()
+
+		try await saveAndUpload("Edit", to: url)
+
+		XCTAssertEqual(["Edit"], uploads.withLock { $0.map(\.content) })
+	}
+
 	func testFailedUploadUnderneathOffersRetryAgain() async throws {
 		try cacheLocalFile(at: url)
 		try write("Edit", to: url)
@@ -776,6 +791,93 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			XCTAssertEqual([true, false, true, false, true], uploads.withLock { $0.map { $0.cloudPath == cloudPath } }, message)
 			try removeLocalFiles()
 		}
+	}
+
+	func testSaveOfAnOldDocumentThatADownloadRegistersKeepsTheReplacedVersionAsACopy() async throws {
+		// Without dates, every access downloads.
+		try await assertUnreportedSaveOfAnOldDocumentKeepsTheReplacedVersionAsACopy(reportsDates: false) { newURL, save in
+			self.runDuringTheNextDateCheck(save)
+			try await self.adapter.startProvidingItem(at: newURL)
+		}
+	}
+
+	func testSaveOfAnOldDocumentThatAFinishedUploadRegistersKeepsTheReplacedVersionAsACopy() async throws {
+		try await assertUnreportedSaveOfAnOldDocumentKeepsTheReplacedVersionAsACopy { newURL, save in
+			let upload = try self.holdUploads()
+			try self.write("Version 2", to: newURL)
+			self.adapter.itemChanged(at: newURL)
+			await self.fulfillment(of: [upload.started], timeout: 120.0)
+			try save()
+			upload.release.fulfill(())
+		}
+	}
+
+	func testSaveOfAnOldDocumentThatRetryRegistersKeepsTheReplacedVersionAsACopy() async throws {
+		try await assertUnreportedSaveOfAnOldDocumentKeepsTheReplacedVersionAsACopy { _, save in
+			try save()
+			self.adapter.retryUpload(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: self.itemID))
+		}
+	}
+
+	func testSaveOfAnOldDocumentThatAFailedDeletionRegistersKeepsTheReplacedVersionAsACopy() async throws {
+		try await assertUnreportedSaveOfAnOldDocumentKeepsTheReplacedVersionAsACopy { newURL, save in
+			let respond = self.provider.uploadFileResponse
+			self.provider.uploadFileResponse = { _, _, _ in throw CloudProviderError.noInternetConnection }
+			try await self.saveAndUpload("Version 2", to: newURL)
+			self.provider.uploadFileResponse = respond
+			try save()
+			try FileManager.default.removeItem(at: newURL)
+			self.provider.deleteFileResponse = { _ in throw CloudProviderError.noInternetConnection }
+			try await self.adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: self.itemID))
+			await self.adapter.awaitWorkflows()
+		}
+	}
+
+	func testSaveOfAnOldDocumentThatIsAccessedBeforeItsReportKeepsTheReplacedVersionAsACopy() async throws {
+		try await assertUnreportedSaveOfAnOldDocumentKeepsTheReplacedVersionAsACopy { _, save in
+			try save()
+			try await self.adapter.startProvidingItem(at: self.url)
+		}
+	}
+
+	/// If the save counted as based on "Version 2", Retry would replace that version once the folder is back.
+	func testSaveOfAnOldDocumentInAVanishedFolderCountsAsBasedOnAnUnknownVersion() async throws {
+		try await uploadVersion2(to: url.deletingLastPathComponent().appendingPathComponent("New Name"))
+		for _ in 1 ... 2 {
+			try await adapter.startProvidingItem(at: url)
+		}
+		try write("Edit of Version 1", to: url)
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(folder)
+		try await database.write { [itemID, folderID = XCTUnwrap(folder.id)] db in
+			_ = try ItemMetadata.filter(key: itemID).updateAll(db, ItemMetadata.Columns.parentID.set(to: folderID))
+		}
+		provider.fetchItemListResponse = { _, _ in CloudItemList(items: []) }
+
+		_ = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+
+		let taskRecord = try XCTUnwrap(uploadTaskManager.getTaskRecord(for: itemID))
+		XCTAssertEqual(url, try cachedFileManager.getLocalCachedFileInfo(for: itemID)?.localURL)
+		XCTAssertNil(taskRecord.baseCloudDate)
+		XCTAssertNil(taskRecord.baseContentHash)
+	}
+
+	/// The cloud holds "Version 2" when the save is registered, so only the mark tells that the save is based on another version.
+	private func assertUnreportedSaveOfAnOldDocumentKeepsTheReplacedVersionAsACopy(reportsDates: Bool = true, file: StaticString = #filePath, line: UInt = #line, _ action: (_ newURL: URL, _ save: @escaping @Sendable () throws -> Void) async throws -> Void) async throws {
+		let newURL = url.deletingLastPathComponent().appendingPathComponent("New Name")
+		try await uploadVersion2(to: newURL, reportsDates: reportsDates)
+		for _ in 1 ... 2 {
+			try await adapter.startProvidingItem(at: url)
+		}
+
+		try await action(newURL) { [url] in try Data("Edit of Version 1".utf8).write(to: url!) }
+		await adapter.awaitWorkflows()
+		adapter.itemChanged(at: url)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["Version 2"], uploads.withLock { $0.filter { $0.cloudPath != cloudPath }.map(\.content) }, file: file, line: line)
+		XCTAssertEqual("Edit of Version 1", uploads.withLock { $0.last?.content }, file: file, line: line)
 	}
 
 	func testAccessUnderAnotherNameLongBeforeASaveCausesNoCopy() async throws {
