@@ -168,6 +168,7 @@ class FolderListingTests: XCTestCase {
 		let localURLProviderMock = LocalURLProviderMock()
 		localURLProviderMock.domainIdentifier = .test
 		let itemDirectory = tmpDirectory.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: itemDirectory, withIntermediateDirectories: false)
 		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { itemDirectory.appendingPathComponent($0.rawValue) }
 		let fullVersionCheckerMock = FullVersionCheckerMock()
 		fullVersionCheckerMock.isFullVersion = true
@@ -176,10 +177,10 @@ class FolderListingTests: XCTestCase {
 		} operation: {
 			try FileProviderAdapter(domainIdentifier: .test,
 			                        uploadTaskManager: UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),
-			                        cachedFileManager: CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper),
+			                        cachedFileManager: CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: itemDirectory)),
 			                        itemMetadataManager: itemMetadataManager,
 			                        reparentTaskManager: ReparentTaskDBManager(database: database),
-			                        deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper),
+			                        deletionTaskManager: DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: itemDirectory)),
 			                        itemEnumerationTaskManager: ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),
 			                        downloadTaskManager: DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),
 			                        scheduler: WorkflowScheduler(),

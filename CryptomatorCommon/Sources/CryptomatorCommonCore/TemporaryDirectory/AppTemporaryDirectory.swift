@@ -24,6 +24,15 @@ public enum AppTemporaryDirectory {
 		return folderURL
 	}
 
+	/// Leaves a folder that can't be removed to the purge.
+	public static func removeScratchFolder(_ folderURL: URL) {
+		do {
+			try folderURL.removeWithImmutableFiles()
+		} catch {
+			DDLogError("AppTemporaryDirectory: Removing a scratch folder failed with error: \(error)")
+		}
+	}
+
 	@concurrent
 	public static func runAtStartup() async {
 		purge(folder: url(), now: Date())
@@ -47,33 +56,11 @@ public enum AppTemporaryDirectory {
 				continue
 			}
 			do {
-				try clearImmutableFlags(of: entry)
-				try FileManager.default.removeItem(at: entry)
+				try entry.removeWithImmutableFiles()
 			} catch {
 				DDLogError("AppTemporaryDirectory: Deleting an entry of the scratch folder failed with error: \(error)")
 			}
 		}
-	}
-
-	/// A copy of a cached file can be immutable, and neither it nor its folder can be removed then.
-	private static func clearImmutableFlags(of entry: URL) throws {
-		try clearImmutableFlag(of: entry)
-		guard let enumerator = FileManager.default.enumerator(at: entry, includingPropertiesForKeys: [.isUserImmutableKey]) else {
-			return
-		}
-		for case let descendant as URL in enumerator {
-			try clearImmutableFlag(of: descendant)
-		}
-	}
-
-	private static func clearImmutableFlag(of url: URL) throws {
-		guard try url.resourceValues(forKeys: [.isUserImmutableKey]).isUserImmutable == true else {
-			return
-		}
-		var url = url
-		var values = URLResourceValues()
-		values.isUserImmutable = false
-		try url.setResourceValues(values)
 	}
 
 	/// Returns `nil` if the dates of the entry or of any descendant cannot be read, or the entry's contents cannot be listed.

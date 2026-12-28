@@ -124,9 +124,35 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		try evictCachedFileForClosure?(id)
 	}
 
+	// MARK: - Files under Several Names
+
+	func getLocalCachedFileInfo(for id: Int64, at url: URL) throws -> LocalCachedFileInfo? {
+		return try getLocalCachedFileInfo(for: id).flatMap { $0.describesFile(at: url) ? $0 : nil }
+	}
+
+	func prepareFile(for id: Int64, at url: URL) throws -> FilePreparation {
+		return FilePreparation(wasCloned: false, registeredUpload: nil)
+	}
+
+	func isLatestLocalVersion(for id: Int64, at url: URL) throws -> Bool {
+		return try getLocalCachedFileInfo(for: id, at: url) != nil
+	}
+
+	func trackFilesOnDisk() throws {}
+
+	func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws {}
+
+	func getIDsOfItemsThatMayHoldUnreportedEdit(among ids: [Int64]) throws -> Set<Int64> {
+		return []
+	}
+
 	// MARK: - forgetReplacedVersion
 
 	func forgetReplacedVersion(for id: Int64, at url: URL) throws {}
+
+	// MARK: - rememberReplacedVersion
+
+	func rememberReplacedVersion(for id: Int64, at url: URL) throws {}
 
 	// MARK: - removeContents
 

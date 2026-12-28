@@ -49,7 +49,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		try metadataManagerMock.cacheMetadata(folderMetadata)
 		let taskRecord = ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil)
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder")))))
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder")), beforeEditRegistration: {})))
 		assertMarked()
 	}
 
@@ -62,7 +62,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		try metadataManagerMock.cacheMetadata(fileMetadata)
 		let taskRecord = ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil)
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File"))))) { error in
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File")), beforeEditRegistration: {}))) { error in
 			XCTAssertEqual(CocoaError(.fileReadNoPermission), error as? CocoaError)
 		}
 		assertNotMarked()
@@ -74,9 +74,9 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.unauthorized
 		}
 		let itemMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let taskRecord = DownloadTaskRecord(correspondingItem: 2, replaceExisting: false, localURL: tmpDirectory.appendingPathComponent("File", isDirectory: false))
+		let taskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: tmpDirectory.appendingPathComponent("File", isDirectory: false))
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), onEditKept: { _ in })))
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), beforeEditRegistration: {}, onEditKept: { _ in })))
 		assertMarked()
 	}
 

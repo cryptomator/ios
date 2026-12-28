@@ -28,7 +28,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		return taskRecord
 	}
 
-	/// Mirrors `makeFirstTaskRecord` of `UploadTaskDBManager`.
+	/// Mirrors `makeTaskRecord` of `UploadTaskDBManager`.
 	private func makeFirstTaskRecord(forItemWithID id: Int64, savedFileURL: URL?) -> UploadTaskRecord {
 		var taskRecord = UploadTaskRecord(correspondingItem: id)
 		if metadataManager?.cachedMetadata[id]?.isPlaceholderItem != true, let savedFileURL = savedFileURL, let cachedFile = cachedFileManager?.cachedLocalFileInfo[id], !cachedFile.replacedAnotherVersion, cachedFile.describesFile(at: savedFileURL) {
@@ -57,7 +57,8 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 
 	var registerUploadReceivedInvocations: [(id: Int64, localURL: URL, lastModifiedDate: Date?)] = []
 
-	func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?) throws -> RegisteredUpload {
+	/// Never lets a save wait. The tests of the real manager cover when it does.
+	func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?) throws -> RegisteredUpload? {
 		if let error = registerUploadThrowableError {
 			throw error
 		}
@@ -70,6 +71,13 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		let taskRecord = startAttempt(forItemWithID: id, savedFileURL: localURL)
 		try cachedFileManager?.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: lastModifiedDate)
 		return RegisteredUpload(taskRecord: taskRecord, itemMetadata: itemMetadata)
+	}
+
+	// MARK: - registerWaitingEdit
+
+	/// No edit waits, because every item has one file here.
+	func registerWaitingEdit(forItemWithID id: Int64) throws -> RegisteredUpload? {
+		return nil
 	}
 
 	// MARK: - restartUpload

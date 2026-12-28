@@ -115,6 +115,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		let url: URL
 		let size: Int?
 		let contentHash: String
+		/// The cached file's name.
+		let fileName: String
 	}
 
 	/// The claimed row tells whether an earlier upload of the item created the cloud file meanwhile.
@@ -143,10 +145,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		} catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
 			throw NSFileProviderError(.noSuchItem)
 		}
-		// Without the full version, the cached file is immutable. An immutable copy could not be removed.
-		try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
 		let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int
-		return try await Snapshot(url: url, size: size, contentHash: url.contentHash())
+		return try await Snapshot(url: url, size: size, contentHash: url.contentHash(), fileName: localURL.lastPathComponent)
 	}
 
 	private func uploadEdit(_ snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask, progress: Progress) async throws -> FinishedTransfer? {
@@ -191,18 +191,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	}
 
 	private func makeFinishedTransfer(of snapshot: Snapshot, cloudItemMetadata: CloudItemMetadata) -> FinishedTransfer {
-		return FinishedTransfer(cloudItemMetadata: cloudItemMetadata, uploadedSize: snapshot.size, contentHash: snapshot.contentHash)
+		return FinishedTransfer(cloudItemMetadata: cloudItemMetadata, uploadedSize: snapshot.size, contentHash: snapshot.contentHash, fileName: snapshot.fileName)
 	}
 
 	private func withScratchFolder<T>(_ body: (URL) async throws -> T) async throws -> T {
 		let scratchFolder = try AppTemporaryDirectory.makeScratchFolder()
-		defer {
-			do {
-				try FileManager.default.removeItem(at: scratchFolder)
-			} catch {
-				DDLogError("Removing the scratch folder of an upload failed with \(error)")
-			}
-		}
+		defer { AppTemporaryDirectory.removeScratchFolder(scratchFolder) }
 		return try await body(scratchFolder)
 	}
 

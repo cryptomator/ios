@@ -13,6 +13,11 @@ extension URL {
 	/// The SHA-256 of the file's contents in upper-case hexadecimal.
 	@concurrent
 	nonisolated func contentHash() async throws -> String {
+		return try computeContentHash()
+	}
+
+	/// Like `contentHash()`, for a caller that can't suspend, such as a database write.
+	nonisolated func computeContentHash() throws -> String {
 		let fileHandle = try FileHandle(forReadingFrom: self)
 		defer {
 			try? fileHandle.close()

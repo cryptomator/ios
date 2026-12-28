@@ -503,6 +503,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		var removeCachedFile = [Int64]()
 		var removeCachedFileThrowableError: Error?
 		var getLocalCachedFileInfoForThrowableError: Error?
+		var trackFilesOnDiskThrowableError: Error?
 		/// Lets `removeContents` and `removeVanishedItem` find and remove the rows, as the real manager does.
 		weak var metadataManager: MetadataManagerMock?
 
@@ -517,6 +518,31 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			ids.map { cachedLocalFileInfo[$0] }
 		}
 
+		func getLocalCachedFileInfo(for identifier: Int64, at url: URL) throws -> LocalCachedFileInfo? {
+			return try getLocalCachedFileInfo(for: identifier).flatMap { $0.describesFile(at: url) ? $0 : nil }
+		}
+
+		/// Clones nothing. The tests of the real manager cover files under several names.
+		func prepareFile(for identifier: Int64, at url: URL) throws -> FilePreparation {
+			return FilePreparation(wasCloned: false, registeredUpload: nil)
+		}
+
+		func isLatestLocalVersion(for identifier: Int64, at url: URL) throws -> Bool {
+			return try getLocalCachedFileInfo(for: identifier, at: url) != nil
+		}
+
+		func trackFilesOnDisk() throws {
+			if let error = trackFilesOnDiskThrowableError {
+				throw error
+			}
+		}
+
+		func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws {}
+
+		func getIDsOfItemsThatMayHoldUnreportedEdit(among ids: [Int64]) throws -> Set<Int64> {
+			return Set(ids.filter { cachedLocalFileInfo[$0]?.mayHoldUnreportedEdit ?? false })
+		}
+
 		func cacheLocalFileInfo(for identifier: Int64, localURL: URL, lastModifiedDate: Date?) throws {
 			if let error = cacheLocalFileInfoThrowableError {
 				throw error
@@ -527,6 +553,12 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		func forgetReplacedVersion(for identifier: Int64, at url: URL) throws {
 			if cachedLocalFileInfo[identifier]?.describesFile(at: url) == true {
 				cachedLocalFileInfo[identifier]?.replacedAnotherVersion = false
+			}
+		}
+
+		func rememberReplacedVersion(for identifier: Int64, at url: URL) throws {
+			if cachedLocalFileInfo[identifier]?.describesFile(at: url) == true {
+				cachedLocalFileInfo[identifier]?.replacedAnotherVersion = true
 			}
 		}
 
@@ -889,9 +921,9 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			self.itemMetadataManager = itemMetadataManager
 		}
 
-		func createTask(for item: ItemMetadata, replaceExisting: Bool, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask {
+		func createTask(for item: ItemMetadata, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask {
 			lastOnURLSessionTaskCreation = onURLSessionTaskCreation
-			let taskRecord = DownloadTaskRecord(correspondingItem: item.id!, replaceExisting: replaceExisting, localURL: localURL)
+			let taskRecord = DownloadTaskRecord(correspondingItem: item.id!, localURL: localURL)
 			let cloudPath = try stubCloudPath ?? itemMetadataManager.getCloudPath(for: item.id!)
 			return DownloadTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
 		}
@@ -908,9 +940,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			guard try itemMetadataManager.getCachedMetadata(for: taskRecord.correspondingItem) != nil else {
 				return nil
 			}
-			if taskRecord.replaceExisting {
-				_ = try FileManager.default.replaceItemAt(taskRecord.localURL, withItemAt: downloadedFileURL, options: .usingNewMetadataOnly)
-			}
+			try CachedFileDBManager.publish(downloadedFileURL, at: taskRecord.localURL)
 			try cachedFileManager?.cacheLocalFileInfo(for: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: lastModifiedDate)
 			return try FinishedDownload(itemMetadata: itemMetadataManager.setStatusCode(to: .isUploaded, forItemWithID: taskRecord.correspondingItem), outcome: .published)
 		}

@@ -40,6 +40,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 	private let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 	private let onFoldersChanged: (@Sendable (Set<Int64>) -> Void)?
+	private let beforeEditRegistration: EditRegistrationPreparation?
 	private static let batchSize = 500
 	/// Bounds the size of the page tokens, which repeat the waiting items. The page that reaches it may go beyond it.
 	private static let maxWaitingItemCount = 1000
@@ -56,7 +57,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     folderScans: FolderScans = .shared,
 	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
 	     onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil,
-	     onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil) {
+	     onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil,
+	     beforeEditRegistration: EditRegistrationPreparation? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
@@ -70,6 +72,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.onItemsRemoved = onItemsRemoved
 		self.onListingDeferred = onListingDeferred
 		self.onFoldersChanged = onFoldersChanged
+		self.beforeEditRegistration = beforeEditRegistration
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
@@ -361,12 +364,12 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			var keptFiles = [ItemMetadata]()
 			let keptItemIDs = try hasItemLookupFailures ? pendingItemIDs.union(getIDsOfPossiblyUnlistedItems(among: outdatedItems, inFolder: parentID)) : pendingItemIDs
 			let vanishedItems = outdatedItems.filter { !keptItemIDs.contains($0.id!) }
-			// One write for all of them, because the working set is read again after every write.
-			let removedFileIDs = try itemMetadataManager.removeFilesWithoutLocalContent(withIDs: vanishedItems.filter { $0.type != .folder }.map { $0.id! })
+			let removedFileIDs = try removeFilesWithoutLocalContent(withIDs: vanishedItems.filter { $0.type != .folder }.map { $0.id! })
 			removedItemIDs.append(contentsOf: removedFileIDs)
 			let removedFileIDSet = Set(removedFileIDs)
 			for vanishedItem in vanishedItems where !removedFileIDSet.contains(vanishedItem.id!) {
 				do {
+					beforeEditRegistration?()
 					let removal = try cachedFileManager.removeVanishedItem(withID: vanishedItem.id!)
 					removedItemIDs.append(contentsOf: removal.removedIDs)
 					changedFolderIDs.formUnion(removal.changedFolderIDs)
@@ -383,6 +386,18 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			}
 			try recordNameCollisions(of: keptFiles, inFolder: parentID)
 		})
+	}
+
+	/// Returns the ids of the removed rows. Removes none if a file can't be ruled out as a save that was never reported, because `CachedFileManager.removeVanishedItem(withID:)` then decides for each item.
+	private func removeFilesWithoutLocalContent(withIDs ids: [Int64]) throws -> [Int64] {
+		do {
+			try cachedFileManager.trackFilesOnDisk(ofEvictedItemsAmongIDs: ids)
+		} catch let error where !(error is DatabaseError) {
+			DDLogError("Looking for unsent edits of evicted files failed with \(error)")
+			return []
+		}
+		// One write for all of them, because the working set is read again after every write.
+		return try itemMetadataManager.removeFilesWithoutLocalContent(withIDs: ids)
 	}
 
 	/// Leaves out an item whose name a listed item of another type has, because from vault format 7 on both have the same path in the cloud. In vault format 6, their paths differ, so the clean-up can remove the row of an item that still exists.
@@ -419,16 +434,17 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	 */
 	private func getFilesWithUnsentEdit(inFolder folderID: Int64, excluding listedItemIDs: Set<Int64>) throws -> [ItemMetadata] {
 		var filesWithUnsentEdit = [ItemMetadata]()
-		try forEachBatch({ try itemMetadataManager.getFilesWithLocalContent(withParentID: folderID, afterID: $0, limit: $1) }, { files in
-			// The cached files come first, because an edit registered in between moves their date on and gets its upload task record in the same write.
-			let cachedFiles = try cachedFileManager.getLocalCachedFileInfo(for: files)
+		try forEachBatch({ try itemMetadataManager.getFilesWithLocalContent(withParentID: folderID, afterID: $0, limit: $1) }, { filesWithLocalContent in
+			let files = filesWithLocalContent.filter { !listedItemIDs.contains($0.id!) }
+			// The unreported edits come first, because an edit registered in between no longer counts as unreported and gets its upload task record in the same write.
+			let idsWithUnreportedEdit = try cachedFileManager.getIDsOfItemsThatMayHoldUnreportedEdit(among: files.map { $0.id! })
 			let taskRecords = try uploadTaskManager.getTaskRecords(for: files)
-			for (file, (taskRecord, cachedFile)) in zip(files, zip(taskRecords, cachedFiles)) where !listedItemIDs.contains(file.id!) {
+			for (file, taskRecord) in zip(files, taskRecords) {
 				if let taskRecord = taskRecord {
 					// The row of a failed upload can say uploaded, which would hide Retry.
 					file.statusCode = taskRecord.itemStatus
 					filesWithUnsentEdit.append(file)
-				} else if let cachedFile = cachedFile, cachedFile.mayHoldUnreportedEdit {
+				} else if idsWithUnreportedEdit.contains(file.id!) {
 					filesWithUnsentEdit.append(file)
 				}
 			}

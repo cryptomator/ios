@@ -13,7 +13,7 @@ import GRDB
 struct FinishedDownload {
 	enum Outcome {
 		case published
-		/// The live file can hold an edit that is not in the cloud, so the downloaded file was not published. `registeredUpload` is the edit's record when this download registered it, and nothing has scheduled its upload yet.
+		/// The item has an edit that is not in the cloud, maybe in a file under another name, so the downloaded file was not published. `registeredUpload` is the edit's record when this download registered it, and nothing has scheduled its upload yet.
 		case keptEdit(registeredUpload: UploadTaskRecord?)
 	}
 
@@ -22,9 +22,11 @@ struct FinishedDownload {
 }
 
 protocol DownloadTaskManager: Sendable {
-	func createTask(for item: ItemMetadata, replaceExisting: Bool, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask
+	func createTask(for item: ItemMetadata, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask
 	/**
-	 Decides in one write whether the downloaded file replaces the live file, and publishes it if so. A save registers in a write of its own, so no registration can slip in between.
+	 Decides in one write whether the downloaded file becomes the item's cached file, and publishes it at the record's `localURL` if so. A save registers in a write of its own, so no registration can slip in between.
+
+	 The download gives way to an edit of any of the item's files. An upload task record whose file is gone keeps nothing, so it is removed, unless the item is a placeholder.
 
 	 The item's status follows the upload task record it has afterwards.
 
@@ -46,13 +48,13 @@ final class DownloadTaskDBManager: DownloadTaskManager {
 		}
 	}
 
-	func createTask(for item: ItemMetadata, replaceExisting: Bool, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask {
+	func createTask(for item: ItemMetadata, localURL: URL, onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?) throws -> DownloadTask {
 		guard let id = item.id else {
 			throw DBManagerError.nonSavedItemMetadata
 		}
 		let cloudPath = try itemMetadataManager.getCloudPath(for: id)
 		return try database.write { db in
-			let taskRecord = DownloadTaskRecord(correspondingItem: id, replaceExisting: replaceExisting, localURL: localURL)
+			let taskRecord = DownloadTaskRecord(correspondingItem: id, localURL: localURL)
 			try taskRecord.save(db)
 			return DownloadTask(taskRecord: taskRecord, itemMetadata: item, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
 		}
@@ -63,59 +65,60 @@ final class DownloadTaskDBManager: DownloadTaskManager {
 			guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db) else {
 				return nil
 			}
-			guard taskRecord.replaceExisting else {
-				return try finishFirstDownload(taskRecord, of: itemMetadata, lastModifiedDate: lastModifiedDate, contentHash: contentHash, db)
-			}
-			if let keptEdit = try keepEdit(besides: taskRecord, of: itemMetadata, db) {
+			let uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem)
+			if let keptEdit = try keepRegisteredEdit(of: uploadTaskRecord, itemMetadata, db) {
 				return keptEdit
 			}
-			try CachedFileDBManager.cacheDownloadedFileInfo(of: taskRecord, lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
-			itemMetadata.statusCode = .isUploaded
+			if let upload = try registerEdit(insteadOf: taskRecord, db) {
+				return FinishedDownload(itemMetadata: upload.itemMetadata, outcome: .keptEdit(registeredUpload: upload.taskRecord))
+			}
+			// Again, because an app that replaces the main file can bring it back during the search for an edit.
+			if let keptEdit = try keepRegisteredEdit(of: uploadTaskRecord, itemMetadata, db) {
+				return keptEdit
+			}
+			try CachedFileDBManager.cacheDownloadedFileInfo(of: taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
+			if let uploadTaskRecord = uploadTaskRecord, itemMetadata.isPlaceholderItem {
+				// Keeps the record, because it tells which cloud file can be the placeholder's own.
+				itemMetadata.statusCode = uploadTaskRecord.itemStatus
+			} else {
+				// The record would send the downloaded file as an edit.
+				try uploadTaskRecord?.delete(db)
+				itemMetadata.statusCode = .isUploaded
+			}
 			try itemMetadata.update(db)
-			// Last, so that a failed replacement rolls the rows back.
-			_ = try FileManager.default.replaceItemAt(taskRecord.localURL, withItemAt: downloadedFileURL, options: .usingNewMetadataOnly)
+			// Last, so that a failure rolls the rows back.
+			try CachedFileDBManager.publish(downloadedFileURL, at: taskRecord.localURL)
 			return FinishedDownload(itemMetadata: itemMetadata, outcome: .published)
 		}
 	}
 
-	/// Any upload task record keeps the live file, because it can stand for an edit that is not in the cloud.
-	private func keepEdit(besides taskRecord: DownloadTaskRecord, of itemMetadata: ItemMetadata, _ db: Database) throws -> FinishedDownload? {
-		if let uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) {
-			itemMetadata.statusCode = uploadTaskRecord.itemStatus
-			try itemMetadata.update(db)
-			return FinishedDownload(itemMetadata: itemMetadata, outcome: .keptEdit(registeredUpload: nil))
-		}
-		if let cachedFile = try LocalCachedFileInfo.fetchOne(db, key: taskRecord.correspondingItem), let editDate = try cachedFile.unreportedEditDate(ofFileAt: taskRecord.localURL) {
-			let upload = try UploadTaskDBManager.registerUpload(forItemWithID: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: editDate, in: db)
-			return FinishedDownload(itemMetadata: upload.itemMetadata, outcome: .keptEdit(registeredUpload: upload.taskRecord))
-		}
-		return nil
-	}
-
-	private func finishFirstDownload(_ taskRecord: DownloadTaskRecord, of itemMetadata: ItemMetadata, lastModifiedDate: Date?, contentHash: String?, _ db: Database) throws -> FinishedDownload {
-		var uploadTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem)
-		// A rename leaves the cached file under its old name, where an editor can go on saving.
-		if uploadTaskRecord != nil, let editedFile = try cachedFileUnderAnotherName(than: taskRecord, db) {
-			// The entry goes on describing the edited file. The downloaded file gets the entry's date, because with its own later one it would count as an edit itself.
-			try FileManager.default.setAttributes([.modificationDate: editedFile.localLastModifiedDate], ofItemAtPath: taskRecord.localURL.path)
-		} else {
-			try CachedFileDBManager.cacheDownloadedFileInfo(of: taskRecord, lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
-			// The bytes of the failed upload are gone, and its record would keep the cached file from being evicted. A placeholder keeps its record, because that tells which cloud file can be its own.
-			if let failedTaskRecord = uploadTaskRecord, failedTaskRecord.uploadErrorCode != nil, !itemMetadata.isPlaceholderItem {
-				try failedTaskRecord.delete(db)
-				uploadTaskRecord = nil
-			}
-		}
-		itemMetadata.statusCode = uploadTaskRecord?.itemStatus ?? .isUploaded
-		try itemMetadata.update(db)
-		return FinishedDownload(itemMetadata: itemMetadata, outcome: .published)
-	}
-
-	private func cachedFileUnderAnotherName(than taskRecord: DownloadTaskRecord, _ db: Database) throws -> LocalCachedFileInfo? {
-		guard let cachedFile = try LocalCachedFileInfo.fetchOne(db, key: taskRecord.correspondingItem), !cachedFile.describesFile(at: taskRecord.localURL), FileManager.default.fileExists(atPath: cachedFile.localURL.path) else {
+	/// Returns `nil` if the item has no record or the file that it stands for is gone.
+	private func keepRegisteredEdit(of uploadTaskRecord: UploadTaskRecord?, _ itemMetadata: ItemMetadata, _ db: Database) throws -> FinishedDownload? {
+		guard let uploadTaskRecord = uploadTaskRecord, try CachedFileDBManager.cachedFileExists(forItemWithID: uploadTaskRecord.correspondingItem, db) else {
 			return nil
 		}
-		return cachedFile
+		itemMetadata.statusCode = uploadTaskRecord.itemStatus
+		try itemMetadata.update(db)
+		return FinishedDownload(itemMetadata: itemMetadata, outcome: .keptEdit(registeredUpload: nil))
+	}
+
+	/// Registers the edit that was saved first among the item's files, including the one that the download would replace.
+	private func registerEdit(insteadOf taskRecord: DownloadTaskRecord, _ db: Database) throws -> RegisteredUpload? {
+		let id = taskRecord.correspondingItem
+		if let editDate = try getEditDate(ofFileAt: taskRecord.localURL, ofItemWithID: id, db) {
+			return try UploadTaskDBManager.registerUpload(forItemWithID: id, localURL: taskRecord.localURL, lastModifiedDate: editDate, in: db)
+		}
+		return try UploadTaskDBManager.registerWaitingEdit(forItemWithID: id, in: db)
+	}
+
+	private func getEditDate(ofFileAt url: URL, ofItemWithID id: Int64, _ db: Database) throws -> Date? {
+		if let cachedFile = try CachedFileDBManager.fetchCachedFile(for: id, at: url, in: db) {
+			return try cachedFile.unreportedEditDate(ofFileAt: url)
+		}
+		guard try CachedFileDBManager.untrackedFileHoldsEdit(at: url, ofItemWithID: id, in: db) else {
+			return nil
+		}
+		return try LocalCachedFileInfo.modificationDate(ofFileAt: url)
 	}
 
 	func removeTaskRecord(_ task: DownloadTaskRecord) throws {

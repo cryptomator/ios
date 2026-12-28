@@ -24,7 +24,7 @@ protocol DeletionTaskManager: Sendable {
 	/// Returns the folder's children that have a pending deletion on them or at any depth below them, because removing such a child's row cascades through its whole subtree.
 	func getIDsOfChildrenHoldingAPendingDeletion(inFolder parentID: Int64) throws -> Set<Int64>
 	/**
-	 Removes the item, everything below it, their cached files and their task records, once the deletion has nothing left to do in the cloud.
+	 Removes the item, everything below it, their task records and all their local files, also those with an unsent edit, once the deletion has nothing left to do in the cloud. A file that can't be removed is left to the next unlock.
 
 	 Returns the ids of the removed rows, or `nil` and changes nothing when the record is gone or was replaced.
 	 */
@@ -34,10 +34,12 @@ protocol DeletionTaskManager: Sendable {
 final class DeletionTaskDBManager: DeletionTaskManager {
 	private let database: DatabaseWriter
 	private let fileManagerHelper: CachedFileManagerHelper
+	private let storageFolder: StorageFolder
 
-	init(database: DatabaseWriter, fileManagerHelper: CachedFileManagerHelper) {
+	init(database: DatabaseWriter, fileManagerHelper: CachedFileManagerHelper, storageFolder: StorageFolder) {
 		self.database = database
 		self.fileManagerHelper = fileManagerHelper
+		self.storageFolder = storageFolder
 	}
 
 	func createTask(for item: ItemMetadata, cloudPath: CloudPath) throws -> DeletionTask {
@@ -115,93 +117,39 @@ final class DeletionTaskDBManager: DeletionTaskManager {
 	}
 
 	/**
-	 The cached files go first, because `cachedFiles` has no cascade and refuses the removal of a row it references. The item's row goes next, and its `parentID` cascade takes every descendant with its task records.
+	 The rows of `cachedFiles` go first, because that table has no cascade and refuses the removal of a row it references. The item's row goes next, and its `parentID` cascade takes every descendant with its task records and its other files' rows.
 
-	 The files are moved aside inside the write and removed only after it committed, so a failure on either side leaves rows and files matching each other. They are staged mutable, so that the startup purge can remove what a crash leaves behind.
+	 The files go only after the commit, so that an interruption never leaves rows without their files. The next unlock removes the folders that are left, see `CachedFileManager.trackFilesOnDisk()`.
 	 */
 	func finishDeletion(_ taskRecord: DeletionTaskRecord) throws -> [Int64]? {
-		var stagingFolder: URL?
-		var stagedFiles = [StagedFile]()
-		do {
-			let removedIDs = try database.write { db -> [Int64]? in
-				guard try DeletionTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) == taskRecord else {
-					return nil
-				}
-				let subtreeIDs = try Int64.fetchAll(db, sql: """
-				\(ItemMetadata.withSubtree)
-				SELECT id FROM subtree
-				""", arguments: [taskRecord.correspondingItem])
-				// A subquery rather than the fetched ids, because a subtree can exceed SQLite's limit on bound parameters.
-				let cachedFiles = try LocalCachedFileInfo.fetchAll(db, sql: """
-				\(ItemMetadata.withSubtree)
-				SELECT * FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
-				""", arguments: [taskRecord.correspondingItem])
-				for cachedFile in cachedFiles {
-					let folder = try stagingFolder ?? AppTemporaryDirectory.makeScratchFolder()
-					stagingFolder = folder
-					let stagedURL = folder.appendingPathComponent(String(cachedFile.correspondingItem))
-					do {
-						let wasImmutable = try fileManagerHelper.moveItem(at: cachedFile.localURL, to: stagedURL)
-						stagedFiles.append(StagedFile(originalURL: cachedFile.localURL, stagedURL: stagedURL, wasImmutable: wasImmutable))
-					} catch CocoaError.fileNoSuchFile, CocoaError.fileReadNoSuchFile {
-						// Already gone, so only its row is left to remove.
-					}
-					try cachedFile.delete(db)
-				}
-				try ItemMetadata.deleteOne(db, key: taskRecord.correspondingItem)
-				return subtreeIDs
+		let removedIDs = try database.write { db -> [Int64]? in
+			guard try DeletionTaskRecord.fetchOne(db, key: taskRecord.correspondingItem) == taskRecord else {
+				return nil
 			}
-			removeStagingFolder(stagingFolder)
-			return removedIDs
-		} catch {
-			restoreStagedFiles(stagedFiles, in: stagingFolder)
-			throw error
+			let subtreeIDs = try Int64.fetchAll(db, sql: """
+			\(ItemMetadata.withSubtree)
+			SELECT id FROM subtree
+			""", arguments: [taskRecord.correspondingItem])
+			// A subquery rather than the fetched ids, because a subtree can exceed SQLite's limit on bound parameters.
+			try db.execute(sql: """
+			\(ItemMetadata.withSubtree)
+			DELETE FROM cachedFiles WHERE correspondingItem IN (SELECT id FROM subtree)
+			""", arguments: [taskRecord.correspondingItem])
+			try ItemMetadata.deleteOne(db, key: taskRecord.correspondingItem)
+			return subtreeIDs
 		}
+		removedIDs?.forEach(removeFolder)
+		return removedIDs
 	}
 
-	private struct StagedFile {
-		let originalURL: URL
-		let stagedURL: URL
-		let wasImmutable: Bool
-	}
-
-	/// A plain removal suffices, because staging left every file mutable.
-	private func removeStagingFolder(_ stagingFolder: URL?) {
-		guard let stagingFolder = stagingFolder else {
-			return
-		}
-		do {
-			try FileManager.default.removeItem(at: stagingFolder)
-		} catch {
-			// The startup purge reclaims the folder.
-			DDLogError("Removing the cached files of a finished deletion failed with \(error)")
-		}
-	}
-
-	/// Keeps the staging folder when a file cannot go back, because it then holds the only copy.
-	private func restoreStagedFiles(_ stagedFiles: [StagedFile], in stagingFolder: URL?) {
-		guard let stagingFolder = stagingFolder else {
-			return
-		}
-		var allRestored = true
-		for stagedFile in stagedFiles.reversed() {
+	/// Only an item that the system showed or that has local files has a folder, and an item without one costs no coordination.
+	private func removeFolder(ofItemWithID id: Int64) {
+		autoreleasepool {
 			do {
-				_ = try fileManagerHelper.moveItem(at: stagedFile.stagedURL, to: stagedFile.originalURL)
+				try storageFolder.removeFolder(ofItemWithID: id, coordinatedBy: fileManagerHelper)
 			} catch {
-				allRestored = false
-				DDLogError("Putting back a cached file after a failed deletion cleanup failed with \(error)")
-				continue
+				DDLogError("Removing the folder of the deleted item \(id) failed with \(error)")
 			}
-			if stagedFile.wasImmutable {
-				do {
-					try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stagedFile.originalURL.path)
-				} catch {
-					DDLogError("Making a put-back cached file immutable again failed with \(error)")
-				}
-			}
-		}
-		if allRestored {
-			try? FileManager.default.removeItem(at: stagingFolder)
 		}
 	}
 }

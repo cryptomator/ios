@@ -48,6 +48,12 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
+	func testOtherLocalFilePostsACacheChange() throws {
+		try assertPostsACacheChange { db, itemID in
+			try OtherLocalFile(cachedFile: LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: itemID, localLastModifiedDate: Date(), localURL: URL(fileURLWithPath: "/test.txt"))).insert(db)
+		}
+	}
+
 	private func assertPostsACacheChange(_ change: (Database, _ itemID: Int64) throws -> Void) throws {
 		let database = try DatabaseHelper.default.getMigratedDB(at: tmpDirURL.appendingPathComponent("db.sqlite"), purposeIdentifier: "DatabaseHelperTests")
 		let itemMetadata = ItemMetadata(name: "test.txt", type: .file, size: 100, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
@@ -154,6 +160,40 @@ class DatabaseHelperTests: XCTestCase {
 		XCTAssertEqual(.isUploaded, statusCodes[folderID])
 		XCTAssertEqual(.uploadError, statusCodes[placeholderFolderID])
 		XCTAssertEqual(.uploadError, statusCodes[fileID])
+	}
+
+	func testMigrationKeepsCachedFilesAndTheirRecordsAndTracksFilesByName() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
+		let localURL = tmpDirURL.appendingPathComponent("New")
+		let cachingDate = Date(timeIntervalSince1970: 1)
+		let itemID = try database.write { db in
+			let itemID = try db.insertItemMetadataAtV5(name: "New", type: .file, statusCode: .isUploading)
+			try db.execute(sql: "INSERT INTO cachedFiles (correspondingItem, localLastModifiedDate, localURL) VALUES (?, ?, ?)", arguments: [itemID, cachingDate, localURL])
+			try db.execute(sql: "INSERT INTO uploadTasks (correspondingItem) VALUES (?)", arguments: [itemID])
+			return itemID
+		}
+
+		try DatabaseHelper.migrate(database)
+
+		try database.write { db in
+			var cachedFile = try XCTUnwrap(LocalCachedFileInfo.fetchOne(db, key: itemID))
+			XCTAssertEqual(localURL, cachedFile.localURL)
+			XCTAssertEqual(cachingDate, cachedFile.localLastModifiedDate)
+			XCTAssertNil(cachedFile.generationIdentifier)
+			cachedFile.downloadedContentHash = "HASH"
+			try cachedFile.update(db)
+			XCTAssertEqual("HASH", try LocalCachedFileInfo.fetchOne(db, key: itemID)?.downloadedContentHash)
+			XCTAssert(try UploadTaskRecord.exists(db, key: itemID))
+			for name in ["Old", "Older"] {
+				try OtherLocalFile(cachedFile: LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: itemID, localLastModifiedDate: Date(), localURL: tmpDirURL.appendingPathComponent(name))).insert(db)
+				try EvictedVersion(correspondingItem: itemID, name: name, lastModifiedDate: nil).insert(db)
+			}
+			try cachedFile.delete(db)
+			try ItemMetadata.deleteOne(db, key: itemID)
+			XCTAssertEqual(0, try OtherLocalFile.fetchCount(db), "An earlier version of the app couldn't delete the item")
+			XCTAssertEqual(0, try EvictedVersion.fetchCount(db))
+		}
 	}
 
 	/// Leaves the migration that adds the column unrecorded, so that it always fails.

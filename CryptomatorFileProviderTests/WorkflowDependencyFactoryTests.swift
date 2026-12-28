@@ -42,7 +42,7 @@ class WorkflowDependencyFactoryTests: XCTestCase {
 			DDLog.remove(logger)
 		}
 		let itemMetadata = ItemMetadata(id: 42, name: "Secret", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
-		let task = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 42, replaceExisting: false, localURL: URL(fileURLWithPath: "/Secret")), itemMetadata: itemMetadata, cloudPath: CloudPath("/Secret"), onURLSessionTaskCreation: nil)
+		let task = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 42, localURL: URL(fileURLWithPath: "/Secret")), itemMetadata: itemMetadata, cloudPath: CloudPath("/Secret"), onURLSessionTaskCreation: nil)
 		let writeDependency = factory.createDependencies(for: task.cloudPath, lockType: .write)
 		let readDependency = factory.createDependencies(for: task.cloudPath, lockType: .read)
 

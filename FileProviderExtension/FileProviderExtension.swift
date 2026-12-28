@@ -83,7 +83,7 @@ class FileProviderExtension: NSFileProviderExtension {
 		do {
 			let fileProviderItem = try item(for: identifier)
 			let placeholderURL = NSFileProviderManager.placeholderURL(for: url)
-			try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
+			try url.createItemFolder()
 			try NSFileProviderManager.writePlaceholder(at: placeholderURL, withMetadata: fileProviderItem)
 			completionHandler(nil)
 		} catch {

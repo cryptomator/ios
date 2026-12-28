@@ -19,13 +19,13 @@ class DeletionTaskManagerTests: XCTestCase {
 	var tmpDirectory: URL!
 
 	override func setUpWithError() throws {
+		tmpDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: true)
 		database = try DatabaseQueue()
 		try DatabaseHelper.migrate(database)
 		manager = createManager(fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests"))
 		itemMetadataManager = ItemMetadataDBManager(database: database)
-		cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests"))
-		tmpDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-		try FileManager.default.createDirectory(at: tmpDirectory, withIntermediateDirectories: true)
+		cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests"), storageFolder: StorageFolder(url: tmpDirectory))
 	}
 
 	override func tearDownWithError() throws {
@@ -188,39 +188,54 @@ class DeletionTaskManagerTests: XCTestCase {
 		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: file))
 	}
 
-	func testFinishDeletionKeepsRowsWhenFileRemovalFails() throws {
+	/// A pending deletion wins over an edit.
+	func testFinishDeletionRemovesTheFilesUnderEveryName() throws {
+		let file = try insertFile(named: "File", parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+		let mainURL = try cacheFile(for: file)
+		let otherURL = mainURL.deletingLastPathComponent().appendingPathComponent("Other")
+		XCTAssert(try cachedFileManager.prepareFile(for: file, at: otherURL).wasCloned)
+		try otherURL.saveEdit()
+		try Data("Left behind".utf8).write(to: mainURL.deletingLastPathComponent().appendingPathComponent("Without an entry"))
+		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file)), cloudPath: CloudPath("/File")).taskRecord
+
+		XCTAssertEqual([file], try manager.finishDeletion(taskRecord))
+
+		XCTAssertEqual([], try FileManager.default.contentsOfDirectory(atPath: tmpDirectory.path))
+		XCTAssertEqual(0, try database.read { try OtherLocalFile.fetchCount($0) })
+	}
+
+	func testFinishDeletionTouchesNoFileWhenTheWriteFails() throws {
 		let file = try insertFile(named: "File", parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		let localURL = try cacheFile(for: file)
 		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file)), cloudPath: CloudPath("/File")).taskRecord
-		let manager = createManager(fileManagerHelper: FailingMoveFileManagerHelper(failingURL: localURL))
+		try database.write { db in
+			try db.execute(sql: "CREATE TRIGGER refuseRemoval BEFORE DELETE ON itemMetadata BEGIN SELECT RAISE(ABORT, 'Refused'); END")
+		}
 
 		XCTAssertThrowsError(try manager.finishDeletion(taskRecord))
 
-		XCTAssert(FileManager.default.fileExists(atPath: localURL.path))
+		XCTAssertEqual("content", try String(contentsOf: localURL, encoding: .utf8))
 		XCTAssertNotNil(try itemMetadataManager.getCachedMetadata(for: file))
 		XCTAssertNotNil(try cachedFileManager.getLocalCachedFileInfo(for: file))
 		XCTAssertEqual(taskRecord, try manager.getTaskRecord(for: file))
 	}
 
-	func testFinishDeletionRestoresFilesWhenASecondRemovalFails() throws {
+	func testFinishDeletionLeavesAFileThatCannotBeRemovedToTheNextListing() throws {
 		let folder = try insertFolder(named: "Folder", parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-		let firstFile = try insertFile(named: "First", parentID: folder)
-		let secondFile = try insertFile(named: "Second", parentID: folder)
-		let firstURL = try cacheFile(for: firstFile)
-		let secondURL = try cacheFile(for: secondFile)
-		try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: firstURL.path)
+		let files = try ["First", "Second"].map { try insertFile(named: $0, parentID: folder) }
+		let folderURLs = try files.map { try cacheFile(for: $0).deletingLastPathComponent() }
 		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: folder)), cloudPath: CloudPath("/Folder")).taskRecord
-		let manager = createManager(fileManagerHelper: FailingMoveFileManagerHelper(failingURL: secondURL))
+		let fileManagerHelper = FailingRemovalFileManagerHelper(failingURL: folderURLs[0])
 
-		XCTAssertThrowsError(try manager.finishDeletion(taskRecord))
+		XCTAssertEqual(Set([folder] + files), try Set(XCTUnwrap(createManager(fileManagerHelper: fileManagerHelper).finishDeletion(taskRecord))))
 
-		XCTAssert(FileManager.default.fileExists(atPath: firstURL.path))
-		XCTAssertEqual(true, try FileManager.default.attributesOfItem(atPath: firstURL.path)[.immutable] as? Bool, "The put-back file lost its immutable attribute")
-		XCTAssert(FileManager.default.fileExists(atPath: secondURL.path))
-		XCTAssertEqual(3, try itemMetadataManager.getCachedMetadata(forIDs: [folder, firstFile, secondFile]).count)
-		XCTAssertNotNil(try cachedFileManager.getLocalCachedFileInfo(for: firstFile))
-		XCTAssertNotNil(try cachedFileManager.getLocalCachedFileInfo(for: secondFile))
-		XCTAssertEqual(taskRecord, try manager.getTaskRecord(for: folder))
+		XCTAssertEqual(folderURLs.map(\.path), fileManagerHelper.requestedPaths.sorted(), "An item without a folder needs no coordination")
+		XCTAssertEqual([String(files[0])], try FileManager.default.contentsOfDirectory(atPath: tmpDirectory.path))
+		XCTAssertEqual([], try itemMetadataManager.getCachedMetadata(forIDs: [folder] + files))
+		XCTAssertEqual(0, try database.read { try LocalCachedFileInfo.fetchCount($0) })
+
+		try cachedFileManager.trackFilesOnDisk()
+		XCTAssertEqual([], try FileManager.default.contentsOfDirectory(atPath: tmpDirectory.path))
 	}
 
 	func testFinishDeletionRemovesRowsOfAFileAlreadyGoneOnDisk() throws {
@@ -234,26 +249,6 @@ class DeletionTaskManagerTests: XCTestCase {
 		XCTAssertNil(try itemMetadataManager.getCachedMetadata(for: file))
 		XCTAssertNil(try cachedFileManager.getLocalCachedFileInfo(for: file))
 		XCTAssertNil(try manager.getTaskRecord(for: file))
-	}
-
-	/// The staging folder goes with a plain `FileManager` removal, like the startup purge's, which an immutable file refuses.
-	func testFinishDeletionOfImmutableFileRemovesItsStagingFolder() throws {
-		let file = try insertFile(named: "File", parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-		let localURL = try cacheFile(for: file)
-		try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: localURL.path)
-		let taskRecord = try manager.createTask(for: XCTUnwrap(itemMetadataManager.getCachedMetadata(for: file)), cloudPath: CloudPath("/File")).taskRecord
-		let fileManagerHelper = RecordingMoveFileManagerHelper()
-		let manager = createManager(fileManagerHelper: fileManagerHelper)
-
-		XCTAssertNotNil(try manager.finishDeletion(taskRecord))
-
-		let stagedURL = try XCTUnwrap(fileManagerHelper.targetURLs.first)
-		let stagingFolder = stagedURL.deletingLastPathComponent()
-		defer {
-			try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stagedURL.path)
-			try? FileManager.default.removeItem(at: stagingFolder)
-		}
-		XCTAssertFalse(FileManager.default.fileExists(atPath: stagingFolder.path), "Left the staging folder behind")
 	}
 
 	func testFinishDeletionReturnsNilForReplacedOrMissingRecord() throws {
@@ -272,7 +267,7 @@ class DeletionTaskManagerTests: XCTestCase {
 	// MARK: - Helpers
 
 	private func createManager(fileManagerHelper: CachedFileManagerHelper) -> DeletionTaskDBManager {
-		return DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper)
+		return DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: StorageFolder(url: tmpDirectory))
 	}
 
 	private func insertFolder(named name: String, parentID: Int64) throws -> Int64 {
@@ -288,38 +283,29 @@ class DeletionTaskManagerTests: XCTestCase {
 	}
 
 	private func cacheFile(for id: Int64) throws -> URL {
-		let localURL = tmpDirectory.appendingPathComponent(UUID().uuidString)
+		let folderURL = tmpDirectory.appendingPathComponent(String(id), isDirectory: true)
+		try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+		let localURL = folderURL.appendingPathComponent(UUID().uuidString)
 		try Data("content".utf8).write(to: localURL)
 		try cachedFileManager.cacheLocalFileInfo(for: id, localURL: localURL, lastModifiedDate: nil)
 		return localURL
 	}
 
-	private final class RecordingMoveFileManagerHelper: CachedFileManagerHelper, @unchecked Sendable {
-		private(set) var targetURLs = [URL]()
-
-		init() {
-			super.init(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests")
-		}
-
-		override func moveItem(at sourceURL: URL, to targetURL: URL) throws -> Bool {
-			targetURLs.append(targetURL)
-			return try super.moveItem(at: sourceURL, to: targetURL)
-		}
-	}
-
-	private final class FailingMoveFileManagerHelper: CachedFileManagerHelper, @unchecked Sendable {
+	private final class FailingRemovalFileManagerHelper: CachedFileManagerHelper, @unchecked Sendable {
 		private let failingURL: URL
+		private(set) var requestedPaths = [String]()
 
 		init(failingURL: URL) {
 			self.failingURL = failingURL
 			super.init(fileCoordinatorPurposeIdentifier: "DeletionTaskManagerTests")
 		}
 
-		override func moveItem(at sourceURL: URL, to targetURL: URL) throws -> Bool {
-			if sourceURL.standardizedFileURL == failingURL.standardizedFileURL {
+		override func removeItem(at url: URL, check: (URL) throws -> Void) throws {
+			requestedPaths.append(url.path)
+			guard url.path != failingURL.path else {
 				throw CocoaError(.fileWriteNoPermission)
 			}
-			return try super.moveItem(at: sourceURL, to: targetURL)
+			try super.removeItem(at: url, check: check)
 		}
 	}
 }

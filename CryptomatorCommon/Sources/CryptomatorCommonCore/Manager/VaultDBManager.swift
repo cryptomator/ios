@@ -1055,7 +1055,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		try await NSFileProviderManager.remove(domain)
 		let documentStorageURL = NSFileProviderManager.default.documentStorageURL
 		let domainDocumentStorageURL = documentStorageURL.appendingPathComponent(domain.pathRelativeToDocumentStorage)
-		try FileManager.default.removeItem(at: domainDocumentStorageURL)
+		// In one step, so that a download or an import that ends meanwhile can't add a file.
+		let removedFolderURL = documentStorageURL.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.moveItem(at: domainDocumentStorageURL, to: removedFolderURL)
+		try removedFolderURL.removeWithImmutableFiles()
 	}
 
 	private func getFileProviderDomain(forVaultUID vaultUID: String) async throws -> NSFileProviderDomain {

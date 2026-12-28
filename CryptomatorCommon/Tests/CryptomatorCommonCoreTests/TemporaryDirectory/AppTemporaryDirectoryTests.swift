@@ -96,6 +96,20 @@ class AppTemporaryDirectoryTests: XCTestCase {
 		XCTAssert(isDirectory.boolValue)
 	}
 
+	/// The copy of an immutable file is immutable as well.
+	func testRemoveScratchFolderTakesImmutableFiles() throws {
+		let scratchFolder = try AppTemporaryDirectory.makeScratchFolder(in: root)
+		let file = try createFile(in: scratchFolder, date: now)
+		try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file.path)
+		defer {
+			try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+		}
+
+		AppTemporaryDirectory.removeScratchFolder(scratchFolder)
+
+		XCTAssertFalse(FileManager.default.fileExists(atPath: scratchFolder.path))
+	}
+
 	private func createFile(in parent: URL, date: Date) throws -> URL {
 		let url = parent.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		try Data("content".utf8).write(to: url)

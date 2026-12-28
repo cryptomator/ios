@@ -94,6 +94,15 @@ class FileProviderAdapterRecoverUploadsTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(1, uploadTaskManagerMock.restartUploadReceivedInvocations.count)
 	}
 
+	func testRecoverStuckUploads_goesOnWhenTheFilesOnDiskCannotBeListed() throws {
+		try cacheStuckUploadWithLocalFile()
+		cachedFileManagerMock.trackFilesOnDiskThrowableError = MockError.notMocked
+
+		adapter.recoverStuckUploads()
+
+		XCTAssertEqual([itemID], uploadTaskManagerMock.restartUploadReceivedInvocations.map(\.id))
+	}
+
 	/// Of the failed uploads, the next recovery retries only those with a connectivity error.
 	func testRecoverStuckUploads_keepsAConnectivityErrorWhenTheRestartFails() throws {
 		let itemMetadata = try cacheStuckUploadWithLocalFile()

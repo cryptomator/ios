@@ -14,6 +14,9 @@ import FileProvider
 import Foundation
 import os
 
+/// Called right before a workflow looks for edits, which it can register without their report. The registration fixes what an edit is based on, so anything that changes this has to happen in the handler.
+typealias EditRegistrationPreparation = @MainActor () -> Void
+
 /// Receives the record of an edit that the download registered. Nothing has scheduled its upload yet.
 typealias KeptEditHandler = @MainActor (_ registeredUpload: UploadTaskRecord) -> Void
 
@@ -37,6 +40,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let limiter: ConcurrencyLimiter
+	private let beforeEditRegistration: EditRegistrationPreparation
 	private let onEditKept: KeptEditHandler
 	@Dependency(\.permissionProvider) private var permissionProvider
 
@@ -46,6 +50,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	     cachedFileManager: CachedFileManager,
 	     uploadTaskManager: UploadTaskManager,
 	     limiter: ConcurrencyLimiter,
+	     beforeEditRegistration: @escaping EditRegistrationPreparation,
 	     onEditKept: @escaping KeptEditHandler) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
@@ -53,6 +58,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		self.cachedFileManager = cachedFileManager
 		self.uploadTaskManager = uploadTaskManager
 		self.limiter = limiter
+		self.beforeEditRegistration = beforeEditRegistration
 		self.onEditKept = onEditKept
 	}
 
@@ -61,7 +67,9 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 			throw WorkflowMiddlewareError.incompatibleCloudTask
 		}
 		let taskRecord = downloadTask.taskRecord
-		let downloadDestination = taskRecord.replaceExisting ? taskRecord.localURL.createCollisionURL() : taskRecord.localURL
+		let scratchFolder = try AppTemporaryDirectory.makeScratchFolder()
+		defer { AppTemporaryDirectory.removeScratchFolder(scratchFolder) }
+		let downloadDestination = scratchFolder.appendingPathComponent(taskRecord.localURL.lastPathComponent)
 		let cloudPath = task.cloudPath
 		let onURLSessionTaskCreation = downloadTask.onURLSessionTaskCreation
 		let createdURLSessionTask = OSAllocatedUnfairLock<URLSessionDownloadTask?>(initialState: nil)
@@ -80,7 +88,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 		return try downloadPostProcessing(for: taskRecord, lastModifiedDate: cloudItemMetadata.lastModifiedDate, contentHash: contentHash, downloadDestination: downloadDestination)
 	}
 
-	/// Doesn't throw, because without a hash the next save can only cost an unneeded copy, while a failed download would leave its file behind.
+	/// Doesn't throw, because without a hash the next save can only cost an unneeded copy.
 	private func getContentHash(ofFileAt url: URL, for taskRecord: DownloadTaskRecord) async -> String? {
 		do {
 			return try await url.contentHash()
@@ -91,46 +99,18 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	}
 
 	/**
-	 Post-process the download.
-
-	 Provides a uniform way of post-processing for overwriting and non-overwriting downloads.
-
-	 In the case of a non-overwriting download, the `downloadDestination` is the `localURL` of the `taskRecord`.
-
-	 - Parameter lastModifiedDate: (Optional) The date the downloaded version was last modified in the cloud, as reported by the download.
-	 - Parameter downloadDestination: The local URL to which the file was downloaded.
-	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless an overwriting download found that it can hold an edit that is not in the cloud. The file then stays, and `onEditKept` received the edit's record if this download registered it.
-	 - Postcondition: If an overwriting download fails or keeps an edit, the file at `downloadDestination` is removed, unless the removal fails.
+	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless the item has an edit that is not in the cloud. The item's files then stay as they are, and `onEditKept` received the edit's record if this download registered it.
 	 - Returns: A `FileProviderItem` for the item's current row with its cached file info and the error of its upload, if there is one.
 	 */
-	func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, contentHash: String?, downloadDestination: URL) throws -> FileProviderItem {
-		let finishedDownload: FinishedDownload
-		do {
-			guard let result = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate, contentHash: contentHash) else {
-				throw NSFileProviderError(.noSuchItem)
-			}
-			finishedDownload = result
-		} catch {
-			if taskRecord.replaceExisting {
-				removeDownloadedFile(at: downloadDestination, of: taskRecord)
-			}
-			throw error
+	private func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, contentHash: String?, downloadDestination: URL) throws -> FileProviderItem {
+		beforeEditRegistration()
+		guard let finishedDownload = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate, contentHash: contentHash) else {
+			throw NSFileProviderError(.noSuchItem)
 		}
-		if case let .keptEdit(registeredUpload) = finishedDownload.outcome {
-			// The edit's upload downloads the cloud's version itself, because that version can change until then.
-			removeDownloadedFile(at: downloadDestination, of: taskRecord)
-			if let registeredUpload = registeredUpload {
-				onEditKept(registeredUpload)
-			}
+		// The downloaded file isn't handed over, because the cloud's version can change until the edit's upload, which downloads it itself.
+		if case let .keptEdit(registeredUpload?) = finishedDownload.outcome {
+			onEditKept(registeredUpload)
 		}
 		return FileProviderItem.item(from: finishedDownload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
-	}
-
-	private func removeDownloadedFile(at downloadDestination: URL, of taskRecord: DownloadTaskRecord) {
-		do {
-			try FileManager.default.removeItem(at: downloadDestination)
-		} catch {
-			DDLogError("Download: cleartext left behind for item \(taskRecord.correspondingItem), removal failed with \(error)")
-		}
 	}
 }
