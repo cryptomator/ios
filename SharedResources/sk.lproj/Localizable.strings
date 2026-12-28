@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Odomknutie požadované";
 "fileProvider.error.defaultLock.message" = "K prístupu a videniu obsahu Vášho trezora, musí byť odomknutý.";
 "fileProvider.error.credentialMissing.text" = "Na tomto zariadení chýbajú prihlasovacie údaje pre účet vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Upraviť účet“.";
+"fileProvider.error.operationRunning.text" = "Váš trezor „%@“ sa práve presúva alebo upravuje a kým sa tento proces neskončí, nie je možné ho odomknúť. Ak bol medzitým program Cryptomator zatvorený, znova ho otvorte.";
 "fileProvider.error.unauthorized.signIn.text" = "Prístup k vášmu trezoru „%@“ bol zamietnutý. Otvorte Cryptomator, vyberte trezor a klepnite na „Prihlásiť sa znova“ alebo „Upraviť účet“.";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator stratil prístup k priečinku vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "fileProvider.error.vaultFolderNotFound.text" = "Priečinok vášho trezoru „%@“ sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
@@ -128,6 +129,7 @@
 "fileProvider.error.moveLeftoverLock" = "Súbor „%@“ nie je možné odstrániť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Odstránenie priečinkov by mohlo vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.moveLeftoverLock.move" = "Súbor „%@“ nie je možné premenovať ani presunúť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Zmena priečinkov by mohla vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.unlockButton" = "Odomknúť";
+"fileProvider.error.unsyncedEdits" = "Tento súbor obsahuje zmeny, ktoré zatiaľ neboli nahrané, takže zostáva v tomto zariadení.";
 "fileProvider.error.vaultDatabase" = "Dáta z tohto trezoru na tomto zariadení sa nepodarilo otvoriť. Skúste to znova.";
 "fileProvider.clearFileFromCache.title" = "Vymazať súbor z Cache";
 "fileProvider.clearFileFromCache.message" = "Toto odstráni lokálny súbor iba z Vašeho zariadenia a neodstráni súbor v cloude.";
@@ -188,6 +190,9 @@
 "localFileSystemAuthentication.info.footer" = "Poskytovatelia súborov ktorí sú vyšedený nepodporujú \"zber adresárov\". Toto nie je limitácia Cryptomator-om.";
 
 "localFileSystemBookmark.error.bookmarkNotFound" = "Cryptomator stratil prístup k priečinku trezoru, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
+
+"maintenanceModeError.operationRunning" = "Trezor sa mení";
+"maintenanceModeError.operationRunning.reason" = "Tento trezor sa presúva alebo upravuje. Po dokončení týchto úprav ho bude možné znova odomknúť.";
 "maintenanceModeError.runningCloudTask" = "Operáciu nie je možné vykonať pretože iné operácie na pozadí v tomto trezore musia skončit prvé. Prosím skúste neskôr.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Nepodarilo sa získať potrebné povolenia na prístup k zdrojom. Skúste použiť iný účet.";
