@@ -160,6 +160,7 @@
 "hubAuthentication.trustHost.error.inconsistentAuthority" = "De configuratie van de kluis bevat inconsistente server URL's. Neem contact op met de eigenaar van de kluis.";
 "hubAuthentication.trustHost.error.httpNotAllowed" = "Onveilige verbinding (HTTP) naar \"%@\" is niet toegestaan. Gebruik HTTPS.";
 "hubAuthentication.untrustedHost.alert.title" = "De host is niet vertrouwd";
+"hubAuthentication.error.incompleteHubConfig" = "De kluisconfiguratie bevat onvolledige informatie over de Cryptomator Hub. Neem contact op met de eigenaar van de kluis.";
 "hubAuthentication.vaultArchived" = "Deze kluis is gearchiveerd. Vraag de eigenaar van de kluis om de kluis te dearchiveren.";
 
 "intents.clearCache.description" = "Wist Cryptomator's lokale bestandscache.";
@@ -231,6 +232,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "U kunt nu de volledige versie van Cryptomator voor een beperkte tijd gebruiken. Uw proefperiode verloopt op %@. Daarna is je kluis nog steeds toegankelijk in alleen-lezen modus.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Herstellen geslaagd";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Geen volledige versie";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "We konden geen aankoop van een volledige versie voor je Apple Account vinden. Gebruikelijke redenen:\n\n• U heeft de aparte app \"Cryptomator: Volledige Versie\" gekocht. De aankoop kan niet worden overgedragen, dus blijf die app gebruiken.\n• Je hebt deze gekocht met een ander Apple-account. Controleer Instellingen > [je naam] > Media & Aankopen.\n• Het kan een tijdje duren voordat een aankoop via delen met Gezin te zien is. Probeer het later opnieuw.\n• U hebt Cryptomator 1.x gekocht. Stuur ons uw App Store-betaalbewijs en we helpen je jouw gratis upgrade te krijgen.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Komt in aanmerking voor upgrade";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Het lijkt erop dat u probeert te upgraden via een oudere versie van Cryptomator. In dat geval, selecteer de \"Upgrade-aanbieding\" optie.";
 "purchase.retry.button" = "Opnieuw proberen";
@@ -395,6 +397,9 @@
 "urlSession.error.unexpectedResponse" = "Er is een onverwachte fout opgetreden.";
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Je hebt deze kluis al toegevoegd.";
+
+"vaultConfigFile.error.keyMismatch" = "Het configuratiebestand van de kluis \"vault.cryptomator\" komt niet overeen met de sleutel van de kluis. Herstel een eerdere versie uit je cloud-opslag of een back-up.";
+"vaultConfigFile.error.unreadable" = "Het configuratiebestand van de kluis \"vault.cryptomator\" is beschadigd. Herstel een eerdere versie uit je cloud-opslag of een back-up.";
 
 "vaultDetail.button.changeVaultPassword" = "Wijzig wachtwoord";
 "vaultDetail.button.editAccount" = "Bewerk account";
