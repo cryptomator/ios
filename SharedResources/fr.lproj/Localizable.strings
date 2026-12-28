@@ -114,6 +114,7 @@
 "fileProvider.error.operationRunning.text" = "Votre coffre «%@» est en cours de déplacement ou de modification et ne peut être déverrouillé que lorsque ce sera terminé. Si le Cryptomator a été fermé entre-temps, ouvrez-le une fois.";
 "fileProvider.error.unlockButton" = "Déverrouiller";
 "fileProvider.error.unsyncedEdits" = "Ce fichier contient des modifications qui ne sont pas encore envoyées, donc il reste sur cet appareil.";
+"fileProvider.error.uploadFailed" = "Cet élément n'a pas pu être envoyé.";
 "fileProvider.error.vaultDatabase" = "Les données de ce coffre sur cet appareil n'ont pas pu être ouvertes. Veuillez réessayer.";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
