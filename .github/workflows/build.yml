@@ -41,7 +41,7 @@ jobs:
           sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
           xcodebuild -version
       - name: Slim the simulator
-        # Turns off background services the tests don't need, since a stock simulator fills the runner's memory. This covers every simulator with this name, because the Test step selects one by name only. They stay shut down, so the first boot in the Test step is already slim.
+        # Turns off background services the tests don't need, because they slow down the simulator's boot and the tests. This covers every simulator with this name, because the Test step selects one by name only. They stay shut down, so the first boot in the Test step is already slim.
         run: |
           set -o pipefail
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/simslim.tar.gz" "https://github.com/MobAI-App/simslim/releases/download/v$SIMSLIM_VERSION/simslim-v$SIMSLIM_VERSION-macos-arm64.tar.gz"
@@ -55,6 +55,8 @@ jobs:
           SIMSLIM_VERSION: '0.19.1'
           SIMSLIM_SHA256: '75327b3b300e9c02e7f1230f6e560be91fb4fd3cccc679e3407cb3d5b2e4200d'
         timeout-minutes: 2
+        # The tests also pass on a stock simulator, only slower.
+        continue-on-error: true
       - name: Install SwiftFormat and SwiftLint
         if: ${{ matrix.config == 'freemium' }}
         run: |
