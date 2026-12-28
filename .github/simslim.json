@@ -1,6 +1,6 @@
 {
   "name": "ci",
-  "description": "Services the tests need: StoreKit and Shortcuts",
+  "description": "Keeps StoreKit and Shortcuts running for the app that hosts the tests",
   "except": ["store"],
   "keep": ["com.apple.siriactionsd", "com.apple.linkd"]
 }
