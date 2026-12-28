@@ -40,6 +40,18 @@ jobs:
         run: |
           sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
           xcodebuild -version
+      - name: Slim the simulator
+        # Turns off background services the tests don't need, since a stock simulator fills the runner's memory. The simulator stays off, so its first boot in the Test step is already slim.
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/simslim.tar.gz" "https://github.com/MobAI-App/simslim/releases/download/v$SIMSLIM_VERSION/simslim-v$SIMSLIM_VERSION-macos-arm64.tar.gz"
+          echo "$SIMSLIM_SHA256  $RUNNER_TEMP/simslim.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/simslim.tar.gz" -C "$RUNNER_TEMP" simslim
+          xcrun simctl list devices available -j | jq -r --arg name "$DEVICE" '.devices[][] | select(.name == $name) | .udid' | while read -r udid; do
+            "$RUNNER_TEMP/simslim" on "$udid" --no-boot --profile .github/simslim.json < /dev/null
+          done
+        env:
+          SIMSLIM_VERSION: '0.19.1'
+          SIMSLIM_SHA256: '75327b3b300e9c02e7f1230f6e560be91fb4fd3cccc679e3407cb3d5b2e4200d'
       - name: Install SwiftFormat and SwiftLint
         if: ${{ matrix.config == 'freemium' }}
         run: |
