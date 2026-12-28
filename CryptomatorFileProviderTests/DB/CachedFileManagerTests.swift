@@ -2063,9 +2063,9 @@ class CacheTestCase: XCTestCase {
 
 extension URL {
 	/// Saves the file without a report, like an app that gives the file its earlier modification date back.
-	func saveEdit(_ content: String = "Edit") throws {
+	func saveEdit(_ content: String = "Edit", options: Data.WritingOptions = []) throws {
 		let modificationDate = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
-		try Data(content.utf8).write(to: self)
+		try Data(content.utf8).write(to: self, options: options)
 		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: path)
 	}
 }

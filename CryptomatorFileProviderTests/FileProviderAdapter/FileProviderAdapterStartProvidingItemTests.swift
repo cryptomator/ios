@@ -1207,7 +1207,87 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		try await assertLateReportUploadsNothingButALaterSaveIsUploaded(at: url)
 	}
 
-	/// Until the app unmaps the file, only the missing generation identifier tells the later save apart.
+	func testLateReportOfASaveInAMappedFileUploadsNothingAgain() async throws {
+		let oldURL = url.deletingLastPathComponent().appendingPathComponent("Old Name")
+		for (isMappedAtTheRegistration, isMappedAtTheReport) in [(true, true), (true, false), (false, true)] {
+			let registrationMapping = try await uploadRecoveredEdit(at: oldURL, isMapped: isMappedAtTheRegistration)
+			let reportMapping = isMappedAtTheReport ? try WritableMapping(of: oldURL) : nil
+			defer {
+				reportMapping?.unmap()
+			}
+			registrationMapping?.unmap()
+
+			try await assertLateReportUploadsNothingButALaterSaveIsUploaded(at: oldURL, "Mapped at the registration: \(isMappedAtTheRegistration), at the report: \(isMappedAtTheReport)")
+
+			try removeLocalFiles()
+		}
+	}
+
+	func testContentsOfARecoveredEditSavedAgainAfterALaterEditAreUploaded() async throws {
+		let oldURL = url.deletingLastPathComponent().appendingPathComponent("Old Name")
+		for isMapped in [false, true] {
+			for replacesTheFile in [false, true] {
+				try await uploadRecoveredEdit(at: oldURL, isMapped: isMapped)?.unmap()
+
+				if replacesTheFile {
+					try oldURL.saveEdit("Edition 1", options: .atomic)
+				} else {
+					try write("Edition 1", to: oldURL)
+				}
+				adapter.itemChanged(at: oldURL)
+				await adapter.awaitWorkflows()
+
+				XCTAssertEqual("Edition 1", uploads.withLock { $0.last?.content }, "Mapped: \(isMapped), replaces the file: \(replacesTheFile)")
+				try removeLocalFiles()
+			}
+		}
+	}
+
+	func testContentsOfAReportedEditSavedAgainThroughAMappingAfterALaterEditAreUploaded() async throws {
+		let oldURL = url.deletingLastPathComponent().appendingPathComponent("Old Name")
+		let recoveredMapping = try await uploadRecoveredEdit(at: oldURL, isMapped: true)
+		let mapping = try XCTUnwrap(recoveredMapping)
+		defer {
+			mapping.unmap()
+		}
+		let save = {
+			mapping.write("Edition 2")
+			self.adapter.itemChanged(at: oldURL)
+			await self.adapter.awaitWorkflows()
+			XCTAssertEqual("Edition 2", self.uploads.withLock { $0.last?.content })
+		}
+		await save()
+		try await saveAndUpload("Third", to: url)
+		XCTAssertEqual("Third", uploads.withLock { $0.last?.content })
+
+		await save()
+	}
+
+	/// Also uploads a later edit under the item's current name.
+	///
+	/// - Returns: The mapping through which the recovered edit was written.
+	private func uploadRecoveredEdit(at oldURL: URL, isMapped: Bool, file: StaticString = #filePath, line: UInt = #line) async throws -> WritableMapping? {
+		stubCloudThatTakesUploads(reportsDates: true)
+		for url in try [XCTUnwrap(url), oldURL] {
+			try await adapter.startProvidingItem(at: url)
+		}
+		// Rounds the file's date, so that a later save can restore it exactly.
+		try oldURL.saveEdit("Version 1")
+		let mapping = isMapped ? try WritableMapping(of: oldURL) : nil
+		if let mapping = mapping {
+			mapping.write("Edition 1")
+		} else {
+			try oldURL.saveEdit("Edition 1")
+		}
+		try await adapter.startProvidingItem(at: url)
+		await adapter.awaitWorkflows()
+		XCTAssertEqual(["Edition 1"], uploads.withLock { $0.map(\.content) }, file: file, line: line)
+		try await saveAndUpload("Second", to: url)
+		XCTAssertEqual("Second", uploads.withLock { $0.last?.content }, file: file, line: line)
+		return mapping
+	}
+
+	/// Until the app unmaps the file, its status change date stays the same, so only the contents tell the later save apart.
 	func testSaveThroughAMappingAfterARecoveredEditIsUploaded() async throws {
 		let oldURL = url.deletingLastPathComponent().appendingPathComponent("Old Name")
 		stubCloudThatTakesUploads(reportsDates: true)
@@ -1232,14 +1312,14 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(["Edit", "Next"], uploads.withLock { $0.map(\.content) })
 	}
 
-	private func assertLateReportUploadsNothingButALaterSaveIsUploaded(at savedURL: URL, file: StaticString = #filePath, line: UInt = #line) async throws {
+	private func assertLateReportUploadsNothingButALaterSaveIsUploaded(at savedURL: URL, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) async throws {
 		let contents = uploads.withLock { $0.map(\.content) }
 		adapter.itemChanged(at: savedURL)
 		await adapter.awaitWorkflows()
-		XCTAssertEqual(contents, uploads.withLock { $0.map(\.content) }, file: file, line: line)
+		XCTAssertEqual(contents, uploads.withLock { $0.map(\.content) }, message, file: file, line: line)
 
 		try await saveAndUpload("Later edit", to: savedURL)
-		XCTAssertEqual("Later edit", uploads.withLock { $0.last?.content }, file: file, line: line)
+		XCTAssertEqual("Later edit", uploads.withLock { $0.last?.content }, message, file: file, line: line)
 	}
 
 	private func saveAndUpload(_ content: String, to localURL: URL) async throws {

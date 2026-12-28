@@ -74,7 +74,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
 	private let forgetItems: @Sendable ([Int64]) -> Void
 	private let deferredListings: DeferredListings
-	/// The states of the files whose edits this adapter registered without a report, by item ID and file name.
+	/// The edits that this adapter registered without a report, by item ID and file name.
 	private let recoveredEdits = OSAllocatedUnfairLock(initialState: [Int64: [String: RecoveredEdit]]())
 	/// The last access that reset a file's `replacedAnotherVersion`, by item ID and file name.
 	private let endedProtections = OSAllocatedUnfairLock(initialState: [Int64: [String: EndedProtection]]())
@@ -638,6 +638,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) is already registered")
 				return
 			}
+			// From now on, this report's save is the last one of the file.
+			recoveredEdits.withLock { [id = itemMetadata.id!] in _ = $0[id]?.removeValue(forKey: url.lastPathComponent) }
 			restoreProtection(ofVersionReplacedAt: url, forItemWithID: itemMetadata.id!, savedAt: Date())
 			restoreProtectionsForUnreportedSaves(ofItemWithID: itemMetadata.id!)
 			guard let registeredTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata) else {
@@ -699,26 +701,24 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		rescheduleUpload(for: taskRecord)
 	}
 
-	/// Whether this adapter registered the save without its report and the file is still as it was then. The file's modification date can't tell, because an app can give a later save the date of the earlier one. The status change date alone can't tell either, because it doesn't move while an app writes through a mapping, which hides the generation identifier.
+	/// Whether this adapter registered the save without its report and the file still holds it. The file's modification date can't tell, because an app can give a later save the date of the earlier one.
 	private nonisolated func holdsRecoveredEdit(_ itemMetadata: ItemMetadata, at url: URL) -> Bool {
-		guard let itemID = itemMetadata.id, let recoveredEdit = recoveredEdits.withLock({ $0[itemID]?[url.lastPathComponent] }) else {
+		// Checked besides the contents, because a later save can have the same ones.
+		guard let itemID = itemMetadata.id, let recoveredEdit = recoveredEdits.withLock({ $0[itemID]?[url.lastPathComponent] }), recoveredEdit.describesFile(at: url) else {
 			return false
 		}
-		return url.getStatusChangeDate() == recoveredEdit.statusChangeDate && (try? url.generationIdentifier()) == recoveredEdit.generationIdentifier
+		// The entry of a mapped file knows the sent contents only once the upload finished. Until then, the report starts another upload.
+		return (try? cachedFileManager.getLocalCachedFileInfo(for: itemID, at: url)?.holdsUnreportedEdit(at: url)) == false
 	}
 
 	/// Call it after the registration, because only that decides which of the item's files is sent. Without an entry in `recoveredEdits`, the save's report uploads it once more, also over a later save under another name.
 	///
 	/// - Parameter url: A file whose save is left out, because it was reported.
 	private nonisolated func rememberRecoveredEdit(ofItemWithID id: Int64, besides url: URL? = nil) {
-		guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id), url.map({ !cachedFile.describesFile(at: $0) }) ?? true, let statusChangeDate = cachedFile.localURL.getStatusChangeDate() else {
+		guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id), url.map({ !cachedFile.describesFile(at: $0) }) ?? true, let recoveredEdit = RecoveredEdit(registeredAs: cachedFile) else {
 			return
 		}
-		// Read after the date, so that a save since the registration doesn't count as recovered.
-		guard let registeredGeneration = cachedFile.generationIdentifier, (try? cachedFile.localURL.generationIdentifier()) == registeredGeneration else {
-			return
-		}
-		recoveredEdits.withLock { $0[id, default: [:]][cachedFile.localURL.lastPathComponent] = RecoveredEdit(statusChangeDate: statusChangeDate, generationIdentifier: registeredGeneration) }
+		recoveredEdits.withLock { $0[id, default: [:]][cachedFile.localURL.lastPathComponent] = recoveredEdit }
 	}
 
 	public nonisolated func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier) {
@@ -2048,9 +2048,44 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 }
 
-private struct RecoveredEdit {
-	let statusChangeDate: Date
-	let generationIdentifier: Data
+/// What tells a file with a recovered edit from the same file after a later save, even if both have the same contents.
+private enum RecoveredEdit {
+	case identified(statusChangeDate: Date)
+	/// The file had no generation identifier at the registration, see `LocalCachedFileInfo.mappedEdit`. The status change date can't tell, because the end of the mapping moves it.
+	case mapped(fileNumber: Int, modificationDate: Date)
+
+	init?(registeredAs cachedFile: LocalCachedFileInfo) {
+		let url = cachedFile.localURL
+		if cachedFile.generationIdentifier == LocalCachedFileInfo.mappedEdit {
+			guard let (fileNumber, modificationDate) = Self.getFileNumberAndModificationDate(ofFileAt: url) else {
+				return nil
+			}
+			self = .mapped(fileNumber: fileNumber, modificationDate: modificationDate)
+			return
+		}
+		// The date first, so that a save between the two reads doesn't count as recovered.
+		guard let statusChangeDate = url.getStatusChangeDate(), let registeredGeneration = cachedFile.generationIdentifier, (try? url.generationIdentifier()) == registeredGeneration else {
+			return nil
+		}
+		self = .identified(statusChangeDate: statusChangeDate)
+	}
+
+	/// A write through a mapping can leave everything as it is that this compares.
+	func describesFile(at url: URL) -> Bool {
+		switch self {
+		case let .identified(statusChangeDate):
+			return url.getStatusChangeDate() == statusChangeDate
+		case let .mapped(fileNumber, modificationDate):
+			return Self.getFileNumberAndModificationDate(ofFileAt: url).map { $0 == (fileNumber, modificationDate) } ?? false
+		}
+	}
+
+	private static func getFileNumberAndModificationDate(ofFileAt url: URL) -> (Int, Date)? {
+		guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let fileNumber = attributes[.systemFileNumber] as? Int, let modificationDate = attributes[.modificationDate] as? Date else {
+			return nil
+		}
+		return (fileNumber, modificationDate)
+	}
 }
 
 private struct EndedProtection {
