@@ -130,6 +130,7 @@
 "fileProvider.error.moveLeftoverLock.move" = "Súbor „%@“ nie je možné premenovať ani presunúť, pretože skorší presun v tomto trezore mohol zanechať súbory v cloude. Zmena priečinkov by mohla vymazať súbory presunutého priečinka. Otvorte trezor v Cryptomatore a zistite, čo robiť.";
 "fileProvider.error.unlockButton" = "Odomknúť";
 "fileProvider.error.unsyncedEdits" = "Tento súbor obsahuje zmeny, ktoré zatiaľ neboli nahrané, takže zostáva v tomto zariadení.";
+"fileProvider.error.uploadFailed" = "Túto položku sa nepodarilo nahrať.";
 "fileProvider.error.vaultDatabase" = "Dáta z tohto trezoru na tomto zariadení sa nepodarilo otvoriť. Skúste to znova.";
 "fileProvider.clearFileFromCache.title" = "Vymazať súbor z Cache";
 "fileProvider.clearFileFromCache.message" = "Toto odstráni lokálny súbor iba z Vašeho zariadenia a neodstráni súbor v cloude.";
@@ -146,6 +147,8 @@
 "getFolderIntent.error.missingPath" = "Nebola poskytnutá žiadna cesta. Prosím poskytnite platnú cestu pre adresár, ktorý by mal byť vrátený.";
 "getFolderIntent.error.noVaultSelected" = "Nebol zvolený žiaden trezor.";
 
+"googleDriveAuthenticator.error.driveAccessNotGranted" = "Cryptomator potrebuje povolenie na prístup k vašim súborom na Disku Google. Prihláste sa, prosím, znova a začiarknite políčko pre Disk Google.";
+
 "hubAuthentication.title" = "Hub trezora";
 "hubAuthentication.accessNotGranted" = "Nemáte oprávnenie na prístup k tomuto trezoru. Požiadajte jeho majiteľa o Vašu autorizáciu.";
 "hubAuthentication.licenseExceeded" = "Vaša inštancia Cryptomator Hub-u má neplatnú licenciu. Prosím informujte Hub administrátora pre aktualizáciu alebo obnovenie licencie.";
@@ -158,6 +161,7 @@
 "hubAuthentication.requireAccountInit.alert.message" = "Pre pokračovanie, prosím splňte kroky požadované vo Vašom užívateľskom Hub profile.";
 "hubAuthentication.requireAccountInit.alert.actionButton" = "Prejsť na profil";
 "hubAuthentication.trustHost.alert.trustButton" = "Veriť";
+"hubAuthentication.error.incompleteHubConfig" = "Konfigurácia trezoru obsahuje neúplné informácie o službe Cryptomator Hub. Kontaktujte, prosím, vlastníka trezoru.";
 "hubAuthentication.vaultArchived" = "Tento trezor bol archivovaný. Prosím požiadajte vlastníka o odarchivovanie.";
 
 "intents.clearCache.description" = "Vymaže súbor lokálnej vyrovnávacej pamäte Cryptomator-a.";
@@ -232,6 +236,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Teraz môžte používať plnú verziu Cryptomator-a na obmedzeny čas. Vaša skúšobná doba expiruje %@. Potom Vaše trezory zostanú naďalej dostupné v read-only móde.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Obnovenie úspešné";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Nie Plná Verzia";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Nepodarilo sa nám nájsť plnú verziu pre váš účet Apple. Bežné dôvody:\n\n• Kúpili ste si samostatnú aplikáciu „Cryptomator: Plná verzia“. Jej nákup sa neprenáša, preto túto aplikáciu používajte naďalej.\n• Kúpili ste si ju s iným účtom Apple. Skontrolujte Nastavenia > [vaše meno] > Médiá a nákupy.\n• Doručenie nákupu zdieľaného prostredníctvom Rodinného zdieľania môže chvíľu trvať. Skúste to znova neskôr.\n• Kúpili ste si Cryptomator 1.x. Pošlite nám potvrdenie z App Store a my vám pomôžeme získať bezplatnú aktualizáciu.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Vhodný pre aktualizáciu";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Zdá sa že sa pokúšate o aktualizáciu zo staršej verzie Cryptomator-a. V tomto prípade prosím radšej vyberte voľbu \"Aktualizačná ponuka\".";
 "purchase.retry.button" = "Skúsiť znovu";
@@ -247,6 +252,7 @@
 
 "recoveryKey.title" = "Kľúč pre obnovenie";
 "recoveryKey.description" = "Na obnovenie prístupu k „%@“ je možné použiť nasledujúci kľúč na obnovenie:";
+"recoveryKey.footer" = "Uchovávajte ho na veľmi bezpečnom mieste, napríklad v správcovi hesiel alebo vytlačený na papieri. Ak zabudnete svoje heslo, pomocou tohto kľúča si môžete nastaviť nové.";
 "recoveryKey.footer.notResettable" = "Uschovajte si ho na veľmi bezpečnom mieste, napríklad v správcovi hesiel alebo vytlačený na papieri.";
 "recoveryKey.password.footer" = "Zadajte heslo pre „%@“, aby sa zobrazil jeho obnovovací kľúč.";
 "recoveryKey.evaluatePolicy.reason" = "Zobraziť kľúč na obnovenie";
@@ -263,12 +269,17 @@
 "recoveryKey.saveReminder.alert.message" = "Svoj obnovovací kľúč ste si neuložili, neskopírovali ani nevytlačili. Ak zabudnete heslo, bez neho nebudete môcť získať späť prístup k svojmu trezoru.";
 "recoveryKey.saveReminder.alert.continue" = "Pokračovať";
 "recoveryKey.error.keyNotVerified" = "Cryptomator nedokázal overiť, či obnovovací kľúč patrí tomuto trezoru. Súbory trezoru môžu byť poškodené alebo patria inému trezoru.";
+"recoveryKey.error.unknownWord" = "„%@“ nie je kľúčové slovo na obnovenie. Skontrolujte pravopis.";
+"recoveryKey.error.invalid" = "Tento obnovovací kľúč nie je platný. Skontrolujte, či je prítomných všetkých 44 slov a či sú v správnom poradí.";
+"recoveryKey.error.wrongVault" = "Tento kľúč na obnovenie sa nezhoduje s týmto trezorom.";
 "recoveryKey.printout.heading" = "Obnovovací kľúč Cryptomator\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "Prepojiť tento priečinok";
 "relinkVault.detectedVault.text" = "Cryptomator zistil trezor „%@“.\nChcete prepojiť svoj trezor s týmto priečinkom?";
 "relinkVault.error.differentVault" = "Vybratý priečinok obsahuje iný trezor. Ak chcete použiť trezor v tomto priečinku, odstráňte tento trezor zo zoznamu trezorov a znova ho pridajte.";
 "relinkVault.progress" = "Prepájanie…";
+
+"resetPassword.header.recoveryKey.title" = "Zadajte kľúč na obnovenie.";
 
 "settings.title" = "Nastavenia";
 "settings.aboutCryptomator" = "O aplikácii Cryptomator";
@@ -335,6 +346,7 @@
 "s3Authentication.error.invalidRegion" = "Región je neplatný.";
 "s3Authentication.error.invalidEndpointName" = "Názov koncového bodu je neplatný.";
 "s3Authentication.error.serverUnreachable" = "Server sa nepodarilo spojiť. Skontrolujte adresu servera a internetové pripojenie.";
+"s3Authentication.error.bucketNotFound" = "Kontajner „%@“ sa nepodarilo nájsť. Skontrolujte názov kontajnera a adresu servera.";
 "s3Authentication.hint.akamai" = "Názov koncového bodu nájdete v detailoch vášho kontajnera, pred doménou .linodeobjects.com.";
 "s3Authentication.hint.backblazeB2" = "Vytvorte aplikačný kľúč a použite jeho ID kľúča ako prístupový kľúč a jeho applicationKey ako tajný kľúč. Hlavný aplikačný kľúč nefunguje.";
 "s3Authentication.hint.cloudflareR2" = "Vytvorte token rozhrania R2 API na získanie prístupového kľúča a tajného kľúča. Kontajnery s jurisdikciou potrebujú namiesto toho pripojenie S3.";
@@ -375,6 +387,9 @@
 "urlSession.error.unexpectedResponse" = "Udiala sa neočakávaná sieťová reakcia.";
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Už máte pridaný tento trezor.";
+
+"vaultConfigFile.error.keyMismatch" = "Konfiguračný súbor trezoru „vault.cryptomator“ sa nezhoduje s kľúčom trezoru. Obnovte jeho staršiu verziu z cloudového úložiska alebo zo zálohy.";
+"vaultConfigFile.error.unreadable" = "Konfiguračný súbor trezoru „vault.cryptomator“ je poškodený. ​​Obnovte jeho staršiu verziu z cloudového úložiska alebo zo zálohy.";
 
 "vaultDetail.button.changeVaultPassword" = "Zmeniť heslo";
 "vaultDetail.button.editAccount" = "Upraviť účet";
@@ -428,6 +443,7 @@
 
 "vaultManager.error.vaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "vaultManager.error.hubVaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, odstráňte trezor zo zoznamu trezorov a znova ho pridajte z nového umiestnenia.";
+"vaultManager.error.filesMismatch" = "Heslo nie je možné zmeniť, pretože súbory trezoru k sebe nepatria. Môžu byť poškodené alebo patriť k inému trezoru.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfigurácia trezora je nepodporovaná. Prosím uistite sa či spúšťate najnovšiu verziu Cryptomator-a.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verzia trezora %ld je nepodporovaná. Tento trezor bol vytvorený staršou alebo novšou verziou Cryptomatora.";
