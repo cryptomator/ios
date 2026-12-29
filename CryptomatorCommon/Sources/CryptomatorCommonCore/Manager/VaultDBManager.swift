@@ -182,29 +182,29 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	private func uploadMasterkey(_ masterkey: Masterkey, password: String, vaultPath: CloudPath, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
 		let masterkeyData = try exportMasterkey(masterkey, vaultVersion: VaultDBManager.fakeVaultVersion, password: password)
-		return try await uploadMasterkeyFileData(masterkeyData, to: vaultPath.appendingPathComponent("masterkey.cryptomator"), replaceExisting: false, provider: provider, tmpDirURL: tmpDirURL)
+		return try await uploadMasterkeyFileData(masterkeyData, to: vaultPath.appendingPathComponent("masterkey.cryptomator"), mode: .createOnly, provider: provider, tmpDirURL: tmpDirURL)
 	}
 
-	private func uploadMasterkeyFileData(_ data: Data, to cloudPath: CloudPath, replaceExisting: Bool, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
+	private func uploadMasterkeyFileData(_ data: Data, to cloudPath: CloudPath, mode: CloudUploadMode, provider: CloudProvider, tmpDirURL: URL) async throws -> CloudItemMetadata {
 		let localMasterkeyURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		try data.write(to: localMasterkeyURL)
 		defer {
 			try? FileManager.default.removeItem(at: localMasterkeyURL)
 		}
-		return try await provider.uploadFile(from: localMasterkeyURL, to: cloudPath, replaceExisting: replaceExisting)
+		return try await provider.uploadFile(from: localMasterkeyURL, to: cloudPath, mode: mode)
 	}
 
 	/// Uses the backup name of the other platforms. It contains the hash of the content, so an existing file is either the same backup or one that an interrupted upload cut off.
 	private func uploadMasterkeyFileBackup(_ data: Data, vaultPath: CloudPath, provider: CloudProvider, tmpDirURL: URL) async throws {
 		let hash = SHA256.hash(data: data).prefix(4).map { String(format: "%02X", $0) }.joined()
-		_ = try await uploadMasterkeyFileData(data, to: vaultPath.appendingPathComponent("masterkey.cryptomator.\(hash).bkup"), replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
+		_ = try await uploadMasterkeyFileData(data, to: vaultPath.appendingPathComponent("masterkey.cryptomator.\(hash).bkup"), mode: .replace, provider: provider, tmpDirURL: tmpDirURL)
 	}
 
 	/// An upload can fail after the file has reached the cloud, e.g. when the connection breaks before the response arrives.
-	private func replaceMasterkeyFile(of vaultAccount: VaultAccount, with data: Data, replaceExisting: Bool, provider: CloudProvider, tmpDirURL: URL) async throws {
+	private func replaceMasterkeyFile(of vaultAccount: VaultAccount, with data: Data, mode: CloudUploadMode, provider: CloudProvider, tmpDirURL: URL) async throws {
 		let masterkeyPath = vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator")
 		do {
-			_ = try await uploadMasterkeyFileData(data, to: masterkeyPath, replaceExisting: replaceExisting, provider: provider, tmpDirURL: tmpDirURL)
+			_ = try await uploadMasterkeyFileData(data, to: masterkeyPath, mode: mode, provider: provider, tmpDirURL: tmpDirURL)
 		} catch {
 			// Every masterkey file is written with a new salt, so only the uploaded one has the same content.
 			guard await(try? VaultDBManager.downloadData(at: masterkeyPath, provider: provider)) == data else {
@@ -221,7 +221,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try? FileManager.default.removeItem(at: localVaultConfigURL)
 		}
 		let vaultConfigCloudPath = vaultPath.appendingPathComponent("vault.cryptomator")
-		return try await provider.uploadFile(from: localVaultConfigURL, to: vaultConfigCloudPath, replaceExisting: false)
+		return try await provider.uploadFile(from: localVaultConfigURL, to: vaultConfigCloudPath, mode: .createOnly)
 	}
 
 	private func createVaultFolderStructure(cryptor: Cryptor, vaultPath: CloudPath, provider: CloudProvider) async throws {
@@ -242,7 +242,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 		let rootDirPath = try VaultDBManager.getRootDirectoryPath(for: cryptor, vaultPath: vaultPath)
 		let ciphertextDirIdFileCloudPath = rootDirPath.appendingPathComponent("dirid.c9r")
-		_ = try? await provider.uploadFile(from: ciphertextDirIdFileURL, to: ciphertextDirIdFileCloudPath, replaceExisting: false)
+		_ = try? await provider.uploadFile(from: ciphertextDirIdFileURL, to: ciphertextDirIdFileCloudPath, mode: .createOnly)
 		try? FileManager.default.removeItem(at: ciphertextDirIdFileURL)
 	}
 
@@ -941,7 +941,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
 		try await uploadMasterkeyFileBackup(currentMasterkeyFileData, vaultPath: vaultAccount.vaultPath, provider: provider, tmpDirURL: tmpDirURL)
-		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, replaceExisting: true, provider: provider, tmpDirURL: tmpDirURL)
+		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, mode: .replace, provider: provider, tmpDirURL: tmpDirURL)
 		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
 	}
 
@@ -963,7 +963,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		defer {
 			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
-		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, replaceExisting: currentMasterkeyFileData != nil, provider: provider, tmpDirURL: tmpDirURL)
+		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, mode: currentMasterkeyFileData != nil ? .replace : .createOnly, provider: provider, tmpDirURL: tmpDirURL)
 		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
 	}
 

@@ -43,14 +43,14 @@ final class CloudProviderMock: CloudProvider {
 		var downloadFileFromToReturnValue: CloudItemMetadata!
 		var downloadFileFromToClosure: (@Sendable (CloudPath, URL) async throws -> CloudItemMetadata)?
 
-		var uploadFileFromToReplaceExistingThrowableError: Error?
-		var uploadFileFromToReplaceExistingCallsCount = 0
-		var uploadFileFromToReplaceExistingReceivedArguments: (localURL: URL, cloudPath: CloudPath, replaceExisting: Bool)?
-		var uploadFileFromToReplaceExistingReceivedInvocations: [(localURL: URL, cloudPath: CloudPath, replaceExisting: Bool)] = []
-		var uploadFileFromToReplaceExistingReceivedProgress: Progress?
-		var uploadFileFromToReplaceExistingReceivedOnTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?
-		var uploadFileFromToReplaceExistingReturnValue: CloudItemMetadata!
-		var uploadFileFromToReplaceExistingClosure: (@Sendable (URL, CloudPath, Bool) async throws -> CloudItemMetadata)?
+		var uploadFileFromToModeThrowableError: Error?
+		var uploadFileFromToModeCallsCount = 0
+		var uploadFileFromToModeReceivedArguments: (localURL: URL, cloudPath: CloudPath, mode: CloudUploadMode)?
+		var uploadFileFromToModeReceivedInvocations: [(localURL: URL, cloudPath: CloudPath, mode: CloudUploadMode)] = []
+		var uploadFileFromToModeReceivedProgress: Progress?
+		var uploadFileFromToModeReceivedOnTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?
+		var uploadFileFromToModeReturnValue: CloudItemMetadata!
+		var uploadFileFromToModeClosure: (@Sendable (URL, CloudPath, CloudUploadMode) async throws -> CloudItemMetadata)?
 
 		var createFolderAtThrowableError: Error?
 		var createFolderAtCallsCount = 0
@@ -97,7 +97,7 @@ final class CloudProviderMock: CloudProvider {
 
 	init() {
 		self.downloadFileFromToClosure = defaultDownloadFile(from:to:)
-		self.uploadFileFromToReplaceExistingClosure = defaultUploadFile(from:to:replaceExisting:)
+		self.uploadFileFromToModeClosure = defaultUploadFile(from:to:mode:)
 		self.fetchItemMetadataAtClosure = defaultFetchItemMetadata(at:)
 	}
 
@@ -193,30 +193,30 @@ final class CloudProviderMock: CloudProvider {
 
 	// MARK: - uploadFile
 
-	var uploadFileFromToReplaceExistingCalled: Bool {
-		self.uploadFileFromToReplaceExistingCallsCount > 0
+	var uploadFileFromToModeCalled: Bool {
+		self.uploadFileFromToModeCallsCount > 0
 	}
 
 	@concurrent
-	func uploadFile(from localURL: URL, to cloudPath: CloudPath, replaceExisting: Bool, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		let closure = try state.withLockUnchecked { state in
-			if let error = state.uploadFileFromToReplaceExistingThrowableError {
+			if let error = state.uploadFileFromToModeThrowableError {
 				throw error
 			}
-			state.uploadFileFromToReplaceExistingCallsCount += 1
-			state.uploadFileFromToReplaceExistingReceivedArguments = (localURL: localURL, cloudPath: cloudPath, replaceExisting: replaceExisting)
-			state.uploadFileFromToReplaceExistingReceivedInvocations.append((localURL: localURL, cloudPath: cloudPath, replaceExisting: replaceExisting))
-			state.uploadFileFromToReplaceExistingReceivedProgress = progress
-			state.uploadFileFromToReplaceExistingReceivedOnTaskCreation = onTaskCreation
-			return state.uploadFileFromToReplaceExistingClosure
+			state.uploadFileFromToModeCallsCount += 1
+			state.uploadFileFromToModeReceivedArguments = (localURL: localURL, cloudPath: cloudPath, mode: mode)
+			state.uploadFileFromToModeReceivedInvocations.append((localURL: localURL, cloudPath: cloudPath, mode: mode))
+			state.uploadFileFromToModeReceivedProgress = progress
+			state.uploadFileFromToModeReceivedOnTaskCreation = onTaskCreation
+			return state.uploadFileFromToModeClosure
 		}
 		if let closure {
-			return try await closure(localURL, cloudPath, replaceExisting)
+			return try await closure(localURL, cloudPath, mode)
 		}
-		return self.uploadFileFromToReplaceExistingReturnValue!
+		return self.uploadFileFromToModeReturnValue!
 	}
 
-	private func defaultUploadFile(from localURL: URL, to cloudPath: CloudPath, replaceExisting: Bool) throws -> CloudItemMetadata {
+	private func defaultUploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode) throws -> CloudItemMetadata {
 		do {
 			let destinationURL = tmpDir.appending(cloudPath: cloudPath)
 			try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)

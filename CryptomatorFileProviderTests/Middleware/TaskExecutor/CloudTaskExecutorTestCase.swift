@@ -670,12 +670,12 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		@concurrent
-		func uploadFile(from localURL: URL, to cloudPath: CloudPath, replaceExisting: Bool, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
+		func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
 			guard let response = self.uploadFileResponse else {
 				throw MockError.notMocked
 			}
 			self.uploadFileReceivedOnTaskCreation = onTaskCreation
-			return try await response(localURL, cloudPath, replaceExisting)
+			return try await response(localURL, cloudPath, mode)
 		}
 
 		@concurrent
@@ -1077,6 +1077,8 @@ final class CloudStub: Sendable {
 		var content = ""
 		var lastModifiedDate: Date?
 		var itemType = CloudItemType.file
+		/// Of its own for each file, as if every one came from another save.
+		let version = CloudItemVersion(UUID().uuidString)
 	}
 
 	private struct State {
@@ -1085,6 +1087,7 @@ final class CloudStub: Sendable {
 		var createdPaths = [CloudPath]()
 		var uploadCount = 0
 		var reportsDates = true
+		var reportsVersions = true
 		var reportsOtherSizes = false
 		var onRequest: (@Sendable (String) async throws -> Void)?
 	}
@@ -1106,11 +1109,20 @@ final class CloudStub: Sendable {
 			try Data(XCTUnwrap(self[cloudPath]).content.utf8).write(to: localURL, options: .withoutOverwriting)
 			return metadata
 		}
-		provider.uploadFileResponse = { [unowned self] localURL, cloudPath, replaceExisting in
+		provider.uploadFileResponse = { [unowned self] localURL, cloudPath, mode in
 			let content = try String(contentsOf: localURL, encoding: .utf8)
-			try await receive("\(replaceExisting ? "replace" : "create") \(cloudPath.path) \(content)")
+			try await receive("\(mode == .createOnly ? "create" : "replace") \(cloudPath.path) \(content)")
 			try state.withLock { state in
-				if let file = state.files[cloudPath], !replaceExisting || file.itemType != .file {
+				let file = state.files[cloudPath]
+				let isAllowed = switch mode {
+				case .createOnly:
+					file == nil
+				case .replace:
+					file == nil || file?.itemType == .file
+				case let .replaceVersion(version):
+					file?.itemType == .file && file?.version == version
+				}
+				guard isAllowed else {
 					throw CloudProviderError.itemAlreadyExists
 				}
 				state.uploadCount += 1
@@ -1120,10 +1132,8 @@ final class CloudStub: Sendable {
 				state.files[cloudPath] = File(content: content, lastModifiedDate: state.reportsDates ? Date(timeIntervalSince1970: 1000 + TimeInterval(state.uploadCount)) : nil)
 			}
 			let metadata = try metadata(at: cloudPath)
-			guard state.withLock({ $0.reportsOtherSizes }) else {
-				return metadata
-			}
-			return CloudItemMetadata(name: metadata.name, cloudPath: cloudPath, itemType: .file, lastModifiedDate: metadata.lastModifiedDate, size: content.utf8.count + 1)
+			let size = state.withLock { $0.reportsOtherSizes } ? content.utf8.count + 1 : metadata.size
+			return CloudItemMetadata(name: metadata.name, cloudPath: cloudPath, itemType: .file, lastModifiedDate: metadata.lastModifiedDate, size: size)
 		}
 		provider.fetchItemListResponse = { [unowned self] cloudPath, _ in
 			try await receive("list \(cloudPath.path)")
@@ -1159,6 +1169,11 @@ final class CloudStub: Sendable {
 		state.withLock { $0.reportsDates = false }
 	}
 
+	/// As a WebDAV server without strong ETags.
+	func stopReportingVersions() {
+		state.withLock { $0.reportsVersions = false }
+	}
+
 	/// As if another version was written right after each upload.
 	func reportOtherSizes() {
 		state.withLock { $0.reportsOtherSizes = true }
@@ -1181,7 +1196,8 @@ final class CloudStub: Sendable {
 		guard let file = self[cloudPath] else {
 			throw CloudProviderError.itemNotFound
 		}
-		return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: file.itemType, lastModifiedDate: file.lastModifiedDate, size: file.itemType == .file ? file.content.utf8.count : nil)
+		let version = file.itemType == .file && state.withLock { $0.reportsVersions } ? file.version : nil
+		return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: file.itemType, lastModifiedDate: file.lastModifiedDate, size: file.itemType == .file ? file.content.utf8.count : nil, version: version)
 	}
 }
 
@@ -1189,7 +1205,7 @@ struct CloudProviderErrorMockResponses {
 	var fetchItemMetadataResponse: (@Sendable (CloudPath) async throws -> CloudItemMetadata)?
 	var fetchItemListResponse: (@Sendable (CloudPath, String?) async throws -> CloudItemList)?
 	var downloadFileResponse: (@Sendable (CloudPath, URL) async throws -> CloudItemMetadata)?
-	var uploadFileResponse: (@Sendable (URL, CloudPath, Bool) async throws -> CloudItemMetadata)?
+	var uploadFileResponse: (@Sendable (URL, CloudPath, CloudUploadMode) async throws -> CloudItemMetadata)?
 	var downloadFileReceivedOnTaskCreation: URLSessionDownloadTaskCreationHook?
 	var uploadFileReceivedOnTaskCreation: URLSessionUploadTaskCreationHook?
 	var deleteFileResponse: (@Sendable (CloudPath) async throws -> Void)?

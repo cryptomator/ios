@@ -9,6 +9,7 @@
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import Dependencies
 import FileProvider
 import Foundation
@@ -1179,7 +1180,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		if let newName = newName {
 			try validateItemName(newName)
 			// Normalize to NFC — iOS URLs use NFD, and SQLite compares bytes, not Unicode equivalence.
-			name = newName.precomposedStringWithCanonicalMapping
+			name = newName.nfcNormalized()
 		} else {
 			name = itemMetadata.name
 		}
@@ -1699,9 +1700,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		if typeFile == FileAttributeType.typeDirectory {
 			throw FileProviderAdapterError.folderUploadNotSupported
 		}
-		// Normalize to NFC so the collision check matches cloud-fetched (NFC) entries in the DB.
-		// iOS file URLs use NFD, and SQLite compares bytes — without this, non-ASCII names bypass the collision check.
-		let name = localURL.lastPathComponent.precomposedStringWithCanonicalMapping
+		// NFC, so that the collision check matches cloud-fetched entries in the DB.
+		let name = localURL.nfcFileName
 		let cloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID, type: .file)
 		try checkLocalItemCollision(for: cloudPath)
 		let placeholderMetadata = ItemMetadata(name: name, type: .file, size: size, parentID: parentID, lastModifiedDate: lastModifiedDate, statusCode: .isUploading, isPlaceholderItem: true)
@@ -1720,7 +1720,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let parentID = try convertFileProviderItemIdentifierToInt64(parentIdentifier)
 		// Normalize to NFC so the collision check matches cloud-fetched (NFC) entries in the DB.
 		// iOS file URLs use NFD, and SQLite compares bytes — without this, non-ASCII names bypass the collision check.
-		let normalizedName = name.precomposedStringWithCanonicalMapping
+		let normalizedName = name.nfcNormalized()
 		let cloudPath = try getCloudPathForPlaceholderItem(withName: normalizedName, in: parentID, type: .folder)
 		try checkLocalItemCollision(for: cloudPath)
 		let placeholderMetadata = ItemMetadata(name: normalizedName, type: .folder, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)

@@ -1008,20 +1008,17 @@ class FileProviderAdapterImportDocumentTests: FileProviderAdapterTestCase {
 		} operation: {
 			permissionProviderMock.getPermissionsForAtReturnValue = .allowsReading
 
-			let nfdName = "Erh\u{006F}\u{0308}hung.pdf"
-			let nfcName = "Erhöhung.pdf"
-			XCTAssertEqual(nfdName, nfcName)
-			XCTAssertNotEqual(Array(nfdName.utf8), Array(nfcName.utf8))
-
-			let fileURL = tmpDirectory.appendingPathComponent(nfdName, isDirectory: false)
-			try "test".write(to: fileURL, atomically: true, encoding: .utf8)
-
 			try cacheRootItemMetadata()
+			// Foundation's normalization would turn the second name into "Ä.pdf".
+			for (nfdName, nfcName) in [("Erh\u{006F}\u{0308}hung.pdf", "Erhöhung.pdf"), ("\u{10041}\u{308}.pdf", "\u{10041}\u{308}.pdf")] {
+				let fileURL = tmpDirectory.appendingPathComponent(nfdName, isDirectory: false)
+				try "test".write(to: fileURL, atomically: true, encoding: .utf8)
 
-			let result = try adapter.localItemImport(fileURL: fileURL, parentIdentifier: .rootContainer)
+				let result = try adapter.localItemImport(fileURL: fileURL, parentIdentifier: .rootContainer)
 
-			let storedName = result.item.filename
-			XCTAssertEqual(Array(storedName.utf8), Array(nfcName.utf8), "Filename should be stored in NFC form")
+				let storedName = result.item.filename
+				XCTAssertEqual(Array(storedName.utf8), Array(nfcName.utf8), "Filename should be stored in NFC form")
+			}
 		}
 	}
 

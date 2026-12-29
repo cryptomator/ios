@@ -49,8 +49,8 @@ class LostFolderGuardTests: XCTestCase {
 			requests.withLock { $0.append("downloadFile \(cloudPath.path) \(localURL.path)") }
 			return metadata
 		}
-		provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
-			requests.withLock { $0.append("uploadFile \(localURL.path) \(cloudPath.path) \(replaceExisting)") }
+		provider.uploadFileResponse = { localURL, cloudPath, mode in
+			requests.withLock { $0.append("uploadFile \(localURL.path) \(cloudPath.path) \(mode)") }
 			return metadata
 		}
 		provider.createFolderResponse = { cloudPath in requests.withLock { $0.append("createFolder \(cloudPath.path)") } }
@@ -69,8 +69,8 @@ class LostFolderGuardTests: XCTestCase {
 			"fetchItemMetadata /Outer/Folder/File",
 			"fetchItemList /Outer/Folder/File Page",
 			"downloadFile /Outer/Folder/File /Local",
-			"uploadFile /Local /Outer/Folder/File true",
-			"uploadFile /Local /Outer/Folder/File false",
+			"uploadFile /Local /Outer/Folder/File replace",
+			"uploadFile /Local /Outer/Folder/File createOnly",
 			"createFolder /Outer/Folder/File",
 			"deleteFile /Outer/Folder/File",
 			"deleteFolder /Outer/Folder/File",
@@ -83,7 +83,7 @@ class LostFolderGuardTests: XCTestCase {
 		let guardedProvider = createGuard()
 
 		_ = try await guardedProvider.downloadFile(from: source, to: localURL, progress: nil, onTaskCreation: { _ in })
-		_ = try await guardedProvider.uploadFile(from: localURL, to: source, replaceExisting: false, progress: nil, onTaskCreation: { _ in })
+		_ = try await guardedProvider.uploadFile(from: localURL, to: source, mode: .createOnly, progress: nil, onTaskCreation: { _ in })
 
 		XCTAssertNotNil(provider.downloadFileReceivedOnTaskCreation)
 		XCTAssertNotNil(provider.uploadFileReceivedOnTaskCreation)
@@ -197,8 +197,8 @@ class LostFolderGuardTests: XCTestCase {
 			{ _ = try await provider.fetchItemMetadata(at: source) },
 			{ _ = try await provider.fetchItemList(forFolderAt: source, withPageToken: "Page") },
 			{ _ = try await provider.downloadFile(from: source, to: localURL, progress: nil, onTaskCreation: nil) },
-			{ _ = try await provider.uploadFile(from: localURL, to: source, replaceExisting: true, progress: nil, onTaskCreation: nil) },
-			{ _ = try await provider.uploadFile(from: localURL, to: source, replaceExisting: false, progress: nil, onTaskCreation: nil) },
+			{ _ = try await provider.uploadFile(from: localURL, to: source, mode: .replace, progress: nil, onTaskCreation: nil) },
+			{ _ = try await provider.uploadFile(from: localURL, to: source, mode: .createOnly, progress: nil, onTaskCreation: nil) },
 			{ try await provider.createFolder(at: source) },
 			{ try await provider.deleteFile(at: source) },
 			{ try await provider.deleteFolder(at: source) },

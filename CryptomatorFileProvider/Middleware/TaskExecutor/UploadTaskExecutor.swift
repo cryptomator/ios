@@ -150,12 +150,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	}
 
 	private func uploadEdit(_ snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask, progress: Progress) async throws -> FinishedTransfer? {
-		let replaceExisting: Bool
+		let mode: CloudUploadMode
 		switch try await compareWithCloud(snapshot, of: claim, at: uploadTask.cloudPath) {
-		case .mayReplaceCloudVersion:
-			replaceExisting = true
+		case let .mayReplaceCloudVersion(version):
+			mode = .replacing(version)
 		case .isGoneInTheCloud:
-			replaceExisting = false
+			mode = .createOnly
 		case let .isAlreadyInTheCloud(cloudItemMetadata):
 			DDLogInfo("Upload of item \(claim.taskRecord.correspondingItem) found its contents in the cloud")
 			return makeFinishedTransfer(of: snapshot, cloudItemMetadata: cloudItemMetadata)
@@ -165,22 +165,48 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		guard try isStillCurrent(claim.taskRecord) else {
 			return nil
 		}
-		return try await sendEdit(snapshot, of: claim, for: uploadTask, replaceExisting: replaceExisting, progress: progress)
+		return try await sendEdit(snapshot, of: claim, for: uploadTask, mode: mode, progress: progress)
 	}
 
-	private func sendEdit(_ snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask, replaceExisting: Bool, progress: Progress) async throws -> FinishedTransfer {
+	private func sendEdit(_ snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask, mode: CloudUploadMode, progress: Progress) async throws -> FinishedTransfer {
 		do {
-			return try await send(snapshot, for: uploadTask, replaceExisting: replaceExisting, progress: progress)
+			return try await send(snapshot, for: uploadTask, mode: mode, progress: progress)
 		} catch CloudProviderError.itemAlreadyExists {
-			// The next attempt has to compare with what is there now. A name collision would make the item a placeholder, but the refusal doesn't prove that the item's file is gone, because vault format 6 allows a folder of the same name beside it.
+			forgetBaseCloudDate(of: claim.taskRecord)
+			if let cloudItemMetadata = await fetchArrivedFile(of: snapshot, for: uploadTask) {
+				DDLogInfo("Upload of item \(claim.taskRecord.correspondingItem) was refused, because its file had already arrived in the cloud")
+				return makeFinishedTransfer(of: snapshot, cloudItemMetadata: cloudItemMetadata)
+			}
+			// The next attempt has to compare with what is there now. A name collision would make the item a placeholder, but the cloud usually holds another version of the item's own file. Even a folder doesn't prove that the file is gone, because vault format 6 allows one of the same name beside it.
 			throw heldBackError(for: claim.taskRecord, reason: "the cloud refused to replace or create the file")
 		}
 	}
 
-	private func send(_ snapshot: Snapshot, for uploadTask: UploadTask, replaceExisting: Bool, progress: Progress) async throws -> FinishedTransfer {
+	/// Otherwise, a version that was saved within the same second as the edit's base would pass the next comparison unseen.
+	private func forgetBaseCloudDate(of taskRecord: UploadTaskRecord) {
+		do {
+			try uploadTaskManager.forgetBaseCloudDate(forItemWithID: taskRecord.correspondingItem)
+		} catch {
+			DDLogError("Forgetting the base date of item \(taskRecord.correspondingItem) after its refused upload failed with \(error)")
+		}
+	}
+
+	/// The cloud also refuses a request that is repeated after its answer was lost, although the first one stored the file. Returns `nil` unless the cloud holds that file. A look that fails is only logged, because the refused edit has to wait either way.
+	private func fetchArrivedFile(of snapshot: Snapshot, for uploadTask: UploadTask) async -> CloudItemMetadata? {
+		do {
+			return try await fetchFile(at: uploadTask.cloudPath, withContentHash: snapshot.contentHash, size: snapshot.size, for: uploadTask.taskRecord)
+		} catch CloudProviderError.itemAlreadyExists {
+			return nil
+		} catch {
+			DDLogError("Looking for the file of item \(uploadTask.taskRecord.correspondingItem) after its refused upload failed with \(error)")
+			return nil
+		}
+	}
+
+	private func send(_ snapshot: Snapshot, for uploadTask: UploadTask, mode: CloudUploadMode, progress: Progress) async throws -> FinishedTransfer {
 		let cloudItemMetadata = try await provider.uploadFile(from: snapshot.url,
 		                                                      to: uploadTask.cloudPath,
-		                                                      replaceExisting: replaceExisting,
+		                                                      mode: mode,
 		                                                      progress: progress,
 		                                                      onTaskCreation: uploadTask.onURLSessionTaskCreation)
 		if snapshot.size != cloudItemMetadata.size {
@@ -207,7 +233,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	// MARK: - Comparison with the Cloud
 
 	private enum CloudComparison {
-		case mayReplaceCloudVersion
+		/// With the version that was compared, or `nil` if the provider can't make an upload depend on it.
+		case mayReplaceCloudVersion(CloudItemVersion?)
 		case isGoneInTheCloud
 		case isAlreadyInTheCloud(CloudItemMetadata)
 		case attemptIsNoLongerCurrent
@@ -216,7 +243,9 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	/**
 	 Looks for a cloud version that the edit isn't based on, and stores it in the cloud as a copy next to the item before the edit may replace it.
 
-	 The provider can't make a replacement conditional on the file's version, so a change after this check is overwritten.
+	 An equal date counts as the same version, so one that another device saved within the same second as the edit's base is overwritten.
+
+	 A change after this check is overwritten if the provider reports no version. Otherwise, it depends on the provider how reliably the change is noticed, see `CloudUploadMode.replaceVersion(_:)`.
 	 */
 	private func compareWithCloud(_ snapshot: Snapshot, of claim: RegisteredUpload, at cloudPath: CloudPath) async throws -> CloudComparison {
 		do {
@@ -225,27 +254,27 @@ class UploadTaskExecutor: WorkflowMiddleware {
 				throw CloudProviderError.itemAlreadyExists
 			}
 			if cloudItemMetadata.lastModifiedDate.isSameCloudVersion(as: claim.taskRecord.baseCloudDate) {
-				return .mayReplaceCloudVersion
+				return .mayReplaceCloudVersion(cloudItemMetadata.version)
 			}
-			return try await keepCloudVersion(at: cloudPath, reportedSize: cloudItemMetadata.size, besides: snapshot, of: claim)
+			return try await keepCloudVersion(reportedAs: cloudItemMetadata, at: cloudPath, besides: snapshot, of: claim)
 		} catch CloudProviderError.itemNotFound {
 			// The upload then refuses to replace a file, in case it is there after all.
 			return .isGoneInTheCloud
 		}
 	}
 
-	private func keepCloudVersion(at cloudPath: CloudPath, reportedSize: Int?, besides snapshot: Snapshot, of claim: RegisteredUpload) async throws -> CloudComparison {
+	private func keepCloudVersion(reportedAs cloudItemMetadata: CloudItemMetadata, at cloudPath: CloudPath, besides snapshot: Snapshot, of claim: RegisteredUpload) async throws -> CloudComparison {
 		return try await withScratchFolder { scratchFolder in
 			let cloudVersionURL = scratchFolder.appendingPathComponent("CloudVersion")
-			guard let cloudVersion = try await self.downloadCloudVersion(at: cloudPath, reportedSize: reportedSize, to: cloudVersionURL) else {
-				return .mayReplaceCloudVersion
+			guard let cloudVersion = try await self.downloadCloudVersion(reportedAs: cloudItemMetadata, at: cloudPath, to: cloudVersionURL, for: claim.taskRecord) else {
+				return .mayReplaceCloudVersion(cloudItemMetadata.version)
 			}
 			if cloudVersion.contentHash == snapshot.contentHash {
 				return .isAlreadyInTheCloud(cloudVersion.metadata)
 			}
 			// The date can differ although nobody else wrote the file, because some servers report none or change it after the upload.
 			if cloudVersion.contentHash == claim.taskRecord.baseContentHash {
-				return .mayReplaceCloudVersion
+				return .mayReplaceCloudVersion(cloudVersion.metadata.version)
 			}
 			guard try await self.storeCopy(ofFileAt: cloudVersionURL, size: cloudVersion.metadata.size, contentHash: cloudVersion.contentHash, nextTo: cloudPath, for: claim.taskRecord) else {
 				return .attemptIsNoLongerCurrent
@@ -256,7 +285,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			if cloudVersion.metadata.lastModifiedDate != nil, !currentDate.isSameCloudVersion(as: cloudVersion.metadata.lastModifiedDate) {
 				throw self.heldBackError(for: claim.taskRecord, reason: "the cloud version changed again")
 			}
-			return .mayReplaceCloudVersion
+			// Not the version of the later lookup, because its contents were never compared.
+			return .mayReplaceCloudVersion(cloudVersion.metadata.version)
 		}
 	}
 
@@ -265,12 +295,19 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		let contentHash: String
 	}
 
-	/// Returns `nil` for the empty file that an upload which broke off can leave, because it holds nothing to keep. An intact file has a header even if its contents are empty.
-	private func downloadCloudVersion(at cloudPath: CloudPath, reportedSize: Int?, to localURL: URL) async throws -> CloudVersion? {
+	/**
+	 Returns `nil` for the empty file that an upload which broke off can leave, because it holds nothing to keep. An intact file has a header even if its contents are empty.
+
+	 pCloud can keep serving the contents of a file from before its last replacement. Its provider leaves out the version then. Such contents prove nothing about the version in the cloud, so the function throws.
+	 */
+	private func downloadCloudVersion(reportedAs cloudItemMetadata: CloudItemMetadata, at cloudPath: CloudPath, to localURL: URL, for taskRecord: UploadTaskRecord) async throws -> CloudVersion? {
 		do {
 			let metadata = try await provider.downloadFile(from: cloudPath, to: localURL, progress: nil, onTaskCreation: nil)
+			guard metadata.version != nil || cloudItemMetadata.version == nil else {
+				throw heldBackError(for: taskRecord, reason: "the downloaded contents can be outdated")
+			}
 			return try await CloudVersion(metadata: metadata, contentHash: localURL.contentHash())
-		} catch CryptoError.unauthenticCiphertext where reportedSize == 0 {
+		} catch CryptoError.unauthenticCiphertext where cloudItemMetadata.size == 0 {
 			return nil
 		}
 	}
@@ -290,7 +327,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 				return false
 			}
 			do {
-				let copy = try await provider.uploadFile(from: cloudVersionURL, to: copyCloudPath, replaceExisting: false, progress: nil, onTaskCreation: nil)
+				let copy = try await provider.uploadFile(from: cloudVersionURL, to: copyCloudPath, mode: .createOnly, progress: nil, onTaskCreation: nil)
 				guard copy.size == size else {
 					throw heldBackError(for: taskRecord, reason: "the stored copy has another size")
 				}
@@ -299,8 +336,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 				// Passed on, it would count as the original being gone.
 				throw heldBackError(for: taskRecord, reason: "the copy is missing after its upload")
 			} catch CloudProviderError.itemAlreadyExists {
-				let existingFileURL = cloudVersionURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
-				if try await isFile(at: copyCloudPath, withContentHash: contentHash, downloadingTo: existingFileURL) {
+				if try await isFile(at: copyCloudPath, withContentHash: contentHash, for: taskRecord) {
 					return true
 				}
 			}
@@ -309,17 +345,13 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		throw CocoaError(.fileWriteFileExists)
 	}
 
-	/// Also `false` for a file that can't be decrypted, because a transfer that broke off can leave one.
-	private func isFile(at cloudPath: CloudPath, withContentHash contentHash: String, downloadingTo localURL: URL) async throws -> Bool {
-		defer {
-			try? FileManager.default.removeItem(at: localURL)
-		}
+	/// Also `false` for a file that can't be decrypted, because a transfer that broke off can leave one. For some lengths that no intact file has, the lookup already fails with `invalidParameter`.
+	private func isFile(at cloudPath: CloudPath, withContentHash contentHash: String, for taskRecord: UploadTaskRecord) async throws -> Bool {
 		do {
-			_ = try await provider.downloadFile(from: cloudPath, to: localURL, progress: nil, onTaskCreation: nil)
-		} catch CloudProviderError.itemTypeMismatch, CloudProviderError.itemNotFound, CryptoError.unauthenticCiphertext {
+			return try await fetchFile(at: cloudPath, withContentHash: contentHash, for: taskRecord) != nil
+		} catch CloudProviderError.itemAlreadyExists, CloudProviderError.itemTypeMismatch, CryptoError.unauthenticCiphertext, CryptoError.invalidParameter {
 			return false
 		}
-		return try await localURL.contentHash() == contentHash
 	}
 
 	/// Counts as a connectivity failure, so that the next unlock tries again.
@@ -343,9 +375,9 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			guard try isStillCurrent(taskRecord) else {
 				return nil
 			}
-			return try await send(snapshot, for: uploadTask, replaceExisting: false, progress: progress)
+			return try await send(snapshot, for: uploadTask, mode: .createOnly, progress: progress)
 		case let earlierContentHash?:
-			guard let cloudItemMetadata = try await fetchFile(at: uploadTask.cloudPath, withContentHash: earlierContentHash) else {
+			guard let cloudItemMetadata = try await fetchFile(at: uploadTask.cloudPath, withContentHash: earlierContentHash, for: taskRecord) else {
 				return try await createFile(snapshot, earlierContentHash: earlierContentHash, for: uploadTask, taskRecord: taskRecord, progress: progress)
 			}
 			guard try adopt(cloudItemMetadata, withContentHash: earlierContentHash, for: taskRecord) else {
@@ -354,7 +386,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			if snapshot.contentHash == earlierContentHash {
 				return makeFinishedTransfer(of: snapshot, cloudItemMetadata: cloudItemMetadata)
 			}
-			return try await sendEdit(snapshot, of: claim, for: uploadTask, replaceExisting: true, progress: progress)
+			return try await sendEdit(snapshot, of: claim, for: uploadTask, mode: .replacing(cloudItemMetadata.version), progress: progress)
 		}
 	}
 
@@ -384,7 +416,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			throw heldBackError(for: taskRecord, reason: "another upload of the item changed its record")
 		}
 		do {
-			return try await send(snapshot, for: uploadTask, replaceExisting: false, progress: progress)
+			return try await send(snapshot, for: uploadTask, mode: .createOnly, progress: progress)
 		} catch CloudProviderError.invalidPath {
 			// Nothing was sent, so the hash is taken back. With it, a later attempt could take another device's equal file for the item's own.
 			takeBackSentContentHash(snapshot.contentHash, restoring: earlierContentHash, for: taskRecord)
@@ -407,19 +439,26 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	}
 
 	/**
-	 Looks for the file that an earlier attempt sent.
+	 Looks for a file with the given contents.
 
-	 Returns `nil` when the cloud holds nothing at the path, or only an empty remainder of a broken-off upload. Some providers replace such a remainder even without `replaceExisting`, and the others refuse the upload. Throws `itemAlreadyExists` when the cloud holds another file or a folder.
+	 Returns `nil` when the cloud holds nothing at the path, or only an empty remainder of a broken-off upload. The Microsoft Graph provider can replace such a remainder even with `.createOnly`, and the others refuse the upload.
+
+	 Throws `itemAlreadyExists` when the cloud holds another file or a folder, and a `CryptoError` when it holds a file that can't be decrypted. Holds the edit back when the downloaded contents can be outdated.
+
+	 - Parameter size: If given, a file that the cloud reports with another size isn't downloaded.
 	 */
-	private func fetchFile(at cloudPath: CloudPath, withContentHash contentHash: String) async throws -> CloudItemMetadata? {
+	private func fetchFile(at cloudPath: CloudPath, withContentHash contentHash: String, size: Int? = nil, for taskRecord: UploadTaskRecord) async throws -> CloudItemMetadata? {
 		do {
 			let cloudItemMetadata = try await provider.fetchItemMetadata(at: cloudPath)
 			guard cloudItemMetadata.itemType == .file else {
 				throw CloudProviderError.itemAlreadyExists
 			}
+			if let size, let cloudSize = cloudItemMetadata.size, size != cloudSize {
+				throw CloudProviderError.itemAlreadyExists
+			}
 			return try await withScratchFolder { scratchFolder in
 				let cloudVersionURL = scratchFolder.appendingPathComponent("CloudVersion")
-				guard let cloudVersion = try await self.downloadCloudVersion(at: cloudPath, reportedSize: cloudItemMetadata.size, to: cloudVersionURL) else {
+				guard let cloudVersion = try await self.downloadCloudVersion(reportedAs: cloudItemMetadata, at: cloudPath, to: cloudVersionURL, for: taskRecord) else {
 					return nil
 				}
 				guard cloudVersion.contentHash == contentHash else {
@@ -450,5 +489,11 @@ class UploadTaskExecutor: WorkflowMiddleware {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return FileProviderItem.item(from: itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
+	}
+}
+
+private extension CloudUploadMode {
+	static func replacing(_ version: CloudItemVersion?) -> CloudUploadMode {
+		return version.map { .replaceVersion($0) } ?? .replace
 	}
 }

@@ -600,12 +600,42 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		provider.deleteFileResponse = { _ in
 			throw CloudProviderError.itemNotFound
 		}
+		provider.fetchItemMetadataResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
 		let adapter = createAdapter(provider: provider)
 
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		await adapter.awaitWorkflows()
 		XCTAssertEqual([2], deletionTaskManagerMock.finishDeletionReceivedInvocations.map(\.correspondingItem))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
+	}
+
+	/// Another device can have replaced the folder of the file.
+	func testFileThatTheCloudHoldsAlthoughItsDeletionDidNotFindItIsRestored() async throws {
+		try await assertFileNotFoundByItsDeletionIsRestored { cloudPath in
+			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
+		}
+	}
+
+	func testFileWhoseAbsenceCannotBeConfirmedIsRestored() async throws {
+		try await assertFileNotFoundByItsDeletionIsRestored { _ in
+			throw CloudProviderError.noInternetConnection
+		}
+	}
+
+	private func assertFileNotFoundByItsDeletionIsRestored(fetchItemMetadata: @escaping @Sendable (CloudPath) async throws -> CloudItemMetadata, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		let provider = CloudProviderErrorMock()
+		provider.deleteFileResponse = { _ in
+			throw CloudProviderError.itemNotFound
+		}
+		provider.fetchItemMetadataResponse = fetchItemMetadata
+		let adapter = createAdapter(provider: provider)
+
+		try await adapter.deleteItem(withIdentifier: itemIdentifier)
+		await adapter.awaitWorkflows()
+		try assertRestored(itemIdentifier, by: adapter, file: file, line: line)
 	}
 
 	func testFolderNotFoundInCloudSignalsItemAgain() async throws {

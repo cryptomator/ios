@@ -99,6 +99,8 @@ protocol UploadTaskManager: Sendable {
 	 - Parameter savedFileURL: The file of a save that could not be registered. `nil` if there is none.
 	 */
 	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata?
+	/// Makes the next attempt compare the contents. Applies to a later attempt as well, because a save in between inherits the date.
+	func forgetBaseCloudDate(forItemWithID id: Int64) throws
 	/// Stores the hash of what a placeholder's attempt is about to send. Returns `false` and changes nothing when the record is gone, belongs to another attempt or no longer holds the expected hash.
 	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool
 	/// Takes back the hash of a file that the cloud refused or that was never sent. Applies to a later attempt as well, because a save in between inherits the hash.
@@ -511,6 +513,16 @@ final class UploadTaskDBManager: UploadTaskManager {
 		// Updates the record if it exists, which works in maintenance mode as well. Only a first record is refused then.
 		try taskRecord.save(db)
 		try itemMetadata.update(db)
+	}
+
+	func forgetBaseCloudDate(forItemWithID id: Int64) throws {
+		try database.write { db in
+			guard var currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id) else {
+				return
+			}
+			currentTaskRecord.baseCloudDate = nil
+			try currentTaskRecord.update(db)
+		}
 	}
 
 	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool {

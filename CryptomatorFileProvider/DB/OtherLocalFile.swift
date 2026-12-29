@@ -6,6 +6,7 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCryptoLib
 import Foundation
 import GRDB
 
@@ -51,7 +52,7 @@ extension OtherLocalFile {
 extension URL {
 	/// The spelling in the `name` columns. iOS file URLs use NFD, and SQLite compares bytes, not Unicode equivalence.
 	var nfcFileName: String {
-		return lastPathComponent.precomposedStringWithCanonicalMapping
+		return lastPathComponent.nfcNormalized()
 	}
 
 	/// The primary key of an item's file in `otherLocalFiles` and `evictedVersions`. GRDB stops the app if only the item's ID is given for such a key.

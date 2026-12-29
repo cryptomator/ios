@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCryptoLib
 import Foundation
 import GRDB
 
@@ -106,7 +107,7 @@ public class ItemMetadata: Record, Codable {
 	 The shortest such name has 60 bytes, e.g., that of a folder in vault format 6 as old Cryptomator versions stored it. A vault with a lower `shorteningThreshold` than the default also shortens names below that, for which this is `false`.
 	 */
 	var canHaveShortenedName: Bool {
-		return name.precomposedStringWithCanonicalMapping.utf8.count >= 60
+		return name.nfcNormalized().utf8.count >= 60
 	}
 
 	/// The depth shared by the queries that decide what a pending deletion hides or what is lost, so that they agree. `DeletionTaskDBManager.finishDeletion` has no limit, because it has to match the `parentID` cascade.

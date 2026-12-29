@@ -563,13 +563,13 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 			let respond = try XCTUnwrap(provider.uploadFileResponse)
 			let uploadStarted = XCTestExpectation(description: "Upload started")
 			let uploadRelease = OneShotSignal<Void>()
-			provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
+			provider.uploadFileResponse = { localURL, cloudPath, mode in
 				uploadStarted.fulfill()
 				guard !isOffline else {
 					throw CloudProviderError.noInternetConnection
 				}
 				try await uploadRelease.value
-				return try await respond(localURL, cloudPath, replaceExisting)
+				return try await respond(localURL, cloudPath, mode)
 			}
 			try await adapter.startProvidingItem(at: url)
 			try write("First", to: url)
@@ -1106,9 +1106,9 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		// Holds the upload until the open is complete, so that the date check meets the version of the opened file.
 		let uploadRelease = OneShotSignal<Void>()
 		let respond = try XCTUnwrap(provider.uploadFileResponse)
-		provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
+		provider.uploadFileResponse = { localURL, cloudPath, mode in
 			try await uploadRelease.value
-			return try await respond(localURL, cloudPath, replaceExisting)
+			return try await respond(localURL, cloudPath, mode)
 		}
 		let adapter = try XCTUnwrap(adapter)
 		runDuringTheNextDateCheck {
@@ -1454,8 +1454,8 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		let uploadStarted = XCTestExpectation(description: "Upload started")
 		let uploadRelease = OneShotSignal<Void>()
 		let respond = try XCTUnwrap(provider.uploadFileResponse)
-		provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
-			let response = try await respond(localURL, cloudPath, replaceExisting)
+		provider.uploadFileResponse = { localURL, cloudPath, mode in
+			let response = try await respond(localURL, cloudPath, mode)
 			uploadStarted.fulfill()
 			try await uploadRelease.value
 			return response
@@ -1548,10 +1548,10 @@ class FileProviderAdapterKeptEditTests: FileProviderAdapterTestCase {
 		let started = XCTestExpectation(description: "Upload started")
 		let release = OneShotSignal<Void>()
 		let respond = try XCTUnwrap(provider.uploadFileResponse)
-		provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
+		provider.uploadFileResponse = { localURL, cloudPath, mode in
 			started.fulfill()
 			try await release.value
-			return try await respond(localURL, cloudPath, replaceExisting)
+			return try await respond(localURL, cloudPath, mode)
 		}
 		return (started, release)
 	}

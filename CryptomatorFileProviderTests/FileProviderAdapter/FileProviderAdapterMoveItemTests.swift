@@ -105,6 +105,16 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(["moveFolder /folder /Folder", "moveFile /test.txt /Test.txt"], provider.calls)
 	}
 
+	func testRenameNormalizesNameToNFC() throws {
+		let itemIdentifier = try cacheFolder(named: "Folder")
+		// Foundation's normalization would turn the second name into "Ä".
+		for (name, nfcName) in [("Anha\u{308}nge", "Anh\u{E4}nge"), ("\u{10041}\u{308}", "\u{10041}\u{308}")] {
+			let result = try adapter.moveItemLocally(withIdentifier: itemIdentifier, toParentItemWithIdentifier: nil, newName: name)
+
+			XCTAssertEqual(Array(nfcName.utf8), Array(result.item.filename.utf8))
+		}
+	}
+
 	func testRenameToUnchangedNameIsACollision() throws {
 		let itemIdentifier = try cacheFolder(named: "Folder")
 

@@ -50,9 +50,9 @@ public final class LocalizedCloudProviderDecorator: CloudProvider, Sendable {
 	}
 
 	@concurrent
-	public func uploadFile(from localURL: URL, to cloudPath: CloudPath, replaceExisting: Bool, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	public func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		do {
-			return try await delegate.uploadFile(from: localURL, to: cloudPath, replaceExisting: replaceExisting, progress: progress, onTaskCreation: onTaskCreation)
+			return try await delegate.uploadFile(from: localURL, to: cloudPath, mode: mode, progress: progress, onTaskCreation: onTaskCreation)
 		} catch let error as CloudProviderError {
 			switch error {
 			case .itemNotFound, .itemTypeMismatch:

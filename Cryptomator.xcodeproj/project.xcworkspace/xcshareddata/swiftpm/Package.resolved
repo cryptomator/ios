@@ -1,5 +1,5 @@
 {
-  "originHash" : "0971a6ec72a56b9e4f23d4d0d316e60a801796a68e211ef5bd052277aed7afdc",
+  "originHash" : "f7a8d9073e2d2185667d0f61fc979ad9e688390c570ea8d99c804ec2e20b3518",
   "pins" : [
     {
       "identity" : "appauth-ios",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cloud-access-swift.git",
       "state" : {
-        "revision" : "0303f77e721bf4a899011072042960c2b22679d5",
-        "version" : "5.3.0"
+        "revision" : "e50d9cd3e135872d025b838421dc61aaa5af52c1",
+        "version" : "6.0.0"
       }
     },
     {
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cryptomator/cryptolib-swift.git",
       "state" : {
-        "revision" : "70fe9a0e6de59934998a538557f8ec680a2590bb",
-        "version" : "3.1.0"
+        "revision" : "91881bc71cf2f194f2b99faf62a2771b39cf138b",
+        "version" : "3.2.0"
       }
     },
     {
@@ -89,6 +89,15 @@
       "state" : {
         "revision" : "01929b53ede10cb20997c91348fcdbcee2223449",
         "version" : "3.0.0-cryptomator.2"
+      }
+    },
+    {
+      "identity" : "libssh2-swiftpm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/cryptomator/libssh2-swiftpm.git",
+      "state" : {
+        "revision" : "493a15d2ceb689c4d413ed9d616379e8202665ed",
+        "version" : "0.1.0"
       }
     },
     {

@@ -210,6 +210,18 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(placeholderItem.metadata, try metadataManagerMock.cachedMetadata[XCTUnwrap(placeholderItem.metadata.id)])
 	}
 
+	func testCreatePlaceholderItemForFolderNormalizesNameToNFC() throws {
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+
+		// Foundation's normalization would turn the second name into "Ä".
+		for (name, nfcName) in [("Anha\u{308}nge", "Anh\u{E4}nge"), ("\u{10041}\u{308}", "\u{10041}\u{308}")] {
+			let placeholderItem = try adapter.createPlaceholderItemForFolder(withName: name, in: .rootContainer)
+
+			XCTAssertEqual(Array(nfcName.utf8), Array(placeholderItem.filename.utf8))
+		}
+	}
+
 	func testCreatePlaceholderItemForFolderFailsIfParentDoesNotExist() throws {
 		XCTAssertThrowsError(try adapter.createPlaceholderItemForFolder(withName: "TestFolder", in: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))) { error in
 			guard case FileProviderAdapterError.parentFolderNotFound = error else {

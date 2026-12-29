@@ -61,25 +61,25 @@ class LocalizedCloudProviderDecoratorTests: XCTestCase {
 
 	func testUploadFile() async {
 		let localPath = CloudPath(localURL.path)
-		await assertLocalizesErrors(naming: cloudPath, overriding: [.itemNotFound: localPath, .itemTypeMismatch: localPath], setError: { self.cloudProviderMock.uploadFileFromToReplaceExistingThrowableError = $0 }, operation: {
-			_ = try await self.decorator.uploadFile(from: self.localURL, to: self.cloudPath, replaceExisting: false, progress: nil, onTaskCreation: nil)
+		await assertLocalizesErrors(naming: cloudPath, overriding: [.itemNotFound: localPath, .itemTypeMismatch: localPath], setError: { self.cloudProviderMock.uploadFileFromToModeThrowableError = $0 }, operation: {
+			_ = try await self.decorator.uploadFile(from: self.localURL, to: self.cloudPath, mode: .createOnly, progress: nil, onTaskCreation: nil)
 		})
 	}
 
 	func testUploadFileForwardsProgressAndTaskCreationHook() async throws {
-		cloudProviderMock.uploadFileFromToReplaceExistingClosure = { _, cloudPath, _ in
+		cloudProviderMock.uploadFileFromToModeClosure = { _, cloudPath, _ in
 			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
 		}
 		let progress = Progress()
 		let progressID = ObjectIdentifier(progress)
 		let hookInvoked = XCTestExpectation(description: "Task creation hook invoked")
 
-		_ = try await decorator.uploadFile(from: localURL, to: cloudPath, replaceExisting: false, progress: progress, onTaskCreation: { _ in
+		_ = try await decorator.uploadFile(from: localURL, to: cloudPath, mode: .createOnly, progress: progress, onTaskCreation: { _ in
 			hookInvoked.fulfill()
 		})
 
-		XCTAssertEqual(progressID, cloudProviderMock.uploadFileFromToReplaceExistingReceivedProgress.map(ObjectIdentifier.init))
-		let receivedHook = try XCTUnwrap(cloudProviderMock.uploadFileFromToReplaceExistingReceivedOnTaskCreation)
+		XCTAssertEqual(progressID, cloudProviderMock.uploadFileFromToModeReceivedProgress.map(ObjectIdentifier.init))
+		let receivedHook = try XCTUnwrap(cloudProviderMock.uploadFileFromToModeReceivedOnTaskCreation)
 		try await receivedHook(URLSession.shared.uploadTask(with: URLRequest(url: XCTUnwrap(URL(string: "https://example.com/"))), from: Data()))
 		await fulfillment(of: [hookInvoked], timeout: 120.0)
 	}

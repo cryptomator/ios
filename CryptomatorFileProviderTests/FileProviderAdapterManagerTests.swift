@@ -1173,8 +1173,8 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let (database, localURL) = try seedUploadedFile(recordedHash: .contentHash)
 		let adapter = try createUnlock(providing: cloud)()
 		let respond = try XCTUnwrap(cloud.provider.uploadFileResponse)
-		cloud.provider.uploadFileResponse = { localURL, cloudPath, replaceExisting in
-			_ = try await respond(localURL, cloudPath, replaceExisting)
+		cloud.provider.uploadFileResponse = { localURL, cloudPath, mode in
+			_ = try await respond(localURL, cloudPath, mode)
 			throw CloudProviderError.noInternetConnection
 		}
 		try localURL.saveEdit("First")

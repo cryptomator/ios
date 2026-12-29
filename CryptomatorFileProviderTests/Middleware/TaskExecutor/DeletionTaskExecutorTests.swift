@@ -152,7 +152,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 		let taskExecutor = createExecutorWithoutMoveLeftoverLock(provider: provider)
 		await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: createFolderDeletionTask())) { error in
-			XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+			XCTAssertEqual(.deletionNotConfirmed, error as? FileProviderAdapterError)
 		}
 		XCTAssert(deletionTaskManagerMock.finishDeletionReceivedInvocations.isEmpty, "Unexpected local cleanup")
 	}
@@ -357,7 +357,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
 		}
 		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider).execute(task: createFolderDeletionTask())) { error in
-			XCTAssertEqual(.itemNotFound, error as? CloudProviderError)
+			XCTAssertEqual(.deletionNotConfirmed, error as? FileProviderAdapterError)
 		}
 		XCTAssert(deletionTaskManagerMock.finishDeletionReceivedInvocations.isEmpty, "Unexpected local cleanup")
 	}

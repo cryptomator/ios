@@ -22,7 +22,7 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 	var uploadStartedAt: Date?
 	/// `nil` only for an attempt that an app version without attempt IDs started.
 	var attemptID: UUID?
-	/// The date of the cloud version that the edit is based on. `nil` if it is unknown. The upload then compares the contents instead.
+	/// The date of the cloud version that the edit is based on. `nil` if it is unknown or the cloud refused the edit. The upload then compares the contents instead.
 	var baseCloudDate: Date?
 	/**
 	 For a file that is in the cloud, the hash of the version that the edit is based on. `nil` if it is unknown.

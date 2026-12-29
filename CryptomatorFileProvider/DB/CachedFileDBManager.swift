@@ -9,6 +9,7 @@
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCommonCore
+import CryptomatorCryptoLib
 import FileProvider
 import Foundation
 import GRDB
@@ -427,7 +428,7 @@ final class CachedFileDBManager: CachedFileManager {
 		guard url.isTemporaryFileOfASave else {
 			return false
 		}
-		return try ItemMetadata.fetchOne(db, key: id)?.name.precomposedStringWithCanonicalMapping != url.nfcFileName
+		return try ItemMetadata.fetchOne(db, key: id)?.name.nfcNormalized() != url.nfcFileName
 	}
 
 	func forgetReplacedVersion(for id: Int64, at url: URL) throws {

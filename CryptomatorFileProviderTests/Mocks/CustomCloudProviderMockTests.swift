@@ -67,7 +67,7 @@ class CustomCloudProviderMockTests: XCTestCase {
 	private func assertUploadFileFails(to cloudPath: CloudPath, with expectedError: CloudProviderError, file: StaticString = #filePath, line: UInt = #line) async {
 		let provider = CustomCloudProviderMock()
 		let localURL = tmpDirURL.appendingPathComponent("nonExistentFile", isDirectory: false)
-		await XCTAssertThrowsAsyncError(try await provider.uploadFile(from: localURL, to: cloudPath, replaceExisting: false), file: file, line: line) { error in
+		await XCTAssertThrowsAsyncError(try await provider.uploadFile(from: localURL, to: cloudPath, mode: .createOnly), file: file, line: line) { error in
 			XCTAssertEqual(expectedError, error as? CloudProviderError, file: file, line: line)
 		}
 	}

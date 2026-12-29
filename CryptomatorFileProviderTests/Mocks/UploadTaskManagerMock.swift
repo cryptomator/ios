@@ -212,6 +212,10 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 
 	// MARK: - Ownership of the Cloud File
 
+	func forgetBaseCloudDate(forItemWithID id: Int64) throws {
+		taskRecords[id]?.baseCloudDate = nil
+	}
+
 	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool {
 		guard isCurrent(taskRecord), taskRecords[taskRecord.correspondingItem]?.baseContentHash == expectedContentHash else {
 			return false

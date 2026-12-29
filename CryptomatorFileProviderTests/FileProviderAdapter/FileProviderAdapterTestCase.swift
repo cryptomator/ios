@@ -117,7 +117,7 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		}
 
 		@concurrent
-		func uploadFile(from localURL: URL, to cloudPath: CloudPath, replaceExisting: Bool, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
+		func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
 			if let error = failureByCloudPath[cloudPath] {
 				throw error
 			}
