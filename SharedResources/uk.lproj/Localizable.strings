@@ -130,6 +130,7 @@
 "fileProvider.error.moveLeftoverLock.move" = "Не вдалося перейменувати або перемістити «%@», оскільки під час попереднього переміщення в цьому сховищі деякі файли могли залишитися в хмарному сховищі. Зміна папок може призвести до втрати файлів переміщеної папки. Відкрийте сховище в Cryptomator, щоб дізнатися, що робити далі.";
 "fileProvider.error.unlockButton" = "Розблокувати";
 "fileProvider.error.unsyncedEdits" = "Цей файл містить зміни, які ще не завантажено, тому він залишається на цьому пристрої.";
+"fileProvider.error.uploadFailed" = "Не вдалося завантажити цей елемент.";
 "fileProvider.error.vaultDatabase" = "Не вдалося відкрити дані сховища на цьому пристрої. Спробуйте ще раз.";
 "fileProvider.clearFileFromCache.title" = "Очистити файл з кешу";
 "fileProvider.clearFileFromCache.message" = "Це лише видаляє локальний файл з вашого пристрою, але не видаляє його з хмари.";
@@ -165,6 +166,7 @@
 "hubAuthentication.trustHost.error.inconsistentAuthority" = "Конфігурація сховища містить несумісні URL-адреси серверів. Будь ласка, зверніться до власника сховища.";
 "hubAuthentication.trustHost.error.httpNotAllowed" = "Незахищене з’єднання (HTTP) з «%@» заборонено. Будь ласка, використовуйте HTTPS.";
 "hubAuthentication.untrustedHost.alert.title" = "Хост не є надійним";
+"hubAuthentication.error.incompleteHubConfig" = "Конфігурація сховища містить неповні відомості про Cryptomator Hub. Зверніться до власника сховища.";
 "hubAuthentication.vaultArchived" = "Це сховище було заархівовано. Будь ласка, попросіть власника сховища розархівувати його.";
 
 "intents.clearCache.description" = "Очищує локальний файловий кеш Cryptomator.";
