@@ -450,6 +450,7 @@
 "vaultManager.error.vaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluismap\".";
 "vaultManager.error.hubVaultFolderNotFound" = "De kluismap kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, verwijder de kluis uit de lijst en voeg deze opnieuw toe vanaf zijn nieuwe locatie.";
 "vaultManager.error.filesMismatch" = "Het wachtwoord kan niet worden gewijzigd omdat de bestanden van de kluis niet bij elkaar horen. Ze kunnen beschadigd zijn of behoren tot een andere kluis.";
+"vaultManager.error.passwordChangeNotConfirmed" = "Cryptomator kon niet bevestigen dat het wachtwoord is gewijzigd. Probeer het opnieuw.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "De kluisconfiguratie wordt niet ondersteund. Zorg ervoor dat u de nieuwste versie van Cryptomator gebruikt.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Kluisversie %ld wordt niet ondersteund. Deze kluis is gemaakt met een oudere of nieuwere versie van Cryptomator.";
