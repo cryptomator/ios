@@ -22,6 +22,7 @@ public enum VaultManagerError: Error {
 	case vaultFolderNotFound
 	case hubVaultFolderNotFound
 	case filesMismatch
+	case passwordChangeNotConfirmed
 }
 
 public enum VaultRelinkNeed: CaseIterable, Sendable {
@@ -701,17 +702,21 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	static func downloadData(at cloudPath: CloudPath, provider: CloudProvider) async throws -> Data? {
+		return try await downloadFile(at: cloudPath, provider: provider)?.data
+	}
+
+	private static func downloadFile(at cloudPath: CloudPath, provider: CloudProvider) async throws -> (data: Data, version: CloudItemVersion?)? {
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
 			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
 		let localURL = tmpDirURL.appendingPathComponent(UUID().uuidString, isDirectory: false)
 		do {
-			_ = try await provider.downloadFile(from: cloudPath, to: localURL)
+			let metadata = try await provider.downloadFile(from: cloudPath, to: localURL)
+			return try (Data(contentsOf: localURL), metadata.version)
 		} catch where error.isItemNotFoundError {
 			return nil
 		}
-		return try Data(contentsOf: localURL)
 	}
 
 	private typealias RelinkWrite = () throws -> (() throws -> Void)
@@ -923,25 +928,18 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	public func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
-		let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
-		let masterkeyPath = vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator")
-		guard let currentMasterkeyFileData = try await VaultDBManager.downloadData(at: masterkeyPath, provider: provider) else {
-			throw LocalizedCloudProviderError.itemNotFound(cloudPath: masterkeyPath)
+		let masterkeyFileData = try await changeMasterkeyFile(forVaultUID: vaultUID, keepsBackup: true) { currentMasterkeyFileData, vaultAccount, provider in
+			guard let currentMasterkeyFileData else {
+				throw LocalizedCloudProviderError.itemNotFound(cloudPath: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"))
+			}
+			let masterkey = try await VaultDBManager.unlockMasterkeyFile(currentMasterkeyFileData, password: oldPassphrase)
+			do {
+				try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
+			} catch RecoveryKeyError.wrongVault, RecoveryKeyLoaderError.keyNotVerified {
+				throw VaultManagerError.filesMismatch
+			}
+			return try await createMasterkeyFile(from: currentMasterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase)
 		}
-		let masterkey = try await VaultDBManager.unlockMasterkeyFile(currentMasterkeyFileData, password: oldPassphrase)
-		do {
-			try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
-		} catch RecoveryKeyError.wrongVault, RecoveryKeyLoaderError.keyNotVerified {
-			throw VaultManagerError.filesMismatch
-		}
-		let masterkeyFileData = try await createMasterkeyFile(from: currentMasterkeyFileData, oldPassphrase: oldPassphrase, newPassphrase: newPassphrase)
-		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
-		defer {
-			try? FileManager.default.removeItem(at: tmpDirURL)
-		}
-		try await uploadMasterkeyFileBackup(currentMasterkeyFileData, vaultPath: vaultAccount.vaultPath, provider: provider, tmpDirURL: tmpDirURL)
-		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, mode: .replace, provider: provider, tmpDirURL: tmpDirURL)
 		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
 	}
 
@@ -951,20 +949,68 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	public func resetPassphrase(masterkey: Masterkey, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
-		let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
-		try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
-		let currentMasterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
-		if case let .masterkeyFile(version, versionMac) = currentMasterkeyFileData.map(VaultDBManager.parseCachedKey), let version = UInt32(exactly: version), !masterkey.isValidVersionMac(versionMac, for: version) {
-			throw RecoveryKeyLoaderError.keyNotVerified
+		let masterkeyFileData = try await changeMasterkeyFile(forVaultUID: vaultUID, keepsBackup: false) { currentMasterkeyFileData, vaultAccount, provider in
+			try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
+			if case let .masterkeyFile(version, versionMac) = currentMasterkeyFileData.map(VaultDBManager.parseCachedKey), let version = UInt32(exactly: version), !masterkey.isValidVersionMac(versionMac, for: version) {
+				throw RecoveryKeyLoaderError.keyNotVerified
+			}
+			return try await createMasterkeyFile(from: masterkey, passphrase: newPassphrase)
 		}
-		let masterkeyFileData = try await createMasterkeyFile(from: masterkey, passphrase: newPassphrase)
+		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+	}
+
+	/**
+	 Replaces the masterkey file. If the provider reports versions, it does so only while the file is still the one that `createNewData` has checked.
+
+	 Starts over once if the upload is refused or the download can be outdated. A refused upload doesn't prove that another device has replaced the file, because some services also refuse it when the upload session has expired.
+
+	 - Parameter createNewData: Checks the current contents, which are `nil` if there is no masterkey file, and returns the new ones.
+	 - Returns: The contents that are in the cloud now.
+	 */
+	private func changeMasterkeyFile(forVaultUID vaultUID: String, keepsBackup: Bool, createNewData: (_ currentData: Data?, VaultAccount, CloudProvider) async throws -> Data) async throws -> Data {
+		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
+		let masterkeyPath = vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator")
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
 		defer {
 			try? FileManager.default.removeItem(at: tmpDirURL)
 		}
-		try await replaceMasterkeyFile(of: vaultAccount, with: masterkeyFileData, mode: currentMasterkeyFileData != nil ? .replace : .createOnly, provider: provider, tmpDirURL: tmpDirURL)
-		postProcessChangePassphrase(masterkeyFileData: masterkeyFileData, forVaultUID: vaultUID, newPassphrase: newPassphrase)
+		var refusedData: Data?
+		for _ in 0 ..< 2 {
+			let provider = try providerManager.getUpdatedProvider(with: vaultAccount.delegateAccountUID)
+			let currentFile = try await VaultDBManager.downloadFile(at: masterkeyPath, provider: provider)
+			guard let mode = try await uploadMode(forReplacing: currentFile, at: masterkeyPath, provider: provider) else {
+				DDLogInfo("The downloaded masterkey file of vault \(vaultUID) can be outdated")
+				continue
+			}
+			if let refusedData, currentFile?.data == refusedData {
+				DDLogInfo("The masterkey file of vault \(vaultUID) has reached the cloud although its upload was refused")
+				return refusedData
+			}
+			let newData = try await createNewData(currentFile?.data, vaultAccount, provider)
+			if keepsBackup, let currentFile {
+				try await uploadMasterkeyFileBackup(currentFile.data, vaultPath: vaultAccount.vaultPath, provider: provider, tmpDirURL: tmpDirURL)
+			}
+			do {
+				try await replaceMasterkeyFile(of: vaultAccount, with: newData, mode: mode, provider: provider, tmpDirURL: tmpDirURL)
+				return newData
+			} catch LocalizedCloudProviderError.itemAlreadyExists where mode != .replace {
+				// With `.replace`, the error doesn't mean another version of the file, so starting over wouldn't help.
+				DDLogInfo("The cloud refused to replace the masterkey file of vault \(vaultUID)")
+				refusedData = newData
+			}
+		}
+		throw VaultManagerError.passwordChangeNotConfirmed
+	}
+
+	/// Returns `nil` if the downloaded contents can be outdated. The pCloud provider leaves the version out of the download then, but a lookup still reports one. If the lookup has none either, the provider can't make an upload depend on the version.
+	private func uploadMode(forReplacing currentFile: (data: Data, version: CloudItemVersion?)?, at cloudPath: CloudPath, provider: CloudProvider) async throws -> CloudUploadMode? {
+		guard let currentFile else {
+			return .createOnly
+		}
+		if let version = currentFile.version {
+			return .replaceVersion(version)
+		}
+		return try await provider.fetchItemMetadata(at: cloudPath).version == nil ? .replace : nil
 	}
 
 	private func downloadMasterkeyFileDataIfReachable(forVaultUID vaultUID: String) async throws -> Data? {

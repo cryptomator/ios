@@ -169,7 +169,7 @@ final class CloudProviderMock: CloudProvider {
 			throw CloudProviderError.itemNotFound
 		}
 		try data.write(to: localURL)
-		return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: self.cloudMetadata[cloudPath.path]?.lastModifiedDate, size: data.count)
+		return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: self.cloudMetadata[cloudPath.path]?.lastModifiedDate, size: data.count, version: self.cloudMetadata[cloudPath.path]?.version)
 	}
 
 	@concurrent

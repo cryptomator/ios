@@ -17,6 +17,8 @@ extension VaultManagerError: LocalizedError {
 			return LocalizedString.getValue("vaultManager.error.hubVaultFolderNotFound")
 		case .filesMismatch:
 			return LocalizedString.getValue("vaultManager.error.filesMismatch")
+		case .passwordChangeNotConfirmed:
+			return LocalizedString.getValue("vaultManager.error.passwordChangeNotConfirmed")
 		case .vaultAlreadyExists, .vaultVersionNotSupported, .fileProviderDomainNotFound, .moveVaultInsideItself:
 			return nil
 		}

@@ -467,6 +467,7 @@
 "vaultManager.error.vaultFolderNotFound" = "The vault folder could not be found. It may have been moved or renamed. Open Cryptomator, select the vault, and tap \"Locate Vault Folder\".";
 "vaultManager.error.hubVaultFolderNotFound" = "The vault folder could not be found. It may have been moved or renamed. Open Cryptomator, remove the vault from the vault list, and add it again from its new location.";
 "vaultManager.error.filesMismatch" = "The password can't be changed, because the vault's files don't belong together. They may be damaged or belong to another vault.";
+"vaultManager.error.passwordChangeNotConfirmed" = "Cryptomator couldn't confirm that the password was changed. Please try again.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Vault configuration is unsupported. Please make sure that you are running the latest version of Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Vault version %ld is unsupported. This vault has been created with an older or newer version of Cryptomator.";

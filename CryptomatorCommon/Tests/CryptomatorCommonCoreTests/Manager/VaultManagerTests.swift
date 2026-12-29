@@ -46,6 +46,7 @@ class CloudProviderManagerMock: CloudProviderDBManager, @unchecked Sendable {
 	let webDAVCredentialManagerMock: WebDAVCredentialManagerMock
 	var getProviderError: Error?
 	private(set) var backgroundSessionIdentifiers = [String]()
+	private(set) var updatedAccountUIDs = [String]()
 	private let provider: CloudProvider
 
 	init(provider: CloudProvider, accountManager: CloudProviderAccountDBManager) {
@@ -66,13 +67,16 @@ class CloudProviderManagerMock: CloudProviderDBManager, @unchecked Sendable {
 		backgroundSessionIdentifiers.append(sessionIdentifier)
 		return provider
 	}
+
+	override func providerShouldUpdate(with accountUID: String) {
+		updatedAccountUIDs.append(accountUID)
+	}
 }
 
 /// Returns a provider that still serves files from before another device replaced them, until the account's providers are evicted.
 /// @unchecked Sendable: test double, never touched concurrently
 final class StaleCloudProviderManagerMock: CloudProviderManagerMock, @unchecked Sendable {
 	private let staleProvider: CloudProvider
-	private var updatedAccountUIDs = Set<String>()
 
 	init(staleProvider: CloudProvider, provider: CloudProvider, accountManager: CloudProviderAccountDBManager) {
 		self.staleProvider = staleProvider
@@ -82,10 +86,6 @@ final class StaleCloudProviderManagerMock: CloudProviderManagerMock, @unchecked 
 	override func getProvider(with accountUID: String) throws -> CloudProvider {
 		_ = try accountManager.getAccount(for: accountUID)
 		return try updatedAccountUIDs.contains(accountUID) ? super.getProvider(with: accountUID) : staleProvider
-	}
-
-	override func providerShouldUpdate(with accountUID: String) {
-		updatedAccountUIDs.insert(accountUID)
 	}
 }
 
@@ -988,6 +988,116 @@ class VaultManagerTests: XCTestCase {
 		assertNothingIsWritten()
 	}
 
+	func testChangePassphraseKeepsPasswordSetOnOtherDeviceMeanwhile() async throws {
+		try setUpCurrentVaultFiles()
+		let otherData = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "ChangedElsewhere")
+		serveUploads(replacingMasterkeyFileWith: otherData)
+
+		await XCTAssertThrowsAsyncError(try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)) { error in
+			XCTAssertEqual(.invalidPassphrase, error as? MasterkeyFileError)
+		}
+
+		XCTAssertEqual(otherData, vaultFileInCloud("masterkey.cryptomator"))
+		assertLocalCopiesAreUntouched()
+	}
+
+	func testChangePassphraseStartsOverWithUpdatedProviderAfterRefusedUpload() async throws {
+		try setUpCurrentVaultFiles()
+		serveUploads(beforeWriting: { [weak cloudProviderMock] cloudPath in
+			if let cloudProviderMock, cloudPath.lastPathComponent == "masterkey.cryptomator", VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock).count == 1 {
+				throw CloudProviderError.itemAlreadyExists
+			}
+		})
+
+		try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		XCTAssertEqual(2, VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock).count)
+		XCTAssertEqual([delegateAccountUID, delegateAccountUID], providerManager.updatedAccountUIDs)
+		try assertLocalCopiesMatchCloud(password: "NewPassword")
+		assertLocalFilesInRemovedScratchFolders()
+	}
+
+	/// The old password doesn't open the uploaded file anymore, so starting over must not check it again.
+	func testChangePassphraseSucceedsWithRefusedUploadFoundAfterStartingOver() async throws {
+		try setUpCurrentVaultFiles()
+		serveUploads(afterWriting: { cloudPath in
+			if cloudPath.lastPathComponent == "masterkey.cryptomator" {
+				throw CloudProviderError.itemAlreadyExists
+			}
+		})
+		let download = try XCTUnwrap(cloudProviderMock.downloadFileFromToClosure)
+		cloudProviderMock.downloadFileFromToClosure = { [weak cloudProviderMock] cloudPath, localURL in
+			// The second download looks for the refused file.
+			if let cloudProviderMock, cloudPath.lastPathComponent == "masterkey.cryptomator", VaultManagerTests.masterkeyFileDownloadsCount(in: cloudProviderMock) == 2 {
+				throw CloudProviderError.noInternetConnection
+			}
+			return try await download(cloudPath, localURL)
+		}
+
+		try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		XCTAssertEqual(1, VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock).count)
+		try assertLocalCopiesMatchCloud(password: "NewPassword")
+	}
+
+	func testChangePassphraseFailsWithRepeatedlyRefusedUpload() async throws {
+		let masterkeyFileData = try setUpCurrentVaultFiles()
+		serveUploads(beforeWriting: { cloudPath in
+			if cloudPath.lastPathComponent == "masterkey.cryptomator" {
+				throw CloudProviderError.itemAlreadyExists
+			}
+		})
+
+		await XCTAssertThrowsAsyncError(try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)) { error in
+			XCTAssertEqual(.passwordChangeNotConfirmed, error as? VaultManagerError)
+		}
+
+		XCTAssertEqual(2, VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock).count)
+		XCTAssertEqual(masterkeyFileData, vaultFileInCloud("masterkey.cryptomator"))
+		assertLocalCopiesAreUntouched()
+	}
+
+	func testChangePassphraseDownloadsOutdatedFileAgain() async throws {
+		let outdatedData = try setUpCurrentVaultFiles()
+		let currentData = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "ChangedElsewhere")
+		serveVaultFile("masterkey.cryptomator", data: currentData)
+		try serveOutdatedMasterkeyFile(outdatedData, downloads: 1)
+
+		try await manager.changePassphrase(oldPassphrase: "ChangedElsewhere", newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		XCTAssertEqual([.replaceVersion(VaultManagerTests.version(of: currentData))], VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock))
+		try assertLocalCopiesMatchCloud(password: "NewPassword")
+	}
+
+	func testPassphraseIsNotReplacedWithOutdatedFile() async throws {
+		let outdatedData = try setUpCurrentVaultFiles()
+		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "ChangedElsewhere"))
+		try serveOutdatedMasterkeyFile(outdatedData, downloads: .max)
+		let operations: [(VaultDBManager) async throws -> Void] = [
+			{ try await $0.changePassphrase(oldPassphrase: self.passphrase, newPassphrase: "NewPassword", forVaultUID: self.vaultUID) },
+			{ try await $0.resetPassphrase(masterkey: self.masterkey, newPassphrase: "NewPassword", forVaultUID: self.vaultUID) }
+		]
+		for operation in operations {
+			cloudProviderMock.downloadFileFromToReceivedInvocations.removeAll()
+			await XCTAssertThrowsAsyncError(try await operation(manager)) { error in
+				XCTAssertEqual(.passwordChangeNotConfirmed, error as? VaultManagerError)
+			}
+			XCTAssertEqual(2, VaultManagerTests.masterkeyFileDownloadsCount(in: cloudProviderMock))
+		}
+		assertNothingIsWritten()
+	}
+
+	func testChangePassphraseSucceedsWithProviderWithoutVersions() async throws {
+		try setUpCurrentVaultFiles()
+		let masterkeyPath = vaultPath.appendingPathComponent("masterkey.cryptomator")
+		cloudProviderMock.cloudMetadata[masterkeyPath.path] = CloudItemMetadata(name: masterkeyPath.lastPathComponent, cloudPath: masterkeyPath, itemType: .file, lastModifiedDate: nil, size: nil)
+
+		try await manager.changePassphrase(oldPassphrase: passphrase, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+		XCTAssertEqual([.replace], VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock))
+		try assertLocalCopiesMatchCloud(password: "NewPassword")
+	}
+
 	// MARK: - Verify Password
 
 	func testVerifyPasswordPrefersMasterkeyFileInCloud() async throws {
@@ -1039,13 +1149,13 @@ class VaultManagerTests: XCTestCase {
 
 	func testResetPassphraseReplacesMasterkeyFileOfSameKey() async throws {
 		try setUpCurrentVaultFiles()
-		try await assertPassphraseIsReset(mode: .replace)
+		try await assertPassphraseIsReset()
 	}
 
 	func testResetPassphraseCreatesMissingMasterkeyFile() async throws {
 		try setUpCurrentVaultFiles()
 		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = nil
-		try await assertPassphraseIsReset(mode: .createOnly)
+		try await assertPassphraseIsReset()
 	}
 
 	func testResetPassphraseReplacesUnreadableMasterkeyFile() async throws {
@@ -1056,7 +1166,7 @@ class VaultManagerTests: XCTestCase {
 			serveVaultFile("masterkey.cryptomator", data: unreadableData)
 			cloudProviderMock.uploadFileFromToModeReceivedInvocations.removeAll()
 			passwordManagerMock.savedPasswords[vaultUID] = passphrase
-			try await assertPassphraseIsReset(mode: .replace)
+			try await assertPassphraseIsReset()
 		}
 	}
 
@@ -1064,19 +1174,19 @@ class VaultManagerTests: XCTestCase {
 	func testResetPassphraseIgnoresCachedFiles() async throws {
 		let masterkeyFileData = try setUpCurrentVaultFiles()
 		cacheVault(masterkeyFileData: Data("malformed".utf8), vaultConfigToken: vaultFileInCloud("vault.cryptomator"))
-		try await assertPassphraseIsReset(mode: .replace)
+		try await assertPassphraseIsReset()
 
 		try cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: createVaultConfigToken(masterkey: Masterkey.createNew()))
 		cloudProviderMock.uploadFileFromToModeReceivedInvocations.removeAll()
 		passwordManagerMock.savedPasswords[vaultUID] = passphrase
-		try await assertPassphraseIsReset(mode: .replace)
+		try await assertPassphraseIsReset()
 	}
 
 	func testResetPassphraseSucceedsWithUploadThatFailedAfterReachingCloud() async throws {
 		try setUpCurrentVaultFiles()
 		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = nil
 		serveUploads(afterWriting: { _ in throw CloudProviderError.noInternetConnection })
-		try await assertPassphraseIsReset(mode: .createOnly)
+		try await assertPassphraseIsReset()
 	}
 
 	func testResetPassphraseFailsWithFailedUpload() async throws {
@@ -1118,6 +1228,43 @@ class VaultManagerTests: XCTestCase {
 			XCTAssertEqual(.keyNotVerified, error as? RecoveryKeyLoaderError)
 		}
 		assertNothingIsWritten()
+	}
+
+	func testResetPassphraseReplacesPasswordSetOnOtherDeviceMeanwhile() async throws {
+		let masterkeyFileData = try setUpCurrentVaultFiles()
+		let otherData = try exportMasterkey(masterkey, vaultVersion: 999, passphrase: "ChangedElsewhere")
+		let otherVersion = VaultManagerTests.version(of: otherData)
+		let testCases: [(currentData: Data?, expectedModes: [CloudUploadMode])] = [
+			(masterkeyFileData, [.replaceVersion(VaultManagerTests.version(of: masterkeyFileData)), .replaceVersion(otherVersion)]),
+			(nil, [.createOnly, .replaceVersion(otherVersion)])
+		]
+		for testCase in testCases {
+			cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent("masterkey.cryptomator").path] = nil
+			if let currentData = testCase.currentData {
+				serveVaultFile("masterkey.cryptomator", data: currentData)
+			}
+			cloudProviderMock.uploadFileFromToModeReceivedInvocations.removeAll()
+			passwordManagerMock.savedPasswords[vaultUID] = passphrase
+			serveUploads(replacingMasterkeyFileWith: otherData)
+
+			try await manager.resetPassphrase(masterkey: masterkey, newPassphrase: "NewPassword", forVaultUID: vaultUID)
+
+			XCTAssertEqual(testCase.expectedModes, VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock))
+			try assertLocalCopiesMatchCloud(password: "NewPassword")
+		}
+	}
+
+	func testResetPassphraseLeavesMasterkeyFileOfOtherVaultStoredMeanwhile() async throws {
+		try setUpCurrentVaultFiles()
+		let otherData = try exportMasterkey(Masterkey.createNew(), vaultVersion: 999)
+		serveUploads(replacingMasterkeyFileWith: otherData)
+
+		await XCTAssertThrowsAsyncError(try await manager.resetPassphrase(masterkey: masterkey, newPassphrase: "NewPassword", forVaultUID: vaultUID)) { error in
+			XCTAssertEqual(.keyNotVerified, error as? RecoveryKeyLoaderError)
+		}
+
+		XCTAssertEqual(otherData, vaultFileInCloud("masterkey.cryptomator"))
+		assertLocalCopiesAreUntouched()
 	}
 
 	func testRecoveryKeyHasToMatchVaultConfigInCloud() async throws {
@@ -1669,7 +1816,24 @@ class VaultManagerTests: XCTestCase {
 	}
 
 	private func serveVaultFile(_ name: String, data: Data) {
-		cloudProviderMock.filesToDownload[vaultPath.appendingPathComponent(name).path] = data
+		VaultManagerTests.serve(data, at: vaultPath.appendingPathComponent(name), in: cloudProviderMock)
+	}
+
+	private static func serve(_ data: Data, at cloudPath: CloudPath, in cloudProviderMock: CloudProviderMock) {
+		cloudProviderMock.filesToDownload[cloudPath.path] = data
+		cloudProviderMock.cloudMetadata[cloudPath.path] = CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: data.count, version: VaultManagerTests.version(of: data))
+	}
+
+	private static func version(of data: Data) -> CloudItemVersion {
+		return CloudItemVersion(data.base64EncodedString())
+	}
+
+	private static func masterkeyFileUploadModes(in cloudProviderMock: CloudProviderMock) -> [CloudUploadMode] {
+		return cloudProviderMock.uploadFileFromToModeReceivedInvocations.filter { $0.cloudPath.lastPathComponent == "masterkey.cryptomator" }.map(\.mode)
+	}
+
+	private static func masterkeyFileDownloadsCount(in cloudProviderMock: CloudProviderMock) -> Int {
+		return cloudProviderMock.downloadFileFromToReceivedInvocations.filter { $0.cloudPath.lastPathComponent == "masterkey.cryptomator" }.count
 	}
 
 	private func vaultFileInCloud(_ name: String) -> Data? {
@@ -1694,13 +1858,44 @@ class VaultManagerTests: XCTestCase {
 	private func serveUploads(beforeWriting: @escaping @Sendable (CloudPath) throws -> Void = { _ in }, afterWriting: @escaping @Sendable (CloudPath) throws -> Void = { _ in }) {
 		let date = masterkeyFileLastModifiedDate
 		cloudProviderMock.uploadFileFromToModeClosure = { [weak cloudProviderMock] localURL, cloudPath, mode in
+			let cloudProviderMock = try XCTUnwrap(cloudProviderMock)
 			try beforeWriting(cloudPath)
-			guard mode == .replace || cloudProviderMock?.filesToDownload[cloudPath.path] == nil else {
+			let currentData = cloudProviderMock.filesToDownload[cloudPath.path]
+			let isRefused = switch mode {
+			case .createOnly:
+				currentData != nil
+			case .replace:
+				false
+			case let .replaceVersion(version):
+				currentData.map(VaultManagerTests.version(of:)) != version
+			}
+			guard !isRefused else {
 				throw CloudProviderError.itemAlreadyExists
 			}
-			cloudProviderMock?.filesToDownload[cloudPath.path] = try Data(contentsOf: localURL)
+			try VaultManagerTests.serve(Data(contentsOf: localURL), at: cloudPath, in: cloudProviderMock)
 			try afterWriting(cloudPath)
 			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: date, size: nil)
+		}
+	}
+
+	/// Another device stores the other file right before the first upload of the masterkey file reaches the cloud.
+	private func serveUploads(replacingMasterkeyFileWith otherData: Data) {
+		serveUploads(beforeWriting: { [weak cloudProviderMock] cloudPath in
+			if let cloudProviderMock, cloudPath.lastPathComponent == "masterkey.cryptomator", VaultManagerTests.masterkeyFileUploadModes(in: cloudProviderMock).count == 1 {
+				VaultManagerTests.serve(otherData, at: cloudPath, in: cloudProviderMock)
+			}
+		})
+	}
+
+	/// Like pCloud, serves the outdated contents without a version for the first downloads of the masterkey file, although a lookup reports the version of the current file.
+	private func serveOutdatedMasterkeyFile(_ outdatedData: Data, downloads: Int) throws {
+		let download = try XCTUnwrap(cloudProviderMock.downloadFileFromToClosure)
+		cloudProviderMock.downloadFileFromToClosure = { [weak cloudProviderMock] cloudPath, localURL in
+			guard let cloudProviderMock, cloudPath.lastPathComponent == "masterkey.cryptomator", VaultManagerTests.masterkeyFileDownloadsCount(in: cloudProviderMock) <= downloads else {
+				return try await download(cloudPath, localURL)
+			}
+			try outdatedData.write(to: localURL)
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: outdatedData.count)
 		}
 	}
 
@@ -1709,7 +1904,8 @@ class VaultManagerTests: XCTestCase {
 		return "masterkey.cryptomator.\(hash.prefix(8)).bkup"
 	}
 
-	private func assertPassphraseIsReset(mode: CloudUploadMode, file: StaticString = #filePath, line: UInt = #line) async throws {
+	private func assertPassphraseIsReset(file: StaticString = #filePath, line: UInt = #line) async throws {
+		let mode = vaultFileInCloud("masterkey.cryptomator").map { CloudUploadMode.replaceVersion(VaultManagerTests.version(of: $0)) } ?? .createOnly
 		try await manager.verifyRecoveryKey(masterkey, forVaultUID: vaultUID)
 		try await manager.resetPassphrase(masterkey: masterkey, newPassphrase: "NewPassword", forVaultUID: vaultUID)
 
