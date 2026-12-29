@@ -241,6 +241,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Тепер ви можете використовувати повну версію Cryptomator протягом обмеженого часу. Термін дії пробної версії закінчується %@. Після цього ваші сховища будуть доступні в режимі «лише для читання».";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "Успішно відновлено";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Повна версія відсутня";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "Не вдалося знайти придбання повної версії для вашого облікового запису Apple. Можливі причини:\n\n• Ви придбали окремий додаток «Cryptomator: Full Version». Це придбання не переноситься, тому продовжуйте користуватися тим додатком.\n• Ви здійснили придбання з іншого облікового запису Apple. Перевірте розділ «Параметри» > [ваше ім’я] > «Медіавміст і покупки».\n• Придбання, надане через Сімейний доступ, може надійти із затримкою. Спробуйте ще раз пізніше.\n• Ви придбали Cryptomator 1.x. Надішліть нам квитанцію з App Store, і ми допоможемо вам безкоштовно оновити застосунок.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Придатний для покращення";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Схоже, ви намагаєтеся оновитися зі старішої версії Cryptomator. У такому разі, замість цього оберіть опцію «Пропозиція оновлення».";
 "purchase.retry.button" = "Повторити";
@@ -408,6 +409,9 @@
 "urlSession.error.unexpectedResponse" = "Сталася неочікувана відповідь мережі.";
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Ви вже додали це сховище.";
+
+"vaultConfigFile.error.keyMismatch" = "Файл конфігурації сховища «vault.cryptomator» не відповідає ключу сховища. Відновіть його попередню версію з хмарного сховища або резервної копії.";
+"vaultConfigFile.error.unreadable" = "Файл конфігурації сховища «vault.cryptomator» пошкоджено. Відновіть його попередню версію з хмарного сховища або резервної копії.";
 
 "vaultDetail.button.changeVaultPassword" = "Змінити пароль";
 "vaultDetail.button.editAccount" = "Редагувати обліковий запис";
