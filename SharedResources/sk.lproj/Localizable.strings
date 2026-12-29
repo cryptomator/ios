@@ -444,6 +444,7 @@
 "vaultManager.error.vaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
 "vaultManager.error.hubVaultFolderNotFound" = "Priečinok trezoru sa nenašiel. Možno bol presunutý alebo premenovaný. Otvorte Cryptomator, odstráňte trezor zo zoznamu trezorov a znova ho pridajte z nového umiestnenia.";
 "vaultManager.error.filesMismatch" = "Heslo nie je možné zmeniť, pretože súbory trezoru k sebe nepatria. Môžu byť poškodené alebo patriť k inému trezoru.";
+"vaultManager.error.passwordChangeNotConfirmed" = "Cryptomator nedokázal potvrdiť, že heslo bolo zmenené. Skúste to, prosím, znova.";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "Konfigurácia trezora je nepodporovaná. Prosím uistite sa či spúšťate najnovšiu verziu Cryptomator-a.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "Verzia trezora %ld je nepodporovaná. Tento trezor bol vytvorený staršou alebo novšou verziou Cryptomatora.";
