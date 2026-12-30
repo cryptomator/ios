@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "잠금 해제 필요";
 "fileProvider.error.defaultLock.message" = "Vault에 접근하여 내부 데이터를 보기 위해서는 잠금을 해제해야 합니다.";
 "fileProvider.error.credentialMissing.text" = "새 iPhone을 설정한 후 등의 이유로 이 기기에 \"%@\" Vault 계정의 자격 증명이 없습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"계정 편집\"을 탭하세요.";
+"fileProvider.error.fileServer.button" = "세부정보";
 "fileProvider.error.operationRunning.text" = "\"%@\" Vault가 이동 중이거나 변경 중이므로 작업이 완료될 때까지 잠금을 해제할 수 없습니다. 그사이에 Cryptomator가 종료되었다면 한 번 열어 주세요.";
 "fileProvider.error.unauthorized.signIn.text" = "\"%@\" Vault에 대한 접근이 거부되었습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"다시 로그인\" 또는 \"계정 편집\"을 탭하세요.";
 "fileProvider.error.vaultFolderAccessLost.text" = "새 iPhone을 설정한 후와 같은 이유로 Cryptomator가 \"%@\" Vault 폴더에 대한 접근 권한을 잃었습니다. Cryptomator를 열고 해당 Vault를 선택한 다음 \"Vault 폴더 찾기\"를 탭하세요.";
@@ -303,6 +304,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "체험판 만료일: %@";
 "settings.upgradeToLifetime" = "평생 라이선스로 업그레이드";
 "settings.hub.trustedHosts" = "신뢰할 수 있는 Hub 호스트";
+"sftpAuthentication.newServer.alert.title" = "이 서버를 신뢰하겠습니까?";
+"sftpAuthentication.newServer.alert.trust" = "신뢰하기";
+"sftpAuthentication.publicKey.copy" = "복사";
+"sftpAuthentication.publicKey.share" = "공유하기…";
 
 "sharePoint.enterURL.title" = "SharePoint URL 입력";
 "sharePoint.enterURL.placeholder" = "SharePoint Site URL";
@@ -312,6 +317,8 @@
 "sharePoint.selectDrive.title" = "문서 라이브러리 선택하기";
 "sharePoint.selectDrive.header.title" = "작업하고자 하는 SharePoint 문서 라이브러리를 선택하십시오";
 "sharePoint.selectDrive.emptyList.footer" = "문서 라이브러리 없음";
+"smbAuthentication.share" = "공유하기";
+"smbAuthentication.selectShare.other" = "기타…";
 
 "shareVault.title" = "Vault 공유";
 "shareVault.normal.header.title" = "팀에서 작업하는 안전한 방법";
@@ -366,6 +373,9 @@
 "s3Authentication.hint.googleCloudStorage" = "Cloud Storage > 설정 > 상호 운용성에서 HMAC 키를 생성하고 해당 액세스 ID를 액세스 키로 사용하세요.";
 "s3Authentication.hint.storj" = "Storj 콘솔에서 S3 자격 증명을 생성하여 액세스 키와 시크릿 키를 발급받으세요.";
 "s3Authentication.hint.vultr" = "엔드포인트 이름은 Object Storage 호스트 이름의 .vultrobjects.com 앞부분에서 확인할 수 있습니다.";
+
+"serverAuthentication.server" = "서버 주소";
+"serverAuthentication.error.invalidServerAddress" = "서버 주소가 올바르지 않습니다.";
 
 "trialStatus.active" = "활성화됨";
 "trialStatus.expired" = "만료됨";
