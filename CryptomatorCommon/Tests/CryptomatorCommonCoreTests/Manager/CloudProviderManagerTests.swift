@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import Foundation
 import GRDB
 import XCTest
@@ -16,13 +17,17 @@ class CloudProviderManagerTests: XCTestCase {
 	var manager: CloudProviderDBManager!
 	var accountManager: CloudProviderAccountDBManager!
 	var s3CredentialManagerMock: S3CredentialManagerTypeMock!
+	var sftpCredentialManagerMock: ServerCredentialManagerMock<SFTPCredential>!
+	var smbCredentialManagerMock: ServerCredentialManagerMock<SMBCredential>!
 	var webDAVCredentialManagerMock: WebDAVCredentialManagerMock!
 
 	override func setUpWithError() throws {
 		accountManager = CloudProviderAccountDBManager()
 		s3CredentialManagerMock = S3CredentialManagerTypeMock()
+		sftpCredentialManagerMock = ServerCredentialManagerMock()
+		smbCredentialManagerMock = ServerCredentialManagerMock()
 		webDAVCredentialManagerMock = WebDAVCredentialManagerMock()
-		manager = CloudProviderDBManager(accountManager: accountManager, s3CredentialManager: s3CredentialManagerMock, webDAVCredentialManager: webDAVCredentialManagerMock)
+		manager = CloudProviderDBManager(accountManager: accountManager, s3CredentialManager: s3CredentialManagerMock, sftpCredentialManager: sftpCredentialManagerMock, smbCredentialManager: smbCredentialManagerMock, webDAVCredentialManager: webDAVCredentialManagerMock)
 	}
 
 	func testCreateProviderCachesTheProvider() throws {
@@ -38,6 +43,18 @@ class CloudProviderManagerTests: XCTestCase {
 		XCTAssertEqual(CloudProviderDBManager.cachedProvider.withLock { $0.filter { $0.accountUID == accountUID }.count }, 1)
 	}
 
+	func testCreatesServerProvidersFromTheirCredential() throws {
+		let sftpAccount = try saveAccount(type: .sftp)
+		let smbAccount = try saveAccount(type: .smb)
+		sftpCredentialManagerMock.getCredentialWithClosure = { SFTPCredential(host: "example.com", username: "user", authentication: .password("pass"), hostKey: SFTPHostKey(data: Data()), identifier: $0) }
+		smbCredentialManagerMock.getCredentialWithClosure = { SMBCredential(host: "nas.local", share: "Files", username: "user", password: "pass", identifier: $0) }
+
+		XCTAssert(try manager.getProvider(with: sftpAccount.accountUID) is SFTPCloudProvider)
+		XCTAssert(try manager.getBackgroundSessionProvider(with: sftpAccount.accountUID, sessionIdentifier: UUID().uuidString) is SFTPCloudProvider)
+		XCTAssert(try manager.getProvider(with: smbAccount.accountUID) is SMBCloudProvider)
+		XCTAssert(try manager.getBackgroundSessionProvider(with: smbAccount.accountUID, sessionIdentifier: UUID().uuidString) is SMBCloudProvider)
+	}
+
 	// MARK: - Missing Credential
 
 	func testCredentialMissingForAbsentCredential() throws {
@@ -46,6 +63,8 @@ class CloudProviderManagerTests: XCTestCase {
 
 		XCTAssertTrue(manager.credentialMissing(forAccountUID: webDAVAccount.accountUID))
 		XCTAssertTrue(manager.credentialMissing(forAccountUID: s3Account.accountUID))
+		XCTAssertTrue(try manager.credentialMissing(forAccountUID: saveAccount(type: .sftp).accountUID))
+		XCTAssertTrue(try manager.credentialMissing(forAccountUID: saveAccount(type: .smb).accountUID))
 	}
 
 	func testCredentialMissingReadsTheAccountsOwnCredential() throws {
@@ -72,6 +91,11 @@ class CloudProviderManagerTests: XCTestCase {
 
 		XCTAssertFalse(manager.credentialMissing(forAccountUID: webDAVAccount.accountUID))
 		XCTAssertFalse(manager.credentialMissing(forAccountUID: s3Account.accountUID))
+
+		sftpCredentialManagerMock.getCredentialWithThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+		smbCredentialManagerMock.getCredentialWithThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+		XCTAssertFalse(try manager.credentialMissing(forAccountUID: saveAccount(type: .sftp).accountUID))
+		XCTAssertFalse(try manager.credentialMissing(forAccountUID: saveAccount(type: .smb).accountUID))
 	}
 
 	func testCredentialNotMissingForOtherProviderOrMissingAccount() throws {
@@ -85,7 +109,7 @@ class CloudProviderManagerTests: XCTestCase {
 		let webDAVAccount = try saveAccount(type: .webDAV(type: .custom))
 		let s3Account = try saveAccount(type: .s3(type: .custom))
 
-		for accountUID in [webDAVAccount.accountUID, s3Account.accountUID] {
+		for accountUID in try [webDAVAccount.accountUID, s3Account.accountUID, saveAccount(type: .sftp).accountUID, saveAccount(type: .smb).accountUID] {
 			XCTAssertThrowsError(try manager.getProvider(with: accountUID)) { error in
 				XCTAssertEqual(.credentialMissing, error as? CloudProviderAccountError)
 			}

@@ -18,9 +18,14 @@ class SnapshotVaultListViewModel: VaultListViewModelProtocol {
 
 	let headerTitle = LocalizedString.getValue("vaultList.header.title")
 	let emptyListMessage = LocalizedString.getValue("vaultList.emptyList.message")
+	let removeButtonTitle = ""
 
-	var removeAlert: ListViewModelAlertContent {
-		.init(title: "", message: "", confirmButtonText: "")
+	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+		.init(title: "", message: "")
+	}
+
+	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+		return .count(0)
 	}
 
 	var rowUIDs: [String] {

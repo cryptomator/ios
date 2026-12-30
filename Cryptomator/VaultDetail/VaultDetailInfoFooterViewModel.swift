@@ -6,6 +6,8 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import CryptomatorCommonCore
 import Foundation
 import UIKit
@@ -69,6 +71,12 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 				return nil
 			}
 			return displayName
+		case .sftp:
+			let credential = try? ServerCredentialManager<SFTPCredential>.shared.getCredential(with: vault.delegateAccountUID)
+			return credential?.username
+		case .smb:
+			let credential = try? ServerCredentialManager<SMBCredential>.shared.getCredential(with: vault.delegateAccountUID)
+			return credential?.qualifiedUsername
 		case .webDAV:
 			let credential = try? WebDAVCredentialManager.shared.getCredentialFromKeychain(with: vault.delegateAccountUID)
 			return credential?.username

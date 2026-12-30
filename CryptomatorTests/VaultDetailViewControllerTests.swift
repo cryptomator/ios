@@ -95,6 +95,10 @@ private class VaultDetailViewModelStub: VaultDetailViewModelProtocol {
 
 	func didSelectRow(at indexPath: IndexPath) {}
 
+	func countUnsentFiles() async -> UnsentFiles {
+		return .count(0)
+	}
+
 	func removeVault() throws {}
 
 	func lockVault() async throws {}

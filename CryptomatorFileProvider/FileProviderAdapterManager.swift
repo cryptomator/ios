@@ -18,6 +18,14 @@ protocol FileProviderAdapterProviding {
 	var unlockMonitor: UnlockMonitorType { get }
 	func getAdapter(forDomain domain: NSFileProviderDomain, dbPath: URL, delegate: LocalURLProviderType, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> FileProviderAdapterType
 	func performWhileUnlocked(domainIdentifier: NSFileProviderDomainIdentifier, _ body: () -> Void) -> Bool
+	func cachedAdapter(forDomainIdentifier domainIdentifier: NSFileProviderDomainIdentifier) -> FileProviderAdapterType?
+}
+
+extension FileProviderAdapterProviding {
+	/// Locks a vault whose keep-unlocked time has run out.
+	func vaultIsUnlocked(domainIdentifier: NSFileProviderDomainIdentifier) -> Bool {
+		performWhileUnlocked(domainIdentifier: domainIdentifier) {}
+	}
 }
 
 /// @unchecked Sendable: `queue` serializes all operations on the adapter cache and on `moveLeftoverLocks`, and every other stored property is immutable
@@ -34,6 +42,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	private let notificatorManager: FileProviderNotificatorManagerType
 	private let queue = DispatchQueue(label: "FileProviderAdapterManager", qos: .userInitiated)
 	private let providerIdentifier: String
+	private let uploadsNeedRunningProcess: (_ vaultUID: String) throws -> Bool
+	private let uploadTimeKeeper: UploadTimeKeeper
 	/// One lock per vault for the life of the process, so that its mutex spans adapter generations.
 	private var moveLeftoverLocks = [MoveLeftoverLockKey: VaultMoveLeftoverLock]()
 	@Dependency(\.permissionProvider) private var permissionProvider
@@ -46,7 +56,11 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		          adapterCache: FileProviderAdapterCache(),
 		          notificatorManager: FileProviderNotificatorManager.shared,
 		          unlockMonitor: UnlockMonitor(),
-		          providerIdentifier: NSFileProviderManager.default.providerIdentifier)
+		          providerIdentifier: NSFileProviderManager.default.providerIdentifier,
+		          uploadsNeedRunningProcess: { vaultUID in
+		          	let accountUID = try VaultAccountDBManager.shared.getAccount(with: vaultUID).delegateAccountUID
+		          	return try CloudProviderAccountDBManager.shared.getAccount(for: accountUID).cloudProviderType.uploadsNeedRunningProcess
+		          })
 	}
 
 	init(masterkeyCacheManager: MasterkeyCacheManager,
@@ -56,7 +70,9 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	     adapterCache: FileProviderAdapterCacheType,
 	     notificatorManager: FileProviderNotificatorManagerType,
 	     unlockMonitor: UnlockMonitorType,
-	     providerIdentifier: String) {
+	     providerIdentifier: String,
+	     uploadsNeedRunningProcess: @escaping (_ vaultUID: String) throws -> Bool,
+	     uploadTimeKeeper: UploadTimeKeeper = .shared) {
 		self.masterkeyCacheManager = masterkeyCacheManager
 		self.vaultKeepUnlockedHelper = vaultKeepUnlockedHelper
 		self.vaultKeepUnlockedSettings = vaultKeepUnlockedSettings
@@ -65,6 +81,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		self.notificatorManager = notificatorManager
 		self.unlockMonitor = unlockMonitor
 		self.providerIdentifier = providerIdentifier
+		self.uploadsNeedRunningProcess = uploadsNeedRunningProcess
+		self.uploadTimeKeeper = uploadTimeKeeper
 	}
 
 	public func getAdapter(forDomain domain: NSFileProviderDomain, dbPath: URL, delegate: FileProviderAdapterDelegate, notificator: FileProviderNotificatorType, taskRegistrator: SessionTaskRegistrator) throws -> FileProviderAdapterType {
@@ -166,10 +184,6 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		}
 	}
 
-	public func vaultIsUnlocked(domainIdentifier: NSFileProviderDomainIdentifier) -> Bool {
-		performWhileUnlocked(domainIdentifier: domainIdentifier) {}
-	}
-
 	/**
 	 Runs `body` only if the vault is unlocked, after locking a vault whose keep-unlocked time has run out, and keeps it from locking until `body` returns. It never unlocks the vault and doesn't count as a use of it.
 
@@ -216,6 +230,10 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 				throw CancellationError()
 			}
 			try maintenanceManager.enableMaintenanceMode(operationID: operationID) {
+				// Here rather than earlier, because uploads can be paused until the write to the database begins.
+				guard !uploadTimeKeeper.hasEndingUploads(in: domainIdentifier) else {
+					throw MaintenanceModeError.runningCloudTask
+				}
 				try lockVault(with: domainIdentifier)
 			}
 		}
@@ -307,6 +325,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			     DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager))
 		}
 		let maintenanceManager = MaintenanceDBManager(database: database)
+		let uploadTimeKeeper = try uploadsNeedRunningProcess(domainIdentifier.rawValue) ? uploadTimeKeeper : nil
 
 		let adapter = FileProviderAdapter(domainIdentifier: domainIdentifier,
 		                                  uploadTaskManager: uploadTaskManager,
@@ -316,7 +335,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                  deletionTaskManager: deletionTaskManager,
 		                                  itemEnumerationTaskManager: itemEnumerationTaskManager,
 		                                  downloadTaskManager: downloadTaskManager,
-		                                  scheduler: WorkflowScheduler(),
+		                                  scheduler: WorkflowScheduler(uploadTimeKeeper: uploadTimeKeeper),
+		                                  uploadTimeKeeper: uploadTimeKeeper,
 		                                  maxParallelUploads: 2,
 		                                  maxParallelDownloads: 2,
 		                                  provider: cloudProvider,

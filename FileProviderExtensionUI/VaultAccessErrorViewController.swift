@@ -10,16 +10,9 @@ import CryptomatorCommonCore
 import UIKit
 
 class VaultAccessErrorViewController: UITableViewController {
-	enum Reason {
-		case unauthorized
-		case relinkNeeded(VaultRelinkNeed)
-		case credentialMissing
-		case operationRunning
-	}
-
 	weak var coordinator: FileProviderCoordinator?
 	private var vaultName: String
-	private let reason: Reason
+	private let reason: VaultAccessErrorReason
 
 	private lazy var openCryptomatorCell: UITableViewCell = {
 		let cell = UITableViewCell()
@@ -28,7 +21,7 @@ class VaultAccessErrorViewController: UITableViewController {
 		return cell
 	}()
 
-	init(vaultName: String, reason: Reason) {
+	init(vaultName: String, reason: VaultAccessErrorReason) {
 		self.vaultName = vaultName
 		self.reason = reason
 		super.init(style: .insetGrouped)
@@ -79,7 +72,7 @@ class VaultAccessErrorViewController: UITableViewController {
 }
 
 private class VaultAccessErrorHeaderView: LargeHeaderFooterView {
-	init(vaultName: String, reason: VaultAccessErrorViewController.Reason) {
+	init(vaultName: String, reason: VaultAccessErrorReason) {
 		let config = UIImage.SymbolConfiguration(pointSize: 120)
 		let symbolImage = UIImage(systemName: "exclamationmark.triangle.fill", withConfiguration: config)?.withTintColor(.systemYellow, renderingMode: .alwaysOriginal)
 
@@ -88,8 +81,10 @@ private class VaultAccessErrorHeaderView: LargeHeaderFooterView {
 		super.init(image: symbolImage, infoText: infoText)
 	}
 
-	private static func infoTextKey(for reason: VaultAccessErrorViewController.Reason) -> String {
+	private static func infoTextKey(for reason: VaultAccessErrorReason) -> String {
 		switch reason {
+		case .serverKeyChanged:
+			return "fileProvider.error.serverKeyChanged.text"
 		case .unauthorized:
 			return "fileProvider.error.unauthorized.signIn.text"
 		case .relinkNeeded(.folderAccessLost):

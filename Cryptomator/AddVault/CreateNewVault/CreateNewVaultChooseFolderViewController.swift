@@ -17,6 +17,11 @@ class CreateNewVaultChooseFolderViewController: ChooseFolderViewController {
 		navigationItem.rightBarButtonItem = chooseFolderButton
 	}
 
+	override func onItemsChange() {
+		super.onItemsChange()
+		navigationItem.rightBarButtonItem?.isEnabled = viewModel.isFolderUsable
+	}
+
 	override func showDetectedVault(_ vault: VaultDetailItem) {
 		let failureView = DetectedVaultFailureView(text: LocalizedString.getValue("addVault.createNewVault.detectedMasterkey.text"))
 		let containerView = UIView()

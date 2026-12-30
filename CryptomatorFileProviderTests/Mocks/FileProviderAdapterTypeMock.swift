@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import CryptomatorFileProvider
 import FileProvider
 import Foundation
@@ -284,6 +285,14 @@ final class FileProviderAdapterTypeMock: FileProviderAdapterType, @unchecked Sen
 	func recoverStuckUploads() {
 		recoverStuckUploadsCallsCount += 1
 		recoverStuckUploadsClosure?()
+	}
+
+	// MARK: - continueUploads
+
+	var continueUploadsReceivedInvocations: [UploadContinuationOptions] = []
+
+	func continueUploads(_ options: UploadContinuationOptions) {
+		continueUploadsReceivedInvocations.append(options)
 	}
 
 	// MARK: - signalUpdate

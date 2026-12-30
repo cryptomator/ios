@@ -85,10 +85,14 @@ protocol UploadTaskManager: Sendable {
 
 	 A name collision makes the file a placeholder, because what holds its name in the cloud belongs to another item.
 
+	 A pause is stored only while the attempt has no error, because otherwise it comes late, from an upload that was already cancelled. Any other failure also replaces a stored pause.
+
 	 - Parameter finishedTransfer: The upload when only its bookkeeping failed. The item's edit then counts as based on the uploaded version, also when another attempt with the same file replaced the record, because the next upload has to be allowed to replace that file. Nothing of it is stored for a placeholder that `finishUpload(of:transfer:)` wouldn't let claim the file.
 	 - Returns: The item's current row, or `nil` when the item is gone.
 	 */
 	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, finishedTransfer: FinishedTransfer?) throws -> ItemMetadata?
+	/// Records the pauses of the attempts that are still current, all or none. Returns the current rows of their items.
+	func pauseUploads(_ pauses: [(taskRecord: UploadTaskRecord, error: UploadPauseError)]) throws -> [ItemMetadata]
 	/**
 	 Records a failure that belongs to no attempt. It counts as a new attempt, so that the success of a running upload does not erase it. A name collision makes the file a placeholder here as well. Returns `nil` when the item is gone.
 
@@ -115,6 +119,7 @@ protocol UploadTaskManager: Sendable {
 	func getTask(for uploadTask: UploadTaskRecord, onURLSessionTaskCreation: URLSessionUploadTaskCreationHook?) throws -> UploadTask
 	func getActiveUploadTaskRecords() throws -> [UploadTaskRecord]
 	func getRetryableUploadTaskRecords() throws -> [UploadTaskRecord]
+	func getPausedUploadTaskRecords(with errors: [UploadPauseError]) throws -> [UploadTaskRecord]
 	/// Leaves out placeholders without a record, whose import was interrupted.
 	func getIDsOfItemsWithUnreportedEdits() throws -> [Int64]
 }
@@ -454,10 +459,22 @@ final class UploadTaskDBManager: UploadTaskManager {
 					try currentTaskRecord?.update(db)
 				}
 			}
-			if let currentTaskRecord = currentTaskRecord, currentTaskRecord.isSameAttempt(as: taskRecord) {
+			if let currentTaskRecord = currentTaskRecord, currentTaskRecord.isSameAttempt(as: taskRecord), error.domain != UploadPauseError.errorDomain || currentTaskRecord.uploadErrorCode == nil {
 				try Self.recordFailure(error, on: currentTaskRecord, of: itemMetadata, db)
 			}
 			return itemMetadata
+		}
+	}
+
+	func pauseUploads(_ pauses: [(taskRecord: UploadTaskRecord, error: UploadPauseError)]) throws -> [ItemMetadata] {
+		return try database.write { db in
+			try pauses.compactMap { taskRecord, error in
+				guard let itemMetadata = try taskRecord.itemMetadata.fetchOne(db), let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: taskRecord.correspondingItem), currentTaskRecord.isSameAttempt(as: taskRecord) else {
+					return nil
+				}
+				try Self.recordFailure(error as NSError, on: currentTaskRecord, of: itemMetadata, db)
+				return itemMetadata
+			}
 		}
 	}
 
@@ -650,7 +667,33 @@ final class UploadTaskDBManager: UploadTaskManager {
 		}
 	}
 
+	func getPausedUploadTaskRecords(with errors: [UploadPauseError]) throws -> [UploadTaskRecord] {
+		return try database.read { db in
+			return try UploadTaskRecord
+				.filter(UploadTaskRecord.Columns.uploadErrorDomain == UploadPauseError.errorDomain &&
+					errors.map(\.errorCode).contains(UploadTaskRecord.Columns.uploadErrorCode))
+				.fetchAll(db)
+		}
+	}
+
 	func getIDsOfItemsWithUnreportedEdits() throws -> [Int64] {
+		return try getIDsOfItemsWithUnreportedEdits { Self.unreportedEditDate(of: $0) != nil }
+	}
+
+	/// The files whose current contents never reached the cloud.
+	///
+	/// - Throws: Also if a file can't be read, because it can hold an edit.
+	func getIDsOfUnsentFiles() throws -> Set<Int64> {
+		var ids = try Set(getIDsOfItemsWithUnreportedEdits { try $0.holdsUnreportedEdit(at: $0.localURL) })
+		try ids.formUnion(itemMetadataManager.getUnfinishedPlaceholdersWithoutUploadTask().filter { $0.type == .file }.compactMap(\.id))
+		// Last, because a file that gets its record meanwhile no longer counts as one of the others.
+		try ids.formUnion(database.read { db in
+			try UploadTaskRecord.select(UploadTaskRecord.Columns.correspondingItem, as: Int64.self).fetchSet(db)
+		})
+		return ids
+	}
+
+	private func getIDsOfItemsWithUnreportedEdits(_ holdsUnreportedEdit: (LocalCachedFileInfo) throws -> Bool) throws -> [Int64] {
 		let ids = try database.read { db in
 			return try Int64.fetchAll(db, sql: """
 			SELECT id FROM itemMetadata
@@ -663,7 +706,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 		// Keeps only one chunk of rows in memory, because the extension's memory doesn't hold those of many files.
 		try CachedFileDBManager.forEachChunk(of: ids) { ids in
 			let files = try database.read { try CachedFileDBManager.fetchEntries(ofItemsWithIDs: ids, $0) }
-			let editedIDs = Set(files.filter { Self.unreportedEditDate(of: $0) != nil }.map(\.correspondingItem))
+			let editedIDs = try Set(files.filter(holdsUnreportedEdit).map(\.correspondingItem))
 			idsWithUnreportedEdits += ids.filter(editedIDs.contains)
 		}
 		return idsWithUnreportedEdits

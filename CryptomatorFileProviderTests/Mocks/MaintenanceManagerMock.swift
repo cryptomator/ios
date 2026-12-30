@@ -15,13 +15,18 @@ final class MaintenanceManagerMock: MaintenanceManager, @unchecked Sendable {
 
 	var enableMaintenanceModeThrowableError: Error?
 	var enableMaintenanceModeReceivedOperationIDs = [String]()
+	var enableMaintenanceModeOperationIDLockingClosure: ((String, () throws -> Void) throws -> Void)?
 
 	func enableMaintenanceMode(operationID: String, locking: () throws -> Void) throws {
 		if let error = enableMaintenanceModeThrowableError {
 			throw error
 		}
 		enableMaintenanceModeReceivedOperationIDs.append(operationID)
-		try locking()
+		if let closure = enableMaintenanceModeOperationIDLockingClosure {
+			try closure(operationID, locking)
+		} else {
+			try locking()
+		}
 	}
 
 	// MARK: - disableMaintenanceMode

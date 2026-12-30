@@ -138,7 +138,9 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		return try getLocalCachedFileInfo(for: id, at: url) != nil
 	}
 
-	func trackFilesOnDisk() throws {}
+	func trackFilesOnDisk() throws -> Set<Int64> {
+		return []
+	}
 
 	func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws {}
 

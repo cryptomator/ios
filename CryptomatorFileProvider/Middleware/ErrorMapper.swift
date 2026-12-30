@@ -15,9 +15,11 @@ import Foundation
 class ErrorMapper<T>: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<T>?
 	private let signInRequired: (@Sendable () -> Void)?
+	private let serverKeyChanged: (@Sendable () -> Void)?
 
-	init(signInRequired: (@Sendable () -> Void)? = nil) {
+	init(signInRequired: (@Sendable () -> Void)? = nil, serverKeyChanged: (@Sendable () -> Void)? = nil) {
 		self.signInRequired = signInRequired
+		self.serverKeyChanged = serverKeyChanged
 	}
 
 	func setNext(_ next: AnyWorkflowMiddleware<T>) {
@@ -38,18 +40,27 @@ class ErrorMapper<T>: WorkflowMiddleware {
 		} catch {
 			if error.isUnauthorizedError {
 				signInRequired?()
+			} else if error.isServerKeyChangedError {
+				serverKeyChanged?()
 			}
 			throw mapError(error)
 		}
 	}
 
 	private func mapError(_ error: Error) -> Error {
-		return error.toPresentableError()
+		let presentableError = error.toPresentableError()
+		guard presentableError.isFileServerError else {
+			return presentableError
+		}
+		return CocoaError.fileServerFailure(text: presentableError.localizedDescription)
 	}
 }
 
 extension Error {
 	func toPresentableError() -> Error {
+		if isServerKeyChangedError {
+			return NSFileProviderError(.notAuthenticated)
+		}
 		guard let cloudProviderError = self as? CloudProviderError else {
 			return self
 		}

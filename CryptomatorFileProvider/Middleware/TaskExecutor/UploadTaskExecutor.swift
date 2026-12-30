@@ -34,8 +34,11 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	let uploadTaskManager: UploadTaskManager
 	let domainIdentifier: NSFileProviderDomainIdentifier
 	let progressManager: ProgressManagerType
+	/// `nil` if the system finishes the upload without the process.
+	private let scheduledUpload: ScheduledUpload?
 	private let limiter: ConcurrencyLimiter
 	private let onCloudVersionCopied: (@Sendable (Int64) -> Void)?
+	private let serverKeyChanged: (@Sendable (_ parentID: Int64) -> Void)?
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
@@ -43,17 +46,21 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	     cachedFileManager: CachedFileManager,
 	     itemMetadataManager: ItemMetadataManager,
 	     uploadTaskManager: UploadTaskManager,
+	     scheduledUpload: ScheduledUpload? = nil,
 	     limiter: ConcurrencyLimiter,
 	     progressManager: ProgressManagerType = InMemoryProgressManager.shared,
-	     onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) {
+	     onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil,
+	     serverKeyChanged: (@Sendable (_ parentID: Int64) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.cachedFileManager = cachedFileManager
 		self.itemMetadataManager = itemMetadataManager
 		self.uploadTaskManager = uploadTaskManager
+		self.scheduledUpload = scheduledUpload
 		self.limiter = limiter
 		self.progressManager = progressManager
 		self.onCloudVersionCopied = onCloudVersionCopied
+		self.serverKeyChanged = serverKeyChanged
 	}
 
 	/**
@@ -83,6 +90,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 					return nil
 				}
 				taskRecord = claim.taskRecord
+				scheduledUpload?.didClaim(taskRecord, progress: progress)
 				let transfer = try await self.transfer(claim, for: uploadTask, progress: progress)
 				// Thrown before `upload` is set, so that the recorded failure doesn't count the version in the lost folder as the item's own.
 				if transfer != nil {
@@ -94,6 +102,9 @@ class UploadTaskExecutor: WorkflowMiddleware {
 				return try makeItem(for: uploadTaskManager.finishUpload(of: taskRecord, transfer: upload))
 			}
 		} catch {
+			if error.isServerKeyChangedError {
+				serverKeyChanged?(uploadTask.itemMetadata.parentID)
+			}
 			return try recordFailure(error, of: taskRecord, finishedTransfer: upload)
 		}
 		DDLogInfo("Upload of item \(itemID) had nothing to send")
@@ -302,7 +313,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	 */
 	private func downloadCloudVersion(reportedAs cloudItemMetadata: CloudItemMetadata, at cloudPath: CloudPath, to localURL: URL, for taskRecord: UploadTaskRecord) async throws -> CloudVersion? {
 		do {
-			let metadata = try await provider.downloadFile(from: cloudPath, to: localURL, progress: nil, onTaskCreation: nil)
+			let metadata = try await provider.downloadFile(from: cloudPath, to: localURL, progress: scheduledUpload?.makeProgress(for: .download), onTaskCreation: nil)
 			guard metadata.version != nil || cloudItemMetadata.version == nil else {
 				throw heldBackError(for: taskRecord, reason: "the downloaded contents can be outdated")
 			}
@@ -327,7 +338,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 				return false
 			}
 			do {
-				let copy = try await provider.uploadFile(from: cloudVersionURL, to: copyCloudPath, mode: .createOnly, progress: nil, onTaskCreation: nil)
+				let copy = try await provider.uploadFile(from: cloudVersionURL, to: copyCloudPath, mode: .createOnly, progress: scheduledUpload?.makeProgress(for: .upload), onTaskCreation: nil)
 				guard copy.size == size else {
 					throw heldBackError(for: taskRecord, reason: "the stored copy has another size")
 				}
@@ -476,8 +487,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	/// - Parameter finishedTransfer: The upload when only the bookkeeping after it failed.
 	private func recordFailure(_ error: Error, of taskRecord: UploadTaskRecord, finishedTransfer: FinishedTransfer?) throws -> FileProviderItem {
 		DDLogError("Upload of item \(taskRecord.correspondingItem) failed with \(error)")
-		var convertedError = error.toPresentableError()
-		if convertedError.isTransientConnectivityError {
+		if let scheduledUpload, scheduledUpload.isContinuedByAnotherUpload, finishedTransfer == nil {
+			return try makeItem(for: itemMetadataManager.getCachedMetadata(for: taskRecord.correspondingItem))
+		}
+		var convertedError = scheduledUpload?.pause ?? error.toPresentableError()
+		// Once the new key is trusted, the upload is tried again like one that lost the connection.
+		if convertedError.isTransientConnectivityError || error.isServerKeyChangedError && scheduledUpload?.pause == nil {
 			convertedError = NSFileProviderError(.serverUnreachable)
 		}
 		return try makeItem(for: uploadTaskManager.recordFailure(of: taskRecord, error: convertedError as NSError, finishedTransfer: finishedTransfer))

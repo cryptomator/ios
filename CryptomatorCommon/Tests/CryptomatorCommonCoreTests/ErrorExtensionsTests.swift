@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import CryptomatorCommonCore
 import CryptomatorCryptoLib
 import FileProvider
@@ -31,6 +32,28 @@ class ErrorExtensionsTests: XCTestCase {
 
 	func testIsNoInternetConnectionErrorReturnsFalseForUnrelatedError() {
 		XCTAssertFalse(CloudProviderError.unauthorized.isNoInternetConnectionError)
+	}
+
+	// MARK: - isItemTypeMismatchError
+
+	func testIsItemTypeMismatchError() {
+		XCTAssertTrue(CloudProviderError.itemTypeMismatch.isItemTypeMismatchError)
+		XCTAssertTrue(LocalizedCloudProviderError.itemTypeMismatch(cloudPath: CloudPath("/File")).isItemTypeMismatchError)
+		XCTAssertFalse(CloudProviderError.itemNotFound.isItemTypeMismatchError)
+	}
+
+	// MARK: - isReportedFileServerError
+
+	func testIsReportedFileServerErrorSurvivesSecureCoding() throws {
+		let error = CocoaError.fileServerFailure(text: "Denied") as NSError
+		let archive = try NSKeyedArchiver.archivedData(withRootObject: error, requiringSecureCoding: true)
+		let receivedError = try XCTUnwrap(NSKeyedUnarchiver.unarchivedObject(ofClass: NSError.self, from: archive)) as Error
+		XCTAssertTrue(receivedError.isReportedFileServerError)
+		XCTAssertEqual("Denied", receivedError.localizedDescription)
+	}
+
+	func testIsReportedFileServerErrorReturnsFalseForTheSameCodeOfOtherProviders() {
+		XCTAssertFalse(CocoaError(.fileReadUnknown).isReportedFileServerError)
 	}
 
 	// MARK: - isUnauthorizedError
@@ -109,6 +132,25 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertTrue(MasterkeyFileError.invalidPassphrase.isInvalidPassphraseError)
 		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(MasterkeyFileError.invalidPassphrase)).isInvalidPassphraseError)
 		XCTAssertFalse(MasterkeyFileError.malformedMasterkeyFile("").isInvalidPassphraseError)
+	}
+
+	// MARK: - isServerKeyChangedError
+
+	func testIsServerKeyChangedError() throws {
+		XCTAssertTrue(SFTPError.hostKeyMismatch.isServerKeyChangedError)
+		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(SFTPError.hostKeyMismatch)).isServerKeyChangedError)
+		XCTAssertFalse(SFTPError.status(3).isServerKeyChangedError)
+		XCTAssertFalse(SFTPError.noCommonAlgorithm.isServerKeyChangedError)
+		XCTAssertFalse(CloudProviderError.unauthorized.isServerKeyChangedError)
+	}
+
+	// MARK: - isShareAccessDeniedError
+
+	func testIsShareAccessDeniedError() {
+		XCTAssertTrue(SMBError.status(0xC000_0022).isShareAccessDeniedError)
+		XCTAssertFalse(SMBError.status(0xC000_0043).isShareAccessDeniedError)
+		XCTAssertFalse(SMBAuthenticatorError.shareAccessDenied.isShareAccessDeniedError)
+		XCTAssertFalse(CloudProviderError.unauthorized.isShareAccessDeniedError)
 	}
 
 	// MARK: - isTransientConnectivityError

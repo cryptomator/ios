@@ -18,7 +18,21 @@ public enum CloudProviderType: Codable, Equatable, Hashable, DatabaseValueConver
 	case microsoftGraph(type: MicrosoftGraphType)
 	case pCloud
 	case s3(type: S3Type)
+	case sftp
+	case smb
 	case webDAV(type: WebDAVType)
+}
+
+public extension CloudProviderType {
+	/// Whether the transfers run only while the process does, because the provider doesn't use `URLSession`.
+	var uploadsNeedRunningProcess: Bool {
+		switch self {
+		case .sftp, .smb:
+			return true
+		case .box, .dropbox, .googleDrive, .localFileSystem, .microsoftGraph, .pCloud, .s3, .webDAV:
+			return false
+		}
+	}
 }
 
 public enum LocalFileSystemType: Codable, Sendable {

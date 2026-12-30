@@ -79,6 +79,8 @@ class VaultDetailViewController: BaseUITableViewController {
 			coordinator?.signInAgain()
 		case .editAccount:
 			coordinator?.editAccount()
+		case .checkServerKey:
+			coordinator?.checkServerKey()
 		case .relinkVault:
 			coordinator?.relinkVault()
 		case .checkMoveLeftovers:
@@ -90,7 +92,9 @@ class VaultDetailViewController: BaseUITableViewController {
 		case .lockVault:
 			lockVault()
 		case .removeVault:
-			removeVault()
+			Task {
+				await removeVault()
+			}
 		case let .showUnlockScreen(vault: vault, biometryTypeName: biometryType):
 			showUnlockScreen(for: vault, biometryTypeName: biometryType)
 		case .showRenameVault:
@@ -162,8 +166,9 @@ class VaultDetailViewController: BaseUITableViewController {
 		}
 	}
 
-	private func removeVault() {
-		let alertController = UIAlertController(title: LocalizedString.getValue("vaultList.remove.alert.title"), message: LocalizedString.getValue("vaultList.remove.alert.message"), preferredStyle: .alert)
+	private func removeVault() async {
+		let message = await viewModel.countUnsentFiles().removalMessage(forKey: "vaultList.remove.alert.message")
+		let alertController = UIAlertController(title: LocalizedString.getValue("vaultList.remove.alert.title"), message: message, preferredStyle: .alert)
 		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.remove"), style: .destructive) { _ in
 			do {
 				try self.viewModel.removeVault()

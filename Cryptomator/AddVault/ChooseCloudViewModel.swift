@@ -15,6 +15,8 @@ class ChooseCloudViewModel {
 		let clouds: [CloudProviderType]
 	}
 
+	static let builtInClouds: [CloudProviderType] = [.localFileSystem(type: .iCloudDrive), .dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud, .box, .webDAV(type: .custom), .s3(type: .custom), .smb, .sftp, .localFileSystem(type: .custom)]
+
 	private(set) var sections = [Section]()
 	private let builtInClouds: [CloudProviderType]
 	private let questionHeader: String?

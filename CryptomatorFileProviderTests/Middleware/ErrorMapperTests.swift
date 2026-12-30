@@ -53,6 +53,22 @@ class ErrorMapperTests: XCTestCase {
 		}
 	}
 
+	func testChangedServerKeyIsReportedAndLooksLikeADeniedLogin() async {
+		let reports = OSAllocatedUnfairLock(initialState: [String]())
+		await XCTAssertThrowsAsyncError(try await executeWorkflow(with: serverKeyChangedErrorMock, signInRequired: { reports.withLock { $0.append("sign in") } }, serverKeyChanged: { reports.withLock { $0.append("key") } })) { mappedError in
+			XCTAssertEqual(NSFileProviderError(.notAuthenticated) as NSError, mappedError as NSError)
+		}
+		XCTAssertEqual(["key"], reports.withLock { $0 })
+	}
+
+	func testFileServerErrorKeepsItsText() async {
+		await XCTAssertThrowsAsyncError(try await executeWorkflow(with: SMBError.status(0xC000_0022))) { error in
+			XCTAssert(error.isReportedFileServerError)
+			XCTAssertEqual(NSCocoaErrorDomain, (error as NSError).domain, "Files drops the text of other domains")
+			XCTAssertEqual(LocalizedString.getValue("server.error.permissionDenied"), error.localizedDescription)
+		}
+	}
+
 	func testUnauthorizedErrorReportsSignInRequired() async {
 		let signInRequiredCount = OSAllocatedUnfairLock(initialState: 0)
 		await XCTAssertThrowsAsyncError(try await executeWorkflow(with: CloudProviderError.unauthorized, signInRequired: { signInRequiredCount.withLock { $0 += 1 } })) { mappedError in
@@ -80,11 +96,11 @@ class ErrorMapperTests: XCTestCase {
 		await compareErrorMapping(for: error, expectedMappedError: expectedMappedError)
 	}
 
-	func executeWorkflow(with error: Error, signInRequired: (@Sendable () -> Void)? = nil) async throws {
+	func executeWorkflow(with error: Error, signInRequired: (@Sendable () -> Void)? = nil, serverKeyChanged: (@Sendable () -> Void)? = nil) async throws {
 		let workflowMock = WorkflowMiddlewareMock<Void> { _ in
 			throw error
 		}
-		let errorMapper = ErrorMapper<Void>(signInRequired: signInRequired)
+		let errorMapper = ErrorMapper<Void>(signInRequired: signInRequired, serverKeyChanged: serverKeyChanged)
 		errorMapper.setNext(workflowMock.eraseToAnyWorkflowMiddleware())
 		try await errorMapper.execute(task: DummyTask())
 	}

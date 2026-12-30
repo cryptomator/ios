@@ -91,6 +91,16 @@ class AccountAccessRecoveryTests: XCTestCase {
 		XCTAssertEqual(Set(["vault-1", "vault-2"].map { NSFileProviderDomainIdentifier($0) }), Set(vaultLockingMock.gracefulLockVaultReceivedDomainIdentifiers))
 	}
 
+	func testChangedServerKeyIsClearedWithoutAVault() {
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
+		signInStatusManagerMock.isServerKeyChangedReturnValue = true
+		let accountUIDWithoutVaults = "account-without-vaults"
+
+		AccountAccessRecovery(providerManager: CloudProviderUpdatingMock(), signInStatusManager: signInStatusManagerMock, vaultAccountManager: VaultAccountDBManager()).providerShouldUpdate(with: accountUIDWithoutVaults)
+
+		XCTAssertEqual([accountUIDWithoutVaults], signInStatusManagerMock.clearSignInRequiredForAccountUIDReceivedInvocations)
+	}
+
 	func testSilentVaultDelaysNeitherAnotherVaultNorTheClearedMarker() async {
 		vaultLockingMock.gracefulLockVaultSilentDomainIdentifiers = [NSFileProviderDomainIdentifier("vault-1")]
 		vaultLockingMock.gracefulLockVaultErrors = [NSFileProviderDomainIdentifier("vault-2"): MaintenanceModeError.runningCloudTask]

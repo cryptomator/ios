@@ -67,7 +67,13 @@ class SettingsCoordinator: NSObject, SheetCoordinator, UIAdaptivePresentationCon
 	}
 
 	func showCloudServices() {
-		let viewModel = ChooseCloudViewModel(builtInClouds: [.dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud, .box, .webDAV(type: .custom), .s3(type: .custom)], questionHeader: nil)
+		let cloudServices = ChooseCloudViewModel.builtInClouds.filter {
+			if case .localFileSystem = $0 {
+				return false
+			}
+			return true
+		}
+		let viewModel = ChooseCloudViewModel(builtInClouds: cloudServices, questionHeader: nil)
 		let chooseCloudVC = ChooseCloudViewController(viewModel: viewModel)
 		chooseCloudVC.title = LocalizedString.getValue("settings.cloudServices")
 		chooseCloudVC.coordinator = self
@@ -156,7 +162,7 @@ extension SettingsCoordinator: CloudChoosing {
 	}
 }
 
-extension SettingsCoordinator: AccountListing, DefaultAccountReauthenticationBehavior, DefaultShowEditAccountBehavior {
+extension SettingsCoordinator: AccountListing, DefaultAccountReauthenticationBehavior, DefaultServerKeyCheckBehavior, DefaultShowEditAccountBehavior {
 	func showAddAccount(for cloudProviderType: CloudProviderType, from viewController: UIViewController) {
 		let authenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared)
 		Task {

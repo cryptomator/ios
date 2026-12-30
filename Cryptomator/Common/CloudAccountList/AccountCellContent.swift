@@ -13,16 +13,18 @@ class AccountCellContent: TableViewCellViewModel {
 	let detailLabelText: String?
 	let isMissingCredential: Bool
 	let warningText: String?
+	let isServerKeyChanged: Bool
 
-	init(mainLabelText: String, detailLabelText: String?, isMissingCredential: Bool = false, warningText: String? = nil) {
+	init(mainLabelText: String, detailLabelText: String?, isMissingCredential: Bool = false, warningText: String? = nil, isServerKeyChanged: Bool = false) {
 		self.mainLabelText = mainLabelText
 		self.detailLabelText = detailLabelText
 		self.isMissingCredential = isMissingCredential
 		self.warningText = warningText
+		self.isServerKeyChanged = isServerKeyChanged
 	}
 
-	func withWarningText(_ warningText: String?) -> AccountCellContent {
-		return AccountCellContent(mainLabelText: mainLabelText, detailLabelText: detailLabelText, isMissingCredential: isMissingCredential, warningText: warningText)
+	func withWarningText(_ warningText: String?, isServerKeyChanged: Bool = false) -> AccountCellContent {
+		return AccountCellContent(mainLabelText: mainLabelText, detailLabelText: detailLabelText, isMissingCredential: isMissingCredential, warningText: warningText, isServerKeyChanged: isServerKeyChanged)
 	}
 
 	/// `==` tells apart two instances with the same content.

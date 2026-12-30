@@ -67,6 +67,14 @@ final class FileProviderAdapterProvidingMock: FileProviderAdapterProviding {
 		performWhileUnlockedDomainIdentifierReceivedInvocations.append(domainIdentifier)
 		return performWhileUnlockedDomainIdentifierClosure.map({ $0(domainIdentifier, body) }) ?? performWhileUnlockedDomainIdentifierReturnValue
 	}
+
+	// MARK: - cachedAdapter
+
+	var cachedAdapterForDomainIdentifierReturnValue: FileProviderAdapterType?
+
+	func cachedAdapter(forDomainIdentifier domainIdentifier: NSFileProviderDomainIdentifier) -> FileProviderAdapterType? {
+		return cachedAdapterForDomainIdentifierReturnValue
+	}
 }
 
 // swiftlint:enable all

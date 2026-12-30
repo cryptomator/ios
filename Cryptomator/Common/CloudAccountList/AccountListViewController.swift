@@ -67,9 +67,9 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 		let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
 
-		let removeAction = UIAlertAction(title: viewModel.removeAlert.confirmButtonText, style: .destructive, handler: { _ in
+		let removeAction = UIAlertAction(title: viewModel.removeButtonTitle, style: .destructive, handler: { _ in
 			Task {
-				if await self.presentUserConfirmationForLogout() {
+				if await self.presentUserConfirmationForLogout(of: accountInfo) {
 					self.handleLogout(of: accountInfo)
 				}
 				sender.setSelected(false)
@@ -78,6 +78,12 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, handler: { _ in
 			sender.setSelected(false)
 		})
+		if accountCellContent.isServerKeyChanged {
+			actionSheet.addAction(UIAlertAction(title: LocalizedString.getValue("vaultDetail.button.checkServerKey"), style: .default) { [weak self] _ in
+				sender.setSelected(false)
+				self?.coordinator?.checkServerKey(for: accountInfo)
+			})
+		}
 		if supportsEditing(accountInfo.cloudProviderType) {
 			let editAction = UIAlertAction(title: LocalizedString.getValue("common.button.edit"), style: .default) { [weak self] _ in
 				sender.setSelected(false)
@@ -109,7 +115,9 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 			return
 		}
 		let accountInfo = viewModel.accountInfos[indexPath.row]
-		if viewModel.accounts[indexPath.row].warningText != nil, accountInfo.cloudProviderType.accountRecoveryMode == .reauthenticate {
+		if viewModel.accounts[indexPath.row].isServerKeyChanged {
+			coordinator?.checkServerKey(for: accountInfo)
+		} else if viewModel.accounts[indexPath.row].warningText != nil, accountInfo.cloudProviderType.accountRecoveryMode == .reauthenticate {
 			coordinator?.selectedAccountRequiringSignIn(accountInfo)
 		} else {
 			coordinator?.selectedAccount(accountInfo)
@@ -136,11 +144,12 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 		}
 	}
 
-	private func presentUserConfirmationForLogout() async -> Bool {
-		return await presentAlert(title: viewModel.removeAlert.title,
-		                          message: viewModel.removeAlert.message,
+	private func presentUserConfirmationForLogout(of account: AccountInfo) async -> Bool {
+		let alert = await viewModel.removeAlert(unsentFiles: viewModel.countUnsentFiles(ofRowWithUID: account.accountUID))
+		return await presentAlert(title: alert.title,
+		                          message: alert.message,
 		                          buttons: [
-		                          	AlertButton(title: viewModel.removeAlert.confirmButtonText, style: .destructive, value: true),
+		                          	AlertButton(title: viewModel.removeButtonTitle, style: .destructive, value: true),
 		                          	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false)
 		                          ]) ?? false
 	}
@@ -157,7 +166,15 @@ import CryptomatorCommonCore
 import SwiftUI
 
 private class AccountListViewModelMock: AccountListViewModelProtocol {
-	let removeAlert = ListViewModelAlertContent(title: "", message: "", confirmButtonText: "")
+	let removeButtonTitle = ""
+
+	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+		return ListViewModelAlertContent(title: "", message: "")
+	}
+
+	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+		return .count(0)
+	}
 
 	let headerTitle = "Accounts"
 

@@ -54,6 +54,10 @@ public protocol VaultAccountManager {
 }
 
 public extension VaultAccountManager {
+	func getVaultUIDs(forAccountUID accountUID: String) throws -> [String] {
+		return try getAllAccounts().filter { $0.delegateAccountUID == accountUID }.map(\.vaultUID)
+	}
+
 	/// A File Provider domain can keep the previous name of a renamed vault.
 	func currentVaultName(forVaultUID vaultUID: String, domainName: String) -> String {
 		do {

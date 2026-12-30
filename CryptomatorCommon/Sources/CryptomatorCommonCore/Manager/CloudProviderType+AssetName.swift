@@ -26,6 +26,10 @@ public extension CloudProviderType {
 			return "pcloud"
 		case let .s3(type):
 			return type.storageAssetName
+		case .sftp:
+			return "sftp"
+		case .smb:
+			return "smb"
 		case let .webDAV(type):
 			return type.storageAssetName
 		}

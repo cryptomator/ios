@@ -44,7 +44,7 @@ public struct RecoveryKeyLoader {
 
 	 - Throws: `MasterkeyFileError.invalidPassphrase` if the password doesn't unlock the cached masterkey file, and the one in the cloud can't be used or isn't unlocked by it either.
 	 - Throws: `RecoveryKeyLoaderError.keyNotVerified` if the cached masterkey file is malformed or the password unlocks a file whose key doesn't match the cached files, and the cloud doesn't provide the right key.
-	 - Throws: An unauthorized or credential-missing error if the cloud is needed and the user has to sign in again.
+	 - Throws: An unauthorized or credential-missing error if the cloud is needed and the user has to sign in again, or an `isServerKeyChangedError` if they have to check the key of the server.
 	 */
 	public func loadRecoveryKey(forVaultUID vaultUID: String, password: String) async throws -> String {
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
@@ -70,7 +70,7 @@ public struct RecoveryKeyLoader {
 				throw cacheError
 			}
 			return try await RecoveryKeyLoader.deriveRecoveryKey(of: cachedVault, masterkeyFileData: masterkeyFileData, password: password)
-		} catch where error.isUnauthorizedError || error.isCredentialMissingError {
+		} catch where error.isUnauthorizedError || error.isCredentialMissingError || error.isServerKeyChangedError {
 			throw error
 		} catch where error is RecoveryKeyLoaderError {
 			DDLogError("RecoveryKeyLoader: The masterkey file in the cloud doesn't provide a verified key for vault \(cachedVault.vaultUID)")

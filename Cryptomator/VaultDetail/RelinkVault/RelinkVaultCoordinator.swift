@@ -97,7 +97,7 @@ extension RelinkVaultCoordinator: FolderChoosing {
 		guard let provider = getProvider() else {
 			return
 		}
-		let chooseFolderViewModel = ChooseFolderViewModel(canCreateFolder: false, cloudPath: path, provider: provider)
+		let chooseFolderViewModel = ChooseFolderViewModel(canCreateFolder: false, cloudPath: path, provider: provider, accountUID: vaultInfo.delegateAccountUID)
 		let chooseFolderViewController = OpenExistingVaultChooseFolderViewController(with: chooseFolderViewModel,
 		                                                                             title: LocalizedString.getValue("vaultDetail.button.relinkVault"),
 		                                                                             detectedVaultTextFormat: LocalizedString.getValue("relinkVault.detectedVault.text"),

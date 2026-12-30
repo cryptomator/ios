@@ -14,9 +14,11 @@ struct UploadTask: CloudTask {
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
 	let onURLSessionTaskCreation: URLSessionUploadTaskCreationHook?
+	/// `nil` if the system finishes the upload without the process.
+	var scheduledUpload: ScheduledUpload?
 
 	func with(cloudPath: CloudPath) -> UploadTask {
-		return UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
+		return UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation, scheduledUpload: scheduledUpload)
 	}
 }
 

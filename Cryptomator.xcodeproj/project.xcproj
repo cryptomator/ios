@@ -167,11 +167,16 @@
             { "path": "SinglePasswordViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "SinglePasswordViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "SingleSectionTableViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "ServerAuthenticationError.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "ServerCredentialSaver.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "ServerLoginCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "StaticUITableViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "TableViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "UIImage+CloudProviderType.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "UIViewController+Alert.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "UIViewController+ProgressHUDError.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "UnsentFiles.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "UploadKeeper.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "URL+Zip.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "URLComponents+ServerAddress.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailItem.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -394,6 +399,34 @@
           ],
         }, {
           "kind": "group",
+          "path": "SFTP",
+          "children": [
+            { "path": "ServerKeyCheck.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "DefaultServerKeyCheckBehavior.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPAuthenticating.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPAuthenticationView.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPAuthenticationViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPAuthenticationViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPAuthenticator+VC.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPCredentialVerifier.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SFTPLogin.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+          ],
+        }, {
+          "kind": "group",
+          "path": "SMB",
+          "children": [
+            { "path": "SMBAuthenticating.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBAuthenticationView.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBAuthenticationViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBAuthenticationViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBAuthenticator+VC.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBCredentialVerifier.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBLogin.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBShareListViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "SMBShareListViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+          ],
+        }, {
+          "kind": "group",
           "path": "Snapshots",
           "children": [
             { "path": "SnapshotCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -404,6 +437,7 @@
           "path": "VaultDetail",
           "children": [
             { "path": "UnlockSectionFooterViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "UploadProgressCell.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultAccountAccess.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "VaultDetailInfoFooterViewModel.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
@@ -521,6 +555,7 @@
         { "path": "DeleteItemHelper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "DocumentStorageURLProvider.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "ErrorWrapper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+        { "path": "ExpiringActivity.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "FileProviderAdapter.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "FileProviderAdapterError.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "FileProviderAdapterManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
@@ -541,6 +576,8 @@
         { "path": "RootFileProviderItem.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "SessionTaskRegistrator.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "UnlockMonitor.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+        { "path": "UploadPauseError.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+        { "path": "UploadTimeKeeper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "URL+ContentHash.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "URL+GenerationIdentifier.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "URL+StatusChangeDate.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
@@ -656,6 +693,9 @@
         { "path": "PermissionProviderImplTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "RequestFailureLoggingTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "UnlockMonitorTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+        { "path": "UploadContinuationTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+        { "path": "UploadTimeKeeperTestCase.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+        { "path": "UploadTimeKeeperTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "VaultMoveLeftoverLockTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkflowDependencyFactoryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
         { "path": "WorkflowOrderingTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -733,6 +773,7 @@
             { "path": "CustomCloudProviderMockTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "DocumentStorageURLProviderMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "EnumerationSignalingMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "ExpiringActivityProviderFake.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterCacheTypeMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterProvidingMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterTypeMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -747,6 +788,7 @@
             { "path": "PermissionProviderMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "ProgressManagerTypeMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "SessionTaskRegistratorMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "StallingCloudProvider.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UnlockMonitorTaskExecutorMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UploadTaskManagerMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "VaultProviderMock.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -760,6 +802,7 @@
             { "path": "LogLevelUpdatingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "MaintenanceModeHelperServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "UploadRetryingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "UploadServiceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "VaultLockingServiceSourceTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
           ],
         },
@@ -887,6 +930,7 @@
         { "path": "AwaitedAlertTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "ChangePasswordViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "ChangePasswordViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "ChooseFolderViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "ChooseCloudViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CloudAuthenticatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "CreateNewFolderViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -908,6 +952,10 @@
         { "path": "S3AuthenticationViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "S3AuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "S3TypePresetTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "ServerAddressTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "SMBAuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "ServerLoginTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "UploadKeeperTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsCoordinatorLogArchiveTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "SettingsViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -920,6 +968,7 @@
         { "path": "UnlockVaultViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "AccountReauthenticationOutcomeTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "QuickUnlockFailureTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "SFTPAuthenticationViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "UnlockRequestEndingTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MainCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "RecoveryKeyEntryViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -935,6 +984,7 @@
         { "path": "CloudProviderType+AccountRecoveryTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "DefaultAccountReauthenticationBehaviorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultCellTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "VaultAccessScreenTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultListViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultListViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
@@ -972,6 +1022,7 @@
             { "path": "LocalFileSystemRelinkTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "VaultPasswordKeychainManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "WebDAVKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "ServerCredentialManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
           ],
         }, {
           "kind": "group",
@@ -986,6 +1037,9 @@
             { "path": "PaymentTransactionMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "PremiumManagerMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "S3CredentialVerifierMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "SMBCredentialVerifierMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "UploadRetryingMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "SFTPCredentialVerifierMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "TLSCertificateValidationHelperMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
           ],
         }, {
@@ -1035,6 +1089,13 @@
         { "path": "VaultAccessErrorViewController.swift", "target-membership": [ "FileProviderExtensionUI/compile-sources" ] },
         {
           "path": "QuickUnlockFailure.swift",
+          "target-membership": [
+            "CryptomatorTests/compile-sources",
+            "FileProviderExtensionUI/compile-sources",
+          ],
+        },
+        {
+          "path": "VaultAccessScreen.swift",
           "target-membership": [
             "CryptomatorTests/compile-sources",
             "FileProviderExtensionUI/compile-sources",
@@ -1112,6 +1173,95 @@
             "FileProviderExtension/resources",
             "FileProviderExtensionUI/resources",
             "CryptomatorIntents/resources",
+          ],
+        }, {
+          "kind": "variant-group",
+          "name": "InfoPlist.strings",
+          "target-membership": [
+            "Cryptomator/resources",
+          ],
+          "children": [
+            {
+              "path": "en.lproj/InfoPlist.strings",
+            }, {
+              "path": "de.lproj/InfoPlist.strings",
+            }, {
+              "path": "ar.lproj/InfoPlist.strings",
+            }, {
+              "path": "ba.lproj/InfoPlist.strings",
+            }, {
+              "path": "bn.lproj/InfoPlist.strings",
+            }, {
+              "path": "ca.lproj/InfoPlist.strings",
+            }, {
+              "path": "cs.lproj/InfoPlist.strings",
+            }, {
+              "path": "da.lproj/InfoPlist.strings",
+            }, {
+              "path": "el.lproj/InfoPlist.strings",
+            }, {
+              "path": "es.lproj/InfoPlist.strings",
+            }, {
+              "path": "fil.lproj/InfoPlist.strings",
+            }, {
+              "path": "fr.lproj/InfoPlist.strings",
+            }, {
+              "path": "he.lproj/InfoPlist.strings",
+            }, {
+              "path": "hi.lproj/InfoPlist.strings",
+            }, {
+              "path": "hr.lproj/InfoPlist.strings",
+            }, {
+              "path": "hu.lproj/InfoPlist.strings",
+            }, {
+              "path": "id.lproj/InfoPlist.strings",
+            }, {
+              "path": "it.lproj/InfoPlist.strings",
+            }, {
+              "path": "ja.lproj/InfoPlist.strings",
+            }, {
+              "path": "ko.lproj/InfoPlist.strings",
+            }, {
+              "path": "lv.lproj/InfoPlist.strings",
+            }, {
+              "path": "nb.lproj/InfoPlist.strings",
+            }, {
+              "path": "nl.lproj/InfoPlist.strings",
+            }, {
+              "path": "pa.lproj/InfoPlist.strings",
+            }, {
+              "path": "pl.lproj/InfoPlist.strings",
+            }, {
+              "path": "pt.lproj/InfoPlist.strings",
+            }, {
+              "path": "pt-BR.lproj/InfoPlist.strings",
+            }, {
+              "path": "ro.lproj/InfoPlist.strings",
+            }, {
+              "path": "ru.lproj/InfoPlist.strings",
+            }, {
+              "path": "sk.lproj/InfoPlist.strings",
+            }, {
+              "path": "sl.lproj/InfoPlist.strings",
+            }, {
+              "path": "sv.lproj/InfoPlist.strings",
+            }, {
+              "path": "sw-TZ.lproj/InfoPlist.strings",
+            }, {
+              "path": "th.lproj/InfoPlist.strings",
+            }, {
+              "path": "tr.lproj/InfoPlist.strings",
+            }, {
+              "path": "uk.lproj/InfoPlist.strings",
+            }, {
+              "path": "vi.lproj/InfoPlist.strings",
+            }, {
+              "path": "zh-Hans.lproj/InfoPlist.strings",
+            }, {
+              "path": "zh-Hant.lproj/InfoPlist.strings",
+            }, {
+              "path": "zh-HK.lproj/InfoPlist.strings",
+            },
           ],
         }, {
           "kind": "variant-group",
@@ -1203,6 +1353,17 @@
               "path": "zh-Hant.lproj/Localizable.strings",
             }, {
               "path": "zh-HK.lproj/Localizable.strings",
+            },
+          ],
+        }, {
+          "kind": "variant-group",
+          "name": "Localizable.stringsdict",
+          "target-membership": [
+            "Cryptomator/resources",
+          ],
+          "children": [
+            {
+              "path": "en.lproj/Localizable.stringsdict",
             },
           ],
         },

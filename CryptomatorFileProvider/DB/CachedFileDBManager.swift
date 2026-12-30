@@ -38,8 +38,11 @@ protocol CachedFileManager: Sendable {
 	 Brings the generation identifiers of the entries up to date, unless the file looks edited. An entry from an earlier app version has none, and an app can change the identifier of a file without changing the contents.
 
 	 Covers the items that have an entry, an evicted version or an upload task record. Also removes the folders that no item leads to anymore. A folder that can't be read or removed is logged and left out, and so is a file without an entry that can't be read.
+
+	 - Returns: The IDs of the items with a folder, or a file without an entry, that can't be read.
 	 */
-	func trackFilesOnDisk() throws
+	@discardableResult
+	func trackFilesOnDisk() throws -> Set<Int64>
 	/// Like `trackFilesOnDisk()`, but removes nothing, and throws if a file or folder can't be read. Covers only those of the items that have an evicted version and no entry. A file of such an item counts as a save that was never reported, unless it was left by a save that never finished.
 	func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws
 	/// Covers the files under every name, but only those with an entry.
@@ -705,21 +708,17 @@ extension CachedFileDBManager {
 	UNION SELECT correspondingItem FROM \(UploadTaskRecord.databaseTableName)
 	"""
 
-	func trackFilesOnDisk() throws {
+	@discardableResult
+	func trackFilesOnDisk() throws -> Set<Int64> {
 		let ids = try removeFoldersWithoutItem()
 		let idsWithLocalFiles = try database.read { try Int64.fetchSet($0, sql: Self.itemsWithLocalFiles) }
-		try trackFiles(ofItemsWithIDs: ids.filter(idsWithLocalFiles.contains), onFailure: Self.logTrackingFailure)
+		return try trackReadableFiles(ofItemsWithIDs: ids.filter(idsWithLocalFiles.contains))
 	}
 
-	/// Unlike `trackFilesOnDisk()`, this also finds a file whose first download was interrupted before anything recorded it. Reads the folder of every item that the system ever showed. Returns the IDs of the items with a folder, or a file without an entry, that can't be read.
+	/// Unlike `trackFilesOnDisk()`, this also finds a file whose first download was interrupted before anything recorded it. Reads the folder of every item that the system ever showed.
 	@discardableResult
 	func trackFilesOnDiskOfAllItems() throws -> Set<Int64> {
-		var unreadableIDs = Set<Int64>()
-		try trackFiles(ofItemsWithIDs: removeFoldersWithoutItem()) { id, error in
-			Self.logTrackingFailure(ofItemWithID: id, error: error)
-			unreadableIDs.insert(id)
-		}
-		return unreadableIDs
+		return try trackReadableFiles(ofItemsWithIDs: removeFoldersWithoutItem())
 	}
 
 	/// Like `trackFilesOnDisk()`, but covers exactly the given items, removes nothing, and throws if a folder of theirs, or a file without an entry, can't be read.
@@ -735,8 +734,13 @@ extension CachedFileDBManager {
 		try trackFilesOnDisk(ofItemsWithIDs: Array(evictedIDs))
 	}
 
-	private static func logTrackingFailure(ofItemWithID id: Int64, error: Error) {
-		DDLogError("Tracking the local files of item \(id) failed with \(error)")
+	private func trackReadableFiles(ofItemsWithIDs ids: [Int64]) throws -> Set<Int64> {
+		var unreadableIDs = Set<Int64>()
+		try trackFiles(ofItemsWithIDs: ids) { id, error in
+			DDLogError("Tracking the local files of item \(id) failed with \(error)")
+			unreadableIDs.insert(id)
+		}
+		return unreadableIDs
 	}
 
 	/// Returns the IDs of the folders that belong to an item.

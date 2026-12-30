@@ -29,13 +29,18 @@ struct VaultAccountAccess {
 		self.signInStatusManager = signInStatusManager
 	}
 
-	/// Marks the account as signed out if `operation` finds its login refused.
+	/// Marks the account if `operation` finds its login refused or meets another server key.
 	func perform<T>(_ operation: () async throws -> T) async throws -> T {
 		do {
 			return try await operation()
 		} catch where error.isUnauthorizedError {
 			DDLogError("Accessing the account of vault \(vault.vaultUID) failed with error: \(error)")
 			signInStatusManager.markSignInRequired(forVaultUID: vault.vaultUID)
+			NotificationCenter.default.post(name: .accountAccessWasDenied, object: vault.delegateAccountUID)
+			throw error
+		} catch where error.isServerKeyChangedError {
+			DDLogError("Accessing the account of vault \(vault.vaultUID) failed with error: \(error)")
+			signInStatusManager.markServerKeyChanged(forVaultUID: vault.vaultUID)
 			NotificationCenter.default.post(name: .accountAccessWasDenied, object: vault.delegateAccountUID)
 			throw error
 		}

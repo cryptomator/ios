@@ -106,24 +106,31 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 
 	override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
 		let uid = viewModel.rowUIDs[indexPath.row]
-		let deleteAction = UIContextualAction(style: .destructive, title: viewModel.removeAlert.confirmButtonText) { _, _, completion in
-			let alertController = UIAlertController(title: self.viewModel.removeAlert.title, message: self.viewModel.removeAlert.message, preferredStyle: .alert)
-			let okAction = UIAlertAction(title: self.viewModel.removeAlert.confirmButtonText, style: .destructive) { _ in
-				do {
-					try self.removeRow(withUID: uid)
-					completion(true)
-				} catch {
-					completion(false)
-					self.handleError(error)
-				}
+		let deleteAction = UIContextualAction(style: .destructive, title: viewModel.removeButtonTitle) { _, _, completion in
+			Task {
+				let alert = await self.viewModel.removeAlert(unsentFiles: self.viewModel.countUnsentFiles(ofRowWithUID: uid))
+				self.showRemoveAlert(alert, forRowWithUID: uid, completion: completion)
 			}
-			alertController.addAction(okAction)
-			alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel) { _ in
-				completion(false)
-			})
-			self.present(alertController, animated: true, completion: nil)
 		}
 		return UISwipeActionsConfiguration(actions: [deleteAction])
+	}
+
+	private func showRemoveAlert(_ alert: ListViewModelAlertContent, forRowWithUID uid: String, completion: @escaping (Bool) -> Void) {
+		let alertController = UIAlertController(title: alert.title, message: alert.message, preferredStyle: .alert)
+		let okAction = UIAlertAction(title: viewModel.removeButtonTitle, style: .destructive) { _ in
+			do {
+				try self.removeRow(withUID: uid)
+				completion(true)
+			} catch {
+				completion(false)
+				self.handleError(error)
+			}
+		}
+		alertController.addAction(okAction)
+		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel) { _ in
+			completion(false)
+		})
+		present(alertController, animated: true, completion: nil)
 	}
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

@@ -18,9 +18,9 @@ protocol CreateNewVaultChooseFolderViewModelProtocol: ChooseFolderViewModelProto
 class CreateNewVaultChooseFolderViewModel: ChooseFolderViewModel, CreateNewVaultChooseFolderViewModelProtocol {
 	let vaultName: String
 
-	init(vaultName: String, cloudPath: CloudPath, provider: CloudProvider) {
+	init(vaultName: String, cloudPath: CloudPath, provider: CloudProvider, accountUID: String) {
 		self.vaultName = vaultName
-		super.init(canCreateFolder: true, cloudPath: cloudPath, provider: provider)
+		super.init(canCreateFolder: true, cloudPath: cloudPath, provider: provider, accountUID: accountUID)
 	}
 
 	func chooseCurrentFolder() throws -> Folder {

@@ -28,12 +28,12 @@ extension XCTest {
 	}
 
 	/// The default timeout outlasts the stalls of the hosted CI runners.
-	func waitUntil(timeout: Duration = .seconds(120), _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+	func waitUntil(description: @autoclosure () -> String = "", timeout: Duration = .seconds(120), pollInterval: Duration = .milliseconds(50), _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
 		let deadline = ContinuousClock.now + timeout
 		while !condition(), ContinuousClock.now < deadline {
-			try await Task.sleep(for: .milliseconds(50))
+			try await Task.sleep(for: pollInterval)
 		}
-		XCTAssert(condition(), "Timed out", file: file, line: line)
+		XCTAssert(condition(), "Timed out: \(description())", file: file, line: line)
 	}
 }
 

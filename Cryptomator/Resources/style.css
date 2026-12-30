@@ -36,6 +36,19 @@ ul, ol {
   padding-left: 1.5em;
 }
 
+/* licenses */
+
+details {
+  margin-bottom: 16px;
+}
+
+pre {
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* links */
 
 a {

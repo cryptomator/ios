@@ -22,7 +22,7 @@ extension Notification.Name {
 }
 
 /**
- Restores the access to a cloud account after the user signed in again or edited its credential.
+ Restores the access to a cloud account after the user signed in again, edited its credential or checked the key of its server.
 
  The File Provider extension keeps providers built from the old credential. Thus each vault of the account is locked gracefully, so that its next unlock builds a new one. A vault that is busy or doesn't answer keeps its provider until its next lock.
  */
@@ -46,17 +46,17 @@ final class AccountAccessRecovery: CloudProviderUpdating {
 		self.vaultLockTimeout = vaultLockTimeout
 	}
 
-	/// Clears the marker before any lock, so that a busy or unreachable extension never keeps the warning up.
+	/// Clears the markers before any lock, so that a busy or unreachable extension never keeps a warning up.
 	func providerShouldUpdate(with accountUID: String) {
 		providerManager.providerShouldUpdate(with: accountUID)
 		let vaultUIDs: [String]
 		do {
-			vaultUIDs = try vaultAccountManager.getAllAccounts().filter { $0.delegateAccountUID == accountUID }.map { $0.vaultUID }
+			vaultUIDs = try vaultAccountManager.getVaultUIDs(forAccountUID: accountUID)
 		} catch {
 			DDLogError("Reading the vaults of account \(accountUID) failed with error: \(error)")
 			vaultUIDs = []
 		}
-		guard !vaultUIDs.isEmpty || signInStatusManager.isSignInRequired(forAccountUID: accountUID) else {
+		guard !vaultUIDs.isEmpty || signInStatusManager.isSignInRequired(forAccountUID: accountUID) || signInStatusManager.isServerKeyChanged(forAccountUID: accountUID) else {
 			return
 		}
 		signInStatusManager.clearSignInRequired(forAccountUID: accountUID)

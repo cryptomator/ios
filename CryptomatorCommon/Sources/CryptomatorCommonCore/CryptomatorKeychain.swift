@@ -22,6 +22,24 @@ protocol CryptomatorKeychainType: Sendable {
 	func queryWithDict(_ query: [String: AnyObject]) -> [String: Any]
 }
 
+extension CryptomatorKeychainType {
+	func getAllData() throws -> [Data] {
+		let query = queryWithDict([
+			kSecReturnData as String: kCFBooleanTrue,
+			kSecMatchLimit as String: kSecMatchLimitAll
+		])
+		var dataResult: AnyObject?
+		let status = SecItemCopyMatching(query as CFDictionary, &dataResult)
+		if status == errSecItemNotFound {
+			return []
+		}
+		guard status == noErr else {
+			throw CryptomatorKeychainError.unhandledError(status: status)
+		}
+		return dataResult as? [Data] ?? []
+	}
+}
+
 /// @unchecked Sendable: immutable; the subclass adds no stored state
 class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 	let service: String
@@ -29,6 +47,8 @@ class CryptomatorKeychain: CryptomatorKeychainType, @unchecked Sendable {
 	static let box = CryptomatorKeychain(service: "box.auth")
 	static let pCloud = CryptomatorKeychain(service: "pCloud.auth")
 	static let s3 = CryptomatorKeychain(service: "s3.auth")
+	static let sftp = CryptomatorKeychain(service: "sftp.auth")
+	static let smb = CryptomatorKeychain(service: "smb.auth")
 	static let webDAV = CryptomatorKeychain(service: "webDAV.auth")
 	static let localFileSystem = CryptomatorKeychain(service: "localFileSystem.auth")
 	static let upgrade = CryptomatorKeychain(service: "upgrade")

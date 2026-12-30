@@ -7,6 +7,9 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
+import Dependencies
+import FileProvider
 import UIKit
 import XCTest
 @testable import Cryptomator
@@ -39,7 +42,7 @@ class CloudAuthenticatorTests: XCTestCase {
 		defer {
 			window.isHidden = true
 		}
-		for cloudProviderType in [CloudProviderType.s3(type: .custom), .webDAV(type: .custom), .microsoftGraph(type: .sharePoint)] {
+		for cloudProviderType in [CloudProviderType.s3(type: .custom), .sftp, .smb, .webDAV(type: .custom), .microsoftGraph(type: .sharePoint)] {
 			let login = Task { try await authenticator.authenticate(cloudProviderType, from: viewController) }
 			try await waitForPresentedViewController(of: viewController)
 
@@ -198,6 +201,64 @@ class CloudAuthenticatorTests: XCTestCase {
 		])
 		let authenticator = CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, microsoftGraphAccountManager: microsoftGraphAccountManagerMock, deauthenticateMicrosoftGraphLogin: deauthenticateLogin)
 		return try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .microsoftGraph(type: .oneDrive)))
+	}
+
+	/// The same login added again while the vaults are locked then belongs to a new account.
+	func testServerSignOutRemovesTheCredentialBeforeItClosesTheConnections() async throws {
+		for (cloudProviderType, connectionWorks) in [(CloudProviderType.sftp, true), (.smb, true), (.smb, false)] {
+			let vaultLockingMock = VaultLockingMock()
+			let connectorMock = FileProviderConnectorMock()
+			connectorMock.proxy = connectionWorks ? vaultLockingMock : nil
+			let providerManagerMock = CloudProviderUpdatingMock()
+			let sftpManagerMock = ServerCredentialManagerMock<SFTPCredential>()
+			let smbManagerMock = ServerCredentialManagerMock<SMBCredential>()
+			let assertIsOpen: (String) -> Void = { accountUID in
+				XCTAssertEqual("account-1", accountUID)
+				XCTAssert(vaultLockingMock.forceLockVaultReceivedDomainIdentifiers.isEmpty)
+			}
+			sftpManagerMock.removeCredentialWithClosure = assertIsOpen
+			smbManagerMock.removeCredentialWithClosure = assertIsOpen
+			let authenticator = withDependencies {
+				$0.fileProviderConnector = connectorMock
+			} operation: {
+				CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, sftpCredentialManager: sftpManagerMock, smbCredentialManager: smbManagerMock, providerManager: providerManagerMock, vaultLockTimeout: .seconds(600))
+			}
+
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))
+
+			XCTAssert(accountWasRemoved)
+			XCTAssertEqual(connectionWorks ? ["vault-1", "vault-3"] : [], vaultLockingMock.forceLockVaultReceivedDomainIdentifiers.map(\.rawValue))
+			XCTAssertEqual(["account-1"], providerManagerMock.providerShouldUpdateWithReceivedInvocations)
+			XCTAssertEqual(cloudProviderType == .sftp ? 1 : 0, sftpManagerMock.removeCredentialWithCallsCount)
+			XCTAssertEqual(cloudProviderType == .smb ? 1 : 0, smbManagerMock.removeCredentialWithCallsCount)
+		}
+	}
+
+	/// The account list offers to enter the missing login again while the vaults are still being locked.
+	func testServerSignOutKeepsAnAccountThatWasRepairedMeanwhile() async throws {
+		for (cloudProviderType, isRepairedDuringLock) in [(CloudProviderType.sftp, true), (.sftp, false), (.smb, true), (.smb, false)] {
+			let vaultLockingMock = VaultLockingMock()
+			let connectorMock = FileProviderConnectorMock()
+			connectorMock.proxy = vaultLockingMock
+			let vaultManagerMock = VaultManagerMock()
+			let isRepaired = { isRepairedDuringLock ? !vaultLockingMock.forceLockVaultReceivedDomainIdentifiers.isEmpty : vaultManagerMock.removeVaultsWithUIDsCalled }
+			let sftpManagerMock = ServerCredentialManagerMock<SFTPCredential>()
+			sftpManagerMock.getCredentialWithClosure = { cloudProviderType == .sftp && $0 == "account-1" && isRepaired() ? SFTPCredential(host: "nas.local", username: "user", authentication: .password("pass"), hostKey: SFTPHostKey(data: Data("key".utf8)), identifier: $0) : nil }
+			let smbManagerMock = ServerCredentialManagerMock<SMBCredential>()
+			smbManagerMock.getCredentialWithClosure = { cloudProviderType == .smb && $0 == "account-1" && isRepaired() ? SMBCredential(host: "nas.local", share: "Files", username: "user", password: "pass", identifier: $0) : nil }
+			accountManagerMock.removeAccountClosure = { _ in XCTFail("Removed the repaired account: \(cloudProviderType)") }
+			let authenticator = withDependencies {
+				$0.fileProviderConnector = connectorMock
+			} operation: {
+				CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, sftpCredentialManager: sftpManagerMock, smbCredentialManager: smbManagerMock, providerManager: CloudProviderUpdatingMock(), vaultLockTimeout: .seconds(600))
+			}
+
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))
+
+			XCTAssertFalse(accountWasRemoved, "\(cloudProviderType)")
+			XCTAssert(isRepaired())
+			XCTAssertEqual(!isRepairedDuringLock, vaultManagerMock.removeVaultsWithUIDsCalled, "\(cloudProviderType)")
+		}
 	}
 
 	func testOAuthSignInRestoresAccessToTheSavedAccount() async throws {

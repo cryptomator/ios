@@ -21,9 +21,6 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 
 	let headerTitle = LocalizedString.getValue("vaultList.header.title")
 	let emptyListMessage = LocalizedString.getValue("vaultList.emptyList.message")
-	let removeAlert = ListViewModelAlertContent(title: LocalizedString.getValue("vaultList.remove.alert.title"),
-	                                            message: LocalizedString.getValue("vaultList.remove.alert.message"),
-	                                            confirmButtonText: LocalizedString.getValue("common.button.remove"))
 	var vaultCellViewModels: [VaultCellViewModel]
 	var rowUIDs: [String] {
 		vaultCellViewModels.map { $0.vault.vaultUID }
@@ -32,6 +29,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	private let dbManager: DatabaseManager
 	private let vaultManager: VaultDBManager
 	private let signInStatusManager: CloudAccountSignInStatusManager
+	private let uploadKeeper: UploadKeeper
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private var observation: DatabaseCancellable?
 	private lazy var subscribers = Set<AnyCancellable>()
@@ -43,10 +41,11 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		self.init(dbManager: DatabaseManager.shared, vaultManager: VaultDBManager.shared)
 	}
 
-	init(dbManager: DatabaseManager, vaultManager: VaultDBManager, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager()) {
+	init(dbManager: DatabaseManager, vaultManager: VaultDBManager, signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(), uploadKeeper: UploadKeeper = .shared) {
 		self.dbManager = dbManager
 		self.vaultManager = vaultManager
 		self.signInStatusManager = signInStatusManager
+		self.uploadKeeper = uploadKeeper
 		self.vaultCellViewModels = [VaultCellViewModel]()
 		NotificationCenter.default.publisher(for: .vaultRelinkDidFinish).sink { [weak self] _ in
 			self?.startRefreshingVaultLockStates()
@@ -57,6 +56,18 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
 			self?.vaultLockDidSettle(notification)
 		}.store(in: &subscribers)
+		uploadKeeper.$pendingUploads.sink { [weak self] pendingUploads in
+			self?.showPendingUploads(pendingUploads)
+		}.store(in: &subscribers)
+	}
+
+	private func showPendingUploads(_ pendingUploads: [String: PendingUploads]) {
+		for vault in vaultCellViewModels.map(\.vault) where vault.pendingUploads.value != pendingUploads[vault.vaultUID] {
+			vault.pendingUploads.value = pendingUploads[vault.vaultUID]
+			if let isUnlocked = pendingUploads[vault.vaultUID]?.isVaultUnlocked {
+				vault.vaultIsUnlocked.value = isUnlocked
+			}
+		}
 	}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
@@ -83,6 +94,20 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		var vaults = try dbManager.getAllVaults()
 		vaults.sort { $0.listPosition < $1.listPosition }
 		vaultCellViewModels = vaults.map { VaultCellViewModel(vault: $0) }
+		showPendingUploads(uploadKeeper.pendingUploads)
+	}
+
+	var removeButtonTitle: String {
+		LocalizedString.getValue("common.button.remove")
+	}
+
+	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+		return ListViewModelAlertContent(title: LocalizedString.getValue("vaultList.remove.alert.title"),
+		                                 message: unsentFiles.removalMessage(forKey: "vaultList.remove.alert.message"))
+	}
+
+	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+		return await fileProviderConnector.countUnsentFiles(inVaultsWithUIDs: [uid])
 	}
 
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {
@@ -135,6 +160,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		for vaultCellViewModel in vaultCellViewModels {
 			let vault = vaultCellViewModel.vault
 			vault.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vault.delegateAccountUID)
+			vault.serverKeyChanged.value = signInStatusManager.isServerKeyChanged(forAccountUID: vault.delegateAccountUID)
 			vault.credentialMissing.value = vaultManager.credentialMissing(forVaultUID: vault.vaultUID)
 		}
 	}

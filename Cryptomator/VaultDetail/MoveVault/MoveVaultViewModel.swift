@@ -39,7 +39,7 @@ class MoveVaultViewModel: ChooseFolderViewModel, MoveVaultViewModelProtocol {
 		self.vaultInfo = vaultInfo
 		self.domain = domain
 		self.vaultManager = vaultManager
-		super.init(canCreateFolder: true, cloudPath: currentFolderChoosingCloudPath, provider: provider)
+		super.init(canCreateFolder: true, cloudPath: currentFolderChoosingCloudPath, provider: provider, accountUID: vaultInfo.delegateAccountUID)
 	}
 
 	func moveVault(to targetCloudPath: CloudPath) async throws {

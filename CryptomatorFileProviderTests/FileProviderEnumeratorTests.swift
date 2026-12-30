@@ -303,6 +303,21 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		XCTAssertFalse(enumerationObserverMock.finishEnumeratingUpToCalled)
 	}
 
+	func testListingWrapsTheTextOfAFileServerError() async throws {
+		let enumerator = createFullyMockedEnumerator(for: .rootContainer)
+		adapterProvidingMock.getAdapterForDomainDbPathDelegateNotificatorTaskRegistratorReturnValue = adapterMock
+		adapterMock.enumerateItemsForWithPageTokenClosure = { _, _ in throw CocoaError.fileServerFailure(text: "Denied") }
+		let expectation = XCTestExpectation()
+		enumerationObserverMock.finishEnumeratingWithErrorClosure = { _ in expectation.fulfill() }
+		enumerator.enumerateItems(for: enumerationObserverMock, startingAt: NSFileProviderPage(NSFileProviderPage.initialPageSortedByName as Data))
+		await fulfillment(of: [expectation], timeout: 120.0)
+
+		let receivedError = try XCTUnwrap(enumerationObserverMock.finishEnumeratingWithErrorReceivedInvocations.first) as NSError
+		XCTAssertEqual(NSFileProviderError.notAuthenticated.rawValue, receivedError.code)
+		XCTAssertEqual("Denied", receivedError.userInfo[FileProviderLocalizedDescriptionErrorKey] as? String)
+		XCTAssertEqual("Denied", (receivedError.userInfo[NSUnderlyingErrorKey] as? NSError)?.localizedDescription)
+	}
+
 	// MARK: Enumerate Changes
 
 	func testEnumerateChanges() {
@@ -453,6 +468,9 @@ class FileProviderEnumeratorTests: FileProviderEnumeratorTestCase {
 		adapterMock.enumerateItemsForWithPageTokenThrowableError = NSFileProviderError(.notAuthenticated)
 		let refusal = await changesError(of: enumerator, from: firstAnchor) as NSError?
 		XCTAssertEqual(domain.displayName, refusal?.userInfo[VaultNameErrorKey] as? String, "Only a wrapped error shows the sign-in screen")
+		adapterMock.enumerateItemsForWithPageTokenThrowableError = CocoaError.fileServerFailure(text: "Denied")
+		let serverError = await changesError(of: enumerator, from: firstAnchor) as NSError?
+		XCTAssertEqual("Denied", serverError?.userInfo[FileProviderLocalizedDescriptionErrorKey] as? String)
 	}
 
 	func testCurrentSyncAnchorIsTheWorkingSetAnchorOnlyForTheWorkingSet() {

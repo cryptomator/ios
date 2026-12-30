@@ -173,6 +173,10 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		return try recordFailure(forItemWithID: taskRecord.correspondingItem, taskRecord: taskRecord, error: error, finishedTransfer: finishedTransfer)
 	}
 
+	func pauseUploads(_ pauses: [(taskRecord: UploadTaskRecord, error: UploadPauseError)]) throws -> [ItemMetadata] {
+		return []
+	}
+
 	func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError) throws -> ItemMetadata? {
 		return try recordFailure(forItemWithID: id, taskRecord: nil, savedFileURL: savedFileURL, error: error, finishedTransfer: nil)
 	}
@@ -350,6 +354,14 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		}
 		getRetryableUploadTaskRecordsCallsCount += 1
 		return try getRetryableUploadTaskRecordsClosure.map({ try $0() }) ?? getRetryableUploadTaskRecordsReturnValue
+	}
+
+	// MARK: - getPausedUploadTaskRecords
+
+	var getPausedUploadTaskRecordsReturnValue: [UploadTaskRecord] = []
+
+	func getPausedUploadTaskRecords(with errors: [UploadPauseError]) throws -> [UploadTaskRecord] {
+		return getPausedUploadTaskRecordsReturnValue.filter { ($0.failedWithError as? UploadPauseError).map(errors.contains) ?? false }
 	}
 
 	// MARK: - getIDsOfItemsWithUnreportedEdits

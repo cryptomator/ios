@@ -93,8 +93,8 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 					let itemList = try await adapter.enumerateItems(for: self.enumeratedItemIdentifier, withPageToken: listingPage?.pageToken)
 					DDLogDebug("enumerateItems returned \(itemList.items.count) items for identifier: \(self.enumeratedItemIdentifier)")
 					self.deliver(itemList, of: listingPage, to: observer)
-				} catch let error as NSFileProviderError where error.code == .notAuthenticated {
-					// The vault is unlocked here, so the cloud refused the credential. Wrapping it shows the sign-in error.
+				} catch where Self.isExplainedInTheSheet(error) {
+					// The vault is unlocked here, so the cloud refused the credential, the server presented another key, or a file server reported an error. Wrapping it opens the sheet, because Files drops the text of any other error of a listing.
 					self.handleEnumerateItemsError(error, for: observer)
 				} catch {
 					logRequestFailure(of: "enumerateItems for identifier: \(self.enumeratedItemIdentifier)", error: error)
@@ -305,7 +305,7 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 			expireContainerChanges(for: observer)
 			return
 		}
-		if (error as? NSFileProviderError)?.code == .notAuthenticated {
+		if Self.isExplainedInTheSheet(error) {
 			observer.finishEnumeratingWithError(ErrorWrapper.wrapError(error, domain: domain))
 		} else {
 			observer.finishEnumeratingWithError(error)
@@ -331,6 +331,10 @@ public class FileProviderEnumerator: NSObject, NSFileProviderEnumerator, @unchec
 		DDLogDebug("currentSyncAnchor for \(enumeratedItemIdentifier.rawValue) called -> return: \(String(describing: try? JSONDecoder().decode(SyncAnchor.self, from: notificator.currentSyncAnchor))) ")
 		let syncAnchor = NSFileProviderSyncAnchor(notificator.currentSyncAnchor)
 		completionHandler(syncAnchor)
+	}
+
+	private static func isExplainedInTheSheet(_ error: Error) -> Bool {
+		return (error as? NSFileProviderError)?.code == .notAuthenticated || error.isReportedFileServerError
 	}
 
 	/**

@@ -89,6 +89,20 @@ class FileProviderItemTests: XCTestCase {
 		}
 	}
 
+	/// The database stores these values, so they must not change.
+	func testPausedUploadSaysHowToFinishItWhenReadAgain() throws {
+		for errorCode in [1, 2] {
+			let metadata = ItemMetadata(id: 2, name: "test", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
+			let taskRecord = UploadTaskRecord(correspondingItem: 2, lastFailedUploadDate: Date(), uploadErrorCode: errorCode, uploadErrorDomain: "org.cryptomator.UploadPauseError", uploadStartedAt: nil)
+			let item = FileProviderItem(metadata: metadata, domainIdentifier: .test, error: taskRecord.failedWithError)
+
+			let uploadingError = try XCTUnwrap(item.uploadingError as NSError?)
+			XCTAssertEqual(NSCocoaErrorDomain, uploadingError.domain, "Files shows a wrong text for any other domain")
+			XCTAssertEqual(LocalizedString.getValue("fileProvider.error.uploadPaused"), uploadingError.localizedDescription)
+			XCTAssertEqual(true, item.userInfo?["enableRetryFailedUploadAction"] as? Bool)
+		}
+	}
+
 	func testFailedFolderKeepsAnUploadErrorWhenReadAgain() {
 		let metadata = ItemMetadata(id: 2, name: "test", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .uploadError, isPlaceholderItem: true)
 		let item = FileProviderItem(metadata: metadata, domainIdentifier: .test)

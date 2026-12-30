@@ -76,6 +76,8 @@
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>This lets you unlock your vault.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Cryptomator connects to servers in your local network, such as a NAS.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>GetFolderIntent</string>
