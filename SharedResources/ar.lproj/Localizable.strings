@@ -102,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "كلمة المرور التي تم حفظها لـ %@ خاطئة. الرجاء المحاولة مرة أخرى وإدخال كلمة المرور الخاصة بك لإعادة تمكين %@.";
 "fileProvider.error.defaultLock.title" = "يلزم فك القفل";
 "fileProvider.error.defaultLock.message" = "للوصول إلى محتويات خزانتك وعرضها، يجب فتح قفلها.";
+"fileProvider.error.fileServer.button" = "تفاصيل";
 "fileProvider.error.unlockButton" = "افتح";
 "fileProvider.clearFileFromCache.title" = "مسح الملف من ذاكرة التخزين المؤقت";
 "fileProvider.clearFileFromCache.message" = "هذا يزيل الملف المحلي من جهازك فقط ولا يحذف الملف من السحابة.";
@@ -238,6 +239,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "تاريخ انتهاء الفترة التجريبية: %@";
 "settings.upgradeToLifetime" = "الترقية إلى مدى الحياة";
 "settings.hub.trustedHosts" = "مضيفو Hub الموثوقون";
+"sftpAuthentication.newServer.alert.title" = "هل تثق بهذا الخادم؟";
+"sftpAuthentication.newServer.alert.trust" = "ثق";
+"sftpAuthentication.publicKey.copy" = "نسخ";
+"sftpAuthentication.publicKey.share" = "مشاركة…";
 
 "sharePoint.enterURL.title" = "ادخل رابط SharePoint";
 "sharePoint.enterURL.placeholder" = "رابط موقع SharePoint";
@@ -247,6 +252,7 @@
 "sharePoint.selectDrive.title" = "حدد مكتبة المستندات";
 "sharePoint.selectDrive.header.title" = "حدد مكتبة SharePoint التي تريد العمل معها.";
 "sharePoint.selectDrive.emptyList.footer" = "لا توجد مكاتب مستندات متوفرة حاليا";
+"smbAuthentication.share" = "مشاركة";
 
 "shareVault.title" = "مشاركة الخزانة";
 "shareVault.normal.header.title" = "الطريقة الآمنة للعمل ضمن الفرق";
