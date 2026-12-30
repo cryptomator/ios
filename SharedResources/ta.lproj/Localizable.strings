@@ -26,6 +26,8 @@
 "recoveryKey.button.print" = "அச்சிடு";
 
 "settings.title" = "அமைப்புகள்";
+"sftpAuthentication.publicKey.copy" = "நகலெடு";
+"smbAuthentication.share" = "பகிர்";
 
 "s3Authentication.displayName" = "புனைப்பெயர்";
 "s3Authentication.region" = "பகுதி";
