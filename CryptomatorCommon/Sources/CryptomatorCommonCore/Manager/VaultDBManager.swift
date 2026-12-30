@@ -469,6 +469,43 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		}
 	}
 
+	/**
+	 Removes all folders of vaults in the File Provider storage that have neither a vault in the database nor a FileProvider domain.
+
+	 Such a folder is left behind, for example, when the removal of a vault is interrupted.
+	 */
+	public func removeAllUnusedDocumentStorageFolders() async throws {
+		try await removeAllUnusedDocumentStorageFolders(in: NSFileProviderManager.default.documentStorageURL) {
+			try await NSFileProviderManager.domains()
+		}
+	}
+
+	/// Lists the folders first, so that it doesn't see the folder of a vault that is added meanwhile. A vault that was just added has its domain before its row in the database.
+	@concurrent
+	func removeAllUnusedDocumentStorageFolders(in documentStorageURL: URL, getDomains: @Sendable () async throws -> [NSFileProviderDomain]) async throws {
+		let folders: [URL]
+		do {
+			folders = try FileManager.default.contentsOfDirectory(at: documentStorageURL, includingPropertiesForKeys: [.isDirectoryKey]).filter(\.isFolderNamedByUUID)
+		} catch CocoaError.fileReadNoSuchFile {
+			return
+		}
+		let domainFolderUIDs = try await getDomains().map(\.pathRelativeToDocumentStorage)
+		let vaultUIDs = try vaultAccountManager.getAllAccounts().map(\.vaultUID)
+		let usedFolderUIDs = Set(domainFolderUIDs + vaultUIDs)
+		for folder in folders {
+			let folderUID = folder.lastPathComponent
+			guard !usedFolderUIDs.contains(folderUID) else {
+				continue
+			}
+			do {
+				try folder.removeWithImmutableFiles()
+				DDLogInfo("Successfully removed the unused document storage folder: \(folderUID)")
+			} catch {
+				DDLogError("Remove unused document storage folder: \(folderUID) failed with error: \(error)")
+			}
+		}
+	}
+
 	// MARK: - Manual Unlock Vault
 
 	/**

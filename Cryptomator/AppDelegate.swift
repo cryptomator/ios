@@ -52,6 +52,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 	private func cleanup() {
 		Task {
 			try? await VaultDBManager.shared.removeAllUnusedFileProviderDomains()
+			do {
+				try await VaultDBManager.shared.removeAllUnusedDocumentStorageFolders()
+			} catch {
+				DDLogError("Clean up unused document storage folders failed with error: \(error)")
+			}
 		}
 		Task {
 			await AppTemporaryDirectory.runAtStartup()

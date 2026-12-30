@@ -66,7 +66,7 @@ enum LegacyTemporaryItemSweeper {
 	}
 
 	static func classify(_ url: URL) -> Verdict {
-		guard isCanonicalUUID(url.lastPathComponent) else {
+		guard url.isNamedByUUID else {
 			return .ignore
 		}
 		guard let values = try? url.resourceValues(forKeys: URLResourceValues.newestDateKeys.union([.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey])), let newestDate = values.newestDate else {
@@ -88,7 +88,7 @@ enum LegacyTemporaryItemSweeper {
 			return .unreadable
 		}
 		let isLogArchiveFolder = children.map(\.lastPathComponent) == [logArchiveFileName]
-		guard isLogArchiveFolder || children.allSatisfy({ isCanonicalUUID($0.lastPathComponent) || databaseFileNames.contains($0.lastPathComponent) }) else {
+		guard isLogArchiveFolder || children.allSatisfy({ $0.isNamedByUUID || databaseFileNames.contains($0.lastPathComponent) }) else {
 			return .ignore
 		}
 		var newest = newestDate
@@ -128,9 +128,5 @@ enum LegacyTemporaryItemSweeper {
 			return false
 		}
 		return true
-	}
-
-	private static func isCanonicalUUID(_ name: String) -> Bool {
-		return UUID(uuidString: name)?.uuidString == name
 	}
 }
