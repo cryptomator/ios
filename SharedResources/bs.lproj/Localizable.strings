@@ -37,6 +37,8 @@
 "recoveryKey.button.print" = "Ispis";
 
 "settings.title" = "Postavke";
+"sftpAuthentication.newServer.alert.trust" = "Povjerenje";
+"sftpAuthentication.publicKey.copy" = "Kopiraj";
 
 "unlockVault.button.unlock" = "Otključaj";
 "untrustedTLSCertificate.add" = "Povjerenje";
