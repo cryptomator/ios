@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Entsperren erforderlich";
 "fileProvider.error.defaultLock.message" = "Um auf den Inhalt deines Tresors zuzugreifen und ihn anzuzeigen, muss dieser entsperrt werden.";
 "fileProvider.error.credentialMissing.text" = "Die Zugangsdaten für das Konto deines Tresors „%@“ fehlen auf diesem Gerät. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Konto bearbeiten“.";
+"fileProvider.error.fileServer.button" = "Details";
 "fileProvider.error.operationRunning.text" = "Dein Tresor „%@“ wird gerade verschoben oder geändert und kann erst danach wieder entsperrt werden. Falls Cryptomator zwischendurch beendet wurde, öffne die App einmal.";
 "fileProvider.error.unauthorized.signIn.text" = "Der Zugriff auf deinen Tresor „%@“ wurde verweigert. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Erneut anmelden“ oder „Konto bearbeiten“.";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator hat keinen Zugriff mehr auf den Ordner deines Tresors „%@“. Das kann etwa nach der Einrichtung eines neuen iPhones passieren. Öffne Cryptomator, wähle den Tresor aus und tippe auf „Tresorordner auswählen“.";
@@ -308,6 +309,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Trial-Ablaufdatum: %@";
 "settings.upgradeToLifetime" = "Upgrade auf Lebenszeit";
 "settings.hub.trustedHosts" = "Vertrauenswürdige Hub-Hosts";
+"sftpAuthentication.newServer.alert.title" = "Diesem Server vertrauen?";
+"sftpAuthentication.newServer.alert.trust" = "Vertrauen";
+"sftpAuthentication.publicKey.copy" = "Kopieren";
+"sftpAuthentication.publicKey.share" = "Teilen …";
 
 "sharePoint.enterURL.title" = "SharePoint-URL eingeben";
 "sharePoint.enterURL.placeholder" = "SharePoint-Site-URL";
@@ -317,6 +322,8 @@
 "sharePoint.selectDrive.title" = "Dokumentenbibliothek auswählen";
 "sharePoint.selectDrive.header.title" = "Wähle die SharePoint-Dokumentenbibliothek aus, mit der du arbeiten möchtest.";
 "sharePoint.selectDrive.emptyList.footer" = "Keine Dokumentenbibliotheken verfügbar";
+"smbAuthentication.share" = "Teilen";
+"smbAuthentication.selectShare.other" = "Andere …";
 
 "shareVault.title" = "Tresor teilen";
 "shareVault.normal.header.title" = "Die sichere Art der Teamarbeit";
@@ -371,6 +378,9 @@
 "s3Authentication.hint.googleCloudStorage" = "Erstelle unter Cloud Storage > Einstellungen > Interoperabilität einen HMAC-Schlüssel und verwende dessen Zugriffs-ID als Access Key.";
 "s3Authentication.hint.storj" = "Erstelle in der Storj-Konsole S3-Zugangsdaten (S3 Credentials), um Access Key und Secret Key zu erhalten.";
 "s3Authentication.hint.vultr" = "Den Endpunktnamen findest du im Hostnamen deines Object Storage vor .vultrobjects.com.";
+
+"serverAuthentication.server" = "Serveradresse";
+"serverAuthentication.error.invalidServerAddress" = "Die Serveradresse ist ungültig.";
 
 "trialStatus.active" = "Aktiv";
 "trialStatus.expired" = "Abgelaufen";
