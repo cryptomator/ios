@@ -58,6 +58,7 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Prisijungti";
 "fileProvider.onboarding.button.openCryptomator" = "Atverti Cryptomator";
 "fileProvider.error.biometricalAuthWrongPassword.title" = "Neteisingas slaptažodis";
+"fileProvider.error.fileServer.button" = "Išsamiau";
 "fileProvider.error.unlockButton" = "Atrakinti";
 "fileProvider.uploadProgress.connecting" = "Jungiamasi…";
 "hubAuthentication.deviceRegistration.deviceName.cells.name" = "Įrenginio pavadinimas";
@@ -76,6 +77,7 @@
 "settings.clearCache" = "Išvalyti podėlį";
 "settings.debugMode" = "Derinimo veiksena";
 "settings.sendLogFile" = "Siųsti žurnalo failą";
+"sftpAuthentication.publicKey.copy" = "Kopijuoti";
 "snapshots.fileprovider.file2" = "/Galutinė pateiktis.key";
 "snapshots.fileprovider.file4" = "/Pasiūlymas.docx";
 "snapshots.fileprovider.file5" = "/Ataskaita.pdf";
