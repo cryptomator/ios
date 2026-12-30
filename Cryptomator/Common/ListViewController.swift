@@ -108,29 +108,10 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 		let uid = viewModel.rowUIDs[indexPath.row]
 		let deleteAction = UIContextualAction(style: .destructive, title: viewModel.removeButtonTitle) { _, _, completion in
 			Task {
-				let alert = await self.viewModel.removeAlert(unsentFiles: self.viewModel.countUnsentFiles(ofRowWithUID: uid))
-				self.showRemoveAlert(alert, forRowWithUID: uid, completion: completion)
+				await completion(self.removeRowAfterConfirmation(withUID: uid))
 			}
 		}
 		return UISwipeActionsConfiguration(actions: [deleteAction])
-	}
-
-	private func showRemoveAlert(_ alert: ListViewModelAlertContent, forRowWithUID uid: String, completion: @escaping (Bool) -> Void) {
-		let alertController = UIAlertController(title: alert.title, message: alert.message, preferredStyle: .alert)
-		let okAction = UIAlertAction(title: viewModel.removeButtonTitle, style: .destructive) { _ in
-			do {
-				try self.removeRow(withUID: uid)
-				completion(true)
-			} catch {
-				completion(false)
-				self.handleError(error)
-			}
-		}
-		alertController.addAction(okAction)
-		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel) { _ in
-			completion(false)
-		})
-		present(alertController, animated: true, completion: nil)
 	}
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -139,16 +120,34 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 
 	// MARK: - Internal
 
+	/// - Returns: `false` if the user declined or the removal failed.
+	@discardableResult
+	func removeRowAfterConfirmation(withUID uid: String) async -> Bool {
+		let acceptedLoss = await confirmRemoval(buttonTitle: viewModel.removeButtonTitle,
+		                                        countUnsentFiles: { await viewModel.countUnsentFiles(ofRowWithUID: uid) },
+		                                        makeAlert: { viewModel.removeAlert(unsentFiles: $0) })
+		guard let acceptedLoss else {
+			return false
+		}
+		do {
+			try removeRow(withUID: uid, acceptedLoss: acceptedLoss)
+			return true
+		} catch {
+			handleError(error)
+			return false
+		}
+	}
+
 	/// Finds the row again, because the list can have changed while the user was asked.
-	func removeRow(withUID uid: String) throws {
+	private func removeRow(withUID uid: String, acceptedLoss: UnsentFiles) throws {
 		guard let row = viewModel.rowUIDs.firstIndex(of: uid) else {
 			return
 		}
-		try removeRow(at: IndexPath(row: row, section: 0))
+		try removeRow(at: IndexPath(row: row, section: 0), acceptedLoss: acceptedLoss)
 	}
 
-	func removeRow(at indexPath: IndexPath) throws {
-		try viewModel.removeRow(at: indexPath.row)
+	func removeRow(at indexPath: IndexPath, acceptedLoss: UnsentFiles) throws {
+		try viewModel.removeRow(at: indexPath.row, acceptedLoss: acceptedLoss)
 		guard let itemIdentifier = dataSource?.itemIdentifier(for: indexPath), var snapshot = dataSource?.snapshot() else {
 			return
 		}

@@ -9,6 +9,7 @@
 import CryptomatorCommonCore
 import FileProvider
 import Foundation
+import UIKit
 
 /// The files whose current contents never reached the cloud and are deleted with their vault.
 enum UnsentFiles: Equatable {
@@ -26,6 +27,18 @@ enum UnsentFiles: Equatable {
 			return String.localizedStringWithFormat(LocalizedString.getValue("\(key).unsentFiles"), count)
 		case .unknown:
 			return LocalizedString.getValue("\(key).unknownUnsentFiles")
+		}
+	}
+
+	/// Whether someone who accepted to lose these files also accepted to lose `unsentFiles`. The alert for an unknown number warns of lost files whatever their number is.
+	func covers(_ unsentFiles: UnsentFiles) -> Bool {
+		switch (self, unsentFiles) {
+		case (.unknown, _):
+			return true
+		case let (.count(acceptedCount), .count(count)):
+			return count <= acceptedCount
+		case (.count, .unknown):
+			return false
 		}
 	}
 }
@@ -49,5 +62,33 @@ extension FileProviderConnector {
 			sum += count
 		}
 		return .count(sum)
+	}
+}
+
+extension UIViewController {
+	/// Counts again once the user agreed, because a file can be saved while the alert is open. Asks again if more files would be lost than the alert said, or if their number is no longer known.
+	/// - Returns: The files whose loss the user accepted, or `nil` if the removal must not happen.
+	func confirmRemoval(buttonTitle: String, countUnsentFiles: () async -> UnsentFiles, makeAlert: (UnsentFiles) -> ListViewModelAlertContent) async -> UnsentFiles? {
+		var toldFiles = await lockScreen { await countUnsentFiles() }
+		while await askForRemoval(with: makeAlert(toldFiles), buttonTitle: buttonTitle) {
+			guard toldFiles != .unknown else {
+				return toldFiles
+			}
+			let unsentFiles = await lockScreen { await countUnsentFiles() }
+			if toldFiles.covers(unsentFiles) {
+				return toldFiles
+			}
+			toldFiles = unsentFiles
+		}
+		return nil
+	}
+
+	private func askForRemoval(with alert: ListViewModelAlertContent, buttonTitle: String) async -> Bool {
+		return await presentAlert(title: alert.title,
+		                          message: alert.message,
+		                          buttons: [
+		                          	AlertButton(title: buttonTitle, style: .destructive, value: true),
+		                          	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false)
+		                          ]) ?? false
 	}
 }

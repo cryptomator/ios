@@ -195,7 +195,7 @@ private class CloudAuthenticatorMock: CloudAuthenticator {
 		return reAuthAccount
 	}
 
-	override func deauthenticate(account: CloudProviderAccount) async throws -> Bool {
+	override func deauthenticate(account: CloudProviderAccount, acceptedLoss _: UnsentFiles) async throws -> Bool {
 		deauthenticatedAccountUIDs.append(account.accountUID)
 		return true
 	}

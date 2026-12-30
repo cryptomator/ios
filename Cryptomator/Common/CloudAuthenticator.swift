@@ -178,12 +178,13 @@ class CloudAuthenticator {
 	}
 
 	/**
+	 - Parameter acceptedLoss: The unsent files that the user agreed to lose with the account's vaults.
 	 - Returns: `false` if the account stays, because a new login for it was stored while signing out.
-	 - Throws: `CloudAuthenticatorError.signOutCleanupFailed` if removing the vaults or the account fails after the login is gone. Signing out again finishes the cleanup.
+	 - Throws: `CloudAuthenticatorError.signOutCleanupFailed` if removing the vaults or the account fails after the login is gone, or if more unsent files would be lost by then than `acceptedLoss`. Signing out again finishes the cleanup.
 	 */
 	@discardableResult
-	func deauthenticate(account: CloudProviderAccount) async throws -> Bool {
-		guard try await deauthenticateLogin(of: account) else {
+	func deauthenticate(account: CloudProviderAccount, acceptedLoss: UnsentFiles) async throws -> Bool {
+		guard try await deauthenticateLogin(of: account, acceptedLoss: acceptedLoss) else {
 			return false
 		}
 		let vaultUIDs = try vaultAccountManager.getVaultUIDs(forAccountUID: account.accountUID)
@@ -210,10 +211,10 @@ class CloudAuthenticator {
 	}
 
 	/// - Returns: `false` if a new login for the account was stored while signing out, so the account and its vaults have to stay.
-	private func deauthenticateLogin(of account: CloudProviderAccount) async throws -> Bool {
+	private func deauthenticateLogin(of account: CloudProviderAccount, acceptedLoss: UnsentFiles) async throws -> Bool {
 		switch account.cloudProviderType {
 		case .box, .dropbox, .googleDrive, .pCloud:
-			return try await deauthenticateOAuthLogin(of: account)
+			return try await deauthenticateOAuthLogin(of: account, acceptedLoss: acceptedLoss)
 		case .localFileSystem:
 			break
 		case .microsoftGraph:
@@ -221,9 +222,9 @@ class CloudAuthenticator {
 		case .s3:
 			try S3CredentialManager.shared.removeCredential(with: account.accountUID)
 		case .sftp:
-			return try await deauthenticateServerLogin(of: account, credentialManager: sftpCredentialManager)
+			return try await deauthenticateServerLogin(of: account, credentialManager: sftpCredentialManager, acceptedLoss: acceptedLoss)
 		case .smb:
-			return try await deauthenticateServerLogin(of: account, credentialManager: smbCredentialManager)
+			return try await deauthenticateServerLogin(of: account, credentialManager: smbCredentialManager, acceptedLoss: acceptedLoss)
 		case .webDAV:
 			try WebDAVCredentialManager.shared.removeCredentialFromKeychain(with: account.accountUID)
 		}
@@ -237,7 +238,7 @@ class CloudAuthenticator {
 
 	 - Returns: `false` if the user signed in to the account again meanwhile, so the account and its vaults have to stay.
 	 */
-	private func deauthenticateServerLogin(of account: CloudProviderAccount, credentialManager: any ServerCredentialManaging) async throws -> Bool {
+	private func deauthenticateServerLogin(of account: CloudProviderAccount, credentialManager: any ServerCredentialManaging, acceptedLoss: UnsentFiles) async throws -> Bool {
 		let vaultUIDs = try vaultAccountManager.getVaultUIDs(forAccountUID: account.accountUID)
 		try credentialManager.removeCredential(with: account.accountUID)
 		for vaultUID in vaultUIDs {
@@ -249,11 +250,11 @@ class CloudAuthenticator {
 			}
 		}
 		providerManager.providerShouldUpdate(with: account.accountUID)
-		return try !newLoginWasStored(for: account)
+		return try await vaultsCanBeRemoved(from: account, acceptedLoss: acceptedLoss)
 	}
 
 	/// - Returns: `false` if a new login for the account was stored while signing out, so the account and its vaults have to stay.
-	private func deauthenticateOAuthLogin(of account: CloudProviderAccount) async throws -> Bool {
+	private func deauthenticateOAuthLogin(of account: CloudProviderAccount, acceptedLoss: UnsentFiles) async throws -> Bool {
 		do {
 			try await deauthenticateStoredLogin(account)
 		} catch {
@@ -263,7 +264,28 @@ class CloudAuthenticator {
 			}
 			DDLogError("Revoking the login of account: \(account) failed with error: \(error)")
 		}
-		return try !newLoginWasStored(for: account)
+		return try await vaultsCanBeRemoved(from: account, acceptedLoss: acceptedLoss)
+	}
+
+	/**
+	 For a login whose removal can take seconds. Meanwhile, the user can save a file in one of the vaults or sign in again.
+
+	 - Returns: `false` if a new login for the account was stored, so the account and its vaults have to stay.
+	 */
+	private func vaultsCanBeRemoved(from account: CloudProviderAccount, acceptedLoss: UnsentFiles) async throws -> Bool {
+		var unsentFiles = acceptedLoss
+		if acceptedLoss != .unknown {
+			unsentFiles = try await fileProviderConnector.countUnsentFiles(inVaultsWithUIDs: vaultAccountManager.getVaultUIDs(forAccountUID: account.accountUID))
+		}
+		// Comes last, because it also has to notice a login that was stored during the count.
+		guard try !newLoginWasStored(for: account) else {
+			return false
+		}
+		guard acceptedLoss.covers(unsentFiles) else {
+			DDLogError("Stopped signing out of account: \(account), because more files would be lost than the user accepted")
+			throw CloudAuthenticatorError.signOutCleanupFailed
+		}
+		return true
 	}
 
 	private func newLoginWasStored(for account: CloudProviderAccount) throws -> Bool {

@@ -53,7 +53,7 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(0, accountListViewModel.accountInfos[0].listPosition)
 		XCTAssertEqual(1, accountListViewModel.accountInfos[1].listPosition)
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(1))
 
 		XCTAssertEqual(1, accountListViewModel.accounts.count)
 		XCTAssertEqual(1, accountListViewModel.accountInfos.count)
@@ -63,6 +63,7 @@ class AccountListViewModelTests: XCTestCase {
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual("account1", cloudAuthenticatorMock.deauthenticatedAccounts[0].accountUID)
+		XCTAssertEqual([.count(1)], cloudAuthenticatorMock.acceptedLosses)
 	}
 
 	func testFailedSignOutRestoresRow() async throws {
@@ -80,7 +81,7 @@ class AccountListViewModelTests: XCTestCase {
 		}
 		try accountListViewModel.refreshItems()
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
 		await fulfillment(of: [signOutFailed], timeout: 120.0)
@@ -106,7 +107,7 @@ class AccountListViewModelTests: XCTestCase {
 			deauthenticated.fulfill()
 		}
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual([[], ["account1"]], publishedRows.mainLabelTexts, "The table would show its message for an empty list twice")
@@ -119,7 +120,7 @@ class AccountListViewModelTests: XCTestCase {
 		let publishedRows = PublishedRows(of: accountListViewModel)
 		dbManagerMock.onChange?([])
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		dbManagerMock.readError = MockError.notMocked
 		dbManagerMock.onChange?([])
 		dbManagerMock.readError = nil
@@ -159,7 +160,7 @@ class AccountListViewModelTests: XCTestCase {
 			deauthenticated.fulfill()
 		}
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual([[], ["account1", "account2"], ["account2", "account3"]], publishedRows.mainLabelTexts)
@@ -187,7 +188,7 @@ class AccountListViewModelTests: XCTestCase {
 			deauthenticated.fulfill()
 		}
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual(["account2"], accountListViewModel.accountInfos.map { $0.accountUID })
@@ -220,7 +221,7 @@ class AccountListViewModelTests: XCTestCase {
 		}
 		try accountListViewModel.refreshItems()
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
 		await fulfillment(of: [rowsRestored], timeout: 120.0)
@@ -369,7 +370,7 @@ class AccountListViewModelTests: XCTestCase {
 		let fetch = Task { try await accountListViewModel.refreshOAuthItems() }
 		try await waitUntil { fetchHasStarted }
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		fetchMayEnd = true
 
 		try await fetch.value
@@ -394,7 +395,7 @@ class AccountListViewModelTests: XCTestCase {
 		let fetch = Task { try await accountListViewModel.refreshOAuthItems() }
 		try await waitUntil { fetchHasStarted }
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		fetchMayEnd = true
 
 		try await fetch.value
@@ -679,7 +680,7 @@ class AccountListViewModelTests: XCTestCase {
 			dbManagerMock.removeAccount("account1")
 		}
 
-		try viewController.removeRow(at: IndexPath(row: 0, section: 0))
+		try viewController.removeRow(at: IndexPath(row: 0, section: 0), acceptedLoss: .count(0))
 		try await waitUntil { viewController.headerHasFadedOut }
 		return (viewController, dbManagerMock)
 	}
@@ -1126,12 +1127,14 @@ private class AccountListViewModelMock: AccountListViewModel {
 
 private class CloudAuthenticatorMock: CloudAuthenticator {
 	var deauthenticatedAccounts = [CloudProviderAccount]()
+	private(set) var acceptedLosses = [UnsentFiles]()
 	var deauthenticateError: Error?
 	var keepsAccount = false
 	var beforeDeauthenticate: (() async -> Void)?
 	var onDeauthenticate: (() -> Void)?
 
-	override func deauthenticate(account: CloudProviderAccount) async throws -> Bool {
+	override func deauthenticate(account: CloudProviderAccount, acceptedLoss: UnsentFiles) async throws -> Bool {
+		acceptedLosses.append(acceptedLoss)
 		await beforeDeauthenticate?()
 		defer {
 			onDeauthenticate?()

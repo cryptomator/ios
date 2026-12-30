@@ -69,9 +69,7 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 		let removeAction = UIAlertAction(title: viewModel.removeButtonTitle, style: .destructive, handler: { _ in
 			Task {
-				if await self.presentUserConfirmationForLogout(of: accountInfo) {
-					self.handleLogout(of: accountInfo)
-				}
+				await self.removeRowAfterConfirmation(withUID: accountInfo.accountUID)
 				sender.setSelected(false)
 			}
 		})
@@ -136,24 +134,6 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 	// MARK: - Internal
 
-	private func handleLogout(of account: AccountInfo) {
-		do {
-			try removeRow(withUID: account.accountUID)
-		} catch {
-			handleError(error)
-		}
-	}
-
-	private func presentUserConfirmationForLogout(of account: AccountInfo) async -> Bool {
-		let alert = await viewModel.removeAlert(unsentFiles: viewModel.countUnsentFiles(ofRowWithUID: account.accountUID))
-		return await presentAlert(title: alert.title,
-		                          message: alert.message,
-		                          buttons: [
-		                          	AlertButton(title: viewModel.removeButtonTitle, style: .destructive, value: true),
-		                          	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false)
-		                          ]) ?? false
-	}
-
 	private func supportsEditing(_ cloudProviderType: CloudProviderType) -> Bool {
 		return cloudProviderType.accountRecoveryMode == .editExisting
 	}
@@ -195,7 +175,7 @@ private class AccountListViewModelMock: AccountListViewModelProtocol {
 	func refreshItems() {}
 
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
-	func removeRow(at index: Int) throws {}
+	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {}
 	func startListenForChanges(onError: @escaping (Error) -> Void, onChange: @escaping () -> Void) {}
 }
 

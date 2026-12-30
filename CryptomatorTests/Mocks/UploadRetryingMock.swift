@@ -10,6 +10,8 @@ import CryptomatorCommonCore
 import FileProvider
 import Foundation
 import os
+import XCTest
+@testable import Cryptomator
 
 /// @unchecked Sendable: mutable state guarded by `state`
 final class UploadRetryingMock: UploadRetrying, @unchecked Sendable {
@@ -77,6 +79,17 @@ final class UploadRetryingMock: UploadRetrying, @unchecked Sendable {
 		let count = configure { $0.unsentFiles.isEmpty ? Int??.none : .some($0.unsentFiles.removeFirst()) }
 		if let count {
 			reply(count as NSNumber?)
+		}
+	}
+}
+
+@MainActor
+extension XCTestCase {
+	func setUnsentFilesReplyTimeout(_ timeout: Duration) {
+		let replyTimeout = UnsentFiles.replyTimeout
+		UnsentFiles.replyTimeout = timeout
+		addTeardownBlock { @MainActor in
+			UnsentFiles.replyTimeout = replyTimeout
 		}
 	}
 }

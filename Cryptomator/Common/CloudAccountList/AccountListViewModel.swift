@@ -320,13 +320,13 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		databaseChangedPublisher.send(.success(accounts))
 	}
 
-	func removeRow(at index: Int) throws {
+	func removeRow(at index: Int, acceptedLoss: UnsentFiles) throws {
 		_ = accounts.remove(at: index)
 		let removedAccountInfo = accountInfos.remove(at: index)
 		signingOutAccountUIDs.insert(removedAccountInfo.accountUID)
 		Task {
 			do {
-				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount)
+				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount, acceptedLoss: acceptedLoss)
 				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
 				if !accountWasRemoved {
 					reloadRows()

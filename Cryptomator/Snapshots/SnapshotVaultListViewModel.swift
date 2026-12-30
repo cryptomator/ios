@@ -36,7 +36,7 @@ class SnapshotVaultListViewModel: VaultListViewModelProtocol {
 
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
 
-	func removeRow(at index: Int) throws {}
+	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
 		return $showMockVaults.map { showMockVaults in

@@ -985,6 +985,7 @@
         { "path": "DefaultAccountReauthenticationBehaviorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultCellTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultAccessScreenTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "RemovalConfirmationTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultListViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultListViewModelTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "VaultDetailViewControllerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

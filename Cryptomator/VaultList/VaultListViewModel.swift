@@ -102,8 +102,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 	}
 
 	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
-		return ListViewModelAlertContent(title: LocalizedString.getValue("vaultList.remove.alert.title"),
-		                                 message: unsentFiles.removalMessage(forKey: "vaultList.remove.alert.message"))
+		return .vaultRemoval(unsentFiles: unsentFiles)
 	}
 
 	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
@@ -117,7 +116,7 @@ class VaultListViewModel: ViewModel, VaultListViewModelProtocol {
 		databaseChangedPublisher.send(.success(vaultCellViewModels))
 	}
 
-	func removeRow(at index: Int) throws {
+	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {
 		removedRow = true
 		let removedVaultCell = vaultCellViewModels.remove(at: index)
 		do {

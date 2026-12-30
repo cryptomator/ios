@@ -167,19 +167,18 @@ class VaultDetailViewController: BaseUITableViewController {
 	}
 
 	private func removeVault() async {
-		let message = await viewModel.countUnsentFiles().removalMessage(forKey: "vaultList.remove.alert.message")
-		let alertController = UIAlertController(title: LocalizedString.getValue("vaultList.remove.alert.title"), message: message, preferredStyle: .alert)
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.remove"), style: .destructive) { _ in
-			do {
-				try self.viewModel.removeVault()
-				self.coordinator?.removedVault()
-			} catch {
-				self.coordinator?.handleError(error, for: self)
-			}
+		let acceptedLoss = await confirmRemoval(buttonTitle: LocalizedString.getValue("common.button.remove"),
+		                                        countUnsentFiles: { await viewModel.countUnsentFiles() },
+		                                        makeAlert: ListViewModelAlertContent.vaultRemoval)
+		guard acceptedLoss != nil else {
+			return
 		}
-		alertController.addAction(okAction)
-		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
-		present(alertController, animated: true, completion: nil)
+		do {
+			try viewModel.removeVault()
+			coordinator?.removedVault()
+		} catch {
+			coordinator?.handleError(error, for: self)
+		}
 	}
 
 	private func lockVault() {

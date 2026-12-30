@@ -79,6 +79,13 @@ extension XCTestCase {
 	}
 }
 
+extension UIAlertController {
+	/// For an alert that `dismissAlert(of:)` closed. Nothing else holds such an alert, and its buttons lose their handlers when it is released.
+	func tapButton(_ style: UIAlertAction.Style) throws {
+		try XCTUnwrap(actions.first { $0.style == style }).trigger()
+	}
+}
+
 extension UIAlertAction {
 	/// UIKit has no API to tap an alert's button. Leaves the alert on screen.
 	func trigger() {

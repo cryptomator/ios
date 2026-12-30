@@ -399,23 +399,15 @@ class UploadKeeperTests: XCTestCase {
 
 	// MARK: - Unsent Files
 
-	private func setReplyTimeout(_ timeout: Duration) {
-		let replyTimeout = UnsentFiles.replyTimeout
-		UnsentFiles.replyTimeout = timeout
-		addTeardownBlock { @MainActor in
-			UnsentFiles.replyTimeout = replyTimeout
-		}
-	}
-
 	func testUnsentFilesOfSeveralVaults() async {
-		setReplyTimeout(.seconds(600))
+		setUnsentFilesReplyTimeout(.seconds(600))
 		for (counts, expectedFiles) in [([], UnsentFiles.count(0)), ([1, 2], .count(3)), ([1, nil], .unknown)] as [([Int?], UnsentFiles)] {
 			connectorMock.connections.setProxy(UploadRetryingMock(unsentFiles: counts), for: .uploadRetryingService)
 			let files = await connectorMock.countUnsentFiles(inVaultsWithUIDs: counts.indices.map { "\($0)" })
 			XCTAssertEqual(expectedFiles, files)
 		}
 		// Of two vaults, only one answers.
-		setReplyTimeout(.milliseconds(100))
+		setUnsentFilesReplyTimeout(.milliseconds(100))
 		connectorMock.connections.setProxy(UploadRetryingMock(unsentFiles: [1]), for: .uploadRetryingService)
 		let files = await connectorMock.countUnsentFiles(inVaultsWithUIDs: ["1", "2"])
 		XCTAssertEqual(.unknown, files)
@@ -430,7 +422,7 @@ class UploadKeeperTests: XCTestCase {
 		func countedVaultUIDs() -> Set<String> {
 			return Set(connectorMock.connections.openedDomainIdentifiers(for: .uploadRetryingService).compactMap { $0?.rawValue })
 		}
-		setReplyTimeout(.seconds(600))
+		setUnsentFilesReplyTimeout(.seconds(600))
 		let keeper = try makeKeeper(summary: nil)
 		try withDependencies { $0.database = database } operation: {
 			try CloudProviderAccountDBManager().saveNewAccount(CloudProviderAccount(accountUID: "account-2", cloudProviderType: .smb))
