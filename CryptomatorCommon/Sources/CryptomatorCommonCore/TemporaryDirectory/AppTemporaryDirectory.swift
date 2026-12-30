@@ -24,6 +24,11 @@ public enum AppTemporaryDirectory {
 		return folderURL
 	}
 
+	/// For a file that another process reads, which it can't in the temporary directory. The caller creates the folder and removes it with `removeScratchFolder(_:)`.
+	public static func makeSharedScratchFolderURL() -> URL? {
+		return FileManager.default.appGroupCacheDirectory?.appendingPathComponent(UUID().uuidString, isDirectory: true)
+	}
+
 	/// Leaves a folder that can't be removed to the purge.
 	public static func removeScratchFolder(_ folderURL: URL) {
 		do {
@@ -36,29 +41,37 @@ public enum AppTemporaryDirectory {
 	@concurrent
 	public static func runAtStartup() async {
 		purge(folder: url(), now: Date())
+		if let appGroupCacheDirectory = FileManager.default.appGroupCacheDirectory {
+			purgeSharedScratchFolders(in: appGroupCacheDirectory, now: Date())
+		}
 		// Each app and extension has its own temporary directory, so each records its own sweep rather than one for the App Group.
 		LegacyTemporaryItemSweeper.runIfNeeded(root: FileManager.default.temporaryDirectory, now: Date(), defaults: .standard)
 	}
 
-	static func purge(folder: URL, now: Date) {
+	/// Shared scratch folders lie directly in the caches of the App Group. Only their UUID names set them apart from anything else there.
+	static func purgeSharedScratchFolders(in cacheDirectory: URL, now: Date) {
+		purge(folder: cacheDirectory, now: now, where: \.isFolderNamedByUUID)
+	}
+
+	static func purge(folder: URL, now: Date, where isIncluded: (URL) -> Bool = { _ in true }) {
 		let entries: [URL]
 		do {
 			entries = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
 		} catch CocoaError.fileReadNoSuchFile {
 			return
 		} catch {
-			DDLogError("AppTemporaryDirectory: Listing the scratch folder failed with error: \(error)")
+			DDLogError("AppTemporaryDirectory: Listing a folder with scratch items failed with error: \(error)")
 			return
 		}
 		let cutoff = now.addingTimeInterval(-maxItemAge)
-		for entry in entries {
+		for entry in entries where isIncluded(entry) {
 			guard let newestDate = newestDate(of: entry), newestDate < cutoff else {
 				continue
 			}
 			do {
 				try entry.removeWithImmutableFiles()
 			} catch {
-				DDLogError("AppTemporaryDirectory: Deleting an entry of the scratch folder failed with error: \(error)")
+				DDLogError("AppTemporaryDirectory: Deleting a scratch item failed with error: \(error)")
 			}
 		}
 	}
@@ -85,6 +98,13 @@ public enum AppTemporaryDirectory {
 			newest = max(newest, date)
 		}
 		return enumerationFailed ? nil : newest
+	}
+}
+
+private extension FileManager {
+	var appGroupCacheDirectory: URL? {
+		let appGroupDirectory = containerURL(forSecurityApplicationGroupIdentifier: CryptomatorConstants.appGroupName)
+		return appGroupDirectory?.appendingPathComponent("Library/Caches")
 	}
 }
 

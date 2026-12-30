@@ -86,6 +86,19 @@ class AppTemporaryDirectoryTests: XCTestCase {
 		XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
 	}
 
+	func testPurgeSharedScratchFoldersDeletesOnlyOldFoldersNamedByUUID() throws {
+		let oldFolder = try createFolder(in: root, date: oldDate, childDate: oldDate)
+		let youngFolder = try createFolder(in: root, date: youngDate, childDate: youngDate)
+		let oldFile = try createFile(in: root, date: oldDate)
+		let otherOldFolder = root.appendingPathComponent("com.apple.nsurlsessiond", isDirectory: true)
+		try FileManager.default.moveItem(at: createFolder(in: root, date: oldDate, childDate: oldDate), to: otherOldFolder)
+		AppTemporaryDirectory.purgeSharedScratchFolders(in: root, now: now)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: oldFolder.path))
+		XCTAssert(FileManager.default.fileExists(atPath: youngFolder.path))
+		XCTAssert(FileManager.default.fileExists(atPath: oldFile.path))
+		XCTAssert(FileManager.default.fileExists(atPath: otherOldFolder.path))
+	}
+
 	func testMakeScratchFolderCreatesAppFolder() throws {
 		try FileManager.default.removeItem(at: folder)
 		let scratchFolder = try AppTemporaryDirectory.makeScratchFolder(in: root)

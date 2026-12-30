@@ -25,12 +25,12 @@ class SaveFileIntentHandler: NSObject, SaveFileIntentHandling {
 		guard let file = intent.file, let filename = file.validFilename else {
 			return SaveFileIntentResponse(failureReason: LocalizedString.getValue("intents.saveFile.missingFile"))
 		}
-		guard let tmpFolderURL = FileManager.default.appGroupCacheDirectory?.appendingPathComponent(UUID().uuidString) else {
+		guard let tmpFolderURL = AppTemporaryDirectory.makeSharedScratchFolderURL() else {
 			return SaveFileIntentResponse(failureReason: LocalizedString.getValue("intents.saveFile.missingTemporaryFolder"))
 		}
 		let tmpFileURL = tmpFolderURL.appendingPathComponent(filename)
 		defer {
-			try? FileManager.default.removeItem(at: tmpFolderURL)
+			AppTemporaryDirectory.removeScratchFolder(tmpFolderURL)
 		}
 		do {
 			try FileManager.default.createDirectory(at: tmpFolderURL, withIntermediateDirectories: true, attributes: nil)
@@ -131,12 +131,5 @@ extension INFile {
 			return nil
 		}
 		return name
-	}
-}
-
-extension FileManager {
-	var appGroupCacheDirectory: URL? {
-		let appGroupDirectory = containerURL(forSecurityApplicationGroupIdentifier: CryptomatorConstants.appGroupName)
-		return appGroupDirectory?.appendingPathComponent("Library/Caches")
 	}
 }
