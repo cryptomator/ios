@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Parola care a fost salvată pentru %@ este greșită. Vă rugăm să încercați din nou și să introduceți parola pentru a reactiva %@.";
 "fileProvider.error.defaultLock.title" = "Deblocare necesară";
 "fileProvider.error.defaultLock.message" = "Este necesara deblocarea seifului pentru a accesa si vizualiza conținutul sau.";
+"fileProvider.error.fileServer.button" = "Detalii";
 "fileProvider.error.unlockButton" = "Deblocați";
 "fileProvider.clearFileFromCache.title" = "Ștergeți fișierul din Cache";
 "fileProvider.clearFileFromCache.message" = "Aceasta opțiune elimină doar fișierul aflat local pe dispozitiv. Fișierul nu va fi șters din cloud.";
@@ -202,6 +203,10 @@
 "settings.sendLogFile" = "Trimiteți fişierul jurnal";
 "settings.shortcutsGuide" = "Ghid comenzi rapide";
 "settings.unlockFullVersion" = "Deblochează versiunea completă";
+"sftpAuthentication.newServer.alert.trust" = "De încredere";
+"sftpAuthentication.publicKey.copy" = "Copiază";
+"sftpAuthentication.publicKey.share" = "Distribuie…";
+"smbAuthentication.share" = "Distribuie";
 
 "shareVault.title" = "Partajare seif";
 "shareVault.normal.header.title" = "Modul securizat pentru a lucra în echipe";
