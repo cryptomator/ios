@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Odomknutie požadované";
 "fileProvider.error.defaultLock.message" = "K prístupu a videniu obsahu Vášho trezora, musí byť odomknutý.";
 "fileProvider.error.credentialMissing.text" = "Na tomto zariadení chýbajú prihlasovacie údaje pre účet vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Upraviť účet“.";
+"fileProvider.error.fileServer.button" = "Podrobnosti";
 "fileProvider.error.operationRunning.text" = "Váš trezor „%@“ sa práve presúva alebo upravuje a kým sa tento proces neskončí, nie je možné ho odomknúť. Ak bol medzitým program Cryptomator zatvorený, znova ho otvorte.";
 "fileProvider.error.unauthorized.signIn.text" = "Prístup k vášmu trezoru „%@“ bol zamietnutý. Otvorte Cryptomator, vyberte trezor a klepnite na „Prihlásiť sa znova“ alebo „Upraviť účet“.";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator stratil prístup k priečinku vášho trezoru „%@“, napríklad po nastavení nového iPhonu. Otvorte Cryptomator, vyberte trezor a klepnite na „Vyhľadať priečinok trezoru“.";
@@ -299,6 +300,9 @@
 "settings.unlockFullVersion.detail" = "Získať prístup zápisu do Vášho trezora.";
 "settings.unlockFullVersion.trialExpirationDate" = "Skúšobný dátum expirovania: %@";
 "settings.upgradeToLifetime" = "Upgradovať na doživotné";
+"sftpAuthentication.newServer.alert.trust" = "Veriť";
+"sftpAuthentication.publicKey.copy" = "Kopírovať";
+"sftpAuthentication.publicKey.share" = "Zdieľať…";
 
 "sharePoint.enterURL.title" = "Vložte SharePoint URL";
 "sharePoint.enterURL.placeholder" = "SharePoint stránka URL";
@@ -308,6 +312,8 @@
 "sharePoint.selectDrive.title" = "Vyberte Knižnicu dokumentov";
 "sharePoint.selectDrive.header.title" = "Vyberte knižnicu dokumentov SharePoint, s ktorou chcete pracovať.";
 "sharePoint.selectDrive.emptyList.footer" = "Nie sú dostupné žiadne knižnice dokumentov";
+"smbAuthentication.share" = "Zdieľať";
+"smbAuthentication.selectShare.other" = "Iné…";
 
 "shareVault.title" = "Zdielať trezor";
 "shareVault.normal.header.title" = "Bezpečný spôsob pracovať v teamoch";
@@ -353,6 +359,9 @@
 "s3Authentication.hint.googleCloudStorage" = "Vytvorte kľúč HMAC v časti Cloudové úložisko > Nastavenia > Interoperabilita a použite jeho prístupové ID ako prístupový kľúč.";
 "s3Authentication.hint.storj" = "Vytvorte si prihlasovacie údaje S3 v konzole Storj, aby ste získali prístupový kľúč a tajný kľúč.";
 "s3Authentication.hint.vultr" = "Názov koncového bodu nájdete v názve hostiteľa vášho objektového úložiska, pred doménou .vultrobjects.com.";
+
+"serverAuthentication.server" = "Adresa servera";
+"serverAuthentication.error.invalidServerAddress" = "Adresa servera je neplatná.";
 
 "trialStatus.active" = "Aktívny";
 "trialStatus.expired" = "Vypršaný";
