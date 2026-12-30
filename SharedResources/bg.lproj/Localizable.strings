@@ -39,6 +39,8 @@
 "recoveryKey.button.print" = "Отпечатване";
 
 "settings.title" = "Настройки";
+"sftpAuthentication.publicKey.copy" = "Копиране";
+"smbAuthentication.share" = "Споделяне";
 
 "s3Authentication.displayName" = "Показвано име";
 "s3Authentication.accessKey" = "Ключ за достъп";
