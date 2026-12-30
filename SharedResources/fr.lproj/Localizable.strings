@@ -68,6 +68,8 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
+"cacheController.error.clearingFailed" = "Le cache n'a pas pu être complètement effacé. Veuillez réessayer.";
+
 "changePassword.header.currentPassword.title" = "Entrez votre mot de passe actuel.";
 "changePassword.header.newPassword.title" = "Entrez un nouveau mot de passe.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirmez le nouveau mot de passe.";
