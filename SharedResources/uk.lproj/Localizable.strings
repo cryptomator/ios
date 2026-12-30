@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Потрібно розблокувати";
 "fileProvider.error.defaultLock.message" = "Щоб отримати доступ та переглянути вміст сховища, його потрібно розблокувати.";
 "fileProvider.error.credentialMissing.text" = "На цьому пристрої відсутні облікові дані облікового запису сховища «%@». Таке може статися, наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Редагувати обліковий запис».";
+"fileProvider.error.fileServer.button" = "Докладно";
 "fileProvider.error.operationRunning.text" = "Сховище «%@» переміщується або змінюється. Його не можна розблокувати, доки цей процес не завершиться. Якщо тим часом Cryptomator було закрито, відкрийте його ще раз.";
 "fileProvider.error.unauthorized.signIn.text" = "Доступ до вашого сховища «%@» заборонено. Відкрийте Cryptomator, виберіть сховище та натисніть «Увійти знову» або «Редагувати обліковий запис».";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator втратив доступ до папки вашого сховища «%@», наприклад, після налаштування нового iPhone. Відкрийте Cryptomator, виберіть сховище та натисніть «Знайти папку сховища».";
@@ -308,6 +309,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Дата завершення пробного періоду: %@";
 "settings.upgradeToLifetime" = "Перейти на безстрокову ліцензію";
 "settings.hub.trustedHosts" = "Довірені хости Hub";
+"sftpAuthentication.newServer.alert.title" = "Довіряти цьому серверу?";
+"sftpAuthentication.newServer.alert.trust" = "Довіряти";
+"sftpAuthentication.publicKey.copy" = "Копіювати";
+"sftpAuthentication.publicKey.share" = "Поділитися…";
 
 "sharePoint.enterURL.title" = "Введіть URL-адресу SharePoint";
 "sharePoint.enterURL.placeholder" = "URL-адреса SharePoint";
@@ -317,6 +322,8 @@
 "sharePoint.selectDrive.title" = "Виберіть бібліотеку документів";
 "sharePoint.selectDrive.header.title" = "Виберіть бібліотеку документів SharePoint, з якою ви хочете працювати.";
 "sharePoint.selectDrive.emptyList.footer" = "Немає доступних бібліотек документів";
+"smbAuthentication.share" = "Поділитися";
+"smbAuthentication.selectShare.other" = "Інші…";
 
 "shareVault.title" = "Поділитися сховищем";
 "shareVault.normal.header.title" = "Надійний спосіб для командної роботи";
@@ -371,6 +378,9 @@
 "s3Authentication.hint.googleCloudStorage" = "Створіть ключ HMAC у розділі «Хмарне сховище» > «Налаштування» > «Сумісність» та використовуйте його ідентифікатор доступу як ключ доступу.";
 "s3Authentication.hint.storj" = "Створіть облікові дані S3 у консолі Storj, щоб отримати ключ доступу (Access Key) і секретний ключ (Secret Key).";
 "s3Authentication.hint.vultr" = "Назву кінцевої точки (endpoint) можна знайти в імені хоста вашого Object Storage — це частина адреси перед «.vultrobjects.com».";
+
+"serverAuthentication.server" = "Адреса сервера";
+"serverAuthentication.error.invalidServerAddress" = "Адреса сервера недійсна.";
 
 "trialStatus.active" = "Активно";
 "trialStatus.expired" = "Термін дії минув";
