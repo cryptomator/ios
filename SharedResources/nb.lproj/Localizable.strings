@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Passordet som er lagret for %@ er feil. Prøv igjen og angi passordet for å reaktivere %@.";
 "fileProvider.error.defaultLock.title" = "Påkrevd å låse opp";
 "fileProvider.error.defaultLock.message" = "For å få tilgang til og vise innholdet i hvelvet ditt, må det låses opp.";
+"fileProvider.error.fileServer.button" = "Detaljer";
 "fileProvider.error.unlockButton" = "Lås opp";
 "fileProvider.clearFileFromCache.title" = "Tøm fil fra mellomlager";
 "fileProvider.clearFileFromCache.message" = "Dette fjerner kun den lokale filen fra enheten din og sletter ikke filen i nettskyen.";
@@ -202,6 +203,10 @@
 "settings.sendLogFile" = "Send loggfil";
 "settings.shortcutsGuide" = "Snarveisveiledning";
 "settings.unlockFullVersion" = "Lås opp fullversjonen";
+"sftpAuthentication.newServer.alert.trust" = "Stol på";
+"sftpAuthentication.publicKey.copy" = "Kopier";
+"sftpAuthentication.publicKey.share" = "Del…";
+"smbAuthentication.share" = "Del";
 
 "shareVault.title" = "Del hvelv";
 "shareVault.normal.header.title" = "Den sikre måten å jobbe i et lag på";
