@@ -112,6 +112,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A senha salva em %@ está incorreta. Tente novamente e digite sua senha para reativar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueio necessário";
 "fileProvider.error.defaultLock.message" = "Para acessar e mostrar o conteúdo do seu cofre, é preciso desbloqueá-lo.";
+"fileProvider.error.fileServer.button" = "Detalhes";
 "fileProvider.error.moveIntoOwnSubfolder" = "Uma pasta não pode ser movida para dentro dela mesma ou para uma de suas subpastas.";
 "fileProvider.error.moveLeftoverLock" = "\"%@\" não pode ser apagado porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Apagar pastas pode acabar apagando os arquivos da pasta que foi movida. Abra o cofre no Cryptomator para saber o que fazer.";
 "fileProvider.error.moveLeftoverLock.move" = "\"%@\" não pode ser renomeado ou movido porque um movimento anterior neste cofre pode ter deixado arquivos presos na nuvem. Alterar pastas pode apagar os arquivos da pasta movida. Abra o cofre no Cryptomator para saber o que fazer.";
@@ -257,6 +258,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Expira em: %@";
 "settings.upgradeToLifetime" = "Atualize para a vitalícia";
 "settings.hub.trustedHosts" = "Hosts do Hub confiáveis";
+"sftpAuthentication.newServer.alert.title" = "Confiar nesse servidor?";
+"sftpAuthentication.newServer.alert.trust" = "Confio";
+"sftpAuthentication.publicKey.copy" = "Copiar";
+"sftpAuthentication.publicKey.share" = "Compartilhar…";
 
 "sharePoint.enterURL.title" = "Digite a URL do SharePoint";
 "sharePoint.enterURL.placeholder" = "URL do site SharePoint";
@@ -266,6 +271,8 @@
 "sharePoint.selectDrive.title" = "Selecionar biblioteca de documentos";
 "sharePoint.selectDrive.header.title" = "Selecione a biblioteca de documentos do SharePoint que deseja trabalhar.";
 "sharePoint.selectDrive.emptyList.footer" = "Nenhuma biblioteca de documentos disponível";
+"smbAuthentication.share" = "Compartilhar";
+"smbAuthentication.selectShare.other" = "Outros…";
 
 "shareVault.title" = "Compartilhar cofre";
 "shareVault.normal.header.title" = "O caminho seguro para trabalhar em equipes";
@@ -306,6 +313,8 @@
 "s3Authentication.example" = "p. ex.: %@";
 "s3Authentication.error.invalidCredentials" = "Credenciais inválidas.";
 "s3Authentication.error.invalidEndpoint" = "O endpoint fornecido é diferente do formato de uma URL.";
+
+"serverAuthentication.server" = "Endereço do Servidor";
 
 "trialStatus.active" = "Ativo";
 "trialStatus.expired" = "Expirado";
