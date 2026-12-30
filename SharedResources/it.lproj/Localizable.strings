@@ -102,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "La password salvata per %@ è errata. Riprova e inserisci la password per riabilitare %@.";
 "fileProvider.error.defaultLock.title" = "Richiesto Sblocco";
 "fileProvider.error.defaultLock.message" = "La cassaforte deve essere sbloccata per accedere e vedere il contenuto.";
+"fileProvider.error.fileServer.button" = "Dettagli";
 "fileProvider.error.unlockButton" = "Sblocca";
 "fileProvider.clearFileFromCache.title" = "Cancella file dalla cache";
 "fileProvider.clearFileFromCache.message" = "Questo rimuove solo il file locale dal dispositivo e non elimina il file nel cloud.";
@@ -238,6 +239,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Fine del periodo di prova: %@";
 "settings.upgradeToLifetime" = "Aggiorna a Licenza a Vita";
 "settings.hub.trustedHosts" = "Host Hub Affidabile";
+"sftpAuthentication.newServer.alert.title" = "Ti fidi di Questo Server?";
+"sftpAuthentication.newServer.alert.trust" = "Fidati";
+"sftpAuthentication.publicKey.copy" = "Copia";
+"sftpAuthentication.publicKey.share" = "Condividi…";
 
 "sharePoint.enterURL.title" = "Inserisci l'URL di SharePoint";
 "sharePoint.enterURL.placeholder" = "URL sito di SharePoint";
@@ -247,6 +252,7 @@
 "sharePoint.selectDrive.title" = "Seleziona la libreria dei documenti";
 "sharePoint.selectDrive.header.title" = "Selezionare la libreria dei documenti SharePoint con la quale vuoi lavorare.";
 "sharePoint.selectDrive.emptyList.footer" = "Nessuna libreria dei documenti disponibile";
+"smbAuthentication.share" = "Condividi";
 
 "shareVault.title" = "Condividi cassaforte";
 "shareVault.normal.header.title" = "Il modo sicuro di lavorare in gruppi";
