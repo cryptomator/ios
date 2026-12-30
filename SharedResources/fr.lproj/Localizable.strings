@@ -111,6 +111,7 @@
 "fileProvider.error.defaultLock.title" = "Déverrouillage requis";
 "fileProvider.error.defaultLock.message" = "Pour accéder et afficher le contenu de votre coffre, il doit être déverrouillé.";
 "fileProvider.error.credentialMissing.text" = "Les identifiants pour le compte de votre coffre \"%@\" sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Modifier le compte\".";
+"fileProvider.error.fileServer.button" = "Détails";
 "fileProvider.error.operationRunning.text" = "Votre coffre «%@» est en cours de déplacement ou de modification et ne peut être déverrouillé que lorsque ce sera terminé. Si le Cryptomator a été fermé entre-temps, ouvrez-le une fois.";
 "fileProvider.error.unlockButton" = "Déverrouiller";
 "fileProvider.error.unsyncedEdits" = "Ce fichier contient des modifications qui ne sont pas encore envoyées, donc il reste sur cet appareil.";
@@ -268,6 +269,10 @@
 "settings.unlockFullVersion.detail" = "Accédez en écriture à vos coffres.";
 "settings.unlockFullVersion.trialExpirationDate" = "Date d'expiration de l'essai : %@";
 "settings.upgradeToLifetime" = "Passer à la version à vie";
+"sftpAuthentication.newServer.alert.title" = "Faire confiance à ce serveur ?";
+"sftpAuthentication.newServer.alert.trust" = "Approuver";
+"sftpAuthentication.publicKey.copy" = "Copier";
+"sftpAuthentication.publicKey.share" = "Partager...";
 
 "sharePoint.enterURL.title" = "Entrez l'URL SharePoint";
 "sharePoint.enterURL.placeholder" = "URL du site SharePoint";
@@ -277,6 +282,7 @@
 "sharePoint.selectDrive.title" = "Sélectionner la bibliothèque de documents";
 "sharePoint.selectDrive.header.title" = "Sélectionnez la bibliothèque de documents SharePoint avec laquelle vous voulez travailler.";
 "sharePoint.selectDrive.emptyList.footer" = "Aucune bibliothèque de documents disponible";
+"smbAuthentication.share" = "Partager";
 
 "shareVault.title" = "Partager le coffre";
 "shareVault.normal.header.title" = "La façon sécurisée de travailler en équipe";
@@ -314,6 +320,7 @@
 "s3Authentication.error.invalidEndpoint" = "La destination fournie ne correspond pas au format d'une URL.";
 "s3Authentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
 "s3Authentication.error.serverUnreachable" = "Le serveur n'a pas pu être atteint. Vérifiez l'adresse du serveur et votre connexion Internet.";
+"serverAuthentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
 
 "trialStatus.active" = "Actif";
 "trialStatus.expired" = "Expiré";
