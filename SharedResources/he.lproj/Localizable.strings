@@ -95,6 +95,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "הסיסמה השמורה עבור %@ שגויה. אנא נסה שוב והקש את הסיסמה להפעלה מחדש של %@.";
 "fileProvider.error.defaultLock.title" = "שחרור נעילה נדרש";
 "fileProvider.error.defaultLock.message" = "לגישה וצפיה בתוכן הכספת, יש לבצע שחרור נעילה.";
+"fileProvider.error.fileServer.button" = "פרטים";
 "fileProvider.error.unlockButton" = "בטל נעילה";
 "fileProvider.clearFileFromCache.title" = "מחק את הקובץ מזיכרון המטמון";
 "fileProvider.clearFileFromCache.message" = "זה רק מוחק את הקובץ המקומי ממכשירך ולא מוחק את הקובץ בענן.";
@@ -192,6 +193,9 @@
 "settings.sendLogFile" = "שלח קובץ לוג";
 "settings.shortcutsGuide" = "מדריך קיצורי דרך";
 "settings.unlockFullVersion" = "שחרור גרסה מלאה";
+"sftpAuthentication.newServer.alert.trust" = "סמוך";
+"sftpAuthentication.publicKey.copy" = "העתק";
+"smbAuthentication.share" = "שתף";
 
 "snapshots.fileprovider.file1" = "/הנהלת-חשבונות.numbers";
 "snapshots.fileprovider.file2" = "/מצגת סופית.key";
