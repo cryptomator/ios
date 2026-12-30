@@ -38,6 +38,7 @@
 "accountList.missingCredential" = "Нет учётных данных";
 "accountList.signOut.alert.title" = "Удалить связанные хранилища?";
 "accountList.signOut.alert.message" = "При выходе из системы все связанные хранилища будут удалены из списка. Сами зашифрованные данные не удаляются. Позже вы можете опять войти и снова добавить хранилища.";
+"accountList.signOut.alert.message.unknownUnsentFiles" = "После выхода из системы все связанные хранилища будут удалены из списка хранилищ. Файлы, которые ещё не были загружены, будут удалены.";
 "accountList.signOut.error.cleanupFailed" = "При выходе не удалось удалить учётную запись и её хранилища полностью. Для завершения выйдите снова.";
 
 "addVault.title" = "Добавить хранилище";
@@ -85,6 +86,11 @@
 "chooseFolder.createNewFolder.cells.name" = "Имя папки";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Имя папки не может быть пустым.";
 "chooseFolder.createNewFolder.progress" = "Создание папки…";
+"chooseFolder.enterPath.button" = "Введите путь к папке…";
+"chooseFolder.enterPath.footer" = "У вас нет доступа к верхнему уровню этого ресурса.";
+"chooseFolder.enterPath.alert.title" = "Введите путь к папке";
+"chooseFolder.enterPath.alert.placeholder" = "Папка/подпапка";
+"chooseFolder.enterPath.alert.open" = "Открыть";
 
 "cloudProvider.error.deletionIncomplete" = "\"%@\" не удалось удалить полностью.";
 "cloudProvider.error.invalidPath" = "\"%@\" не является допустимым путём.";
@@ -122,6 +128,7 @@
 "fileProvider.error.credentialMissing.text" = "Учётные данные для аккаунта хранилища \"%@\" отсутствуют на устройстве, например, это могло произойти после установки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Редактировать аккаунт\".";
 "fileProvider.error.fileServer.button" = "Подробно";
 "fileProvider.error.operationRunning.text" = "Хранилище \"%@\" находится в процессе перемещения или изменения и не может быть разблокировано, пока операция не будет завершена. Если Cryptomator за это время был закрыт, откройте его ещё раз.";
+"fileProvider.error.serverKeyChanged.text" = "Сервер хранилища \"%@\" предоставил ключ, отличный от предыдущего. Откройте Cryptomator, выберите хранилище и нажмите \"Проверить ключ сервера\".";
 "fileProvider.error.unauthorized.signIn.text" = "Отказано в доступе к хранилищу \"%@\". Откройте Cryptomator, выберите хранилище и нажмите \"Войти снова\" или \"Редактировать аккаунт\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator потерял доступ к папке хранилища \"%@\", например, это возможно после настройки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
 "fileProvider.error.vaultFolderNotFound.text" = "Папка хранилища \"%@\" не найдена. Возможно, она была перемещена или переименована. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
@@ -132,6 +139,7 @@
 "fileProvider.error.unlockButton" = "Разблокировать";
 "fileProvider.error.unsyncedEdits" = "В этом файле есть изменения, которые ещё не загружены, поэтому он остаётся на этом устройстве.";
 "fileProvider.error.uploadFailed" = "Не удалось загрузить этот элемент.";
+"fileProvider.error.uploadPaused" = "Эта отправка приостановлена. Откройте Cryptomator, чтобы завершить её.";
 "fileProvider.error.vaultDatabase" = "Не удалось открыть данные этого хранилища. Попробуйте ещё раз.";
 "fileProvider.clearFileFromCache.title" = "Удалить файл из кэша";
 "fileProvider.clearFileFromCache.message" = "Эта операция удаляет только локальный файл с вашего устройства, но не из облака.";
@@ -309,10 +317,31 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Истекает: %@";
 "settings.upgradeToLifetime" = "Обновить до бессрочной подписки";
 "settings.hub.trustedHosts" = "Доверенные хосты хаба";
+
+"sftp.error.additionalAuthenticationRequired" = "Сервер запрашивает больше, чем пароль или закрытый ключ, например, одноразовый код. Cryptomator это не поддерживает.";
+"sftp.error.basePathNotFound" = "Не удалось найти начальную папку на сервере.";
+"sftp.error.hostKeyMismatch" = "Сервер представил ключ, отличный от предыдущего. Возможно, он был настроен снова или этот адрес принадлежит другому устройству в сети, где вы находитесь. В худшем случае кто-то перехватывает соединение.";
+"sftp.error.noCommonAlgorithm" = "Сервер принимает только устаревшие методы шифрования. Обновите сервер или используйте ключ Ed25519, если вы вошли с ключом RSA.";
+"sftp.error.privateKeyUnreadable" = "Невозможно прочитать закрытый ключ либо его пароль неправильный или отсутствует.";
+
+"sftpAuthentication.error.privateKeyRejected" = "Сервер отклонил вход. Проверьте имя пользователя и убедитесь, что сервер знает ваш открытый ключ.";
 "sftpAuthentication.newServer.alert.title" = "Доверять этому серверу?";
+"sftpAuthentication.newServer.alert.message" = "Сравните этот отпечаток с одним из ваших серверов:\n\n%@";
 "sftpAuthentication.newServer.alert.trust" = "Доверять";
+"sftpAuthentication.passphrase" = "Парольная фраза (необязательно)";
+"sftpAuthentication.privateKey" = "Закрытый ключ";
+"sftpAuthentication.privateKey.added" = "Закрытый ключ добавлен";
+"sftpAuthentication.privateKey.chooseFile" = "Выбрать файл...";
+"sftpAuthentication.privateKey.create" = "Создать ключ";
+"sftpAuthentication.privateKey.remove" = "Удалить ключ";
+"sftpAuthentication.publicKey" = "Открытый ключ";
 "sftpAuthentication.publicKey.copy" = "Скопировать";
+"sftpAuthentication.publicKey.footer" = "Перед входом в систему добавьте эту строку в файл ~/.ssh/authorized_keys на сервере.";
 "sftpAuthentication.publicKey.share" = "Поделиться…";
+"sftpAuthentication.serverKeyChanged.alert.title" = "Ключ сервера изменён";
+"sftpAuthentication.serverKeyChanged.alert.message" = "Доверять новому ключу, только если сервер был настроен снова, или если вы знаете причину изменения. В противном случае кто-то может перехватывать соединение.\n\nИзвестный ключ:\n%@\n\nНовый ключ:\n%@";
+"sftpAuthentication.serverKeyChanged.alert.trust" = "Доверять новому ключу";
+"sftpAuthentication.startFolder" = "Начальная папка (необязательно)";
 
 "sharePoint.enterURL.title" = "Введите URL-адрес SharePoint";
 "sharePoint.enterURL.placeholder" = "URL-адрес сайта SharePoint";
@@ -322,8 +351,19 @@
 "sharePoint.selectDrive.title" = "Выбрать библиотеку документов";
 "sharePoint.selectDrive.header.title" = "Выберите библиотеку документов SharePoint, с которой вы хотите работать.";
 "sharePoint.selectDrive.emptyList.footer" = "Библиотеки документов недоступны";
+
+"smb.error.guestAccessOnly" = "Сервер проигнорировал логин и позволил войти только как гостю. Проверьте логин и отключите гостевой доступ на сервере.";
+"smb.error.shareAccessDenied" = "Ваш пользователь не имеет доступа к этому ресурсу. Проверьте права доступа к общему ресурсу на сервере.";
+"smb.error.shareNotFound" = "Не удалось найти общий ресурс на сервере. Проверьте его имя.";
+"smb.error.unprotectedConnection" = "Подключение к серверу не защищено от подделки, поэтому Cryptomator закрыл его. Проверьте настройки подписи и шифрования сервера.";
+"smb.error.unsupportedProtocolVersion" = "Сервер поддерживает только SMB 1, что небезопасно. Включите SMB 2 или SMB 3 на сервере.";
+
+"smbAuthentication.error.loginRejected" = "Сервер отклонил вход. Проверьте логин и пароль. Если сервер - Mac, включите функцию обмена файлами Windows для вашего пользователя в настройках обмена файлами.";
 "smbAuthentication.share" = "Поделиться";
+"smbAuthentication.selectShare.title" = "Выбрать общий ресурс";
 "smbAuthentication.selectShare.other" = "Другие…";
+"smbAuthentication.selectShare.other.alert.title" = "Введите имя ресурса";
+"smbAuthentication.selectShare.emptyList.footer" = "На сервере нет списка общих ресурсов.";
 
 "shareVault.title" = "Поделиться хранилищем";
 "shareVault.normal.header.title" = "Безопасный способ работы в командах";
@@ -379,8 +419,15 @@
 "s3Authentication.hint.storj" = "Создайте учётные данные S3 в консоли Storj для получения ключа доступа и секретного ключа.";
 "s3Authentication.hint.vultr" = "Имя конечной точки см. в имени хоста хранилища объектов, перед .vultrobjects.com.";
 
+"server.error.general" = "Сервер сообщил об ошибке. Попробуйте ещё раз.";
+"server.error.localNetworkAccessDenied" = "У Cryptomator нет доступа к локальной сети. Включите его в меню \"Настройки > Конфиденциальность и безопасность > Локальная сеть\" и повторите попытку.";
+"server.error.permissionDenied" = "Сервер запретил доступ. Проверьте права пользователя на сервере.";
+
 "serverAuthentication.server" = "Адрес сервера";
+"serverAuthentication.error.credentialBelongsToAnotherAccount" = "Другая учётная запись уже использует этот логин.";
+"serverAuthentication.error.invalidCredentials" = "Сервер отклонил вход. Проверьте логин и пароль.";
 "serverAuthentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
+"serverAuthentication.error.serverUnreachable" = "Не удалось подключиться к серверу. Проверьте адрес сервера и сетевое соединение.";
 
 "trialStatus.active" = "Активно";
 "trialStatus.expired" = "Истекло";
@@ -424,6 +471,7 @@
 "vaultConfigFile.error.unreadable" = "Файл конфигурации хранилища \"vault.cryptomator\" повреждён. Восстановите его более раннюю версию из облака или резервной копии.";
 
 "vaultDetail.button.changeVaultPassword" = "Изменить пароль";
+"vaultDetail.button.checkServerKey" = "Проверить ключ сервера";
 "vaultDetail.button.editAccount" = "Редактировать аккаунт";
 "vaultDetail.button.lock" = "Заблокировать";
 "vaultDetail.button.moveVault" = "Переместить";
@@ -434,6 +482,7 @@
 "vaultDetail.button.shareVault" = "Поделиться хранилищем";
 "vaultDetail.button.signInAgain" = "Войти снова";
 "vaultDetail.button.showRecoveryKey" = "Показать ключ восстановления";
+"vaultDetail.serverKeyChanged.footer" = "Сервер предоставил ключ, отличный от предыдущего, поэтому авторизация Cryptomator не выполнена. Проверьте новый ключ, чтобы получить доступ к этому хранилищу.";
 "vaultDetail.shareVault.footer" = "Безопасное сотрудничество с командой с помощью хаба Cryptomator.";
 "vaultDetail.changePassword.footer" = "Выберите надёжный пароль для хранилища, который знаете только вы. Храните его в безопасном месте.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Если вы включите %@, пароль для хранилища будет сохранён в Связке ключей iOS.";
@@ -464,12 +513,15 @@
 "vaultDetail.signIn.reauthenticate.footer" = "Истек срок действия сеанса %@. Для доступа к хранилищу в приложении \"Файлы\" войдите снова, используя эту учётную запись.";
 "vaultDetail.unlocked.footer" = "Сейчас хранилище разблокировано в приложении \"Файлы\".";
 "vaultDetail.unlockVault.footer" = "Введите пароль для \"%1$@\", чтобы сохранить его в Связке ключей iOS и включить %2$@.";
+"vaultDetail.uploads.footer.locked" = "Разблокируйте это хранилище в Файлах, затем вернитесь в Cryptomator для завершения.";
 
 "vaultList.header.title" = "Хранилища";
 "vaultList.emptyList.message" = "Нажмите здесь, чтобы добавить хранилище";
 "vaultList.remove.alert.title" = "Удалить хранилище?";
 "vaultList.remove.alert.message" = "Хранилище будет удалено только из списка. Зашифрованные данные удалены не будут. Позже вы можете снова добавить это хранилище.";
+"vaultList.remove.alert.message.unknownUnsentFiles" = "Эта операция удалит хранилище из списка. Файлы, которые ещё не были отправлены, будут удалены.";
 "vaultList.cell.accountAccessDenied" = "Доступ к учётной записи запрещён";
+"vaultList.cell.serverKeyChanged" = "Ключ сервера изменён";
 "vaultList.cell.credentialMissing" = "Нет учётных данных";
 "vaultList.cell.signInRequired" = "Требуется вход";
 "vaultList.cell.vaultFolderNotFound" = "Папка хранилища не найдена";
