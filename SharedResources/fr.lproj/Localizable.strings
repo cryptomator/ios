@@ -37,6 +37,7 @@
 "accountList.emptyList.message" = "Appuyez ici pour ajouter un compte";
 "accountList.signOut.alert.title" = "Supprimer les coffres associés ?";
 "accountList.signOut.alert.message" = "En vous déconnectant, tous les coffres associés seront supprimés de la liste des coffres. Aucune donnée chiffrée ne sera supprimée. Vous pouvez vous reconnecter et ré-ajouter les coffres plus tard.";
+"accountList.signOut.alert.message.unknownUnsentFiles" = "En vous déconnectant, tous les coffres associés seront supprimés de la liste des coffres. Les fichiers qui n'ont pas encore été envoyés seront supprimés.";
 
 "addVault.title" = "Ajouter un coffre";
 "addVault.createNewVault.title" = "Créer un nouveau coffre";
@@ -81,6 +82,11 @@
 "chooseFolder.createNewFolder.cells.name" = "Nom de classeur";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Le nom de dossier ne peut pas être vide.";
 "chooseFolder.createNewFolder.progress" = "Création du dossier…";
+"chooseFolder.enterPath.button" = "Entrez le chemin du dossier…";
+"chooseFolder.enterPath.footer" = "Vous n'avez pas accès au niveau supérieur de ce partage.";
+"chooseFolder.enterPath.alert.title" = "Entrez le chemin du dossier";
+"chooseFolder.enterPath.alert.placeholder" = "Dossier/Sous-dossier";
+"chooseFolder.enterPath.alert.open" = "Ouvrir";
 "cloudProvider.error.itemNotFound" = "\"%@\" n'a pas pu être trouvé.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" existe déjà.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" a un type d'élément inattendu.";
@@ -113,9 +119,11 @@
 "fileProvider.error.credentialMissing.text" = "Les identifiants pour le compte de votre coffre \"%@\" sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Modifier le compte\".";
 "fileProvider.error.fileServer.button" = "Détails";
 "fileProvider.error.operationRunning.text" = "Votre coffre «%@» est en cours de déplacement ou de modification et ne peut être déverrouillé que lorsque ce sera terminé. Si le Cryptomator a été fermé entre-temps, ouvrez-le une fois.";
+"fileProvider.error.serverKeyChanged.text" = "Le serveur de votre coffre \"%@\" a présenté une autre clé qu'avant. Ouvrez Cryptomator, sélectionnez le coffre et appuyez sur \"Vérifier la clé du serveur\".";
 "fileProvider.error.unlockButton" = "Déverrouiller";
 "fileProvider.error.unsyncedEdits" = "Ce fichier contient des modifications qui ne sont pas encore envoyées, donc il reste sur cet appareil.";
 "fileProvider.error.uploadFailed" = "Cet élément n'a pas pu être envoyé.";
+"fileProvider.error.uploadPaused" = "Cet envoi est en pause. Ouvrez Cryptomator pour le terminer.";
 "fileProvider.error.vaultDatabase" = "Les données de ce coffre sur cet appareil n'ont pas pu être ouvertes. Veuillez réessayer.";
 "fileProvider.clearFileFromCache.title" = "Effacer le fichier du cache";
 "fileProvider.clearFileFromCache.message" = "Cela ne supprime le fichier local que de votre appareil et ne supprime pas le fichier dans le cloud.";
@@ -269,10 +277,31 @@
 "settings.unlockFullVersion.detail" = "Accédez en écriture à vos coffres.";
 "settings.unlockFullVersion.trialExpirationDate" = "Date d'expiration de l'essai : %@";
 "settings.upgradeToLifetime" = "Passer à la version à vie";
+
+"sftp.error.additionalAuthenticationRequired" = "Le serveur demande plus que votre mot de passe ou votre clé privée, par exemple pour un code à usage unique. Cryptomator ne le prend pas en charge.";
+"sftp.error.basePathNotFound" = "Le dossier de démarrage est introuvable sur le serveur.";
+"sftp.error.hostKeyMismatch" = "Le serveur a présenté une autre clé qu'avant. Il est possible qu'elle ait été reconfigurée, ou cette adresse appartient à un autre périphérique du réseau dans lequel vous vous trouvez. Dans le pire des cas, quelqu'un intercepte la connexion.";
+"sftp.error.noCommonAlgorithm" = "Le serveur n'accepte que des méthodes de chiffrement obsolètes. Mettez à jour le serveur, ou utilisez une clé Ed25519 si vous vous êtes connecté avec une clé RSA.";
+"sftp.error.privateKeyUnreadable" = "La clé privée ne peut pas être lue, ou son mot de passe est incorrect ou manquant.";
+
+"sftpAuthentication.error.privateKeyRejected" = "Le serveur a rejeté la connexion. Vérifiez votre nom d'utilisateur et assurez-vous que le serveur connaît votre clé publique.";
 "sftpAuthentication.newServer.alert.title" = "Faire confiance à ce serveur ?";
-"sftpAuthentication.newServer.alert.trust" = "Approuver";
+"sftpAuthentication.newServer.alert.message" = "Comparer cette empreinte avec celle de votre serveur :\n\n%@";
+"sftpAuthentication.newServer.alert.trust" = "Faire confiance";
+"sftpAuthentication.passphrase" = "Phrase de passe (facultatif)";
+"sftpAuthentication.privateKey" = "Clé privée";
+"sftpAuthentication.privateKey.added" = "Clé privée ajoutée";
+"sftpAuthentication.privateKey.chooseFile" = "Choisir un fichier…";
+"sftpAuthentication.privateKey.create" = "Créer une nouvelle clé";
+"sftpAuthentication.privateKey.remove" = "Supprimer une clé";
+"sftpAuthentication.publicKey" = "Clé publique";
 "sftpAuthentication.publicKey.copy" = "Copier";
+"sftpAuthentication.publicKey.footer" = "Ajoutez cette ligne au fichier ~/.ssh/authorized_keys sur votre serveur avant de vous connecter.";
 "sftpAuthentication.publicKey.share" = "Partager...";
+"sftpAuthentication.serverKeyChanged.alert.title" = "Clé du serveur modifiée";
+"sftpAuthentication.serverKeyChanged.alert.message" = "Ne faites confiance à la nouvelle clé que si le serveur a été configuré à nouveau, ou si vous savez pourquoi elle a changé. Sinon, quelqu'un peut intercepter la connexion.\n\nClé connue :\n%@\n\nNouvelle clé :\n%@";
+"sftpAuthentication.serverKeyChanged.alert.trust" = "Faire confiance à la nouvelle clé";
+"sftpAuthentication.startFolder" = "Dossier de démarrage (facultatif)";
 
 "sharePoint.enterURL.title" = "Entrez l'URL SharePoint";
 "sharePoint.enterURL.placeholder" = "URL du site SharePoint";
@@ -282,7 +311,19 @@
 "sharePoint.selectDrive.title" = "Sélectionner la bibliothèque de documents";
 "sharePoint.selectDrive.header.title" = "Sélectionnez la bibliothèque de documents SharePoint avec laquelle vous voulez travailler.";
 "sharePoint.selectDrive.emptyList.footer" = "Aucune bibliothèque de documents disponible";
+
+"smb.error.guestAccessOnly" = "Le serveur a ignoré votre nom d'utilisateur et vous a laissé entrer uniquement en tant qu'invité. Vérifiez le nom d'utilisateur et désactivez l'accès invité sur le serveur.";
+"smb.error.shareAccessDenied" = "Votre utilisateur n'a pas accès à ce partage. Vérifiez les permissions du partage sur le serveur.";
+"smb.error.shareNotFound" = "Le partage n'a pas pu être trouvé sur le serveur. Vérifiez son nom.";
+"smb.error.unprotectedConnection" = "La connexion au serveur n'est pas protégée contre la falsification, donc Cryptomator l'a fermée. Vérifiez les paramètres de signature et de cryptage du serveur.";
+"smb.error.unsupportedProtocolVersion" = "Le serveur supporte uniquement SMB 1, qui n'est pas sécurisé. Activez SMB 2 ou SMB 3 sur le serveur.";
+
+"smbAuthentication.error.loginRejected" = "Le serveur a rejeté la connexion. Vérifiez votre nom d'utilisateur et votre mot de passe. Si le serveur est un Mac, activez le partage de fichiers Windows pour votre utilisateur dans les options des paramètres de partage de fichiers.";
 "smbAuthentication.share" = "Partager";
+"smbAuthentication.selectShare.title" = "Sélectionner le partage";
+"smbAuthentication.selectShare.other" = "Autre…";
+"smbAuthentication.selectShare.other.alert.title" = "Entrez le nom du partage";
+"smbAuthentication.selectShare.emptyList.footer" = "Le serveur ne répertorie aucun partage.";
 
 "shareVault.title" = "Partager le coffre";
 "shareVault.normal.header.title" = "La façon sécurisée de travailler en équipe";
@@ -320,7 +361,16 @@
 "s3Authentication.error.invalidEndpoint" = "La destination fournie ne correspond pas au format d'une URL.";
 "s3Authentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
 "s3Authentication.error.serverUnreachable" = "Le serveur n'a pas pu être atteint. Vérifiez l'adresse du serveur et votre connexion Internet.";
+
+"server.error.general" = "Le serveur a signalé une erreur. Veuillez réessayer.";
+"server.error.localNetworkAccessDenied" = "Cryptomator n'a pas accès à votre réseau local. Activez-le dans Réglages > Confidentialité & Sécurité > Réseau local, puis réessayez.";
+"server.error.permissionDenied" = "Le serveur a refusé l'accès. Vérifiez les permissions de votre utilisateur sur le serveur.";
+
+"serverAuthentication.server" = "Adresse du serveur";
+"serverAuthentication.error.credentialBelongsToAnotherAccount" = "Un autre compte utilise déjà cet identifiant.";
+"serverAuthentication.error.invalidCredentials" = "Le serveur a rejeté la connexion. Vérifiez votre nom d'utilisateur et votre mot de passe.";
 "serverAuthentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
+"serverAuthentication.error.serverUnreachable" = "Le serveur n'a pas pu être atteint. Vérifiez l'adresse du serveur et votre connexion réseau.";
 
 "trialStatus.active" = "Actif";
 "trialStatus.expired" = "Expiré";
@@ -354,6 +404,7 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Vous avez déjà ajouté cette coffre.";
 
 "vaultDetail.button.changeVaultPassword" = "Modifier le mot de passe";
+"vaultDetail.button.checkServerKey" = "Vérifier la clé du serveur";
 "vaultDetail.button.lock" = "Verrouiller maintenant";
 "vaultDetail.button.moveVault" = "Déplacer";
 "vaultDetail.button.removeVault" = "Retirer de la Liste des Coffres";
@@ -361,6 +412,7 @@
 "vaultDetail.button.resetPassword" = "Réinitialiser le mot de passe";
 "vaultDetail.button.shareVault" = "Partager le coffre";
 "vaultDetail.button.showRecoveryKey" = "Montrer la clé de récupération";
+"vaultDetail.serverKeyChanged.footer" = "Le serveur a présenté une autre clé qu'avant, donc Cryptomator ne se connecte pas. Vérifiez la nouvelle clé pour accéder à ce coffre à nouveau.";
 "vaultDetail.shareVault.footer" = "Collaborez en toute sécurité avec votre équipe en utilisant Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Sélectionnez un mot de passe fort pour votre coffre que vous seul connaissez et conservez-le dans un endroit sûr.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Si vous activez %@, votre mot de passe de coffre sera stocké dans le trousseau iOS.";
@@ -379,11 +431,14 @@
 "vaultDetail.signIn.credentialMissing.footer" = "Les identifiants pour ce compte %@ sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Modifiez le compte pour accéder à nouveau à ce coffre.";
 "vaultDetail.unlocked.footer" = "Votre coffre est actuellement déverrouillé dans l'application Fichiers.";
 "vaultDetail.unlockVault.footer" = "Entrez le mot de passe de \"%1$@\" pour le stocker dans le Trousseau iOS et activer %2$@.";
+"vaultDetail.uploads.footer.locked" = "Débloquez ce coffre dans Fichiers, puis retournez dans Cryptomator pour terminer.";
 
 "vaultList.header.title" = "Coffres";
 "vaultList.emptyList.message" = "Appuyez ici pour ajouter un coffre";
 "vaultList.remove.alert.title" = "Supprimer le coffre?";
 "vaultList.remove.alert.message" = "Cela ne supprimera que le coffre de la liste des coffres. Aucune donnée chiffrée ne sera supprimée. Vous pourrez ré-ajouter le coffre plus tard.";
+"vaultList.remove.alert.message.unknownUnsentFiles" = "Ceci supprimera le coffre de la liste des coffres. Les fichiers qui n'ont pas encore été envoyés seront supprimés.";
+"vaultList.cell.serverKeyChanged" = "Clé du serveur modifiée";
 "vaultList.cell.credentialMissing" = "Identifiants manquants";
 "vaultManager.error.filesMismatch" = "Le mot de passe ne peut pas être modifié, car les fichiers du coffre ne sont pas identiques. Ils peuvent être endommagés ou appartenir à un autre coffre.";
 "vaultManager.error.passwordChangeNotConfirmed" = "Cryptomator n'a pas pu confirmer que le mot de passe a été changé. Veuillez réessayer.";
