@@ -101,6 +101,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "%@ için kaydedilen parola yanlış. Lütfen tekrar deneyin ve %@'ı yeniden etkinleştirmek için parolanızı girin.";
 "fileProvider.error.defaultLock.title" = "Kilit Açma Gerekli";
 "fileProvider.error.defaultLock.message" = "Kasanızın içeriğine erişmek ve göstermek için kilidinin açılması gerekir.";
+"fileProvider.error.fileServer.button" = "Detaylar";
 "fileProvider.error.unlockButton" = "Kilidi Aç";
 "fileProvider.clearFileFromCache.title" = "Dosyayı Önbellekten Temizle";
 "fileProvider.clearFileFromCache.message" = "Bu yalnızca cihazınızdan yerel dosyayı kaldırır ve bulut içindeki dosyayı silmez.";
@@ -217,12 +218,16 @@
 "settings.sendLogFile" = "Günlük Dosyasını Gönder";
 "settings.shortcutsGuide" = "Kısayol Kılavuzu";
 "settings.unlockFullVersion" = "Tam Sürümün Kilidini Aç";
+"sftpAuthentication.newServer.alert.trust" = "Güven";
+"sftpAuthentication.publicKey.copy" = "Kopyala";
+"sftpAuthentication.publicKey.share" = "Paylaş…";
 
 "sharePoint.enterURL.title" = "SharePoint URL'si Girin";
 "sharePoint.enterURL.placeholder" = "SharePoint Site URL'si";
 "sharePoint.enterURL.header.title" = "Bu URL formatını kullanın:\nhttps://{…}.sharepoint.com/{sites|teams}/{…}";
 "sharePoint.urlValidation.error.emptyURL" = "URL boş olamaz.";
 "sharePoint.urlValidation.error.invalidURL" = "URL geçersiz. Lütfen bu formatı kullanın: https://{…}.sharepoint.com/{sites|teams}/{…}";
+"smbAuthentication.share" = "Paylaş";
 
 "shareVault.title" = "Kasayı Paylaş";
 "shareVault.normal.header.title" = "Ekip halinde çalışmanın güvenli yolu";
