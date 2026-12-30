@@ -9,8 +9,10 @@
 "common.button.retry" = "మళ్ళీ చేయండి";
 "common.cells.url" = "URL";
 "common.cells.username" = "వినియోగదారు పేరు";
+"fileProvider.error.fileServer.button" = "వివరాలు";
 "purchase.retry.button" = "మళ్ళీ చేయండి";
 "settings.clearCache" = "కాష్ తొలగించండి";
+"smbAuthentication.share" = "తో పంచు";
 
 "s3Authentication.displayName" = "ప్రదర్శన పేరు";
 "s3Authentication.accessKey" = "యాక్సెస్ కీ";
