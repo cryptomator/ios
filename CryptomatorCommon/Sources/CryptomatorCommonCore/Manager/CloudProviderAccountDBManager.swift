@@ -34,6 +34,7 @@ public enum CloudProviderAccountError: Error {
 	case accountNotFoundError
 	case credentialMissing
 	case loginHoldsOtherVaults
+	case vaultsUnreadable
 }
 
 public protocol CloudProviderAccountManager {

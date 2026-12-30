@@ -33,3 +33,8 @@ extension XCTestCase {
 		XCTAssertEqual([vault.delegateAccountUID], deniedAccountUIDs)
 	}
 }
+
+extension MissingLoginCheck {
+	/// Doesn't look into the keychain, which holds none of the tests' logins.
+	static let noneMissing = MissingLoginCheck(hasStoredLogin: { _ in true }, hasMicrosoftGraphLogin: { _ in true })
+}

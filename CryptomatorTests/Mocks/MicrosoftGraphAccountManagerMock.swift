@@ -27,8 +27,11 @@ class MicrosoftGraphAccountManagerMock: MicrosoftGraphAccountManager {
 		throw MockError.notMocked
 	}
 
-	func multipleAccountsExist(for credentialID: String) throws -> Bool {
-		return accounts.filter { $0.credentialID == credentialID }.count > 1
+	func getAccountUIDs(sharingLoginWith accountUID: String) throws -> [String] {
+		guard let account = accounts.first(where: { $0.accountUID == accountUID }) else {
+			return []
+		}
+		return accounts.filter { $0.credentialID == account.credentialID && $0.accountUID != accountUID }.map(\.accountUID)
 	}
 
 	func saveNewAccount(_: MicrosoftGraphAccount) throws {

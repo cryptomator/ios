@@ -300,7 +300,7 @@ class VaultDetailViewModelMoveLeftoverTests: XCTestCase {
 		passwordManager.hasPasswordForVaultUIDReturnValue = false
 		let vaultKeepUnlockedSettings = VaultKeepUnlockedSettingsMock()
 		vaultKeepUnlockedSettings.getKeepUnlockedDurationForVaultUIDReturnValue = .auto
-		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManager, passwordManager: passwordManager, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettings, moveLeftoverCheckTimeout: moveLeftoverCheckTimeout)
+		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManager, passwordManager: passwordManager, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettings, moveLeftoverCheckTimeout: moveLeftoverCheckTimeout, missingLoginCheck: .noneMissing)
 	}
 
 	private func createUnlockedViewModelWithEntry(moveLeftoverCheckTimeout: Duration = .seconds(60)) async throws -> VaultDetailViewModel {

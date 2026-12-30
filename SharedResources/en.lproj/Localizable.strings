@@ -114,6 +114,7 @@
 "cloudProviderAccount.error.accountNotFound" = "This account could not be found.";
 "cloudProviderAccount.error.credentialMissing" = "The credentials for this account are missing on this device. Edit the account to enter them again.";
 "cloudProviderAccount.error.loginHoldsOtherVaults" = "This login doesn't hold this account's vaults. Check the server and login details.";
+"cloudProviderAccount.error.vaultsUnreadable" = "This account's vaults couldn't be read with this login. Check that it has access to them, or try again later.";
 
 "cloudProviderType.localFileSystem" = "Other File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -512,6 +513,7 @@
 "vaultDetail.renameVault.progress" = "Renaming…";
 "vaultDetail.signIn.credentialMissing.footer" = "The credentials for this %@ account are missing on this device, for example after setting up a new iPhone. Edit the account to access this vault again.";
 "vaultDetail.signIn.editAccount.footer" = "%@ denied access to this vault. Check the account's credentials to access this vault in the Files app.";
+"vaultDetail.signIn.loginMissing.footer" = "The login for this %@ account is missing on this device, for example after setting up a new iPhone. Sign in again with the same account to access this vault.";
 "vaultDetail.signIn.reauthenticate.footer" = "Your %@ session has expired. Sign in again with the same account to access this vault in the Files app.";
 "vaultDetail.unlocked.footer" = "Your vault is currently unlocked in the Files app.";
 "vaultDetail.unlockVault.footer" = "Enter password for \"%1$@\" to store it in the iOS keychain and to enable %2$@.";

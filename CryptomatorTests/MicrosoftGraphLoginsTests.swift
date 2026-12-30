@@ -48,6 +48,11 @@ class MicrosoftGraphLoginsTests: XCTestCase {
 		}
 	}
 
+	func testStoredLoginIsASignedInOneWithOrWithoutUsername() throws {
+		store.signedOutIdentifiers = ["bob.tenant"]
+		XCTAssertEqual([true, true, false, false], try ["alice.tenant", "nameless.tenant", "bob.tenant", "unknown.tenant"].map { try MicrosoftGraphLogins.hasStoredLogin(for: $0, setup: setup) })
+	}
+
 	func testDeauthenticateRemovesOnlyItsLogin() throws {
 		try MicrosoftGraphLogins.deauthenticate(credentialID: "alice.tenant", setup: setup)
 		XCTAssertEqual(["alice.tenant"], store.removedIdentifiers)

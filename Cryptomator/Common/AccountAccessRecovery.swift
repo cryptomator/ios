@@ -33,34 +33,54 @@ final class AccountAccessRecovery: CloudProviderUpdating {
 	private let providerManager: CloudProviderUpdating
 	private let signInStatusManager: CloudAccountSignInStatusManager
 	private let vaultAccountManager: VaultAccountManager
+	private let microsoftGraphAccountManager: MicrosoftGraphAccountManager
 	private let vaultLockTimeout: Duration
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 
 	init(providerManager: CloudProviderUpdating = CloudProviderDBManager.shared,
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
 	     vaultAccountManager: VaultAccountManager = VaultAccountDBManager.shared,
+	     microsoftGraphAccountManager: MicrosoftGraphAccountManager = MicrosoftGraphAccountDBManager.shared,
 	     vaultLockTimeout: Duration = .seconds(60)) {
 		self.providerManager = providerManager
 		self.signInStatusManager = signInStatusManager
 		self.vaultAccountManager = vaultAccountManager
+		self.microsoftGraphAccountManager = microsoftGraphAccountManager
 		self.vaultLockTimeout = vaultLockTimeout
 	}
 
-	/// Clears the markers before any lock, so that a busy or unreachable extension never keeps a warning up.
+	/// Also restores the other Microsoft accounts that share the login. Their vaults need no new provider, because Microsoft's tokens are read anew for each request. Only those of a denied account are locked, because the lock makes Files list them again.
 	func providerShouldUpdate(with accountUID: String) {
+		restoreAccess(toAccountWithUID: accountUID, locksVaults: true)
+		for siblingAccountUID in getAccountUIDs(sharingLoginWith: accountUID) {
+			restoreAccess(toAccountWithUID: siblingAccountUID, locksVaults: signInStatusManager.isSignInRequired(forAccountUID: siblingAccountUID))
+		}
+	}
+
+	private func getAccountUIDs(sharingLoginWith accountUID: String) -> [String] {
+		do {
+			return try microsoftGraphAccountManager.getAccountUIDs(sharingLoginWith: accountUID)
+		} catch {
+			DDLogError("Reading the accounts that share the login of account \(accountUID) failed with error: \(error)")
+			return []
+		}
+	}
+
+	/// Clears the markers before any lock, so that a busy or unreachable extension never keeps a warning up.
+	private func restoreAccess(toAccountWithUID accountUID: String, locksVaults: Bool) {
 		providerManager.providerShouldUpdate(with: accountUID)
+		signInStatusManager.clearSignInRequired(forAccountUID: accountUID)
+		NotificationCenter.default.post(name: .accountAccessDidRecover, object: accountUID)
+		guard locksVaults else {
+			return
+		}
 		let vaultUIDs: [String]
 		do {
 			vaultUIDs = try vaultAccountManager.getVaultUIDs(forAccountUID: accountUID)
 		} catch {
 			DDLogError("Reading the vaults of account \(accountUID) failed with error: \(error)")
-			vaultUIDs = []
-		}
-		guard !vaultUIDs.isEmpty || signInStatusManager.isSignInRequired(forAccountUID: accountUID) || signInStatusManager.isServerKeyChanged(forAccountUID: accountUID) else {
 			return
 		}
-		signInStatusManager.clearSignInRequired(forAccountUID: accountUID)
-		NotificationCenter.default.post(name: .accountAccessDidRecover, object: accountUID)
 		for vaultUID in vaultUIDs {
 			Task {
 				let succeeded = await gracefulLockVault(withUID: vaultUID)

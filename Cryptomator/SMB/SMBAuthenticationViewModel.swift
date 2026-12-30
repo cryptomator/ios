@@ -63,7 +63,7 @@ class SMBAuthenticationViewModel: ObservableObject {
 	                 credentialManager: any ServerCredentialManaging<SMBCredential> = ServerCredentialManager<SMBCredential>.shared,
 	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared,
 	                 vaultManager: VaultManager = VaultDBManager.shared) {
-		self.init(mode: .repairing(vaultManager: vaultManager), credentialIdentifier: accountUID, vaultManager: vaultManager, verifier: verifier, credentialManager: credentialManager, cloudProviderUpdating: cloudProviderUpdating)
+		self.init(mode: .repairing, credentialIdentifier: accountUID, vaultManager: vaultManager, verifier: verifier, credentialManager: credentialManager, cloudProviderUpdating: cloudProviderUpdating)
 	}
 
 	private init(mode: CredentialEditorMode, credentialIdentifier: String, vaultManager: VaultManager, verifier: SMBCredentialVerifierType, credentialManager: any ServerCredentialManaging<SMBCredential>, cloudProviderUpdating: CloudProviderUpdating) {

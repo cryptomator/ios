@@ -17,7 +17,9 @@ public nonisolated class VaultInfo: Decodable, FetchableRecord {
 	private(set) var vaultListPosition: VaultListPosition
 	let vaultIsUnlocked = Bindable(false)
 	let relinkNeed = Bindable<VaultRelinkNeed?>(nil)
+	/// Also `true` while `loginMissing` is.
 	let signInRequired = Bindable(false)
+	let loginMissing = Bindable(false)
 	let serverKeyChanged = Bindable(false)
 	let credentialMissing = Bindable(false)
 	let pendingUploads = Bindable<PendingUploads?>(nil)
@@ -74,6 +76,14 @@ public nonisolated class VaultInfo: Decodable, FetchableRecord {
 			return .unknown
 		}
 		return VaultConfigHelper.getType(for: unverifiedVaultConfig)
+	}
+}
+
+extension VaultInfo {
+	func refreshSignInRequired(signInStatusManager: CloudAccountSignInStatusManager, missingLoginCheck: MissingLoginCheck) {
+		loginMissing.value = missingLoginCheck.isLoginMissing(for: cloudProviderAccount)
+		signInRequired.value = loginMissing.value || signInStatusManager.isSignInRequired(forAccountUID: delegateAccountUID)
+		serverKeyChanged.value = signInStatusManager.isServerKeyChanged(forAccountUID: delegateAccountUID)
 	}
 }
 

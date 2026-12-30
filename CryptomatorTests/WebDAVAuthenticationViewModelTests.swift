@@ -16,9 +16,10 @@ import XCTest
 @MainActor
 class WebDAVAuthenticationViewModelTests: XCTestCase {
 	var viewModel: WebDAVAuthenticationViewModel!
-	var credentialManagerMock: WebDAVCredentialManagerMock!
+	var credentialManagerMock: ServerCredentialManagerMock<WebDAVCredential>!
 	var validationHelperMock: TLSCertificateValidationHelpingMock!
 	var cloudProviderUpdatingMock: CloudProviderUpdatingMock!
+	var vaultManagerMock: VaultManagerMock!
 	let untrustedCertificate = TLSCertificate(data: WebDAVCredential.mockCertificate, isTrusted: false, fingerprint: UUID().uuidString)
 	let trustedCertificate = TLSCertificate(data: Data(), isTrusted: true, fingerprint: UUID().uuidString)
 	var verifiedCredentials: OSAllocatedUnfairLock<[WebDAVCredential]>!
@@ -29,10 +30,11 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	override func setUp() async throws {
 		try await super.setUp()
 		verifiedCredentials = OSAllocatedUnfairLock(initialState: [])
-		credentialManagerMock = WebDAVCredentialManagerMock()
+		credentialManagerMock = ServerCredentialManagerMock<WebDAVCredential>()
 		validationHelperMock = TLSCertificateValidationHelpingMock()
 		cloudProviderUpdatingMock = CloudProviderUpdatingMock()
-		viewModel = WebDAVAuthenticationViewModel(credential: .mock, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		vaultManagerMock = VaultManagerMock()
+		viewModel = WebDAVAuthenticationViewModel(credential: .mock, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 	}
 
 	// MARK: - Initial state
@@ -69,9 +71,10 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	// MARK: - Save account
 
 	func testSaveAccount() throws {
-		let viewModel = WebDAVAuthenticationViewModel(credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		let viewModel = WebDAVAuthenticationViewModel(credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
+		let expectedCredential = WebDAVCredential.mock.withIdentifier(viewModel.identifier)
 		let stateRecorder = viewModel.$state.recordNext(3)
 		let saveButtonIsEnabledRecorder = viewModel.saveButtonIsEnabled.recordNext(4)
 		viewModel.username = "user"
@@ -81,21 +84,21 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 		wait(for: stateRecorder)
 		wait(for: saveButtonIsEnabledRecorder)
-		XCTAssertEqual([.initial, .authenticating, .authenticated(.mock)], stateRecorder.getElements())
+		XCTAssertEqual([.initial, .authenticating, .authenticated(expectedCredential)], stateRecorder.getElements())
 		XCTAssertEqual([false, false, true, true], saveButtonIsEnabledRecorder.getElements())
 
 		XCTAssertEqual(1, verifyCredentialCallsCount)
 		let verifiedCredential = try XCTUnwrap(verifiedCredentials.withLock { $0.first })
-		XCTAssert(verifiedCredential.isEqual(.mock))
+		XCTAssertEqual(expectedCredential, verifiedCredential)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
-		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
-		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
-		XCTAssert(savedCredential.isEqual(.mock))
+		XCTAssertEqual(1, credentialManagerMock.saveCredentialCallsCount)
+		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialReceivedCredential)
+		XCTAssertEqual(expectedCredential, savedCredential)
 		XCTAssertEqual([savedCredential.identifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
 	func testUpdateAccount() throws {
-		let expectedUpdatedCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com")), username: "user", password: "updatedPassword", allowedCertificate: nil)
+		let expectedUpdatedCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com")), username: "user", password: "updatedPassword", allowedCertificate: nil, identifier: WebDAVCredential.mock.identifier)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
 		let stateRecorder = viewModel.$state.recordNext(3)
@@ -109,11 +112,9 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
-		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
-		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
-		XCTAssert(savedCredential.isEqual(expectedUpdatedCredential))
-		// Additional check identifier for equality
-		XCTAssertEqual(WebDAVCredential.mock.identifier, savedCredential.identifier)
+		XCTAssertEqual(1, credentialManagerMock.saveCredentialCallsCount)
+		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialReceivedCredential)
+		XCTAssertEqual(expectedUpdatedCredential, savedCredential)
 		XCTAssertEqual([savedCredential.identifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
@@ -133,7 +134,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 		XCTAssertEqual(0, verifyCredentialCallsCount)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
-		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
 		XCTAssert(viewModel.showUntrustedCertificateError)
 	}
 
@@ -177,7 +178,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 		XCTAssertEqual(0, verifyCredentialCallsCount)
 		XCTAssertFalse(validationHelperMock.validateUrlCalled)
-		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
 		XCTAssert(viewModel.showAllowInsecureConnectionAlert)
 	}
 
@@ -197,7 +198,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		wait(for: allowedStateRecorder)
 		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertFalse(validationHelperMock.validateUrlCalled)
-		XCTAssertEqual("http://example.com", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString)
+		XCTAssertEqual("http://example.com", credentialManagerMock.saveCredentialReceivedCredential?.baseURL.absoluteString)
 	}
 
 	func testAddingAccountDropsURLQueryAndFragment() {
@@ -216,12 +217,12 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		wait(for: stateRecorder)
 
 		XCTAssertEqual("https://example.com/dav/user", verifiedCredentials.withLock { $0.last?.baseURL.absoluteString }, urlSuffix)
-		XCTAssertEqual("https://example.com/dav/user", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString, urlSuffix)
+		XCTAssertEqual("https://example.com/dav/user", credentialManagerMock.saveCredentialReceivedCredential?.baseURL.absoluteString, urlSuffix)
 	}
 
 	func testEditingAccountKeepsStoredURLFragment() throws {
 		let credential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com/dav/user#/")), username: "user", password: "pass", allowedCertificate: nil)
-		let viewModel = WebDAVAuthenticationViewModel(credential: credential, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		let viewModel = WebDAVAuthenticationViewModel(credential: credential, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
 		viewModel.password = "new-pass"
@@ -229,12 +230,12 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		viewModel.saveAccount()
 		wait(for: stateRecorder)
 
-		XCTAssertEqual("https://example.com/dav/user#/", credentialManagerMock.saveCredentialToKeychainReceivedCredential?.baseURL.absoluteString)
+		XCTAssertEqual("https://example.com/dav/user#/", credentialManagerMock.saveCredentialReceivedCredential?.baseURL.absoluteString)
 	}
 
 	func testEditingUppercaseHTTPAccountKeepsInsecureConnectionAllowed() throws {
 		let credential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "HTTP://example.com")), username: "user", password: "pass", allowedCertificate: nil)
-		let viewModel = WebDAVAuthenticationViewModel(credential: credential, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		let viewModel = WebDAVAuthenticationViewModel(credential: credential, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
 		let stateRecorder = viewModel.$state.recordNext(3)
@@ -271,9 +272,9 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertFalse(validationHelperMock.validateUrlCalled)
-		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
-		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
-		XCTAssert(savedCredential.isEqual(.mockWithInsecureConnection))
+		XCTAssertEqual(1, credentialManagerMock.saveCredentialCallsCount)
+		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialReceivedCredential)
+		XCTAssertEqual(.mockWithInsecureConnection, savedCredential)
 	}
 
 	func testSaveAccountWithTransformedURL() throws {
@@ -290,9 +291,9 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 
 		XCTAssertEqual(1, verifyCredentialCallsCount)
 		XCTAssertEqual(1, validationHelperMock.validateUrlCallsCount)
-		XCTAssertEqual(1, credentialManagerMock.saveCredentialToKeychainCallsCount)
-		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialToKeychainReceivedCredential)
-		XCTAssert(savedCredential.isEqual(.mock))
+		XCTAssertEqual(1, credentialManagerMock.saveCredentialCallsCount)
+		let savedCredential = try XCTUnwrap(credentialManagerMock.saveCredentialReceivedCredential)
+		XCTAssertEqual(.mock, savedCredential)
 	}
 
 	// MARK: - Presets
@@ -428,7 +429,7 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	}
 
 	func testPresetEditModeKeepsFullURL() throws {
-		let viewModel = WebDAVAuthenticationViewModel(credential: .mock, type: .nextcloud, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		let viewModel = WebDAVAuthenticationViewModel(credential: .mock, type: .nextcloud, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
 		XCTAssertEqual("Nextcloud", viewModel.title)
@@ -448,26 +449,43 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	func testUpdateAccountToAnotherAccountsCredentialIsRefused() {
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
-		credentialManagerMock.saveCredentialToKeychainClosure = { _ in
-			throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: "account-b")
-		}
+		credentialManagerMock.identifierOfOtherAccountWithSameLoginAsReturnValue = "account-b"
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.url = "https://other.example.com"
 		viewModel.saveAccount()
 
 		wait(for: stateRecorder)
 		XCTAssertEqual([.initial, .authenticating, .error(WebDAVAuthenticationError.credentialBelongsToAnotherAccount)], stateRecorder.getElements())
-		XCTAssertEqual([WebDAVCredential.mock.identifier], credentialManagerMock.saveCredentialToKeychainReceivedInvocations.map(\.identifier))
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
-	func testSaveAccountReusesIdentifierOfExistingCredential() {
+	func testUpdatedAccountIsSavedOnlyIfTheLoginHoldsItsVaults() {
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		viewModel.url = "https://other.example.com"
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderClosure = { _, _ in throw CloudProviderAccountError.loginHoldsOtherVaults }
+		let refusedRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: refusedRecorder)
+		XCTAssertEqual([.initial, .authenticating, .error(CloudProviderAccountError.loginHoldsOtherVaults)], refusedRecorder.getElements())
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderClosure = nil
+		let savedRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: savedRecorder)
+		XCTAssertEqual(["https://other.example.com"], credentialManagerMock.saveCredentialReceivedInvocations.map(\.baseURL.absoluteString))
+		XCTAssertEqual([WebDAVCredential.mock.identifier, WebDAVCredential.mock.identifier], vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.map(\.accountUID))
+	}
+
+	func testAddedLoginOfAnExistingAccountIsRefusedIfItHoldsOtherVaults() {
 		let viewModel = makePresetViewModel(type: .custom)
-		credentialManagerMock.saveCredentialToKeychainClosure = { credential in
-			if credential.identifier != "account-b" {
-				throw WebDAVAuthenticatorKeychainError.credentialDuplicate(existingIdentifier: "account-b")
-			}
+		credentialManagerMock.saveCredentialClosure = { _ in
+			throw ServerCredentialManagerError.credentialDuplicate(existingIdentifier: "account-b")
 		}
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError = CloudProviderAccountError.loginHoldsOtherVaults
 		viewModel.url = "https://example.com"
 		viewModel.username = "user"
 		viewModel.password = "pass"
@@ -475,18 +493,40 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		viewModel.saveAccount()
 
 		wait(for: stateRecorder)
-		guard case let .authenticated(savedCredential) = stateRecorder.getElements().last else {
-			return XCTFail("Expected an authenticated state")
+		XCTAssertEqual([.initial, .authenticating, .error(CloudProviderAccountError.loginHoldsOtherVaults)], stateRecorder.getElements())
+		XCTAssertEqual([viewModel.identifier], credentialManagerMock.saveCredentialReceivedInvocations.map(\.identifier), "The stored login of the existing account must stay")
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+	}
+
+	func testSaveAccountReusesIdentifierOfExistingCredential() throws {
+		let viewModel = makePresetViewModel(type: .custom)
+		credentialManagerMock.saveCredentialClosure = { credential in
+			if credential.identifier != "account-b" {
+				throw ServerCredentialManagerError.credentialDuplicate(existingIdentifier: "account-b")
+			}
 		}
-		XCTAssertEqual("account-b", savedCredential.identifier)
+		viewModel.url = "https://example.com"
+		viewModel.username = "user"
+		viewModel.password = "pass"
+		validationHelperMock.validateUrlReturnValue = untrustedCertificate
+		let certificateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccount()
+		wait(for: certificateRecorder)
+		let stateRecorder = viewModel.$state.recordNext(3)
+		viewModel.saveAccountWithCertificate()
+
+		wait(for: stateRecorder)
+		let expectedCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com")), username: "user", password: "pass", allowedCertificate: WebDAVCredential.mockCertificate, identifier: "account-b")
+		XCTAssertEqual(.authenticated(expectedCredential), stateRecorder.getElements().last)
+		XCTAssertEqual(expectedCredential, credentialManagerMock.saveCredentialReceivedInvocations.last)
+		XCTAssertEqual(["account-b"], vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.map(\.accountUID))
 		XCTAssertEqual(["account-b"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
 	// MARK: - Repair
 
 	func testRepairPresetComposesURLAndKeepsAccountUID() throws {
-		let vaultManagerMock = VaultManagerMock()
-		let viewModel = makeRepairViewModel(type: .nextcloud, vaultManager: vaultManagerMock)
+		let viewModel = makeRepairViewModel(type: .nextcloud)
 		XCTAssert(viewModel.showsServerField)
 		XCTAssertFalse(viewModel.showsURLField)
 		viewModel.server = "cloud.example.org"
@@ -499,30 +539,28 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		let verifiedCredential = try XCTUnwrap(verifiedCredentials.withLock { $0.first })
 		XCTAssertEqual("https://cloud.example.org/remote.php/webdav", verifiedCredential.baseURL.absoluteString)
 		XCTAssertEqual([.initial, .authenticating, .authenticated(verifiedCredential)], stateRecorder.getElements())
-		XCTAssertEqual(["repaired-account"], credentialManagerMock.saveCredentialToKeychainReceivedInvocations.map(\.identifier))
+		XCTAssertEqual(["repaired-account"], credentialManagerMock.saveCredentialReceivedInvocations.map(\.identifier))
 		XCTAssertEqual(["repaired-account"], vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.map(\.accountUID))
 		XCTAssertEqual(["repaired-account"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
 	func testRepairWithAnotherAccountsLoginIsRefusedBeforeVaultCheck() {
-		let vaultManagerMock = VaultManagerMock()
 		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError = CloudProviderAccountError.loginHoldsOtherVaults
 		credentialManagerMock.identifierOfOtherAccountWithSameLoginAsReturnValue = "account-b"
-		let viewModel = makeFilledRepairViewModel(vaultManager: vaultManagerMock)
+		let viewModel = makeFilledRepairViewModel()
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.saveAccount()
 
 		wait(for: stateRecorder)
 		XCTAssertEqual([.initial, .authenticating, .error(WebDAVAuthenticationError.credentialBelongsToAnotherAccount)], stateRecorder.getElements())
 		XCTAssertFalse(vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderCalled)
-		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
 	func testRepairChecksOtherAccountsWithoutURLFragment() {
-		let vaultManagerMock = VaultManagerMock()
 		credentialManagerMock.identifierOfOtherAccountWithSameLoginAsClosure = { $0.baseURL.absoluteString == "https://example.com/dav/user" ? "account-b" : nil }
-		let viewModel = makeFilledRepairViewModel(vaultManager: vaultManagerMock)
+		let viewModel = makeFilledRepairViewModel()
 		viewModel.url = "https://example.com/dav/user#/"
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.saveAccount()
@@ -530,54 +568,38 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		wait(for: stateRecorder)
 		XCTAssertEqual([.initial, .authenticating, .error(WebDAVAuthenticationError.credentialBelongsToAnotherAccount)], stateRecorder.getElements())
 		XCTAssertFalse(vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderCalled)
-		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
 	}
 
 	func testRepairRefusedByVaultCheckSavesNothing() {
-		let vaultManagerMock = VaultManagerMock()
 		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError = CloudProviderAccountError.loginHoldsOtherVaults
-		let viewModel = makeFilledRepairViewModel(vaultManager: vaultManagerMock)
+		let viewModel = makeFilledRepairViewModel()
 		let stateRecorder = viewModel.$state.recordNext(3)
 		viewModel.saveAccount()
 
 		wait(for: stateRecorder)
 		XCTAssertEqual([.initial, .authenticating, .error(CloudProviderAccountError.loginHoldsOtherVaults)], stateRecorder.getElements())
-		XCTAssertFalse(credentialManagerMock.saveCredentialToKeychainCalled)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
-	func testCredentialCoordinatorStartsRepairOrEdit() throws {
-		let repairNavigationController = UINavigationController()
-		WebDAVCredentialCoordinator(repairingAccountWithUID: "repaired-account", type: .nextcloud, navigationController: repairNavigationController).start()
-		let repairViewModel = try XCTUnwrap(repairNavigationController.topViewController as? WebDAVAuthenticationViewController).viewModel
+	func testEditFormStartsRepairOrEdit() throws {
+		let coordinator = ServerLoginCoordinator<WebDAVCredential>(navigationController: UINavigationController()) { _ in UIViewController() }
+		let repairForm = coordinator.makeEditForm(for: nil, ofAccountWithUID: "repaired-account", type: .nextcloud)
+		let repairViewController = try XCTUnwrap(repairForm as? WebDAVAuthenticationViewController)
+		XCTAssertIdentical(coordinator, repairViewController.coordinator)
+		let repairViewModel = repairViewController.viewModel
 		XCTAssertEqual("repaired-account", repairViewModel.identifier)
 		XCTAssert(repairViewModel.username.isEmpty)
 		XCTAssert(repairViewModel.password.isEmpty)
 		XCTAssert(repairViewModel.showsServerField)
 
-		let editNavigationController = UINavigationController()
-		WebDAVCredentialCoordinator(credential: .mock, type: .nextcloud, navigationController: editNavigationController).start()
-		let editViewModel = try XCTUnwrap(editNavigationController.topViewController as? WebDAVAuthenticationViewController).viewModel
+		let editForm = coordinator.makeEditForm(for: .mock, ofAccountWithUID: WebDAVCredential.mock.identifier, type: .nextcloud)
+		let editViewModel = try XCTUnwrap(editForm as? WebDAVAuthenticationViewController).viewModel
 		XCTAssertEqual(WebDAVCredential.mock.identifier, editViewModel.identifier)
 		XCTAssertEqual("user", editViewModel.username)
 		XCTAssertEqual("https://example.com", editViewModel.url)
 		XCTAssert(editViewModel.showsURLField)
-	}
-
-	func testSwipingAwayCredentialSheetReleasesIt() throws {
-		let parentCoordinator = SettingsCoordinator(navigationController: UINavigationController())
-		for child in [
-			WebDAVCredentialCoordinator(repairingAccountWithUID: "repaired-account", type: .nextcloud, navigationController: UINavigationController()),
-			WebDAVCredentialCoordinator(credential: .mock, type: .nextcloud, navigationController: UINavigationController())
-		] {
-			child.parentCoordinator = parentCoordinator
-			parentCoordinator.childCoordinators = [child]
-			child.start()
-
-			try swipeAway(child.navigationController)
-
-			XCTAssert(parentCoordinator.childCoordinators.isEmpty)
-		}
 	}
 
 	// MARK: - Wrong WebDAV path
@@ -683,21 +705,21 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 	}
 
 	private func makePresetViewModel(type: WebDAVType) -> WebDAVAuthenticationViewModel {
-		let viewModel = WebDAVAuthenticationViewModel(type: type, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock)
+		let viewModel = WebDAVAuthenticationViewModel(type: type, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
 		return viewModel
 	}
 
-	private func makeRepairViewModel(type: WebDAVType, vaultManager: VaultManager) -> WebDAVAuthenticationViewModel {
-		let viewModel = WebDAVAuthenticationViewModel(repairingAccountWithUID: "repaired-account", type: type, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManager)
+	private func makeRepairViewModel(type: WebDAVType) -> WebDAVAuthenticationViewModel {
+		let viewModel = WebDAVAuthenticationViewModel(repairingAccountWithUID: "repaired-account", type: type, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 		validationHelperMock.validateUrlReturnValue = trustedCertificate
 		viewModel.verifyCredential = makeCountingVerifyCredential()
 		return viewModel
 	}
 
-	private func makeFilledRepairViewModel(vaultManager: VaultManager) -> WebDAVAuthenticationViewModel {
-		let viewModel = makeRepairViewModel(type: .custom, vaultManager: vaultManager)
+	private func makeFilledRepairViewModel() -> WebDAVAuthenticationViewModel {
+		let viewModel = makeRepairViewModel(type: .custom)
 		viewModel.url = "https://example.com"
 		viewModel.username = "user"
 		viewModel.password = "pass"
@@ -735,8 +757,8 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 private extension WebDAVCredential {
 	static let mockCertificate = Data("Certificate".utf8)
 	static let mock = WebDAVCredential(baseURL: URL(string: "https://example.com")!, username: "user", password: "pass", allowedCertificate: nil)
-	static let mockWithAllowedCertificate = WebDAVCredential(baseURL: URL(string: "https://example.com")!, username: "user", password: "pass", allowedCertificate: mockCertificate)
-	static let mockWithInsecureConnection = WebDAVCredential(baseURL: URL(string: "http://example.com")!, username: "user", password: "pass", allowedCertificate: nil)
+	static let mockWithAllowedCertificate = WebDAVCredential(baseURL: URL(string: "https://example.com")!, username: "user", password: "pass", allowedCertificate: mockCertificate, identifier: mock.identifier)
+	static let mockWithInsecureConnection = WebDAVCredential(baseURL: URL(string: "http://example.com")!, username: "user", password: "pass", allowedCertificate: nil, identifier: mock.identifier)
 }
 
 extension WebDAVAuthenticationViewModel.State: @MainActor Equatable {
@@ -755,7 +777,7 @@ extension WebDAVAuthenticationViewModel.State: @MainActor Equatable {
 		case let (.error(lhsError), .error(rhsError)):
 			return lhsError as NSError == rhsError as NSError
 		case let (.authenticated(lhsCredential), .authenticated(rhsCredential)):
-			return lhsCredential.isEqual(rhsCredential)
+			return lhsCredential == rhsCredential
 		default:
 			return false
 		}
@@ -765,11 +787,5 @@ extension WebDAVAuthenticationViewModel.State: @MainActor Equatable {
 extension TLSCertificate: Equatable {
 	public static func == (lhs: TLSCertificate, rhs: TLSCertificate) -> Bool {
 		return lhs.isTrusted == rhs.isTrusted && lhs.data == rhs.data && lhs.fingerprint == rhs.fingerprint
-	}
-}
-
-private extension WebDAVCredential {
-	func isEqual(_ object: WebDAVCredential) -> Bool {
-		return baseURL == object.baseURL && username == object.username && password == object.password && allowedCertificate == object.allowedCertificate
 	}
 }

@@ -54,9 +54,9 @@ class CryptomatorKeychainTests: XCTestCase {
 		}
 
 		XCTAssertNil(try keychain.getS3Credential(UUID().uuidString))
-		XCTAssertNil(try keychain.get(UUID().uuidString) as WebDAVCredential?)
+		XCTAssertNil(try ServerCredentialManager<WebDAVCredential>(keychain: keychain).getCredential(with: UUID().uuidString))
 		XCTAssertNil(try keychain.getS3Credential(undecodableKey))
-		XCTAssertNil(try keychain.get(undecodableKey) as WebDAVCredential?)
+		XCTAssertNil(try ServerCredentialManager<WebDAVCredential>(keychain: keychain).getCredential(with: undecodableKey))
 	}
 
 	func testCredentialDecodersThrowWhenKeychainCantBeRead() {
@@ -64,6 +64,6 @@ class CryptomatorKeychainTests: XCTestCase {
 		keychainMock.getAsDataThrowingThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
 
 		XCTAssertThrowsError(try keychainMock.getS3Credential("account"))
-		XCTAssertThrowsError(try keychainMock.get("account") as WebDAVCredential?)
+		XCTAssertThrowsError(try ServerCredentialManager<WebDAVCredential>(keychain: keychainMock).getCredential(with: "account"))
 	}
 }

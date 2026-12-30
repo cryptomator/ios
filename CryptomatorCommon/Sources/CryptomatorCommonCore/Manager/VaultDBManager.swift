@@ -89,6 +89,8 @@ public protocol VaultManager: Sendable {
 	func credentialMissing(forVaultUID vaultUID: String) -> Bool
 	/**
 	 Throws `CloudProviderAccountError.loginHoldsOtherVaults` if `provider` finds vault files at the path of one of the account's vaults that don't prove to be that vault. A path holding neither vault file passes, which leaves that vault to a relink.
+
+	 A vault whose files can't be read passes if another vault of the account matches, because that shows that the login leads to the right server. If none matches, the check throws `CloudProviderAccountError.vaultsUnreadable`, unless it finds another vault at one of the paths. A missing connection or a changed server key ends the check at once with its own error.
 	 */
 	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws
 }
@@ -845,9 +847,19 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	public func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
+		var foundMatchingVault = false
+		var foundUnreadableVault = false
 		for vaultAccount in try vaultAccountManager.getAllAccounts() where vaultAccount.delegateAccountUID == accountUID {
-			let configTokenData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
-			let masterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+			let configTokenData: Data?
+			let masterkeyFileData: Data?
+			do {
+				configTokenData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
+				masterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
+			} catch where !error.isNoInternetConnectionError && !error.isServerKeyChangedError {
+				DDLogError("Reading the files of vault \(vaultAccount.vaultUID) to check a login failed with error: \(error)")
+				foundUnreadableVault = true
+				continue
+			}
 			guard configTokenData != nil || masterkeyFileData != nil else {
 				DDLogInfo("The login finds no vault at the path of vault \(vaultAccount.vaultUID)")
 				continue
@@ -858,6 +870,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 				DDLogError("The login finds another vault at the path of vault \(vaultAccount.vaultUID)")
 				throw CloudProviderAccountError.loginHoldsOtherVaults
 			}
+			foundMatchingVault = true
+		}
+		guard foundMatchingVault || !foundUnreadableVault else {
+			throw CloudProviderAccountError.vaultsUnreadable
 		}
 	}
 

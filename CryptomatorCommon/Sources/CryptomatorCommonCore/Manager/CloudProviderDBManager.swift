@@ -46,7 +46,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 	private let s3CredentialManager: S3CredentialManagerType
 	private let sftpCredentialManager: any ServerCredentialManaging<SFTPCredential>
 	private let smbCredentialManager: any ServerCredentialManaging<SMBCredential>
-	private let webDAVCredentialManager: WebDAVCredentialManaging
+	private let webDAVCredentialManager: any ServerCredentialManaging<WebDAVCredential>
 
 	private let maxPageSizeForFileProvider = 500
 
@@ -54,7 +54,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 	     s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared,
 	     sftpCredentialManager: any ServerCredentialManaging<SFTPCredential> = ServerCredentialManager<SFTPCredential>.shared,
 	     smbCredentialManager: any ServerCredentialManaging<SMBCredential> = ServerCredentialManager<SMBCredential>.shared,
-	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared) {
+	     webDAVCredentialManager: any ServerCredentialManaging<WebDAVCredential> = ServerCredentialManager<WebDAVCredential>.shared) {
 		self.accountManager = accountManager
 		self.s3CredentialManager = s3CredentialManager
 		self.sftpCredentialManager = sftpCredentialManager
@@ -116,7 +116,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			let credential = try getServerCredential(for: accountUID, from: smbCredentialManager)
 			provider = try SMBCloudProvider(credential: credential, maxPageSize: .max)
 		case .webDAV:
-			let credential = try getWebDAVCredential(for: accountUID)
+			let credential = try getServerCredential(for: accountUID, from: webDAVCredentialManager)
 			provider = try WebDAVCloudProvider(credential: credential, maxPageSize: .max)
 		}
 		CloudProviderDBManager.cachedProvider.withLock { $0.append(
@@ -168,7 +168,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			let credential = try getServerCredential(for: accountUID, from: smbCredentialManager)
 			provider = try SMBCloudProvider(credential: credential, maxPageSize: maxPageSizeForFileProvider)
 		case .webDAV:
-			let credential = try getWebDAVCredential(for: accountUID)
+			let credential = try getServerCredential(for: accountUID, from: webDAVCredentialManager)
 			provider = try WebDAVCloudProvider.withBackgroundSession(credential: credential, maxPageSize: maxPageSizeForFileProvider, sessionIdentifier: sessionIdentifier, sharedContainerIdentifier: CryptomatorConstants.appGroupName)
 		}
 		CloudProviderDBManager.cachedProvider.withLock { $0.append(
@@ -197,14 +197,6 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 		return credential
 	}
 
-	private func getWebDAVCredential(for accountUID: String) throws -> WebDAVCredential {
-		guard let credential = try webDAVCredentialManager.getCredentialFromKeychain(with: accountUID) else {
-			DDLogError("No readable WebDAV credential in keychain for account \(accountUID)")
-			throw CloudProviderAccountError.credentialMissing
-		}
-		return credential
-	}
-
 	/// An unreadable keychain or a missing account row counts as present, so that neither sends the user to re-enter a credential that may still be there.
 	func credentialMissing(forAccountUID accountUID: String) -> Bool {
 		do {
@@ -216,7 +208,7 @@ public class CloudProviderDBManager: CloudProviderManager, CloudProviderUpdating
 			case .smb:
 				return try smbCredentialManager.getCredential(with: accountUID) == nil
 			case .webDAV:
-				return try webDAVCredentialManager.getCredentialFromKeychain(with: accountUID) == nil
+				return try webDAVCredentialManager.getCredential(with: accountUID) == nil
 			default:
 				return false
 			}

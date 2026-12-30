@@ -6,13 +6,12 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
-import CryptomatorCommonCore
 import Foundation
 
 enum CredentialEditorMode {
 	case adding
 	case editing
-	case repairing(vaultManager: VaultManager)
+	case repairing
 
 	/// A repair starts from empty fields, so it treats the input like adding does, e.g. composing a preset's server address.
 	var isEditing: Bool {

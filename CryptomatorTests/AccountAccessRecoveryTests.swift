@@ -51,7 +51,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 			guard let self, let accountUID = notification.object as? String else {
 				return
 			}
-			XCTAssertEqual(1, self.signInStatusManagerMock.clearSignInRequiredForAccountUIDCallsCount, "The marker must be cleared before the notification")
+			XCTAssertEqual(accountUID, self.signInStatusManagerMock.clearSignInRequiredForAccountUIDReceivedInvocations.last, "The marker must be cleared before the notification")
 			XCTAssert(self.vaultLockingMock.gracefulLockVaultReceivedDomainIdentifiers.isEmpty, "No vault may be locked before the notification")
 			self.recoveredAccountUIDs.append(accountUID)
 		}.store(in: &subscribers)
@@ -89,16 +89,6 @@ class AccountAccessRecoveryTests: XCTestCase {
 
 		XCTAssertEqual([accountUID], recoveredAccountUIDs)
 		XCTAssertEqual(Set(["vault-1", "vault-2"].map { NSFileProviderDomainIdentifier($0) }), Set(vaultLockingMock.gracefulLockVaultReceivedDomainIdentifiers))
-	}
-
-	func testChangedServerKeyIsClearedWithoutAVault() {
-		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
-		signInStatusManagerMock.isServerKeyChangedReturnValue = true
-		let accountUIDWithoutVaults = "account-without-vaults"
-
-		AccountAccessRecovery(providerManager: CloudProviderUpdatingMock(), signInStatusManager: signInStatusManagerMock, vaultAccountManager: VaultAccountDBManager()).providerShouldUpdate(with: accountUIDWithoutVaults)
-
-		XCTAssertEqual([accountUIDWithoutVaults], signInStatusManagerMock.clearSignInRequiredForAccountUIDReceivedInvocations)
 	}
 
 	func testSilentVaultDelaysNeitherAnotherVaultNorTheClearedMarker() async {
@@ -144,7 +134,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 		XCTAssertEqual(2, fileProviderConnectorMock.xpcInvalidationCallCount)
 	}
 
-	func testNewAccountWithoutVaultsOrMarkerIsNeitherAnnouncedNorLocked() async throws {
+	func testAccountWithoutVaultsOrMarkerIsOnlyAnnounced() async throws {
 		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
 		let recovery = createRecovery()
 
@@ -152,10 +142,45 @@ class AccountAccessRecoveryTests: XCTestCase {
 		try await Task.sleep(for: .milliseconds(100))
 
 		XCTAssertEqual(["account-3"], providerManagerMock.providerShouldUpdateWithReceivedInvocations)
-		XCTAssertFalse(signInStatusManagerMock.clearSignInRequiredForAccountUIDCalled)
-		XCTAssert(recoveredAccountUIDs.isEmpty)
+		XCTAssertEqual(["account-3"], recoveredAccountUIDs, "Its login can have been missing")
 		XCTAssert(vaultLockingMock.gracefulLockVaultReceivedDomainIdentifiers.isEmpty)
 		XCTAssert(settledVaultLocks.isEmpty)
+	}
+
+	// MARK: - Shared Microsoft Login
+
+	func testDeniedAccountWithTheSameMicrosoftLoginIsRestoredToo() async throws {
+		try shareMicrosoftLogin()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { [signInStatusManagerMock] accountUID in
+			accountUID == "account-2" && signInStatusManagerMock?.clearSignInRequiredForAccountUIDReceivedInvocations.contains(accountUID) == false
+		}
+
+		await recover(expectedSettledVaultLocks: 3)
+
+		XCTAssertEqual([accountUID, "account-2"], providerManagerMock.providerShouldUpdateWithReceivedInvocations)
+		XCTAssertEqual([accountUID, "account-2"], signInStatusManagerMock.clearSignInRequiredForAccountUIDReceivedInvocations)
+		XCTAssertEqual([accountUID, "account-2"], recoveredAccountUIDs)
+		XCTAssertEqual(["vault-1": true, "vault-2": true, "vault-3": true], settledVaultLocksByVaultUID())
+	}
+
+	func testVaultsOfAWorkingAccountWithTheSameMicrosoftLoginStayUnlocked() async throws {
+		try shareMicrosoftLogin()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == self.accountUID }
+
+		await recover(expectedSettledVaultLocks: 2)
+
+		XCTAssertEqual([accountUID, "account-2"], recoveredAccountUIDs)
+		XCTAssertEqual(["vault-1": true, "vault-2": true], settledVaultLocksByVaultUID())
+	}
+
+	private func shareMicrosoftLogin() throws {
+		try withDependencies {
+			$0.database = database
+		} operation: {
+			let accountManager = MicrosoftGraphAccountDBManager()
+			try accountManager.saveNewAccount(MicrosoftGraphAccount(accountUID: accountUID, credentialID: "credential", type: .oneDrive))
+			try accountManager.saveNewAccount(MicrosoftGraphAccount(accountUID: "account-2", credentialID: "credential", driveID: "drive", type: .sharePoint))
+		}
 	}
 
 	// MARK: - Helpers
@@ -165,7 +190,7 @@ class AccountAccessRecoveryTests: XCTestCase {
 			$0.database = database
 			$0.fileProviderConnector = fileProviderConnectorMock
 		} operation: {
-			AccountAccessRecovery(providerManager: providerManagerMock, signInStatusManager: signInStatusManagerMock, vaultAccountManager: VaultAccountDBManager(), vaultLockTimeout: vaultLockTimeout)
+			AccountAccessRecovery(providerManager: providerManagerMock, signInStatusManager: signInStatusManagerMock, vaultAccountManager: VaultAccountDBManager(), microsoftGraphAccountManager: MicrosoftGraphAccountDBManager(), vaultLockTimeout: vaultLockTimeout)
 		}
 	}
 

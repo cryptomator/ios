@@ -145,7 +145,7 @@ class CloudAuthenticator {
 	}
 
 	/**
-	 A preset login that matches a stored credential reuses that credential's identifier, so its account may exist already. A plain S3 account moves to the preset, while any other account stays as it is.
+	 A preset login that matches a stored credential can reuse that credential's identifier, so its account may exist already. A plain S3 account moves to the preset, while any other account stays as it is.
 	 */
 	func saveS3Account(for credential: S3Credential, type: S3Type) throws -> CloudProviderAccount {
 		try saveAccount(with: credential.identifier, as: .s3(type: type), plainType: .s3(type: .custom))
@@ -226,7 +226,7 @@ class CloudAuthenticator {
 		case .smb:
 			return try await deauthenticateServerLogin(of: account, credentialManager: smbCredentialManager, acceptedLoss: acceptedLoss)
 		case .webDAV:
-			try WebDAVCredentialManager.shared.removeCredentialFromKeychain(with: account.accountUID)
+			try ServerCredentialManager<WebDAVCredential>.shared.removeCredential(with: account.accountUID)
 		}
 		return true
 	}
@@ -307,7 +307,7 @@ class CloudAuthenticator {
 
 	func deauthenticateMicrosoftGraph(account: CloudProviderAccount) throws {
 		let microsoftGraphAccount = try microsoftGraphAccountManager.getAccount(for: account.accountUID)
-		if try microsoftGraphAccountManager.multipleAccountsExist(for: microsoftGraphAccount.credentialID) {
+		if try !microsoftGraphAccountManager.getAccountUIDs(sharingLoginWith: account.accountUID).isEmpty {
 			DDLogInfo("Skipped deauthentication for accountUID \(microsoftGraphAccount.accountUID) because the credentialID \(microsoftGraphAccount.credentialID) appears multiple times in the database.")
 		} else {
 			try deauthenticateMicrosoftGraphLogin(microsoftGraphAccount.credentialID)

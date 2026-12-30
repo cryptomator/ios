@@ -53,6 +53,34 @@ extension SFTPCredential: ServerCredential {
 	}
 }
 
+extension WebDAVCredential: ServerCredential {
+	public func isSameLogin(as other: WebDAVCredential) -> Bool {
+		guard username == other.username else {
+			return false
+		}
+		guard let serverAddress = rootURL?.normalizedServerAddress, let otherServerAddress = other.rootURL?.normalizedServerAddress else {
+			return baseURL == other.baseURL
+		}
+		return serverAddress == otherServerAddress
+	}
+
+	public func withIdentifier(_ identifier: String) -> WebDAVCredential {
+		return WebDAVCredential(baseURL: baseURL, username: username, password: password, allowedCertificate: allowedCertificate, identifier: identifier)
+	}
+
+	/// The folder cloud-access-swift resolves vault paths against. `WebDAVClient` appends a slash only if the base URL's absolute string doesn't already end in one, so a query or fragment ending in a slash after a path without one (e.g. `…/webdav#/`) moves the root to the parent folder.
+	private var rootURL: URL? {
+		let base = baseURL.absoluteString.hasSuffix("/") ? baseURL : baseURL.appendingPathComponent("/")
+		return URL(cloudPath: CloudPath("/"), relativeTo: base)?.absoluteURL
+	}
+}
+
+extension WebDAVCredential: Equatable {
+	public static func == (lhs: WebDAVCredential, rhs: WebDAVCredential) -> Bool {
+		return lhs.baseURL == rhs.baseURL && lhs.username == rhs.username && lhs.password == rhs.password && lhs.allowedCertificate == rhs.allowedCertificate && lhs.identifier == rhs.identifier
+	}
+}
+
 public extension String {
 	/// Hosts and SMB names have no case.
 	func isEqualIgnoringCase(to other: String) -> Bool {

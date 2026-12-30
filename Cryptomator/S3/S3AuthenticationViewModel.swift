@@ -93,6 +93,7 @@ class S3AuthenticationViewModel: ObservableObject {
 	private let mode: CredentialEditorMode
 	private let accountManager: CloudProviderAccountManager
 	private let cloudProviderUpdating: CloudProviderUpdating
+	private let vaultManager: VaultManager
 
 	/// Editing an account always edits its full endpoint and region, even for a preset.
 	private var composesEndpoint: Bool {
@@ -110,21 +111,22 @@ class S3AuthenticationViewModel: ObservableObject {
 		return forcePathStyle ? true : nil
 	}
 
-	convenience init(type: S3Type = .custom, displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
-		self.init(type: type, displayName: displayName, credential: credential, credentialIdentifier: credential?.identifier ?? UUID().uuidString, mode: credential != nil ? .editing : .adding, verifier: verifier, credentialManager: credentialManager, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
+	convenience init(type: S3Type = .custom, displayName: String = "", credential: S3Credential? = nil, verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared, vaultManager: VaultManager = VaultDBManager.shared) {
+		self.init(type: type, displayName: displayName, credential: credential, credentialIdentifier: credential?.identifier ?? UUID().uuidString, mode: credential != nil ? .editing : .adding, verifier: verifier, credentialManager: credentialManager, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating, vaultManager: vaultManager)
 	}
 
 	/// Stores the entered credential under the UID of an account whose credential is missing, so its vaults stay.
 	convenience init(repairingAccountWithUID accountUID: String, type: S3Type = .custom, displayName: String = "", verifier: S3CredentialVerifierType = S3CredentialVerifier.shared, credentialManager: S3CredentialManagerType = S3CredentialManager.shared, accountManager: CloudProviderAccountManager = CloudProviderAccountDBManager.shared, cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared, vaultManager: VaultManager = VaultDBManager.shared) {
-		self.init(type: type, displayName: displayName, credential: nil, credentialIdentifier: accountUID, mode: .repairing(vaultManager: vaultManager), verifier: verifier, credentialManager: credentialManager, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
+		self.init(type: type, displayName: displayName, credential: nil, credentialIdentifier: accountUID, mode: .repairing, verifier: verifier, credentialManager: credentialManager, accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating, vaultManager: vaultManager)
 	}
 
-	private init(type: S3Type, displayName: String, credential: S3Credential?, credentialIdentifier: String, mode: CredentialEditorMode, verifier: S3CredentialVerifierType, credentialManager: S3CredentialManagerType, accountManager: CloudProviderAccountManager, cloudProviderUpdating: CloudProviderUpdating) {
+	private init(type: S3Type, displayName: String, credential: S3Credential?, credentialIdentifier: String, mode: CredentialEditorMode, verifier: S3CredentialVerifierType, credentialManager: S3CredentialManagerType, accountManager: CloudProviderAccountManager, cloudProviderUpdating: CloudProviderUpdating, vaultManager: VaultManager) {
 		self.type = type
 		self.verifier = verifier
 		self.credentialManager = credentialManager
 		self.accountManager = accountManager
 		self.cloudProviderUpdating = cloudProviderUpdating
+		self.vaultManager = vaultManager
 		self.displayName = displayName
 		self.credentialIdentifier = credentialIdentifier
 		self.mode = mode
@@ -181,11 +183,12 @@ class S3AuthenticationViewModel: ObservableObject {
 			do {
 				let verifiedCredential = try await verifier.verifyCredential(credential)
 				let savedCredential: S3Credential
-				if case let .repairing(vaultManager) = mode {
-					try await vaultManager.checkLoginHoldsAccountVaults(accountUID: verifiedCredential.identifier, provider: S3CloudProvider(credential: verifiedCredential))
+				switch mode {
+				case .adding:
+					savedCredential = composesEndpoint ? try await reusingMatchingAccount(verifiedCredential) : verifiedCredential
+				case .editing, .repairing:
+					try await checkLoginHoldsAccountVaults(verifiedCredential)
 					savedCredential = verifiedCredential
-				} else {
-					savedCredential = composesEndpoint ? reusingMatchingAccount(verifiedCredential) : verifiedCredential
 				}
 				try credentialManager.save(credential: savedCredential, displayName: displayName)
 				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
@@ -210,7 +213,12 @@ class S3AuthenticationViewModel: ObservableObject {
 		loginState = .error(convertedError)
 	}
 
-	private func reusingMatchingAccount(_ credential: S3Credential) -> S3Credential {
+	private func checkLoginHoldsAccountVaults(_ credential: S3Credential) async throws {
+		try await vaultManager.checkLoginHoldsAccountVaults(accountUID: credential.identifier, provider: S3CloudProvider(credential: credential))
+	}
+
+	/// A login that finds other vaults than those of the matching account gets an account of its own, because in another network the same address can belong to another server.
+	private func reusingMatchingAccount(_ credential: S3Credential) async throws -> S3Credential {
 		let matchingIdentifier: String?
 		do {
 			matchingIdentifier = try matchingAccountIdentifier(for: credential)
@@ -221,13 +229,20 @@ class S3AuthenticationViewModel: ObservableObject {
 		guard let matchingIdentifier else {
 			return credential
 		}
-		return S3Credential(accessKey: credential.accessKey,
-		                    secretKey: credential.secretKey,
-		                    url: credential.url,
-		                    bucket: credential.bucket,
-		                    region: credential.region,
-		                    forcePathStyle: credential.forcePathStyle,
-		                    identifier: matchingIdentifier)
+		let matchingCredential = S3Credential(accessKey: credential.accessKey,
+		                                      secretKey: credential.secretKey,
+		                                      url: credential.url,
+		                                      bucket: credential.bucket,
+		                                      region: credential.region,
+		                                      forcePathStyle: credential.forcePathStyle,
+		                                      identifier: matchingIdentifier)
+		do {
+			try await checkLoginHoldsAccountVaults(matchingCredential)
+		} catch CloudProviderAccountError.loginHoldsOtherVaults {
+			DDLogInfo("Kept the login of S3 account \(matchingIdentifier), because the entered one finds other vaults")
+			return credential
+		}
+		return matchingCredential
 	}
 
 	/**
