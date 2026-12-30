@@ -70,6 +70,9 @@
 "recoveryKey.button.print" = "Tulosta";
 
 "settings.title" = "Asetukset";
+"sftpAuthentication.publicKey.copy" = "Kopioi";
+"sftpAuthentication.publicKey.share" = "Jaa…";
+"smbAuthentication.share" = "Jaa";
 
 "shareVault.title" = "Jaa holvi";
 "shareVault.normal.header.title" = "Turvallinen tapa työskennellä tiimeissä";
