@@ -116,6 +116,7 @@
 "fileProvider.error.defaultLock.title" = "Ontgrendeling vereist";
 "fileProvider.error.defaultLock.message" = "Om toegang te krijgen tot de inhoud van je kluis, moet deze worden ontgrendeld.";
 "fileProvider.error.credentialMissing.text" = "De inloggegevens voor het account van je kluis \"%@\" ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Account bewerken\".";
+"fileProvider.error.fileServer.button" = "Details";
 "fileProvider.error.operationRunning.text" = "Je kluis \"%@\" wordt verplaatst of gewijzigd en kan pas worden ontgrendeld als dat is gebeurd. Als Cryptomator in de tussentijd gesloten is, open deze dan een keer.";
 "fileProvider.error.unauthorized.signIn.text" = "Toegang tot je kluis \"%@\" werd geweigerd. Open Cryptomator, selecteer de kluis en tik op \"Opnieuw inloggen\" of \"Account bewerken\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator verloor de toegang tot de map van kluis \"%@\", bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
@@ -296,6 +297,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Vervaldatum proefperiode: %@";
 "settings.upgradeToLifetime" = "Upgrade naar Levenslang";
 "settings.hub.trustedHosts" = "Vertrouwde Hub Hosts";
+"sftpAuthentication.newServer.alert.title" = "Deze server vertrouwen?";
+"sftpAuthentication.newServer.alert.trust" = "Vertrouwen";
+"sftpAuthentication.publicKey.copy" = "Kopieer";
+"sftpAuthentication.publicKey.share" = "Delen...";
 
 "sharePoint.enterURL.title" = "Voer SharePoint URL in";
 "sharePoint.enterURL.placeholder" = "SharePoint Site URL";
@@ -305,6 +310,8 @@
 "sharePoint.selectDrive.title" = "Selecteer documentbibliotheek";
 "sharePoint.selectDrive.header.title" = "Selecteer de SharePoint documentbibliotheek waarmee u wilt werken.";
 "sharePoint.selectDrive.emptyList.footer" = "Geen documentbibliotheken beschikbaar";
+"smbAuthentication.share" = "Delen";
+"smbAuthentication.selectShare.other" = "Anders…";
 
 "shareVault.title" = "Kluis delen";
 "shareVault.normal.header.title" = "De veilige manier om in teams te werken";
@@ -359,6 +366,8 @@
 "s3Authentication.hint.googleCloudStorage" = "Maak een HMAC-sleutel aan onder Cloud opslag > Instellingen > Interoperabiliteit en gebruik de toegangs-ID als toegangssleutel.";
 "s3Authentication.hint.storj" = "Maak S3-inloggegevens aan in de Storj-console om de toegangssleutel en geheime sleutel te verkrijgen.";
 "s3Authentication.hint.vultr" = "U vindt de eindpuntnaam in de hostnaam van uw objectopslag, vóór .vultrobjects.com.";
+
+"serverAuthentication.server" = "Server Adres";
 
 "trialStatus.active" = "Actief";
 "trialStatus.expired" = "Verlopen";
