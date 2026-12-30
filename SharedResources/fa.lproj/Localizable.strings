@@ -25,6 +25,8 @@
 "recoveryKey.button.print" = "چاپ";
 
 "settings.title" = "تنظیمات";
+"sftpAuthentication.publicKey.copy" = "کپی";
+"smbAuthentication.share" = "اشتراک‌گذاری";
 
 "s3Authentication.displayName" = "نام";
 "s3Authentication.accessKey" = "کلید دسترسی";
