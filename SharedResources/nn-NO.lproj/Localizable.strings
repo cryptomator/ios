@@ -15,6 +15,7 @@
 "recoveryKey.button.show" = "Vis";
 "recoveryKey.button.copy" = "Kopiera";
 "recoveryKey.button.print" = "Skriv ut";
+"sftpAuthentication.publicKey.copy" = "Kopiera";
 
 "unlockVault.button.unlock" = "Låse opp";
 
