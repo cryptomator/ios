@@ -38,6 +38,7 @@
 "accountList.missingCredential" = "Inloggegevens ontbreken";
 "accountList.signOut.alert.title" = "Bijbehorende kluizen verwijderen?";
 "accountList.signOut.alert.message" = "Door uit te loggen worden alle bijbehorende kluizen uit de kluislijst verwijderd. Er worden geen versleutelde gegevens verwijderd. U kunt opnieuw inloggen en later de kluis opnieuw toevoegen.";
+"accountList.signOut.alert.message.unknownUnsentFiles" = "Door uit te loggen worden alle bijbehorende kluizen uit de kluislijst verwijderd. Bestanden die nog niet zijn geüpload worden verwijderd.";
 "accountList.signOut.error.cleanupFailed" = "Uitloggen kon het account en de kluizen niet volledig verwijderen. Meld je opnieuw af om het af te ronden.";
 
 "addVault.title" = "Kluis toevoegen";
@@ -81,6 +82,11 @@
 "chooseFolder.createNewFolder.cells.name" = "Naam van de Map";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "Naam van de map mag niet leeg zijn.";
 "chooseFolder.createNewFolder.progress" = "Map aanmaken…";
+"chooseFolder.enterPath.button" = "Voer mappad in…";
+"chooseFolder.enterPath.footer" = "U heeft geen toegang tot het hoogste niveau van dit gedeelde item.";
+"chooseFolder.enterPath.alert.title" = "Voer mappad in";
+"chooseFolder.enterPath.alert.placeholder" = "Map/Submap";
+"chooseFolder.enterPath.alert.open" = "Open";
 
 "cloudProvider.error.deletionIncomplete" = "\"%@\" kon niet volledig worden verwijderd.";
 "cloudProvider.error.invalidPath" = "\"%@\" is geen geldig pad.";
@@ -118,6 +124,7 @@
 "fileProvider.error.credentialMissing.text" = "De inloggegevens voor het account van je kluis \"%@\" ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Account bewerken\".";
 "fileProvider.error.fileServer.button" = "Details";
 "fileProvider.error.operationRunning.text" = "Je kluis \"%@\" wordt verplaatst of gewijzigd en kan pas worden ontgrendeld als dat is gebeurd. Als Cryptomator in de tussentijd gesloten is, open deze dan een keer.";
+"fileProvider.error.serverKeyChanged.text" = "De server van je kluis \"%@\" heeft een andere sleutel aangeboden dan hiervoor. Open Cryptomator, selecteer de kluis en klik op \"Controleer Server sleutel\".";
 "fileProvider.error.unauthorized.signIn.text" = "Toegang tot je kluis \"%@\" werd geweigerd. Open Cryptomator, selecteer de kluis en tik op \"Opnieuw inloggen\" of \"Account bewerken\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator verloor de toegang tot de map van kluis \"%@\", bijvoorbeeld na het installeren van een nieuwe iPhone. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
 "fileProvider.error.vaultFolderNotFound.text" = "De map van je kluis \"%@\" kon niet worden gevonden. Hij is mogelijk verplaatst of hernoemd. Open Cryptomator, selecteer de kluis en tik op \"Lokaliseer Kluis Map\".";
@@ -126,6 +133,7 @@
 "fileProvider.error.unlockButton" = "Ontgrendel";
 "fileProvider.error.unsyncedEdits" = "Dit bestand heeft wijzigingen die nog niet zijn geüpload, dus het blijft op dit apparaat.";
 "fileProvider.error.uploadFailed" = "Dit item kon niet worden geüpload.";
+"fileProvider.error.uploadPaused" = "Het uploaden is gepauzeerd. Open Cryptomator om het af te ronden.";
 "fileProvider.error.vaultDatabase" = "De gegevens van deze kluis op dit apparaat konden niet worden geopend. Probeer het opnieuw.";
 "fileProvider.clearFileFromCache.title" = "Wissen uit cache";
 "fileProvider.clearFileFromCache.message" = "Dit verwijdert alleen het lokale bestand van uw apparaat en verwijdert het bestand in de cloud niet.";
@@ -297,6 +305,9 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Vervaldatum proefperiode: %@";
 "settings.upgradeToLifetime" = "Upgrade naar Levenslang";
 "settings.hub.trustedHosts" = "Vertrouwde Hub Hosts";
+
+"sftp.error.additionalAuthenticationRequired" = "De server vraagt om meer dan je wachtwoord of privé sleutel, bijvoorbeeld om een eenmalige code. Cryptomator ondersteunt dat niet.";
+"sftp.error.basePathNotFound" = "De startmap werd niet gevonden op de server.";
 "sftpAuthentication.newServer.alert.title" = "Deze server vertrouwen?";
 "sftpAuthentication.newServer.alert.trust" = "Vertrouwen";
 "sftpAuthentication.publicKey.copy" = "Kopieer";
