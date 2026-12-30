@@ -108,6 +108,9 @@
 "settings.debugMode" = "दोषमार्जक साधन";
 "settings.rateApp" = "एप्प का मूल्यांकन";
 "settings.sendLogFile" = "Log फ़ाइल भेजें";
+"sftpAuthentication.newServer.alert.trust" = "भरोसा करे";
+"sftpAuthentication.publicKey.copy" = "कॉपी करें";
+"smbAuthentication.share" = "साझा करें";
 
 "s3Authentication.displayName" = "प्रदर्शित नाम";
 "s3Authentication.accessKey" = "ऐक्सेस कुंजी";
