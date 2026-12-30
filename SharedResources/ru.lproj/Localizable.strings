@@ -120,6 +120,7 @@
 "fileProvider.error.defaultLock.title" = "Требуется разблокировка";
 "fileProvider.error.defaultLock.message" = "Хранилище должно быть разблокировано, чтобы получить доступ к его содержимому.";
 "fileProvider.error.credentialMissing.text" = "Учётные данные для аккаунта хранилища \"%@\" отсутствуют на устройстве, например, это могло произойти после установки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Редактировать аккаунт\".";
+"fileProvider.error.fileServer.button" = "Подробно";
 "fileProvider.error.operationRunning.text" = "Хранилище \"%@\" находится в процессе перемещения или изменения и не может быть разблокировано, пока операция не будет завершена. Если Cryptomator за это время был закрыт, откройте его ещё раз.";
 "fileProvider.error.unauthorized.signIn.text" = "Отказано в доступе к хранилищу \"%@\". Откройте Cryptomator, выберите хранилище и нажмите \"Войти снова\" или \"Редактировать аккаунт\".";
 "fileProvider.error.vaultFolderAccessLost.text" = "Cryptomator потерял доступ к папке хранилища \"%@\", например, это возможно после настройки нового iPhone. Откройте Cryptomator, выберите хранилище и нажмите \"Найти папку хранилища\".";
@@ -308,6 +309,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Истекает: %@";
 "settings.upgradeToLifetime" = "Обновить до бессрочной подписки";
 "settings.hub.trustedHosts" = "Доверенные хосты хаба";
+"sftpAuthentication.newServer.alert.title" = "Доверять этому серверу?";
+"sftpAuthentication.newServer.alert.trust" = "Доверять";
+"sftpAuthentication.publicKey.copy" = "Скопировать";
+"sftpAuthentication.publicKey.share" = "Поделиться…";
 
 "sharePoint.enterURL.title" = "Введите URL-адрес SharePoint";
 "sharePoint.enterURL.placeholder" = "URL-адрес сайта SharePoint";
@@ -317,6 +322,8 @@
 "sharePoint.selectDrive.title" = "Выбрать библиотеку документов";
 "sharePoint.selectDrive.header.title" = "Выберите библиотеку документов SharePoint, с которой вы хотите работать.";
 "sharePoint.selectDrive.emptyList.footer" = "Библиотеки документов недоступны";
+"smbAuthentication.share" = "Поделиться";
+"smbAuthentication.selectShare.other" = "Другие…";
 
 "shareVault.title" = "Поделиться хранилищем";
 "shareVault.normal.header.title" = "Безопасный способ работы в командах";
@@ -371,6 +378,9 @@
 "s3Authentication.hint.googleCloudStorage" = "Создайте ключ HMAC в \"Облачное хранилище > Настройки > Совместимость\" и используйте его ID доступа как ключ доступа.";
 "s3Authentication.hint.storj" = "Создайте учётные данные S3 в консоли Storj для получения ключа доступа и секретного ключа.";
 "s3Authentication.hint.vultr" = "Имя конечной точки см. в имени хоста хранилища объектов, перед .vultrobjects.com.";
+
+"serverAuthentication.server" = "Адрес сервера";
+"serverAuthentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
 
 "trialStatus.active" = "Активно";
 "trialStatus.expired" = "Истекло";
