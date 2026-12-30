@@ -1020,6 +1020,7 @@
           "children": [
             { "path": "CryptomatorKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "LegacyOAuthLoginKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+            { "path": "LocalFileSystemBookmarkManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "LocalFileSystemRelinkTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "VaultPasswordKeychainManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
             { "path": "WebDAVKeychainTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

@@ -35,7 +35,7 @@ public extension CloudProviderType {
 	}
 }
 
-public enum LocalFileSystemType: Codable, Sendable {
+public enum LocalFileSystemType: Codable, CaseIterable, Sendable {
 	case custom
 	case iCloudDrive
 }

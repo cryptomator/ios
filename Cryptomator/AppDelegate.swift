@@ -71,6 +71,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		} catch {
 			DDLogError("Clean up unused SMB Credentials failed with error: \(error)")
 		}
+		do {
+			try LocalFileSystemBookmarkManager.removeAccountsWithoutVault(accountManager: CloudProviderAccountDBManager.shared, vaultAccountManager: VaultAccountDBManager.shared)
+		} catch {
+			DDLogError("Clean up unused local file system accounts failed with error: \(error)")
+		}
 	}
 
 	private func setupIAP() {

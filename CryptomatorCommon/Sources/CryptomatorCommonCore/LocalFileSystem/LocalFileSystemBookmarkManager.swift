@@ -46,6 +46,17 @@ public enum LocalFileSystemBookmarkManager {
 		try CryptomatorKeychain.localFileSystem.delete(accountUID)
 	}
 
+	/// Picking a folder saves an account before the vault is added, and the account stays when the vault is removed. Call this only while no vault is being added, because that vault would lose its account.
+	public static func removeAccountsWithoutVault(accountManager: CloudProviderAccountManager, vaultAccountManager: VaultAccountManager) throws {
+		let usedAccountUIDs = try Set(vaultAccountManager.getAllAccounts().map(\.delegateAccountUID))
+		for type in LocalFileSystemType.allCases {
+			for accountUID in try accountManager.getAllAccountUIDs(for: .localFileSystem(type: type)) where !usedAccountUIDs.contains(accountUID) {
+				try removeBookmarkedRootURL(for: accountUID)
+				try accountManager.removeAccount(with: accountUID)
+			}
+		}
+	}
+
 	public static func getLocalFileSystemType(for url: URL) -> LocalFileSystemType {
 		if url.path.hasPrefix(iCloudDrivePrefix) {
 			return .iCloudDrive
