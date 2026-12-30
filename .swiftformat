@@ -9,7 +9,7 @@
 --importgrouping testable-bottom
 --indent tab
 --self init-only
---stripunusedargs closure-only
+--stripunusedargs always
 --swiftversion 5.1
 --tabwidth 4
 

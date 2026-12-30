@@ -300,7 +300,7 @@ class ChangePasswordViewControllerTests: XCTestCase {
 }
 
 extension ChangePasswordViewControllerTests: UISplitViewControllerDelegate {
-	func splitViewController(_ splitViewController: UISplitViewController, collapseSecondary secondaryViewController: UIViewController, onto primaryViewController: UIViewController) -> Bool {
+	func splitViewController(_: UISplitViewController, collapseSecondary _: UIViewController, onto _: UIViewController) -> Bool {
 		return true
 	}
 }

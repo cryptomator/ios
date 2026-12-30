@@ -14,11 +14,11 @@ extension UIViewController {
 		/// this variable is used for injecting the current view controller
 		let viewController: UIViewController
 
-		func makeUIViewController(context: Context) -> UIViewController {
+		func makeUIViewController(context _: Context) -> UIViewController {
 			return viewController
 		}
 
-		func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+		func updateUIViewController(_: UIViewController, context _: Context) {}
 	}
 
 	public func toPreview() -> some View {

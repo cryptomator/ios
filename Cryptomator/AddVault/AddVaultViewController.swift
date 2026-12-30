@@ -27,11 +27,11 @@ class AddVaultViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return 1
 	}
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
 		return 2
 	}
 
@@ -55,11 +55,11 @@ class AddVaultViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		return CryptoBotHeaderFooterView(infoText: nil)
 	}
 
-	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
 		switch indexPath.row {
 		case 0:
 			coordinator?.createNewVault()

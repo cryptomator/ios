@@ -241,7 +241,7 @@ class LocalFileSystemRelinkTests: XCTestCase {
 
 /// @unchecked Sendable: test double, never touched concurrently
 private final class DomainlessVaultDBManager: VaultDBManager, @unchecked Sendable {
-	override func addFileProviderDomain(forVaultUID vaultUID: String, displayName: String) async throws {}
+	override func addFileProviderDomain(forVaultUID _: String, displayName _: String) async throws {}
 }
 
 private struct InjectedError: Error {}
@@ -274,7 +274,7 @@ private final class UpdateFailingVaultAccountManager: VaultAccountManager {
 		return try wrapped.getAllAccounts()
 	}
 
-	func updateAccount(_ account: VaultAccount) throws {
+	func updateAccount(_: VaultAccount) throws {
 		updateCallsCount += 1
 		throw InjectedError()
 	}

@@ -60,12 +60,12 @@ class SaveFileIntentHandler: NSObject, SaveFileIntentHandling {
 		return .success
 	}
 
-	func provideFolderOptionsCollection(for intent: SaveFileIntent) async throws -> INObjectCollection<VaultFolder> {
+	func provideFolderOptionsCollection(for _: SaveFileIntent) async throws -> INObjectCollection<VaultFolder> {
 		// Returns an empty collection, since dynamic options are only supported to use the magic variable in the Shortcuts app
 		return INObjectCollection(items: [])
 	}
 
-	func provideFileOptionsCollection(for intent: SaveFileIntent) async throws -> INObjectCollection<INFile> {
+	func provideFileOptionsCollection(for _: SaveFileIntent) async throws -> INObjectCollection<INFile> {
 		return INObjectCollection(items: [])
 	}
 

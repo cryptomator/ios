@@ -72,7 +72,7 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 		}
 	}
 
-	func showDetectedVault(_ vault: VaultDetailItem) {
+	func showDetectedVault(_: VaultDetailItem) {
 		fatalError("not implemented")
 	}
 
@@ -129,7 +129,7 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
 		return viewModel.isTopLevelOffLimits ? 1 : viewModel.items.count
 	}
 
@@ -155,7 +155,7 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 		return cell
 	}
 
-	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForFooterInSection _: Int) -> String? {
 		if viewModel.isTopLevelOffLimits {
 			return LocalizedString.getValue("chooseFolder.enterPath.footer")
 		}
@@ -169,7 +169,7 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		if viewModel.foundMasterkey {
 			return nil
 		}
@@ -241,13 +241,13 @@ private class ChooseFolderViewModelMock: ChooseFolderViewModelProtocol {
 		self.cloudPath = cloudPath
 	}
 
-	func startListenForChanges(onError: @escaping (Error) -> Void, onChange: @escaping () -> Void, onVaultDetection: @escaping (VaultDetailItem) -> Void) {
+	func startListenForChanges(onError _: @escaping (Error) -> Void, onChange: @escaping () -> Void, onVaultDetection _: @escaping (VaultDetailItem) -> Void) {
 		onChange()
 	}
 
 	func refreshItems() {}
 
-	func addItem(_ item: CloudItemMetadata) {}
+	func addItem(_: CloudItemMetadata) {}
 }
 
 struct ChooseFolderVCPreview: PreviewProvider {

@@ -288,7 +288,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		startUpload(localItemImportResult.uploadWorkflow, taskRecord: localItemImportResult.uploadTaskRecord, itemIdentifier: localItemImportResult.item.itemIdentifier)
 	}
 
-	func copyItem(from sourceURL: URL, to targetURL: URL, itemMetadata: ItemMetadata) throws {
+	func copyItem(from sourceURL: URL, to targetURL: URL, itemMetadata _: ItemMetadata) throws {
 		var fileManagerError: NSError?
 		var fileCoordinatorError: NSError?
 		makeFileCoordinator().coordinate(readingItemAt: sourceURL, options: .withoutChanges, error: &fileCoordinatorError) { _ in
@@ -1834,7 +1834,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`, which no pending deletion hides and which is not lost.
 	 */
-	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64, type: CloudItemType) throws -> CloudPath {
+	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64, type _: CloudItemType) throws -> CloudPath {
 		guard let parentItemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: parentID), parentItemMetadata.type == .folder, try !itemMetadataManager.isLost(itemWithID: parentID) else {
 			throw FileProviderAdapterError.parentFolderNotFound
 		}

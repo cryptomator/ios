@@ -54,7 +54,7 @@ private class VaultKeepUnlockedViewModelStub: VaultKeepUnlockedViewModel {
 	private(set) var setDurationCallsCount = 0
 	private(set) var lockVaultCallsCount = 0
 
-	override func setKeepUnlockedDuration(to duration: KeepUnlockedDuration) async throws {
+	override func setKeepUnlockedDuration(to _: KeepUnlockedDuration) async throws {
 		setDurationCallsCount += 1
 		if lockVaultCallsCount == 0 {
 			throw VaultKeepUnlockedViewModelError.vaultIsUnlocked

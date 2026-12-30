@@ -51,7 +51,7 @@ class WebDAVAuthenticationCoordinator: NSObject, Coordinator, WebDAVAuthenticati
 
 	// MARK: - UIAdaptivePresentationControllerDelegate
 
-	func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+	func presentationControllerDidDismiss(_: UIPresentationController) {
 		// User has canceled the authentication by closing the modal via swipe
 		pendingAuthentication.reject(CocoaError(.userCancelled))
 	}

@@ -87,9 +87,9 @@ private class AccountStore: NSObject, MSALExternalAccountProviding {
 		self.accounts = accounts
 	}
 
-	func update(_ account: any MSALAccountProtocol, idTokenClaims: [AnyHashable: Any]) throws {}
+	func update(_: any MSALAccountProtocol, idTokenClaims _: [AnyHashable: Any]) throws {}
 
-	func remove(_ account: any MSALAccountProtocol, wipeAccount: Bool, tenantProfiles: [MSALTenantProfile]?) throws {
+	func remove(_ account: any MSALAccountProtocol, wipeAccount _: Bool, tenantProfiles _: [MSALTenantProfile]?) throws {
 		removedIdentifiers.append(account.identifier)
 	}
 

@@ -23,7 +23,7 @@ class TrustedHubHostsViewController: BaseUITableViewController {
 	private class DataSource: UITableViewDiffableDataSource<Section, Item> {
 		var deleteRowAction: ((UITableView, UITableViewCell.EditingStyle, IndexPath) -> Void)?
 
-		override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+		override func tableView(_: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
 			guard let item = itemIdentifier(for: indexPath) else { return false }
 			switch item {
 			case .host:
@@ -134,7 +134,7 @@ class TrustedHubHostsViewController: BaseUITableViewController {
 		}
 	}
 
-	override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+	override func tableView(_: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
 		guard let item = dataSource?.itemIdentifier(for: indexPath), case let .host(host) = item else {
 			return nil
 		}

@@ -18,12 +18,12 @@ final class VaultUnlockingMock: NSObject, VaultUnlocking {
 
 	let serviceName = NSFileProviderServiceName.vaultUnlocking
 
-	func unlockVault(kek: [UInt8], reply: @escaping (NSError?) -> Void) {
+	func unlockVault(kek _: [UInt8], reply: @escaping (NSError?) -> Void) {
 		unlockVaultKekCallsCount += 1
 		reply(nil)
 	}
 
-	func unlockVault(rawKey: [UInt8], reply: @escaping (NSError?) -> Void) {
+	func unlockVault(rawKey _: [UInt8], reply: @escaping (NSError?) -> Void) {
 		unlockVaultRawKeyCallsCount += 1
 		unlockVaultRawKeyClosure?()
 		reply(unlockVaultRawKeyError)

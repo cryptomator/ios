@@ -26,11 +26,11 @@ class LoadingCell: UITableViewCell, ConfigurableTableViewCell {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
-	func configure(with viewModel: TableViewCellViewModel) {}
+	func configure(with _: TableViewCellViewModel) {}
 }
 
 class LoadingCellViewModel: TableViewCellViewModel {

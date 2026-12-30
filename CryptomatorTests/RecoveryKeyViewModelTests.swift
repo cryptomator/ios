@@ -133,7 +133,7 @@ class RecoveryKeyViewModelTests: XCTestCase {
 private final class PasteboardSpy: UIPasteboard, @unchecked Sendable {
 	private(set) var expirationDate: Date?
 
-	override func setObjects(_ objects: [any NSItemProviderWriting], localOnly: Bool, expirationDate: Date?) {
+	override func setObjects(_: [any NSItemProviderWriting], localOnly _: Bool, expirationDate: Date?) {
 		self.expirationDate = expirationDate
 	}
 }
@@ -142,7 +142,7 @@ private final class PasteboardSpy: UIPasteboard, @unchecked Sendable {
 private final class PrintControllerSpy: UIPrintInteractionController, @unchecked Sendable {
 	private(set) var completionHandler: UIPrintInteractionController.CompletionHandler?
 
-	override func present(animated: Bool, completionHandler: UIPrintInteractionController.CompletionHandler? = nil) -> Bool {
+	override func present(animated _: Bool, completionHandler: UIPrintInteractionController.CompletionHandler? = nil) -> Bool {
 		self.completionHandler = completionHandler
 		return true
 	}

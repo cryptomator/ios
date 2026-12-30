@@ -45,7 +45,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		return true
 	}
 
-	func applicationWillTerminate(_ application: UIApplication) {
+	func applicationWillTerminate(_: UIApplication) {
 		SKPaymentQueue.default().remove(StoreObserver.shared)
 	}
 

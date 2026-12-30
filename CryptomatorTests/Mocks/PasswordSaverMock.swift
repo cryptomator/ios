@@ -15,7 +15,7 @@ final class PasswordSaverMock: PasswordSaving {
 	var saveReceivedInvocations = [(password: String, entry: PasswordManagerEntry)]()
 	var saveClosure: (() async throws -> Void)?
 
-	func save(password: String, as entry: PasswordManagerEntry, in window: UIWindow) async throws {
+	func save(password: String, as entry: PasswordManagerEntry, in _: UIWindow) async throws {
 		if let error = saveThrowableError {
 			throw error
 		}

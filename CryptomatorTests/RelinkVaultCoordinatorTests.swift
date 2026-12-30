@@ -114,25 +114,25 @@ private class RelinkVaultViewModelMock: RelinkVaultViewModelProtocol {
 	var relinkedCloudPaths = [CloudPath]()
 	private let target = VaultRelinkTarget(match: .match, configToken: nil, masterkeyFileData: nil)
 
-	func checkLocalFolder(at rootURL: URL) async throws -> VaultRelinkTarget {
+	func checkLocalFolder(at _: URL) async throws -> VaultRelinkTarget {
 		if let checkError {
 			throw checkError
 		}
 		return target
 	}
 
-	func checkCloudFolder(at vaultPath: CloudPath, provider: CloudProvider) async throws -> VaultRelinkTarget {
+	func checkCloudFolder(at _: CloudPath, provider _: CloudProvider) async throws -> VaultRelinkTarget {
 		if let checkError {
 			throw checkError
 		}
 		return target
 	}
 
-	func relinkLocalVault(to rootURL: URL, validated: VaultRelinkTarget) async throws {
+	func relinkLocalVault(to rootURL: URL, validated _: VaultRelinkTarget) async throws {
 		relinkedLocalURLs.append(rootURL)
 	}
 
-	func relinkCloudVault(to vaultPath: CloudPath, validated: VaultRelinkTarget) async throws {
+	func relinkCloudVault(to vaultPath: CloudPath, validated _: VaultRelinkTarget) async throws {
 		relinkedCloudPaths.append(vaultPath)
 	}
 }

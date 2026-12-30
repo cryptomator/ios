@@ -45,7 +45,7 @@ class LocalFileSystemAuthenticationViewModel: SingleSectionTableViewModel, Local
 		self.accountManager = accountManager
 	}
 
-	func footerViewModel(for section: Int) -> HeaderFooterViewModel? {
+	func footerViewModel(for _: Int) -> HeaderFooterViewModel? {
 		switch selectedLocalFileSystemType {
 		case .iCloudDrive:
 			return nil

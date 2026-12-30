@@ -33,17 +33,17 @@ private class VaultListViewModelStub: VaultListViewModelProtocol {
 
 	let removeButtonTitle = ""
 
-	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+	func removeAlert(unsentFiles _: UnsentFiles) -> ListViewModelAlertContent {
 		return ListViewModelAlertContent(title: "", message: "")
 	}
 
-	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+	func countUnsentFiles(ofRowWithUID _: String) async -> UnsentFiles {
 		return .count(0)
 	}
 
-	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
+	func moveRow(at _: Int, to _: Int) throws {}
 
-	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {}
+	func removeRow(at _: Int, acceptedLoss _: UnsentFiles) throws {}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
 		return Empty().eraseToAnyPublisher()

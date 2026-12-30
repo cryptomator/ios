@@ -508,35 +508,35 @@ private class SignInStubbingCloudAuthenticator: CloudAuthenticator {
 		super.init(accountManager: accountManager, cloudProviderUpdating: cloudProviderUpdating)
 	}
 
-	override func authenticateBox(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateBox(from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticateDropbox(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateDropbox(from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticateGoogleDrive(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateGoogleDrive(from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticateOneDrive(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateOneDrive(from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticateSharePoint(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateSharePoint(from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticatePCloud(from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticatePCloud(from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticateWebDAV(type: WebDAVType, from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateWebDAV(type _: WebDAVType, from _: UIViewController) async throws -> CloudProviderAccount {
 		return try signInResult.get()
 	}
 
-	override func authenticateS3(type: S3Type, from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticateS3(type: S3Type, from _: UIViewController) async throws -> CloudProviderAccount {
 		s3SignInTypes.append(type)
 		return try signInResult.get()
 	}
@@ -548,7 +548,7 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 	private(set) var savedAccounts = [CloudProviderAccount]()
 	private(set) var movedAccounts = [(accountUID: String, type: CloudProviderType)]()
 
-	func getAccount(for accountUID: String) throws -> CloudProviderAccount {
+	func getAccount(for _: String) throws -> CloudProviderAccount {
 		try getAccountResult.get()
 	}
 
@@ -556,7 +556,7 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 		throw MockError.notMocked
 	}
 
-	func getAllAccountUIDs(for type: CloudProviderType) throws -> [String] {
+	func getAllAccountUIDs(for _: CloudProviderType) throws -> [String] {
 		throw MockError.notMocked
 	}
 
@@ -592,19 +592,19 @@ private class VaultAccountManagerMock: VaultAccountManager {
 		self.accounts = accounts
 	}
 
-	func saveNewAccount(_ account: VaultAccount) throws {
+	func saveNewAccount(_: VaultAccount) throws {
 		throw MockError.notMocked
 	}
 
-	func removeAccount(with vaultUID: String) throws {
+	func removeAccount(with _: String) throws {
 		throw MockError.notMocked
 	}
 
-	func removeAccounts(with vaultUIDs: [String]) throws {
+	func removeAccounts(with _: [String]) throws {
 		throw MockError.notMocked
 	}
 
-	func getAccount(with vaultUID: String) throws -> VaultAccount {
+	func getAccount(with _: String) throws -> VaultAccount {
 		throw MockError.notMocked
 	}
 
@@ -612,7 +612,7 @@ private class VaultAccountManagerMock: VaultAccountManager {
 		return accounts
 	}
 
-	func updateAccount(_ account: VaultAccount) throws {
+	func updateAccount(_: VaultAccount) throws {
 		throw MockError.notMocked
 	}
 }

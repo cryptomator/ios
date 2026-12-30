@@ -33,11 +33,11 @@ class ChooseCloudViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return viewModel.sections.count
 	}
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
 		return viewModel.sections[section].clouds.count
 	}
 
@@ -50,18 +50,18 @@ class ChooseCloudViewController: BaseUITableViewController {
 		return cell
 	}
 
-	override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
 		return viewModel.sections[section].title
 	}
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
 		let cloudProviderType = viewModel.sections[indexPath.section].clouds[indexPath.row]
 		coordinator?.showAccountList(for: cloudProviderType)
 	}
 
-	override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+	override func tableView(_: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
 		// Prevents the header title from being displayed in uppercase
 		guard let headerView = view as? UITableViewHeaderFooterView else {
 			return

@@ -105,19 +105,19 @@ private class VaultDetailViewModelStub: VaultDetailViewModelProtocol {
 		return vaultWasRemovedSubject.eraseToAnyPublisher()
 	}
 
-	func numberOfRows(in section: Int) -> Int {
+	func numberOfRows(in _: Int) -> Int {
 		return 0
 	}
 
-	func cellViewModel(for indexPath: IndexPath) -> BindableTableViewCellViewModel {
+	func cellViewModel(for _: IndexPath) -> BindableTableViewCellViewModel {
 		return BindableTableViewCellViewModel()
 	}
 
-	func footerViewModel(for section: Int) -> HeaderFooterViewModel? {
+	func footerViewModel(for _: Int) -> HeaderFooterViewModel? {
 		return nil
 	}
 
-	func didSelectRow(at indexPath: IndexPath) {}
+	func didSelectRow(at _: IndexPath) {}
 
 	func countUnsentFiles() async -> UnsentFiles {
 		return .count(unsentFileCounts.removeFirst())

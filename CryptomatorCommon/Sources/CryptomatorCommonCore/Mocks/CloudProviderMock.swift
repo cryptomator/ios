@@ -216,7 +216,7 @@ final class CloudProviderMock: CloudProvider {
 		return self.uploadFileFromToModeReturnValue!
 	}
 
-	private func defaultUploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode) throws -> CloudItemMetadata {
+	private func defaultUploadFile(from localURL: URL, to cloudPath: CloudPath, mode _: CloudUploadMode) throws -> CloudItemMetadata {
 		do {
 			let destinationURL = tmpDir.appending(cloudPath: cloudPath)
 			try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)

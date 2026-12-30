@@ -57,7 +57,7 @@ class GetFolderIntentHandler: NSObject, GetFolderIntentHandling {
 		return GetFolderIntentResponse(code: .success, userActivity: nil)
 	}
 
-	func provideVaultOptionsCollection(for intent: GetFolderIntent) async throws -> INObjectCollection<Vault> {
+	func provideVaultOptionsCollection(for _: GetFolderIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
 	}
 

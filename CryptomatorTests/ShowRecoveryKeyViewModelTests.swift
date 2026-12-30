@@ -82,11 +82,11 @@ final class LAContextMock: LAContext, @unchecked Sendable {
 		return .faceID
 	}
 
-	override func canEvaluatePolicy(_ policy: LAPolicy, error: NSErrorPointer) -> Bool {
+	override func canEvaluatePolicy(_: LAPolicy, error _: NSErrorPointer) -> Bool {
 		return canEvaluatePolicyReturnValue
 	}
 
-	override func evaluatePolicy(_ policy: LAPolicy, localizedReason: String, reply: @escaping @Sendable (Bool, Error?) -> Void) {
+	override func evaluatePolicy(_ policy: LAPolicy, localizedReason _: String, reply: @escaping @Sendable (Bool, Error?) -> Void) {
 		evaluatedPolicies.append(policy)
 		reply(evaluatePolicyError == nil, evaluatePolicyError)
 	}

@@ -83,7 +83,7 @@ class MainCoordinator: NSObject, Coordinator, UINavigationControllerDelegate {
 
 	// MARK: - UINavigationControllerDelegate
 
-	func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
+	func navigationController(_ navigationController: UINavigationController, didShow _: UIViewController, animated _: Bool) {
 		// Read the view controller we’re moving from.
 		guard let fromViewController = navigationController.transitionCoordinator?.viewController(forKey: .from) else {
 			return
@@ -172,12 +172,12 @@ extension MainCoordinator: StoreObserverDelegate {
 }
 
 extension MainCoordinator: UISplitViewControllerDelegate {
-	func splitViewController(_ splitViewController: UISplitViewController, collapseSecondary secondaryViewController: UIViewController, onto primaryViewController: UIViewController) -> Bool {
+	func splitViewController(_: UISplitViewController, collapseSecondary _: UIViewController, onto _: UIViewController) -> Bool {
 		return true
 	}
 
 	/// Without this, UIKit brings back the details that it showed before it collapsed, even if their vault was removed.
-	func splitViewController(_ splitViewController: UISplitViewController, separateSecondaryFrom primaryViewController: UIViewController) -> UIViewController? {
+	func splitViewController(_: UISplitViewController, separateSecondaryFrom _: UIViewController) -> UIViewController? {
 		navigationController.popToRootViewController(animated: false)
 		return vaultDetailCoordinator?.navigationController ?? EmptyDetailViewController()
 	}
@@ -209,7 +209,7 @@ private class EmptyDetailViewController: BaseNavigationController {
 	}
 
 	@available(*, unavailable)
-	required init?(coder aDecoder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 }

@@ -9,7 +9,7 @@
 import UIKit
 
 class SingleSectionTableViewController: BaseUITableViewController {
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return 1
 	}
 }

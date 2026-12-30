@@ -44,7 +44,7 @@ class StaticUITableViewController<SectionType: Hashable & Sendable>: BaseUITable
 		dataSource?.apply(snapshot, animatingDifferences: isVisible ? animatingDifferences : false)
 	}
 
-	override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+	override func tableView(_: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
 		// Prevents the header title from being displayed in uppercase
 		guard let headerView = view as? UITableViewHeaderFooterView else {
 			return
@@ -73,11 +73,11 @@ class BaseDiffableDataSource<SectionType: Hashable & Sendable, ItemType: Hashabl
 		super.init(tableView: tableView, cellProvider: cellProvider)
 	}
 
-	override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
 		return viewModel?.getHeaderTitle(for: section)
 	}
 
-	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
 		return viewModel?.getFooterTitle(for: section)
 	}
 }

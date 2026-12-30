@@ -19,11 +19,11 @@ class TableViewModel<SectionType: Hashable & Sendable> {
 		return []
 	}
 
-	func getHeaderTitle(for section: Int) -> String? {
+	func getHeaderTitle(for _: Int) -> String? {
 		return nil
 	}
 
-	func getFooterTitle(for section: Int) -> String? {
+	func getFooterTitle(for _: Int) -> String? {
 		return nil
 	}
 }

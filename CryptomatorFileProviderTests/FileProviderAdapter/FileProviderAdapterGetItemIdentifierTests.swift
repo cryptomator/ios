@@ -87,7 +87,7 @@ class FileProviderAdapterGetItemIdentifierTests: FileProviderAdapterTestCase {
 	func testGetItemIdentifierPrefersFolderToFileOfTheSameName() async throws {
 		class ProviderMock: CustomCloudProviderMock, @unchecked Sendable {
 			@concurrent
-			override func fetchItemList(forFolderAt cloudPath: CloudPath, withPageToken pageToken: String?) async throws -> CloudItemList {
+			override func fetchItemList(forFolderAt _: CloudPath, withPageToken _: String?) async throws -> CloudItemList {
 				return CloudItemList(items: [
 					CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .file, lastModifiedDate: nil, size: nil),
 					CloudItemMetadata(name: "Report", cloudPath: CloudPath("/Report"), itemType: .folder, lastModifiedDate: nil, size: nil)

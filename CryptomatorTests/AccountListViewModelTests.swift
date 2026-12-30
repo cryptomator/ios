@@ -1079,7 +1079,7 @@ private class DatabaseManagerMock: DatabaseManager {
 	                             AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: "account2", cloudProviderType: .dropbox),
 	                                         accountListPosition: AccountListPosition(id: 1, position: 1, accountUID: "account2"))]
 
-	override func getAllAccounts(for: CloudProviderType) throws -> [AccountInfo] {
+	override func getAllAccounts(for _: CloudProviderType) throws -> [AccountInfo] {
 		if let readError {
 			throw readError
 		}

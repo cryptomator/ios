@@ -122,7 +122,7 @@ extension DependencyValues {
 
 #if DEBUG
 final class UnimplementedHubLicenseVerifier: HubLicenseVerifying {
-	func verify(token: String) throws -> HubLicenseVerificationResult {
+	func verify(token _: String) throws -> HubLicenseVerificationResult {
 		unimplemented(placeholder: .valid)
 	}
 }

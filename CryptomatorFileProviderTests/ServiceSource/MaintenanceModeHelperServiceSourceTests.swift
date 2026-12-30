@@ -358,11 +358,11 @@ private final class ObservedServiceSource: MaintenanceModeHelperServiceSource, @
 private struct InMemoryDatabaseHelper: DatabaseHelping {
 	let database: DatabaseQueue
 
-	func getDatabaseURL(for domain: NSFileProviderDomain) -> URL {
+	func getDatabaseURL(for _: NSFileProviderDomain) -> URL {
 		return FileManager.default.temporaryDirectory
 	}
 
-	func getMigratedDB(at databaseURL: URL, purposeIdentifier: String) throws -> DatabaseWriter {
+	func getMigratedDB(at _: URL, purposeIdentifier _: String) throws -> DatabaseWriter {
 		return database
 	}
 }

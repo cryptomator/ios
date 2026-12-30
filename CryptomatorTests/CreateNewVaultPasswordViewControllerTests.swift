@@ -160,7 +160,7 @@ private class VaultCreatingCoordinatorStub: Coordinator, VaultCreating {
 
 	func start() {}
 
-	func showRecoveryKey(_ recoveryKey: String, forVaultWithName name: String, vaultUID: String) {
+	func showRecoveryKey(_ recoveryKey: String, forVaultWithName _: String, vaultUID _: String) {
 		shownRecoveryKeys.append(recoveryKey)
 		didShowRecoveryKey.fulfill()
 	}

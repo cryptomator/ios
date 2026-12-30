@@ -283,7 +283,7 @@ private class VaultKeepUnlockedManagerShouldAutoLockMocked: VaultKeepUnlockedMan
 		super.init(keychain: keychain)
 	}
 
-	override func shouldAutoLockVault(withVaultUID vaultUID: String) -> Bool {
+	override func shouldAutoLockVault(withVaultUID _: String) -> Bool {
 		return shouldAutoLockVaultReturnValue
 	}
 }

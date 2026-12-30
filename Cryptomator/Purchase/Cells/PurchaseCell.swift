@@ -57,7 +57,7 @@ class CapsuleButton: UIButton {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -93,7 +93,7 @@ class PurchaseButton: CapsuleButton {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -108,7 +108,7 @@ class PurchaseButton: CapsuleButton {
 	}
 
 	/// Expand the buttons hit area to its superview bounds
-	override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+	override func point(inside point: CGPoint, with _: UIEvent?) -> Bool {
 		superview?.bounds.contains(point) ?? bounds.contains(point)
 	}
 }
@@ -143,7 +143,7 @@ private class PurchaseCellAccessory: UIStackView {
 	}
 
 	@available(*, unavailable)
-	required init(coder: NSCoder) {
+	required init(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 

@@ -22,7 +22,7 @@ class AccountCellButton: ActionButton {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -37,13 +37,13 @@ class AccountCell: UITableViewCell, ConfigurableTableViewCell {
 	var account: AccountCellContent?
 	lazy var accessoryButton: AccountCellButton = .init(cell: self)
 
-	override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+	override init(style _: UITableViewCell.CellStyle, reuseIdentifier: String?) {
 		super.init(style: .subtitle, reuseIdentifier: reuseIdentifier)
 		accessoryView = accessoryButton
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 

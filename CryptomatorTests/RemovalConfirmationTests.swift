@@ -162,13 +162,13 @@ private class ListViewModelStub: VaultListViewModelProtocol, AccountListViewMode
 		return ListViewModelAlertContent(title: "", message: "\(unsentFiles)")
 	}
 
-	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+	func countUnsentFiles(ofRowWithUID _: String) async -> UnsentFiles {
 		return counter.next()
 	}
 
-	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
+	func moveRow(at _: Int, to _: Int) throws {}
 
-	func removeRow(at index: Int, acceptedLoss: UnsentFiles) throws {
+	func removeRow(at _: Int, acceptedLoss: UnsentFiles) throws {
 		acceptedLosses.append(acceptedLoss)
 	}
 

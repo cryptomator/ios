@@ -75,22 +75,22 @@ private final class CloudProviderMockOld: CloudProvider {
 	}
 
 	@concurrent
-	func fetchItemMetadata(at cloudPath: CloudPath) async throws -> CloudItemMetadata {
+	func fetchItemMetadata(at _: CloudPath) async throws -> CloudItemMetadata {
 		throw CloudProviderError.noInternetConnection
 	}
 
 	@concurrent
-	func fetchItemList(forFolderAt cloudPath: CloudPath, withPageToken pageToken: String?) async throws -> CloudItemList {
+	func fetchItemList(forFolderAt _: CloudPath, withPageToken _: String?) async throws -> CloudItemList {
 		throw CloudProviderError.noInternetConnection
 	}
 
 	@concurrent
-	func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionDownloadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func downloadFile(from _: CloudPath, to _: URL, progress _: Progress?, onTaskCreation _: (@concurrent @Sendable (URLSessionDownloadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		throw CloudProviderError.noInternetConnection
 	}
 
 	@concurrent
-	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func uploadFile(from _: URL, to _: CloudPath, mode _: CloudUploadMode, progress _: Progress?, onTaskCreation _: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		throw CloudProviderError.noInternetConnection
 	}
 
@@ -105,22 +105,22 @@ private final class CloudProviderMockOld: CloudProvider {
 	}
 
 	@concurrent
-	func deleteFile(at cloudPath: CloudPath) async throws {
+	func deleteFile(at _: CloudPath) async throws {
 		throw CloudProviderError.noInternetConnection
 	}
 
 	@concurrent
-	func deleteFolder(at cloudPath: CloudPath) async throws {
+	func deleteFolder(at _: CloudPath) async throws {
 		throw CloudProviderError.noInternetConnection
 	}
 
 	@concurrent
-	func moveFile(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {
+	func moveFile(from _: CloudPath, to _: CloudPath) async throws {
 		throw CloudProviderError.noInternetConnection
 	}
 
 	@concurrent
-	func moveFolder(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {
+	func moveFolder(from _: CloudPath, to _: CloudPath) async throws {
 		throw CloudProviderError.noInternetConnection
 	}
 }

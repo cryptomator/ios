@@ -143,7 +143,7 @@ private class FolderChoosingCoordinator: FolderChoosing, Coordinator {
 	}
 
 	func close() {}
-	func chooseItem(_ item: Item) {}
-	func showCreateNewFolder(parentPath: CloudPath, delegate: ChooseFolderViewModelProtocol?) {}
-	func handleError(error: Error) {}
+	func chooseItem(_: Item) {}
+	func showCreateNewFolder(parentPath _: CloudPath, delegate _: ChooseFolderViewModelProtocol?) {}
+	func handleError(error _: Error) {}
 }

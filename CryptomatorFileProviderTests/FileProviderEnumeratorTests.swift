@@ -60,7 +60,7 @@ class FileProviderEnumeratorTestCase: XCTestCase {
 		return FileProviderEnumerator(enumeratedItemIdentifier: itemIdentifier, notificator: notificator ?? notificatorMock, domain: domain, dbPath: dbPath, localURLProvider: localURLProviderMock, adapterProvider: adapterProvidingMock, taskRegistrator: taskRegistratorMock)
 	}
 
-	func assertChangeObserverUpdated(deletedItems: [NSFileProviderItemIdentifier], updatedItems: [FileProviderItem], currentSyncAnchor: NSFileProviderSyncAnchor) {
+	func assertChangeObserverUpdated(deletedItems: [NSFileProviderItemIdentifier], updatedItems: [FileProviderItem], currentSyncAnchor _: NSFileProviderSyncAnchor) {
 		let permissionProviderMock = PermissionProviderMock()
 		withDependencies {
 			$0.permissionProvider = permissionProviderMock

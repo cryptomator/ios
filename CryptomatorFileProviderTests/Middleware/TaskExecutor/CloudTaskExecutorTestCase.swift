@@ -523,7 +523,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		/// Clones nothing. The tests of the real manager cover files under several names.
-		func prepareFile(for identifier: Int64, at url: URL) throws -> FilePreparation {
+		func prepareFile(for _: Int64, at _: URL) throws -> FilePreparation {
 			return FilePreparation(wasCloned: false, registeredUpload: nil)
 		}
 
@@ -538,7 +538,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return []
 		}
 
-		func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws {}
+		func trackFilesOnDisk(ofEvictedItemsAmongIDs _: [Int64]) throws {}
 
 		func getIDsOfItemsThatMayHoldUnreportedEdit(among ids: [Int64]) throws -> Set<Int64> {
 			return Set(ids.filter { cachedLocalFileInfo[$0]?.mayHoldUnreportedEdit ?? false })
@@ -575,7 +575,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 		}
 
-		func evictCachedFile(for identifier: Int64) throws {
+		func evictCachedFile(for _: Int64) throws {
 			throw MockError.notMocked
 		}
 
@@ -641,7 +641,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		@concurrent
-		func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation: URLSessionDownloadTaskCreationHook?) async throws -> CloudItemMetadata {
+		func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress _: Progress?, onTaskCreation: URLSessionDownloadTaskCreationHook?) async throws -> CloudItemMetadata {
 			guard let response = self.downloadFileResponse else {
 				throw MockError.notMocked
 			}
@@ -671,7 +671,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		@concurrent
-		func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
+		func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress _: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
 			guard let response = self.uploadFileResponse else {
 				throw MockError.notMocked
 			}
@@ -861,7 +861,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return itemMetadata
 		}
 
-		func cancelDeletion(ofFolderLeftBy taskRecord: ReparentTaskRecord) throws {}
+		func cancelDeletion(ofFolderLeftBy _: ReparentTaskRecord) throws {}
 
 		func getTaskRecordsForItemsWhichWere(in parentID: Int64) throws -> [ReparentTaskRecord] {
 			var result = [ReparentTaskRecord]()
@@ -1041,15 +1041,15 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 		}
 
-		func copyEntries(accountUID: String, from sourceVaultPath: CloudPath, to targetVaultPath: CloudPath) throws -> [String] {
+		func copyEntries(accountUID _: String, from _: CloudPath, to _: CloudPath) throws -> [String] {
 			throw MockError.notMocked
 		}
 
-		func removeEntries(_ operationIDs: [String], accountUID: String, vaultPath: CloudPath) throws {
+		func removeEntries(_: [String], accountUID _: String, vaultPath _: CloudPath) throws {
 			throw MockError.notMocked
 		}
 
-		func removeAllEntries(accountUID: String, vaultPath: CloudPath) throws {
+		func removeAllEntries(accountUID _: String, vaultPath _: CloudPath) throws {
 			throw MockError.notMocked
 		}
 

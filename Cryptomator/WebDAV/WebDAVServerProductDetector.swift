@@ -114,11 +114,11 @@ private final nonisolated class ProbeDelegate: NSObject, URLSessionTaskDelegate,
 		self.allowedCertificate = allowedCertificate
 	}
 
-	func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+	func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest _: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
 		completionHandler(nil)
 	}
 
-	func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+	func urlSession(_: URLSession, task _: URLSessionTask, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
 		let decision = WebDAVServerProductDetector.trustDecision(authenticationMethod: challenge.protectionSpace.authenticationMethod, serverTrust: challenge.protectionSpace.serverTrust, allowedCertificate: allowedCertificate)
 		completionHandler(decision.disposition, decision.credential)
 	}

@@ -23,7 +23,7 @@ class MicrosoftGraphAccountManagerMock: MicrosoftGraphAccountManager {
 		return account
 	}
 
-	func getAccount(credentialID: String, driveID: String?, type: MicrosoftGraphType) throws -> MicrosoftGraphAccount {
+	func getAccount(credentialID _: String, driveID _: String?, type _: MicrosoftGraphType) throws -> MicrosoftGraphAccount {
 		throw MockError.notMocked
 	}
 
@@ -31,7 +31,7 @@ class MicrosoftGraphAccountManagerMock: MicrosoftGraphAccountManager {
 		return accounts.filter { $0.credentialID == credentialID }.count > 1
 	}
 
-	func saveNewAccount(_ account: MicrosoftGraphAccount) throws {
+	func saveNewAccount(_: MicrosoftGraphAccount) throws {
 		throw MockError.notMocked
 	}
 }

@@ -34,7 +34,7 @@ class IsVaultUnlockedIntentHandler: NSObject, IsVaultUnlockedIntentHandling {
 		return .success(isUnlocked: isUnlocked)
 	}
 
-	func provideVaultOptionsCollection(for intent: IsVaultUnlockedIntent) async throws -> INObjectCollection<Vault> {
+	func provideVaultOptionsCollection(for _: IsVaultUnlockedIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
 	}
 

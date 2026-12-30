@@ -128,11 +128,11 @@ class VaultDetailCoordinatorTests: XCTestCase {
 
 /// An animated pop only takes effect in a window.
 private class UnanimatedNavigationController: UINavigationController {
-	override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+	override func pushViewController(_ viewController: UIViewController, animated _: Bool) {
 		super.pushViewController(viewController, animated: false)
 	}
 
-	override func popToViewController(_ viewController: UIViewController, animated: Bool) -> [UIViewController]? {
+	override func popToViewController(_ viewController: UIViewController, animated _: Bool) -> [UIViewController]? {
 		return super.popToViewController(viewController, animated: false)
 	}
 }

@@ -88,12 +88,12 @@ final class StallingCloudProvider: CloudProvider, Sendable {
 	}
 
 	@concurrent
-	func fetchItemList(forFolderAt cloudPath: CloudPath, withPageToken pageToken: String?) async throws -> CloudItemList {
+	func fetchItemList(forFolderAt _: CloudPath, withPageToken _: String?) async throws -> CloudItemList {
 		return CloudItemList(items: [])
 	}
 
 	@concurrent
-	func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionDownloadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation _: (@concurrent @Sendable (URLSessionDownloadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		try await run(.download, at: cloudPath, progress: progress)
 		guard let file = configure({ $0.cloudFiles[cloudPath] }) else {
 			throw CloudProviderError.itemNotFound
@@ -103,7 +103,7 @@ final class StallingCloudProvider: CloudProvider, Sendable {
 	}
 
 	@concurrent
-	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode _: CloudUploadMode, progress: Progress?, onTaskCreation _: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		try await run(.upload, at: cloudPath, progress: progress)
 		if let error = configure({ $0.uploadError }) {
 			configure { $0.refusedUploads.append(cloudPath) }
@@ -138,10 +138,10 @@ final class StallingCloudProvider: CloudProvider, Sendable {
 	}
 
 	@concurrent
-	func moveFile(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {
+	func moveFile(from sourceCloudPath: CloudPath, to _: CloudPath) async throws {
 		try await run(.move, at: sourceCloudPath)
 	}
 
 	@concurrent
-	func moveFolder(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {}
+	func moveFolder(from _: CloudPath, to _: CloudPath) async throws {}
 }

@@ -43,11 +43,11 @@ final class UploadRetryingMock: UploadRetrying, @unchecked Sendable {
 		throw MockError.notMocked
 	}
 
-	func retryUpload(for itemIdentifiers: [NSFileProviderItemIdentifier], reply: @escaping (Error?) -> Void) {
+	func retryUpload(for _: [NSFileProviderItemIdentifier], reply: @escaping (Error?) -> Void) {
 		reply(MockError.notMocked)
 	}
 
-	func getCurrentFractionalUploadProgress(for itemIdentifier: NSFileProviderItemIdentifier, reply: @escaping (NSNumber?) -> Void) {
+	func getCurrentFractionalUploadProgress(for _: NSFileProviderItemIdentifier, reply: @escaping (NSNumber?) -> Void) {
 		reply(nil)
 	}
 

@@ -31,7 +31,7 @@ public class FileProviderEnumeratorSnapshotMock: NSObject, NSFileProviderEnumera
 	private lazy var currentDate = Date()
 	public func invalidate() {}
 
-	public func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
+	public func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt _: NSFileProviderPage) {
 		if FileProviderEnumeratorSnapshotMock.isUnlocked {
 			observer.didEnumerate(items)
 			observer.finishEnumerating(upTo: nil)

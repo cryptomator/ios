@@ -168,7 +168,7 @@ class VaultDetailCoordinator: Coordinator {
 extension VaultDetailCoordinator: DefaultAccountReauthenticationBehavior, DefaultServerKeyCheckBehavior, DefaultShowEditAccountBehavior {}
 
 extension VaultDetailCoordinator: VaultNaming {
-	func setVaultName(_ name: String) {
+	func setVaultName(_: String) {
 		guard let topViewController = navigationController.topViewController, topViewController is RenameVaultViewController else {
 			return
 		}

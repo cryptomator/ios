@@ -21,7 +21,7 @@ class EditableDataSource<SectionIdentifierType: Hashable, ItemIdentifierType: Ha
 		deleteRowAction?(tableView, editingStyle, indexPath)
 	}
 
-	override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+	override func tableView(_: UITableView, canEditRowAt _: IndexPath) -> Bool {
 		return true
 	}
 }

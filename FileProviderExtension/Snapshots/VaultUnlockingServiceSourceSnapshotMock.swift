@@ -12,7 +12,7 @@ import Foundation
 
 /// @unchecked Sendable: nothing is mutated after init
 class VaultUnlockingServiceSourceSnapshotMock: VaultUnlockingServiceSource, @unchecked Sendable {
-	override func unlockVault(kek: [UInt8], reply: @escaping (NSError?) -> Void) {
+	override func unlockVault(kek _: [UInt8], reply: @escaping (NSError?) -> Void) {
 		FileProviderEnumeratorSnapshotMock.isUnlocked = true
 		reply(nil)
 	}

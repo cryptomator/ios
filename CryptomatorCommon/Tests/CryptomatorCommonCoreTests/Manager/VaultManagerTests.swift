@@ -56,14 +56,14 @@ class CloudProviderManagerMock: CloudProviderDBManager, @unchecked Sendable {
 		super.init(accountManager: accountManager, s3CredentialManager: S3CredentialManagerTypeMock(), webDAVCredentialManager: webDAVCredentialManagerMock)
 	}
 
-	override func getProvider(with accountUID: String) throws -> CloudProvider {
+	override func getProvider(with _: String) throws -> CloudProvider {
 		if let getProviderError {
 			throw getProviderError
 		}
 		return provider
 	}
 
-	override func getBackgroundSessionProvider(with accountUID: String, sessionIdentifier: String) throws -> CloudProvider {
+	override func getBackgroundSessionProvider(with _: String, sessionIdentifier: String) throws -> CloudProvider {
 		backgroundSessionIdentifiers.append(sessionIdentifier)
 		return provider
 	}
@@ -2128,7 +2128,7 @@ class VaultPasswordManagerMock: VaultPasswordManager {
 		savedPasswords[vaultUID] = password
 	}
 
-	func getPassword(forVaultUID vaultUID: String, context: LAContext) throws -> String {
+	func getPassword(forVaultUID vaultUID: String, context _: LAContext) throws -> String {
 		guard let password = savedPasswords[vaultUID] else {
 			throw VaultPasswordManagerError.passwordNotFound
 		}

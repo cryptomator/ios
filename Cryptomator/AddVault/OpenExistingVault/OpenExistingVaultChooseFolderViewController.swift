@@ -109,13 +109,13 @@ private class OpenExistingVaultChooseFolderViewModelMock: ChooseFolderViewModelP
 		self.cloudPath = cloudPath
 	}
 
-	func startListenForChanges(onError: @escaping (Error) -> Void, onChange: @escaping () -> Void, onVaultDetection: @escaping (VaultDetailItem) -> Void) {
+	func startListenForChanges(onError _: @escaping (Error) -> Void, onChange: @escaping () -> Void, onVaultDetection _: @escaping (VaultDetailItem) -> Void) {
 		onChange()
 	}
 
 	func refreshItems() {}
 
-	func addItem(_ item: CloudItemMetadata) {}
+	func addItem(_: CloudItemMetadata) {}
 }
 
 struct OpenExistingVaultChooseFolderVCPreview: PreviewProvider {

@@ -217,7 +217,7 @@ private final nonisolated class StatusURLProtocolStub: URLProtocol, @unchecked S
 		stopObserver.withLock { $0 = observer }
 	}
 
-	override static func canInit(with request: URLRequest) -> Bool {
+	override static func canInit(with _: URLRequest) -> Bool {
 		true
 	}
 

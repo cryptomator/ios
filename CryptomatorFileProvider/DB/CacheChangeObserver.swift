@@ -17,19 +17,19 @@ final class CacheChangeObserver: TransactionObserver {
 		return [LocalCachedFileInfo.databaseTableName, OtherLocalFile.databaseTableName, UploadTaskRecord.databaseTableName].contains(eventKind.tableName)
 	}
 
-	func databaseDidChange(with event: DatabaseEvent) {
+	func databaseDidChange(with _: DatabaseEvent) {
 		hasChanges = true
 		stopObservingDatabaseChangesUntilNextTransaction()
 	}
 
-	func databaseDidCommit(_ db: Database) {
+	func databaseDidCommit(_: Database) {
 		if hasChanges {
 			CacheChangeNotification.post()
 		}
 		hasChanges = false
 	}
 
-	func databaseDidRollback(_ db: Database) {
+	func databaseDidRollback(_: Database) {
 		hasChanges = false
 	}
 }

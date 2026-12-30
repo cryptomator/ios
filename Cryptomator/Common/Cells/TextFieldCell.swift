@@ -34,7 +34,7 @@ class TextFieldCell: TableViewCell, UITextFieldDelegate {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -76,7 +76,7 @@ class TextFieldCell: TableViewCell, UITextFieldDelegate {
 		return true
 	}
 
-	func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+	func textFieldShouldReturn(_: UITextField) -> Bool {
 		viewModel?.returnButtonPressed()
 		// Prevents adding a line break
 		return false

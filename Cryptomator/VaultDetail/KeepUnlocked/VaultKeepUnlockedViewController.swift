@@ -45,15 +45,15 @@ class VaultKeepUnlockedViewController: BaseUITableViewController {
 		return footerView
 	}
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
 		return viewModel.sections[section].elements.count
 	}
 
-	override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForHeaderInSection section: Int) -> String? {
 		return viewModel.getHeaderTitle(for: section)
 	}
 
-	override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+	override func tableView(_: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
 		// Prevents the header title from being displayed in uppercase
 		guard let headerView = view as? UITableViewHeaderFooterView else {
 			return

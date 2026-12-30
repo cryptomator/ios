@@ -72,5 +72,5 @@ extension Recorder: Subscriber {
 		return .none
 	}
 
-	func receive(completion: Subscribers.Completion<Failure>) {}
+	func receive(completion _: Subscribers.Completion<Failure>) {}
 }

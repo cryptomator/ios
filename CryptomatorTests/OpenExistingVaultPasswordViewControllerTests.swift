@@ -127,7 +127,7 @@ private class VaultInstallingCoordinatorStub: Coordinator, VaultInstalling {
 
 	func start() {}
 
-	func showSuccessfullyAddedVault(withName name: String, vaultUID: String) {
+	func showSuccessfullyAddedVault(withName _: String, vaultUID: String) {
 		addedVaultUIDs.append(vaultUID)
 	}
 }

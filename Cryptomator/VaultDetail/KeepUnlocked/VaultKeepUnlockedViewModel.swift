@@ -92,7 +92,7 @@ class VaultKeepUnlockedViewModel: TableViewModel<VaultKeepUnlockedSection>, Vaul
 		}
 	}
 
-	override func getHeaderTitle(for section: Int) -> String? {
+	override func getHeaderTitle(for _: Int) -> String? {
 		return LocalizedString.getValue("keepUnlocked.header")
 	}
 

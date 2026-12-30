@@ -24,7 +24,7 @@ final class UIControlSubscription<SubscriberType: Subscriber, Control: UIControl
 		control.addTarget(self, action: #selector(eventHandler), for: event)
 	}
 
-	func request(_ demand: Subscribers.Demand) {
+	func request(_: Subscribers.Demand) {
 		// We do nothing here as we only want to send events when they occur.
 		// See, for more info: https://developer.apple.com/documentation/combine/subscribers/demand
 	}

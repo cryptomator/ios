@@ -59,14 +59,14 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 	}
 
 	class WorkflowSchedulerMock: WorkflowScheduler {
-		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
+		override func schedule<T>(_: Workflow<T>) async throws -> T {
 			throw CloudTaskTestError.correctPassthrough
 		}
 	}
 
 	/// Keeps every workflow pending, like a deletion whose cloud call hasn't returned. `WorkflowSchedulerMock` fails it instead, and a failed deletion restores its item.
 	class PendingWorkflowSchedulerMock: WorkflowScheduler {
-		override func schedule<T>(_ workflow: Workflow<T>) async throws -> T {
+		override func schedule<T>(_: Workflow<T>) async throws -> T {
 			try await Task.sleep(for: .seconds(3600))
 			throw CloudTaskTestError.correctPassthrough
 		}
@@ -107,17 +107,17 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		}
 
 		@concurrent
-		func fetchItemList(forFolderAt cloudPath: CloudPath, withPageToken pageToken: String?) async throws -> CloudItemList {
+		func fetchItemList(forFolderAt _: CloudPath, withPageToken _: String?) async throws -> CloudItemList {
 			throw MockError.notMocked
 		}
 
 		@concurrent
-		func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation: URLSessionDownloadTaskCreationHook?) async throws -> CloudItemMetadata {
+		func downloadFile(from _: CloudPath, to _: URL, progress _: Progress?, onTaskCreation _: URLSessionDownloadTaskCreationHook?) async throws -> CloudItemMetadata {
 			throw MockError.notMocked
 		}
 
 		@concurrent
-		func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
+		func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode _: CloudUploadMode, progress _: Progress?, onTaskCreation _: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
 			if let error = failureByCloudPath[cloudPath] {
 				throw error
 			}
@@ -146,22 +146,22 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 		}
 
 		@concurrent
-		func deleteFile(at cloudPath: CloudPath) async throws {
+		func deleteFile(at _: CloudPath) async throws {
 			throw MockError.notMocked
 		}
 
 		@concurrent
-		func deleteFolder(at cloudPath: CloudPath) async throws {
+		func deleteFolder(at _: CloudPath) async throws {
 			throw MockError.notMocked
 		}
 
 		@concurrent
-		func moveFile(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {
+		func moveFile(from _: CloudPath, to _: CloudPath) async throws {
 			throw MockError.notMocked
 		}
 
 		@concurrent
-		func moveFolder(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {
+		func moveFolder(from _: CloudPath, to _: CloudPath) async throws {
 			throw MockError.notMocked
 		}
 	}

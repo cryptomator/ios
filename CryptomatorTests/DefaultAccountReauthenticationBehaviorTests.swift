@@ -184,7 +184,7 @@ private class CloudAuthenticatorMock: CloudAuthenticator {
 		super.init(accountManager: CloudProviderAccountManagerMock(accountUIDs: accountUIDs))
 	}
 
-	override func authenticate(_ cloudProviderType: CloudProviderType, from viewController: UIViewController) async throws -> CloudProviderAccount {
+	override func authenticate(_: CloudProviderType, from _: UIViewController) async throws -> CloudProviderAccount {
 		authenticateCalled = true
 		if let authenticateError = authenticateError {
 			throw authenticateError
@@ -209,7 +209,7 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 		self.accountUIDs = accountUIDs
 	}
 
-	func getAccount(for accountUID: String) throws -> CloudProviderAccount {
+	func getAccount(for _: String) throws -> CloudProviderAccount {
 		throw MockError.notMocked
 	}
 
@@ -217,18 +217,18 @@ private class CloudProviderAccountManagerMock: CloudProviderAccountManager {
 		throw MockError.notMocked
 	}
 
-	func getAllAccountUIDs(for type: CloudProviderType) throws -> [String] {
+	func getAllAccountUIDs(for _: CloudProviderType) throws -> [String] {
 		guard let accountUIDs = accountUIDs else {
 			throw MockError.notMocked
 		}
 		return accountUIDs
 	}
 
-	func saveNewAccount(_ account: CloudProviderAccount) throws {}
+	func saveNewAccount(_: CloudProviderAccount) throws {}
 
-	func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+	func moveAccount(with _: String, to _: CloudProviderType) throws {
 		throw MockError.notMocked
 	}
 
-	func removeAccount(with accountUID: String) throws {}
+	func removeAccount(with _: String) throws {}
 }

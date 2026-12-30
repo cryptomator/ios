@@ -56,17 +56,17 @@ private final class UploadRetryingFake: UploadRetrying {
 		throw NSError(domain: "MockError", code: -100)
 	}
 
-	func retryUpload(for itemIdentifiers: [NSFileProviderItemIdentifier], reply: @escaping (Error?) -> Void) {
+	func retryUpload(for _: [NSFileProviderItemIdentifier], reply: @escaping (Error?) -> Void) {
 		reply(retryUploadError)
 	}
 
-	func getCurrentFractionalUploadProgress(for itemIdentifier: NSFileProviderItemIdentifier, reply: @escaping (NSNumber?) -> Void) {
+	func getCurrentFractionalUploadProgress(for _: NSFileProviderItemIdentifier, reply: @escaping (NSNumber?) -> Void) {
 		reply(fractionalUploadProgress)
 	}
 
-	func continueUploads(withOptions options: Int, reply: @escaping (Error?) -> Void) {}
+	func continueUploads(withOptions _: Int, reply _: @escaping (Error?) -> Void) {}
 
-	func getUploadSummary(reply: @escaping (Data?) -> Void) {}
+	func getUploadSummary(reply _: @escaping (Data?) -> Void) {}
 
-	func countUnsentFiles(reply: @escaping (NSNumber?) -> Void) {}
+	func countUnsentFiles(reply _: @escaping (NSNumber?) -> Void) {}
 }

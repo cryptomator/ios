@@ -130,7 +130,7 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		return try getLocalCachedFileInfo(for: id).flatMap { $0.describesFile(at: url) ? $0 : nil }
 	}
 
-	func prepareFile(for id: Int64, at url: URL) throws -> FilePreparation {
+	func prepareFile(for _: Int64, at _: URL) throws -> FilePreparation {
 		return FilePreparation(wasCloned: false, registeredUpload: nil)
 	}
 
@@ -142,19 +142,19 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		return []
 	}
 
-	func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws {}
+	func trackFilesOnDisk(ofEvictedItemsAmongIDs _: [Int64]) throws {}
 
-	func getIDsOfItemsThatMayHoldUnreportedEdit(among ids: [Int64]) throws -> Set<Int64> {
+	func getIDsOfItemsThatMayHoldUnreportedEdit(among _: [Int64]) throws -> Set<Int64> {
 		return []
 	}
 
 	// MARK: - forgetReplacedVersion
 
-	func forgetReplacedVersion(for id: Int64, at url: URL) throws {}
+	func forgetReplacedVersion(for _: Int64, at _: URL) throws {}
 
 	// MARK: - rememberReplacedVersion
 
-	func rememberReplacedVersion(for id: Int64, at url: URL) throws {}
+	func rememberReplacedVersion(for _: Int64, at _: URL) throws {}
 
 	// MARK: - removeContents
 

@@ -32,11 +32,11 @@ class OnboardingViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return viewModel.numberOfSections
 	}
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
 		return viewModel.numberOfRows(in: section)
 	}
 
@@ -49,11 +49,11 @@ class OnboardingViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		return OnboardingHeaderView()
 	}
 
-	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
 		switch viewModel.buttonAction(for: indexPath) {
 		case .showIAP:
 			showIAP()

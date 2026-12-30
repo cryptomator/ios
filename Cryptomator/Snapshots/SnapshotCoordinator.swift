@@ -72,11 +72,11 @@ public nonisolated extension DependencyValues {
 }
 
 private final nonisolated class SnapshotFileProviderConnectorMock: FileProviderConnector {
-	func getXPC<T>(serviceName: NSFileProviderServiceName, domain: NSFileProviderDomain?) async throws -> XPC<T> {
+	func getXPC<T>(serviceName _: NSFileProviderServiceName, domain _: NSFileProviderDomain?) async throws -> XPC<T> {
 		return try getCastedProxy()
 	}
 
-	func getXPC<T>(serviceName: NSFileProviderServiceName, domainIdentifier: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
+	func getXPC<T>(serviceName _: NSFileProviderServiceName, domainIdentifier _: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
 		return try getCastedProxy()
 	}
 
@@ -89,17 +89,17 @@ private final nonisolated class SnapshotFileProviderConnectorMock: FileProviderC
 }
 
 private nonisolated class SnapshotVaultLockingMock: NSObject, VaultLocking {
-	func gracefulLockVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Error?) -> Void) {
+	func gracefulLockVault(domainIdentifier _: NSFileProviderDomainIdentifier, reply: @escaping (Error?) -> Void) {
 		reply(nil)
 	}
 
-	func lockVault(domainIdentifier: NSFileProviderDomainIdentifier) {}
+	func lockVault(domainIdentifier _: NSFileProviderDomainIdentifier) {}
 
-	func getIsUnlockedVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Bool) -> Void) {
+	func getIsUnlockedVault(domainIdentifier _: NSFileProviderDomainIdentifier, reply: @escaping (Bool) -> Void) {
 		reply(true)
 	}
 
-	func cleanUpMoveLeftovers(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Int) -> Void) {
+	func cleanUpMoveLeftovers(domainIdentifier _: NSFileProviderDomainIdentifier, reply: @escaping (Int) -> Void) {
 		reply(MoveLeftoverCheckStatus.noEntries.rawValue)
 	}
 
@@ -111,33 +111,33 @@ private nonisolated class SnapshotVaultLockingMock: NSObject, VaultLocking {
 }
 
 class SnapshotVaultPasswordManagerMock: VaultPasswordManager {
-	func setPassword(_ password: String, forVaultUID vaultUID: String) throws {}
+	func setPassword(_: String, forVaultUID _: String) throws {}
 
-	func getPassword(forVaultUID vaultUID: String, context: LAContext) throws -> String {
+	func getPassword(forVaultUID _: String, context _: LAContext) throws -> String {
 		return ""
 	}
 
-	func removePassword(forVaultUID vaultUID: String) throws {}
+	func removePassword(forVaultUID _: String) throws {}
 
-	func hasPassword(forVaultUID vaultUID: String) throws -> Bool {
+	func hasPassword(forVaultUID _: String) throws -> Bool {
 		return true
 	}
 }
 
 private class SnapshotVaultKeepUnlockedSettings: VaultKeepUnlockedSettings {
-	func getKeepUnlockedDuration(forVaultUID vaultUID: String) -> KeepUnlockedDuration {
+	func getKeepUnlockedDuration(forVaultUID _: String) -> KeepUnlockedDuration {
 		return .tenMinutes
 	}
 
-	func setKeepUnlockedDuration(_ duration: KeepUnlockedDuration, forVaultUID vaultUID: String) throws {}
+	func setKeepUnlockedDuration(_: KeepUnlockedDuration, forVaultUID _: String) throws {}
 
-	func removeKeepUnlockedDuration(forVaultUID vaultUID: String) throws {}
+	func removeKeepUnlockedDuration(forVaultUID _: String) throws {}
 
-	func getLastUsedDate(forVaultUID vaultUID: String) -> Date? {
+	func getLastUsedDate(forVaultUID _: String) -> Date? {
 		return nil
 	}
 
-	func setLastUsedDate(_ date: Date, forVaultUID vaultUID: String) throws {}
+	func setLastUsedDate(_: Date, forVaultUID _: String) throws {}
 }
 
 extension BaseUITableViewController {
@@ -162,7 +162,7 @@ extension OnboardingViewController {
 		method_exchangeImplementations(originalMethod, swizzledMethod)
 	}()
 
-	@objc func swizzled_tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	@objc func swizzled_tableView(_: UITableView, didSelectRowAt _: IndexPath) {
 		SnapshotCoordinator.startShowingMockVaults()
 		dismiss(animated: false)
 	}

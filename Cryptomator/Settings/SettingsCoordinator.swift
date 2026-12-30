@@ -176,7 +176,7 @@ extension SettingsCoordinator: AccountListing, DefaultAccountReauthenticationBeh
 		}
 	}
 
-	func selectedAccount(_ account: AccountInfo) {}
+	func selectedAccount(_: AccountInfo) {}
 
 	func selectedAccountRequiringSignIn(_ account: AccountInfo) {
 		showReauthenticationAlert(for: account.cloudProviderAccount)

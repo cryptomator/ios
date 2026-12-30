@@ -196,7 +196,7 @@ class AlwaysPremiumManager: PremiumManagerType {
 		// no-op
 	}
 
-	func trialExpirationDate(for purchaseDate: Date) -> Date? {
+	func trialExpirationDate(for _: Date) -> Date? {
 		return nil
 	}
 }

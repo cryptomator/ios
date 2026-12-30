@@ -31,7 +31,7 @@ extension DependencyValues {
 
 #if DEBUG
 final class UnimplementedHubKeyReceivingService: HubKeyReceiving {
-	func receiveKey(authState: OIDAuthState, vaultConfig: UnverifiedVaultConfig) async throws -> HubAuthenticationFlow {
+	func receiveKey(authState _: OIDAuthState, vaultConfig _: UnverifiedVaultConfig) async throws -> HubAuthenticationFlow {
 		unimplemented(placeholder: .accessNotGranted)
 	}
 }

@@ -111,11 +111,11 @@ private class LocalVaultCoordinatorStub: LocalVaultAdding, Coordinator {
 
 	func start() {}
 
-	func validationFailed(with error: Error, at viewController: UIViewController) {
+	func validationFailed(with error: Error, at _: UIViewController) {
 		failures.append(error)
 	}
 
-	func showPasswordScreen(for result: LocalFileSystemAuthenticationResult) {
+	func showPasswordScreen(for _: LocalFileSystemAuthenticationResult) {
 		shownResultsCount += 1
 	}
 }

@@ -744,7 +744,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 	}
 
 	/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`, so that a record hides every item below it.
-	private func hideDescendants(of folderID: Int64) {
+	private func hideDescendants(of _: Int64) {
 		let metadataManagerMock = metadataManagerMock!
 		let deletionTaskManagerMock = deletionTaskManagerMock!
 		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { [unowned metadataManagerMock, unowned deletionTaskManagerMock] id in

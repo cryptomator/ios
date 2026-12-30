@@ -266,11 +266,11 @@ final class MaintenanceOperationTests: XCTestCase {
 private struct RealConnectionConnector: FileProviderConnector {
 	let service: MaintenanceService
 
-	func getXPC<T>(serviceName: NSFileProviderServiceName, domain: NSFileProviderDomain?) async throws -> XPC<T> {
+	func getXPC<T>(serviceName _: NSFileProviderServiceName, domain _: NSFileProviderDomain?) async throws -> XPC<T> {
 		return try XPC(connection: NSXPCConnection(listenerEndpoint: service.listener.endpoint))
 	}
 
-	func getXPC<T>(serviceName: NSFileProviderServiceName, domainIdentifier: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
+	func getXPC<T>(serviceName: NSFileProviderServiceName, domainIdentifier _: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
 		return try await getXPC(serviceName: serviceName, domain: nil)
 	}
 }
@@ -301,7 +301,7 @@ private final class MaintenanceService: NSObject, MaintenanceModeHelper, NSXPCLi
 		state.withLock { $0.enabledOperationIDs }
 	}
 
-	func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
+	func listener(_: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
 		newConnection.exportedInterface = NSXPCInterface(with: MaintenanceModeHelper.self)
 		newConnection.exportedObject = self
 		newConnection.resume()

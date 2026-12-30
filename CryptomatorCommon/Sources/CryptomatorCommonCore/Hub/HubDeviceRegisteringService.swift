@@ -31,7 +31,7 @@ extension DependencyValues {
 
 #if DEBUG
 final class UnimplementedHubDeviceRegisteringService: HubDeviceRegistering {
-	func registerDevice(withName name: String, hubConfig: HubConfig, authState: OIDAuthState, setupCode: String) async throws {
+	func registerDevice(withName _: String, hubConfig _: HubConfig, authState _: OIDAuthState, setupCode _: String) async throws {
 		reportIssue("\(Self.self).registerDevice is unimplemented.")
 	}
 }

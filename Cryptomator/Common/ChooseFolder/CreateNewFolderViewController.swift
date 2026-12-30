@@ -90,7 +90,7 @@ private class CreateNewFolderViewModelMock: SingleSectionTableViewModel, CreateN
 
 	let headerTitle = "Choose a name for the folder."
 
-	override func getHeaderTitle(for section: Int) -> String? {
+	override func getHeaderTitle(for _: Int) -> String? {
 		return headerTitle
 	}
 }

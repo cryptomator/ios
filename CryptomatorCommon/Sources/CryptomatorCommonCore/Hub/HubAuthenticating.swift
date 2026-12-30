@@ -20,7 +20,7 @@ public extension DependencyValues {
 }
 
 struct UnimplementedHubAuthenticatingService: HubAuthenticating {
-	func authenticate(with hubConfig: CryptomatorCloudAccessCore.HubConfig, from viewController: UIViewController) async throws -> OIDAuthState {
+	func authenticate(with _: CryptomatorCloudAccessCore.HubConfig, from _: UIViewController) async throws -> OIDAuthState {
 		unimplemented(placeholder: OIDAuthState(authorizationResponse: .init(request: .init(configuration: .init(authorizationEndpoint: URL(string: "example.com")!, tokenEndpoint: URL(string: "example.com")!), clientId: "", scopes: nil, redirectURL: URL(string: "example.com")!, responseType: "code", additionalParameters: nil), parameters: [:])))
 	}
 }

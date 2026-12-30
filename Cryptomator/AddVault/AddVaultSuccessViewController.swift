@@ -40,11 +40,11 @@ class AddVaultSuccessViewController: SingleSectionStaticUITableViewController {
 		openFilesApp()
 	}
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		return VaultSuccessHeaderView(vaultName: viewModel.vaultName)
 	}
 
-	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForFooterInSection _: Int) -> UIView? {
 		return VaultSuccessFooterView()
 	}
 }
@@ -83,7 +83,7 @@ private class VaultSuccessFooterView: UITableViewHeaderFooterView {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 

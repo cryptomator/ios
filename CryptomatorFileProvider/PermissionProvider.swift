@@ -142,15 +142,15 @@ private struct HubWriteAccessCache {
 
 #if DEBUG
 struct UnimplementedPermissionProvider: PermissionProvider {
-	func getPermissions(for item: ItemMetadata, at domain: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities {
+	func getPermissions(for _: ItemMetadata, at _: NSFileProviderDomainIdentifier) -> NSFileProviderItemCapabilities {
 		unimplemented("\(Self.self).getPermissions", placeholder: .allowsReading)
 	}
 
-	func getPermissionsForRootItem(at domain: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities {
+	func getPermissionsForRootItem(at _: NSFileProviderDomainIdentifier?) -> NSFileProviderItemCapabilities {
 		unimplemented("\(Self.self).getPermissionsForRootItem", placeholder: .allowsReading)
 	}
 
-	func invalidateCachedPermissions(at domain: NSFileProviderDomainIdentifier) {
+	func invalidateCachedPermissions(at _: NSFileProviderDomainIdentifier) {
 		unimplemented("\(Self.self).invalidateCachedPermissions", placeholder: ())
 	}
 }

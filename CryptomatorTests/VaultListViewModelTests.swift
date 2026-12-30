@@ -355,15 +355,15 @@ private class DatabaseManagerMock: DatabaseManager {
 }
 
 private class VaultAccountManagerMock: VaultAccountManager {
-	func updateAccount(_ account: VaultAccount) throws {
+	func updateAccount(_: VaultAccount) throws {
 		throw MockError.notMocked
 	}
 
-	func saveNewAccount(_ account: VaultAccount) throws {
+	func saveNewAccount(_: VaultAccount) throws {
 		throw MockError.notMocked
 	}
 
-	func getAccount(with vaultUID: String) throws -> VaultAccount {
+	func getAccount(with _: String) throws -> VaultAccount {
 		throw MockError.notMocked
 	}
 
@@ -457,11 +457,11 @@ class VaultLockingMock: VaultLocking {
 private class VaultPasswordManagerMock: VaultPasswordManager {
 	var removedPasswordForVaultUIDs = [String]()
 
-	func setPassword(_ password: String, forVaultUID vaultUID: String) throws {
+	func setPassword(_: String, forVaultUID _: String) throws {
 		throw MockError.notMocked
 	}
 
-	func getPassword(forVaultUID vaultUID: String, context: LAContext) throws -> String {
+	func getPassword(forVaultUID _: String, context _: LAContext) throws -> String {
 		throw MockError.notMocked
 	}
 
@@ -469,7 +469,7 @@ private class VaultPasswordManagerMock: VaultPasswordManager {
 		removedPasswordForVaultUIDs.append(vaultUID)
 	}
 
-	func hasPassword(forVaultUID vaultUID: String) throws -> Bool {
+	func hasPassword(forVaultUID _: String) throws -> Bool {
 		throw MockError.notMocked
 	}
 }

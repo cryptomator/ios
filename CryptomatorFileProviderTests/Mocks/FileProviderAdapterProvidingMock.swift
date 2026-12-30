@@ -72,7 +72,7 @@ final class FileProviderAdapterProvidingMock: FileProviderAdapterProviding {
 
 	var cachedAdapterForDomainIdentifierReturnValue: FileProviderAdapterType?
 
-	func cachedAdapter(forDomainIdentifier domainIdentifier: NSFileProviderDomainIdentifier) -> FileProviderAdapterType? {
+	func cachedAdapter(forDomainIdentifier _: NSFileProviderDomainIdentifier) -> FileProviderAdapterType? {
 		return cachedAdapterForDomainIdentifierReturnValue
 	}
 }

@@ -30,7 +30,7 @@ class MoveVaultViewController: ChooseFolderViewController {
 		}
 	}
 
-	override func showDetectedVault(_ vault: VaultDetailItem) {
+	override func showDetectedVault(_: VaultDetailItem) {
 		let failureView = DetectedVaultFailureView(text: LocalizedString.getValue("vaultDetail.moveVault.detectedMasterkey.text"))
 		let containerView = UIView()
 		failureView.translatesAutoresizingMaskIntoConstraints = false

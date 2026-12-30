@@ -22,7 +22,7 @@ class FileProviderCoordinatorSnapshotMock: FileProviderCoordinator {
 		super.init(extensionContext: extensionContext, hostViewController: hostViewController)
 	}
 
-	override func showManualLogin(for domain: NSFileProviderDomain, unlockError: UnlockError) {
+	override func showManualLogin(for domain: NSFileProviderDomain, unlockError _: UnlockError) {
 		let viewModel = UnlockVaultViewModelSnapshotMock(domain: domain)
 		let unlockVaultVC = UnlockVaultViewController(viewModel: viewModel)
 		unlockVaultVC.coordinator = self
@@ -42,15 +42,15 @@ class UnlockVaultViewModelSnapshotMock: UnlockVaultViewModel {
 }
 
 class VaultPasswordManagerSnapshotMock: VaultPasswordManager {
-	func setPassword(_ password: String, forVaultUID vaultUID: String) throws {}
+	func setPassword(_: String, forVaultUID _: String) throws {}
 
-	func getPassword(forVaultUID vaultUID: String, context: LAContext) throws -> String {
+	func getPassword(forVaultUID _: String, context _: LAContext) throws -> String {
 		return ""
 	}
 
-	func removePassword(forVaultUID vaultUID: String) throws {}
+	func removePassword(forVaultUID _: String) throws {}
 
-	func hasPassword(forVaultUID vaultUID: String) throws -> Bool {
+	func hasPassword(forVaultUID _: String) throws -> Bool {
 		return true
 	}
 }

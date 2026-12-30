@@ -113,7 +113,7 @@ class CustomCloudProviderMock: CloudProvider, @unchecked Sendable {
 	}
 
 	@concurrent
-	func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionDownloadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress _: Progress?, onTaskCreation _: (@concurrent @Sendable (URLSessionDownloadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		precondition(localURL.isFileURL)
 		precondition(!localURL.hasDirectoryPath)
 		guard let data = self.files[cloudPath.path] else {
@@ -124,7 +124,7 @@ class CustomCloudProviderMock: CloudProvider, @unchecked Sendable {
 	}
 
 	@concurrent
-	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
+	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode _: CloudUploadMode, progress _: Progress?, onTaskCreation _: (@concurrent @Sendable (URLSessionUploadTask) async -> Void)?) async throws -> CloudItemMetadata {
 		precondition(localURL.isFileURL)
 		precondition(!localURL.hasDirectoryPath)
 		switch cloudPath {

@@ -24,7 +24,7 @@ class OnboardingViewController: UITableViewController {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -41,23 +41,23 @@ class OnboardingViewController: UITableViewController {
 		coordinator?.endRequest(.canceled)
 	}
 
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return 1
 	}
 
 	// MARK: - UITableViewDataSource
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
 		return 1
 	}
 
-	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+	override func tableView(_: UITableView, cellForRowAt _: IndexPath) -> UITableViewCell {
 		return openCryptomatorCell
 	}
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		return OnboardingHeaderView()
 	}
 

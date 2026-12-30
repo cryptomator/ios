@@ -126,15 +126,15 @@ class VaultDetailViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return viewModel.numberOfSections
 	}
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
 		return viewModel.numberOfRows(in: section)
 	}
 
-	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+	override func tableView(_: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
 		let cellViewModel = viewModel.cellViewModel(for: indexPath)
 		let cell = cellViewModel.type.init(style: cellViewModel.cellStyle, reuseIdentifier: nil)
 		cell.configure(with: cellViewModel)

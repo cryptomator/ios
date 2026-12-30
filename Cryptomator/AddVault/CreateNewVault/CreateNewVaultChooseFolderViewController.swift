@@ -22,7 +22,7 @@ class CreateNewVaultChooseFolderViewController: ChooseFolderViewController {
 		navigationItem.rightBarButtonItem?.isEnabled = viewModel.isFolderUsable
 	}
 
-	override func showDetectedVault(_ vault: VaultDetailItem) {
+	override func showDetectedVault(_: VaultDetailItem) {
 		let failureView = DetectedVaultFailureView(text: LocalizedString.getValue("addVault.createNewVault.detectedMasterkey.text"))
 		let containerView = UIView()
 		failureView.translatesAutoresizingMaskIntoConstraints = false
@@ -72,13 +72,13 @@ private class CreateNewVaultChooseFolderViewModelMock: ChooseFolderViewModelProt
 		self.cloudPath = cloudPath
 	}
 
-	func startListenForChanges(onError: @escaping (Error) -> Void, onChange: @escaping () -> Void, onVaultDetection: @escaping (VaultDetailItem) -> Void) {
+	func startListenForChanges(onError _: @escaping (Error) -> Void, onChange: @escaping () -> Void, onVaultDetection _: @escaping (VaultDetailItem) -> Void) {
 		onChange()
 	}
 
 	func refreshItems() {}
 
-	func addItem(_ item: CloudItemMetadata) {}
+	func addItem(_: CloudItemMetadata) {}
 }
 
 struct CreateNewVaultChooseFolderVCPreview: PreviewProvider {

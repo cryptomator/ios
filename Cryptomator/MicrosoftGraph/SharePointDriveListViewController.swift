@@ -66,7 +66,7 @@ class SharePointDriveListViewController: SingleSectionTableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
 		return viewModel.drives.count
 	}
 
@@ -78,11 +78,11 @@ class SharePointDriveListViewController: SingleSectionTableViewController {
 		return cell
 	}
 
-	override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForHeaderInSection _: Int) -> String? {
 		return LocalizedString.getValue("sharePoint.selectDrive.header.title")
 	}
 
-	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForFooterInSection _: Int) -> String? {
 		let itemsLoading = refreshControl?.isRefreshing ?? true
 		if !itemsLoading, viewModel.drives.isEmpty {
 			return LocalizedString.getValue("sharePoint.selectDrive.emptyList.footer")
@@ -101,7 +101,7 @@ class SharePointDriveListViewController: SingleSectionTableViewController {
 		headerView.textLabel?.text = self.tableView(tableView, titleForHeaderInSection: section)
 	}
 
-	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
 		let selectedDrive = viewModel.drives[indexPath.row]
 		selectDrive(selectedDrive)
 	}

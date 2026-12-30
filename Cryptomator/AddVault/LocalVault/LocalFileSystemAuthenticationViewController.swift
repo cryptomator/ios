@@ -29,7 +29,7 @@ class LocalFileSystemAuthenticationViewController: SingleSectionStaticUITableVie
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		return LargeHeaderFooterView(image: UIImage(cryptomatorAsset: "bot-vault"), infoText: viewModel.headerText)
 	}
 

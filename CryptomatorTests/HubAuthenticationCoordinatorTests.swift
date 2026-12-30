@@ -159,7 +159,7 @@ private class ParentCoordinatorStub: Coordinator, HubAuthenticationCoordinatorDe
 private class HubAuthenticatorStub: HubAuthenticating {
 	private(set) var authenticateCallsCount = 0
 
-	func authenticate(with hubConfig: HubConfig, from viewController: UIViewController) async throws -> OIDAuthState {
+	func authenticate(with _: HubConfig, from _: UIViewController) async throws -> OIDAuthState {
 		authenticateCallsCount += 1
 		throw CancellationError()
 	}

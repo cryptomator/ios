@@ -88,7 +88,7 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func tableView(_ tableView: UITableView, moveRowAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
+	override func tableView(_: UITableView, moveRowAt sourceIndexPath: IndexPath, to destinationIndexPath: IndexPath) {
 		do {
 			try viewModel.moveRow(at: sourceIndexPath.row, to: destinationIndexPath.row)
 		} catch {
@@ -99,12 +99,12 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_ tableView: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		header.configure(with: tableView.traitCollection)
 		return header
 	}
 
-	override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+	override func tableView(_: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
 		let uid = viewModel.rowUIDs[indexPath.row]
 		let deleteAction = UIContextualAction(style: .destructive, title: viewModel.removeButtonTitle) { _, _, completion in
 			Task {
@@ -114,7 +114,7 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 		return UISwipeActionsConfiguration(actions: [deleteAction])
 	}
 
-	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
 		lastSelectedCellViewModel = dataSource?.itemIdentifier(for: indexPath)
 	}
 

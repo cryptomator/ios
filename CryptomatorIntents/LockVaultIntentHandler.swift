@@ -33,7 +33,7 @@ class LockVaultIntentHandler: NSObject, LockVaultIntentHandling {
 		return .success()
 	}
 
-	func provideVaultOptionsCollection(for intent: LockVaultIntent) async throws -> INObjectCollection<Vault> {
+	func provideVaultOptionsCollection(for _: LockVaultIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
 	}
 

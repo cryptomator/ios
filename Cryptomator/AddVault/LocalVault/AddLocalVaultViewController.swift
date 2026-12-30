@@ -18,7 +18,7 @@ class AddLocalVaultViewController: LocalFileSystemAuthenticationViewController {
 		super.init(viewModel: viewModel)
 	}
 
-	func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+	func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
 		let credential: LocalFileSystemCredential
 		do {
 			credential = try viewModel.userPicked(urls: urls)

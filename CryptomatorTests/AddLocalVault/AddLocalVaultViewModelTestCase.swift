@@ -59,7 +59,7 @@ class AddLocalVaultViewModelTestCase: XCTestCase {
 	}
 
 	class CloudProviderAccountManagerMock: CloudProviderAccountManager {
-		func getAccount(for accountUID: String) throws -> CryptomatorCommonCore.CloudProviderAccount {
+		func getAccount(for _: String) throws -> CryptomatorCommonCore.CloudProviderAccount {
 			throw MockError.notMocked
 		}
 
@@ -67,7 +67,7 @@ class AddLocalVaultViewModelTestCase: XCTestCase {
 			throw MockError.notMocked
 		}
 
-		func getAllAccountUIDs(for type: CloudProviderType) throws -> [String] {
+		func getAllAccountUIDs(for _: CloudProviderType) throws -> [String] {
 			throw MockError.notMocked
 		}
 
@@ -77,11 +77,11 @@ class AddLocalVaultViewModelTestCase: XCTestCase {
 			savedAccounts.append(account)
 		}
 
-		func moveAccount(with accountUID: String, to type: CloudProviderType) throws {
+		func moveAccount(with _: String, to _: CloudProviderType) throws {
 			throw MockError.notMocked
 		}
 
-		func removeAccount(with accountUID: String) throws {
+		func removeAccount(with _: String) throws {
 			throw MockError.notMocked
 		}
 	}

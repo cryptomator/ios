@@ -170,19 +170,19 @@ class StoreObserver: NSObject, IAPManager {
 // MARK: - SKPaymentTransactionObserver
 
 extension StoreObserver: SKPaymentTransactionObserver {
-	nonisolated func paymentQueue(_ queue: SKPaymentQueue, updatedTransactions transactions: [SKPaymentTransaction]) {
+	nonisolated func paymentQueue(_: SKPaymentQueue, updatedTransactions transactions: [SKPaymentTransaction]) {
 		DispatchQueue.main.async {
 			self.handleUpdatedTransactions(transactions)
 		}
 	}
 
-	nonisolated func paymentQueue(_ queue: SKPaymentQueue, removedTransactions transactions: [SKPaymentTransaction]) {
+	nonisolated func paymentQueue(_: SKPaymentQueue, removedTransactions transactions: [SKPaymentTransaction]) {
 		for transaction in transactions {
 			DDLogInfo("Removed \(transaction.payment.productIdentifier) from the payment queue")
 		}
 	}
 
-	nonisolated func paymentQueue(_ queue: SKPaymentQueue, didRevokeEntitlementsForProductIdentifiers productIdentifiers: [String]) {
+	nonisolated func paymentQueue(_: SKPaymentQueue, didRevokeEntitlementsForProductIdentifiers productIdentifiers: [String]) {
 		DDLogInfo("Revoke entitlements for product identifiers: \(productIdentifiers)")
 		Task { @MainActor in
 			await self.premiumManager.refreshStatus()

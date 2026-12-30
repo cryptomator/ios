@@ -89,7 +89,7 @@ class IAPHeaderView: UITableViewHeaderFooterView {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -114,7 +114,7 @@ class IAPHeaderView: UITableViewHeaderFooterView {
 		}
 
 		@available(*, unavailable)
-		required init?(coder: NSCoder) {
+		required init?(coder _: NSCoder) {
 			fatalError("init(coder:) has not been implemented")
 		}
 

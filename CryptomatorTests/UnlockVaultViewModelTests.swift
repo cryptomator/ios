@@ -133,19 +133,19 @@ class VaultAccountManagerStub: VaultAccountManager {
 		self.vaultAccount = vaultAccount
 	}
 
-	func getAccount(with vaultUID: String) throws -> VaultAccount {
+	func getAccount(with _: String) throws -> VaultAccount {
 		return vaultAccount
 	}
 
-	func saveNewAccount(_ account: VaultAccount) throws {
+	func saveNewAccount(_: VaultAccount) throws {
 		throw MockError.notMocked
 	}
 
-	func removeAccount(with vaultUID: String) throws {
+	func removeAccount(with _: String) throws {
 		throw MockError.notMocked
 	}
 
-	func removeAccounts(with vaultUIDs: [String]) throws {
+	func removeAccounts(with _: [String]) throws {
 		throw MockError.notMocked
 	}
 
@@ -153,7 +153,7 @@ class VaultAccountManagerStub: VaultAccountManager {
 		throw MockError.notMocked
 	}
 
-	func updateAccount(_ account: VaultAccount) throws {
+	func updateAccount(_: VaultAccount) throws {
 		throw MockError.notMocked
 	}
 }
@@ -165,13 +165,13 @@ class CloudProviderManagerStub: CloudProviderManager, CloudProviderUpdating {
 		self.provider = provider
 	}
 
-	func getProvider(with accountUID: String) throws -> CloudProvider {
+	func getProvider(with _: String) throws -> CloudProvider {
 		return provider
 	}
 
-	func getBackgroundSessionProvider(with accountUID: String, sessionIdentifier: String) throws -> CloudProvider {
+	func getBackgroundSessionProvider(with _: String, sessionIdentifier _: String) throws -> CloudProvider {
 		throw MockError.notMocked
 	}
 
-	func providerShouldUpdate(with accountUID: String) {}
+	func providerShouldUpdate(with _: String) {}
 }

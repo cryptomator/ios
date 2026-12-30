@@ -47,7 +47,7 @@ class UnlockVaultViewController: UITableViewController {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 
@@ -122,7 +122,7 @@ class UnlockVaultViewController: UITableViewController {
 		}
 	}
 
-	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForFooterInSection section: Int) -> String? {
 		return viewModel.getFooterTitle(for: section)
 	}
 
@@ -135,11 +135,11 @@ class UnlockVaultViewController: UITableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func numberOfSections(in tableView: UITableView) -> Int {
+	override func numberOfSections(in _: UITableView) -> Int {
 		return viewModel.numberOfSections
 	}
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
 		return viewModel.numberOfRows(in: section)
 	}
 
@@ -153,7 +153,7 @@ class UnlockVaultViewController: UITableViewController {
 		}
 	}
 
-	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+	override func tableView(_: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
 		switch viewModel.getCellType(for: indexPath) {
 		case .password:
 			return passwordCell
@@ -175,7 +175,7 @@ class UnlockVaultViewController: UITableViewController {
 }
 
 extension UnlockVaultViewController: UITextFieldDelegate {
-	func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+	func textFieldShouldReturn(_: UITextField) -> Bool {
 		unlock()
 		return false
 	}
@@ -203,7 +203,7 @@ private class PasswordFieldCell: UITableViewCell {
 	}
 
 	@available(*, unavailable)
-	required init?(coder: NSCoder) {
+	required init?(coder _: NSCoder) {
 		fatalError("init(coder:) has not been implemented")
 	}
 }

@@ -26,7 +26,7 @@ class OpenVaultIntentHandler: NSObject, OpenVaultIntentHandling {
 		return .init(code: .continueInApp, userActivity: activity)
 	}
 
-	func provideVaultOptionsCollection(for intent: OpenVaultIntent) async throws -> INObjectCollection<Vault> {
+	func provideVaultOptionsCollection(for _: OpenVaultIntent) async throws -> INObjectCollection<Vault> {
 		return try await vaultOptionsProvider.provideVaultOptionsCollection()
 	}
 }

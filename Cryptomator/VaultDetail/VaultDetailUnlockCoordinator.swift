@@ -49,7 +49,7 @@ class VaultDetailUnlockCoordinator: NSObject, Coordinator, VaultPasswordVerifyin
 
 	// MARK: - UIAdaptivePresentationControllerDelegate
 
-	func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+	func presentationControllerDidDismiss(_: UIPresentationController) {
 		pendingAuthentication.reject(CocoaError(.userCancelled))
 		parentCoordinator?.childDidFinish(self)
 	}

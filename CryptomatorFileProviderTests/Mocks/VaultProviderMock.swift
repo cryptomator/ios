@@ -113,22 +113,22 @@ final class VaultProviderMock: VaultProvider, Sendable {
 	}
 
 	@concurrent
-	func fetchItemList(forFolderAt cloudPath: CloudPath, withPageToken pageToken: String?) async throws -> CloudItemList {
+	func fetchItemList(forFolderAt _: CloudPath, withPageToken _: String?) async throws -> CloudItemList {
 		throw MockError.notMocked
 	}
 
 	@concurrent
-	func downloadFile(from cloudPath: CloudPath, to localURL: URL, progress: Progress?, onTaskCreation: URLSessionDownloadTaskCreationHook?) async throws -> CloudItemMetadata {
+	func downloadFile(from _: CloudPath, to _: URL, progress _: Progress?, onTaskCreation _: URLSessionDownloadTaskCreationHook?) async throws -> CloudItemMetadata {
 		throw MockError.notMocked
 	}
 
 	@concurrent
-	func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
+	func uploadFile(from _: URL, to _: CloudPath, mode _: CloudUploadMode, progress _: Progress?, onTaskCreation _: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
 		throw MockError.notMocked
 	}
 
 	@concurrent
-	func createFolder(at cloudPath: CloudPath) async throws {
+	func createFolder(at _: CloudPath) async throws {
 		throw MockError.notMocked
 	}
 

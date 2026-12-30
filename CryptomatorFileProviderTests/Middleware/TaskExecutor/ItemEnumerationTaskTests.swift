@@ -1422,18 +1422,18 @@ class ItemEnumerationTaskTests: CloudTaskExecutorTestCase {
 			return true
 		}
 
-		func databaseDidChange(with event: DatabaseEvent) {
+		func databaseDidChange(with _: DatabaseEvent) {
 			hasDeletion = true
 		}
 
-		func databaseDidCommit(_ db: Database) {
+		func databaseDidCommit(_: Database) {
 			if hasDeletion {
 				commitCount += 1
 			}
 			hasDeletion = false
 		}
 
-		func databaseDidRollback(_ db: Database) {
+		func databaseDidRollback(_: Database) {
 			hasDeletion = false
 		}
 	}

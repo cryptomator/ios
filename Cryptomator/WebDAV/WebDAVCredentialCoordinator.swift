@@ -38,7 +38,7 @@ class WebDAVCredentialCoordinator: NSObject, Coordinator, WebDAVAuthenticating, 
 		navigationController.pushViewController(viewController, animated: false)
 	}
 
-	func authenticated(with credential: WebDAVCredential) {
+	func authenticated(with _: WebDAVCredential) {
 		close()
 	}
 

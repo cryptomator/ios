@@ -76,7 +76,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 	// MARK: - registerWaitingEdit
 
 	/// No edit waits, because every item has one file here.
-	func registerWaitingEdit(forItemWithID id: Int64) throws -> RegisteredUpload? {
+	func registerWaitingEdit(forItemWithID _: Int64) throws -> RegisteredUpload? {
 		return nil
 	}
 
@@ -173,7 +173,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 		return try recordFailure(forItemWithID: taskRecord.correspondingItem, taskRecord: taskRecord, error: error, finishedTransfer: finishedTransfer)
 	}
 
-	func pauseUploads(_ pauses: [(taskRecord: UploadTaskRecord, error: UploadPauseError)]) throws -> [ItemMetadata] {
+	func pauseUploads(_: [(taskRecord: UploadTaskRecord, error: UploadPauseError)]) throws -> [ItemMetadata] {
 		return []
 	}
 
@@ -243,7 +243,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 	}
 
 	/// Adopts every file. The tests of the real manager cover what it refuses.
-	func adoptCloudFile(for taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, contentHash: String) throws -> CloudFileAdoption {
+	func adoptCloudFile(for taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, contentHash _: String) throws -> CloudFileAdoption {
 		try metadataManager?.setStatusCode(to: .isUploading, forItemWithID: taskRecord.correspondingItem, clearingPlaceholderFlag: true)
 		taskRecords[taskRecord.correspondingItem]?.baseCloudDate = cloudItemMetadata.lastModifiedDate
 		return .adopted

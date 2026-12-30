@@ -48,7 +48,7 @@ class MoveVaultCoordinator: Coordinator {
 }
 
 extension MoveVaultCoordinator: FolderChoosing {
-	func handleError(error: Error) {}
+	func handleError(error _: Error) {}
 
 	func showItems(for path: CloudPath) {
 		pushMoveVaultViewController(for: path)
@@ -59,7 +59,7 @@ extension MoveVaultCoordinator: FolderChoosing {
 		parentCoordinator?.childDidFinish(self)
 	}
 
-	func chooseItem(_ item: Item) {
+	func chooseItem(_: Item) {
 		close()
 	}
 

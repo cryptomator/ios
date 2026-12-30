@@ -115,13 +115,13 @@ class IAPViewController: BaseUITableViewController {
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForHeaderInSection _: Int) -> UIView? {
 		let header = IAPHeaderView()
 		header.infoLabel.attributedText = viewModel.infoText
 		return header
 	}
 
-	override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+	override func tableView(_: UITableView, viewForFooterInSection section: Int) -> UIView? {
 		guard let itemIdentifier = dataSource?.itemIdentifier(for: IndexPath(row: 0, section: section)), itemIdentifier == .retryButton else {
 			return nil
 		}
@@ -130,7 +130,7 @@ class IAPViewController: BaseUITableViewController {
 		return footer
 	}
 
-	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+	override func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
 		guard let itemIdentifier = dataSource?.itemIdentifier(for: indexPath), itemIdentifier == .retryButton else {
 			return
 		}

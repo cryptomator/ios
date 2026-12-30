@@ -1694,7 +1694,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 	/// @unchecked Sendable: adds no state to `CustomCloudProviderMock`
 	private class CloudProviderUploadInconsistencyMock: CustomCloudProviderMock, @unchecked Sendable {
 		@concurrent
-		override func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode: CloudUploadMode, progress: Progress?, onTaskCreation: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
+		override func uploadFile(from localURL: URL, to cloudPath: CloudPath, mode _: CloudUploadMode, progress _: Progress?, onTaskCreation _: URLSessionUploadTaskCreationHook?) async throws -> CloudItemMetadata {
 			precondition(localURL.isFileURL)
 			precondition(!localURL.hasDirectoryPath)
 			var data = try Data(contentsOf: localURL)

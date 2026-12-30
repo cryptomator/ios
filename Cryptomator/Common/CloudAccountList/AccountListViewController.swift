@@ -103,7 +103,7 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 	// MARK: - UITableViewDelegate
 
-	override func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
+	override func tableView(_: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
 		return !viewModel.accounts[indexPath.row].isMissingCredential
 	}
 
@@ -124,7 +124,7 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 	// MARK: - ASWebAuthenticationPresentationContextProviding
 
-	func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+	func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor {
 		guard let window = UIApplication.shared.windows.first else {
 			DDLogInfo("No window could be found as presentation anchor.")
 			return ASPresentationAnchor()
@@ -174,9 +174,9 @@ private class AccountListViewModelMock: AccountListViewModelProtocol {
 
 	func refreshItems() {}
 
-	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
-	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {}
-	func startListenForChanges(onError: @escaping (Error) -> Void, onChange: @escaping () -> Void) {}
+	func moveRow(at _: Int, to _: Int) throws {}
+	func removeRow(at _: Int, acceptedLoss _: UnsentFiles) throws {}
+	func startListenForChanges(onError _: @escaping (Error) -> Void, onChange _: @escaping () -> Void) {}
 }
 
 struct AccountListVCPreview: PreviewProvider {

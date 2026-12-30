@@ -126,7 +126,7 @@ extension RelinkVaultCoordinator: FolderChoosing {
 		})
 	}
 
-	func showCreateNewFolder(parentPath: CloudPath, delegate: ChooseFolderViewModelProtocol?) {}
+	func showCreateNewFolder(parentPath _: CloudPath, delegate _: ChooseFolderViewModelProtocol?) {}
 
 	func handleError(error: Error) {
 		handleError(error, for: navigationController.topViewController ?? navigationController)
@@ -134,7 +134,7 @@ extension RelinkVaultCoordinator: FolderChoosing {
 }
 
 extension RelinkVaultCoordinator: UIDocumentPickerDelegate {
-	func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+	func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
 		guard let rootURL = urls.first else {
 			parentCoordinator?.childDidFinish(self)
 			return
@@ -146,7 +146,7 @@ extension RelinkVaultCoordinator: UIDocumentPickerDelegate {
 		})
 	}
 
-	func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+	func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
 		parentCoordinator?.childDidFinish(self)
 	}
 }

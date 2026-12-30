@@ -96,7 +96,7 @@ class S3CredentialCoordinator: NSObject, Coordinator, S3Authenticating, UIAdapti
 		navigationController.pushViewController(viewController, animated: false)
 	}
 
-	func authenticated(with credential: S3Credential) {
+	func authenticated(with _: S3Credential) {
 		close()
 	}
 

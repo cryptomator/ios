@@ -162,12 +162,12 @@ extension XPC {
 
 #if DEBUG
 private struct UnimplementedFileProviderConnector: FileProviderConnector {
-	func getXPC<T>(serviceName: NSFileProviderServiceName, domain: NSFileProviderDomain?) async throws -> XPC<T> {
+	func getXPC<T>(serviceName _: NSFileProviderServiceName, domain _: NSFileProviderDomain?) async throws -> XPC<T> {
 		reportIssue("\(Self.self).getXPC(serviceName:domain:) not implemented")
 		throw UnimplementedError()
 	}
 
-	func getXPC<T>(serviceName: NSFileProviderServiceName, domainIdentifier: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
+	func getXPC<T>(serviceName _: NSFileProviderServiceName, domainIdentifier _: NSFileProviderDomainIdentifier) async throws -> XPC<T> {
 		reportIssue("\(Self.self).getXPC(serviceName:domainIdentifier:) not implemented")
 		throw UnimplementedError()
 	}

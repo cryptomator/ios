@@ -14,11 +14,11 @@ extension UIView {
 		/// this variable is used for injecting the current view
 		let view: UIView
 
-		func makeUIView(context: Context) -> some UIView {
+		func makeUIView(context _: Context) -> some UIView {
 			return view
 		}
 
-		func updateUIView(_ uiView: UIViewType, context: Context) {}
+		func updateUIView(_: UIViewType, context _: Context) {}
 	}
 
 	func toPreview() -> some View {

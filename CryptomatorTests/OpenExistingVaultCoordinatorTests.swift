@@ -115,7 +115,7 @@ private final class VaultDBManagerStub: VaultDBManager, @unchecked Sendable {
 	var vaultConfigError: Error?
 	private(set) var isDownloadingMasterkeyFile = false
 
-	override func getUnverifiedVaultConfig(delegateAccountUID: String, vaultItem: VaultItem) async throws -> DownloadedVaultConfig {
+	override func getUnverifiedVaultConfig(delegateAccountUID _: String, vaultItem: VaultItem) async throws -> DownloadedVaultConfig {
 		if let vaultConfigError = vaultConfigError {
 			throw vaultConfigError
 		}
@@ -123,7 +123,7 @@ private final class VaultDBManagerStub: VaultDBManager, @unchecked Sendable {
 		return try DownloadedVaultConfig(vaultConfig: UnverifiedVaultConfig(token: token), token: token, metadata: createMetadata(name: "vault.cryptomator", vaultItem: vaultItem))
 	}
 
-	override func downloadMasterkeyFile(delegateAccountUID: String, vaultItem: VaultItem) async throws -> DownloadedMasterkeyFile {
+	override func downloadMasterkeyFile(delegateAccountUID _: String, vaultItem: VaultItem) async throws -> DownloadedMasterkeyFile {
 		isDownloadingMasterkeyFile = true
 		try await pendingMasterkeyFile.value
 		let masterkeyFileData = try MasterkeyFile.lock(masterkey: Masterkey.createFromRaw(rawKey: rawKey), vaultVersion: 999, passphrase: "PW", pepper: [UInt8](), scryptCostParam: 2)
