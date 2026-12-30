@@ -101,6 +101,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Parole, kas tika saglabāta %@, ir nepareiza. Lūgums mēģināt vēlreiz un ievadīt savu paroli, lai atkārtoti iespējotu %@.";
 "fileProvider.error.defaultLock.title" = "Nepieciešama atslēgšana";
 "fileProvider.error.defaultLock.message" = "Lai piekļūtu un redzētu savas glabātavas saturu, tā ir jāatslēdz.";
+"fileProvider.error.fileServer.button" = "Informācija";
 "fileProvider.error.unlockButton" = "Atslēgt";
 "fileProvider.clearFileFromCache.title" = "Iztīrīt datni no kešatmiņas";
 "fileProvider.clearFileFromCache.message" = "Šī darbība tikai noņem ierīcē esošo datni un neizdzēš to mākonī.";
@@ -222,6 +223,9 @@
 "settings.unlockFullVersion" = "Atslēgt pilno versiju";
 "settings.unlockFullVersion.detail" = "Iegūsti rakstīsānas piekļuvi savām glabātavām!";
 "settings.unlockFullVersion.trialExpirationDate" = "Izmēģinājuma beigu datums: %@";
+"sftpAuthentication.newServer.alert.trust" = "Uzticēties";
+"sftpAuthentication.publicKey.copy" = "Ievietot starpliktuvē";
+"sftpAuthentication.publicKey.share" = "Kopīgot…";
 
 "sharePoint.enterURL.title" = "Jāievada SharePoint URL";
 "sharePoint.enterURL.placeholder" = "SharePoint vietnes URL";
@@ -231,6 +235,7 @@
 "sharePoint.selectDrive.title" = "Atlasīt dokumentu bibliotēku";
 "sharePoint.selectDrive.header.title" = "Atlasīt SharePoint dokumentu bibliotēku, ar kuru ir vēlme strādāt.";
 "sharePoint.selectDrive.emptyList.footer" = "Nav pieejama neviena dokumentu bibliotēka";
+"smbAuthentication.share" = "Kopīgot";
 
 "shareVault.title" = "Kopīgot glabātavu";
 "shareVault.normal.header.title" = "Drošs veids, kā darboties komandās";
