@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "La contrasenya que s'ha desat per a %@ és incorrecta. Torneu-ho a provar-ho i introduïu la vostra contrasenya per tornar a activar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueig requerit";
 "fileProvider.error.defaultLock.message" = "Per accedir i mostrar el contingut de la vostra volta, abans l'heu de desbloquejar.";
+"fileProvider.error.fileServer.button" = "Detalls";
 "fileProvider.error.unlockButton" = "Desbloqueja";
 "fileProvider.error.uploadFailed" = "No s'ha pogut pujar aquest element.";
 "fileProvider.clearFileFromCache.title" = "Elimina el fitxer de la memòria cau";
@@ -206,6 +207,9 @@
 "settings.sendLogFile" = "Envia el fitxer de registre";
 "settings.shortcutsGuide" = "Guia de dreceres";
 "settings.unlockFullVersion" = "Desbloca la versió completa";
+"sftpAuthentication.newServer.alert.trust" = "Confia-hi";
+"sftpAuthentication.publicKey.copy" = "Copia";
+"sftpAuthentication.publicKey.share" = "Compateix…";
 
 "sharePoint.enterURL.title" = "Introdueix l'URL de SharePoint";
 "sharePoint.enterURL.placeholder" = "URL del lloc de SharePoint";
@@ -215,6 +219,7 @@
 "sharePoint.selectDrive.title" = "Selecciona biblioteca de documents";
 "sharePoint.selectDrive.header.title" = "Selecciona la biblioteca de documents de SharePoint amb la qual vols treballar.";
 "sharePoint.selectDrive.emptyList.footer" = "No hi ha biblioteques de documents disponibles";
+"smbAuthentication.share" = "Comparteix";
 
 "shareVault.title" = "Comparteix la caixa forta";
 "shareVault.normal.header.title" = "La forma segura de treballar en equip";
