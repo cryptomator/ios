@@ -102,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "A(z) %@ számára mentett jelszó hibás. Kérem, próbálja újra, és adja meg a jelszavát a %@ újbóli engedélyezéséhez.";
 "fileProvider.error.defaultLock.title" = "Feloldás szükséges";
 "fileProvider.error.defaultLock.message" = "A titkosított tároló tartalmának eléréséhez és megjelenítéséhez a tárolót fel kell oldani.";
+"fileProvider.error.fileServer.button" = "Részletek";
 "fileProvider.error.unlockButton" = "Feloldás";
 "fileProvider.clearFileFromCache.title" = "Fájl törlése az átmeneti tárból";
 "fileProvider.clearFileFromCache.message" = "Ez csak a helyi fájlt távolítja el az eszközről, de nem törli a fájlt a felhőben.";
@@ -239,6 +240,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "A próbaidőszak lejárati dátuma: %@";
 "settings.upgradeToLifetime" = "Frissítés élethosszig tartó licencre";
 "settings.hub.trustedHosts" = "Megbízható Hub-szolgáltatók";
+"sftpAuthentication.newServer.alert.title" = "Megbízható ez a szerver?";
+"sftpAuthentication.newServer.alert.trust" = "Megbízható";
+"sftpAuthentication.publicKey.copy" = "Másolás";
+"sftpAuthentication.publicKey.share" = "Megosztás…";
 
 "sharePoint.enterURL.title" = "SharePoint URL megadása";
 "sharePoint.enterURL.placeholder" = "SharePoint webhely URL címe";
@@ -248,6 +253,8 @@
 "sharePoint.selectDrive.title" = "Dokumentumkönyvtár kiválasztása";
 "sharePoint.selectDrive.header.title" = "Válassza ki a SharePoint dokumentumkönyvtárat, amellyel dolgozni szeretne.";
 "sharePoint.selectDrive.emptyList.footer" = "Nincsenek elérhető dokumentumkönyvtárak";
+"smbAuthentication.share" = "Megosztás";
+"smbAuthentication.selectShare.other" = "Egyéb…";
 
 "shareVault.title" = "Titkosított tároló megosztása";
 "shareVault.normal.header.title" = "A biztonságos mód csapatokban való munkavégzéshez";
@@ -292,6 +299,8 @@
 "s3Authentication.hint.cloudflareR2" = "Hozzon létre egy R2 API-tokent a hozzáférési kulcs és a titkos kulcs megszerzéséhez. A joghatóság alá tartozó tárolók esetében viszont S3-kapcsolatra van szükség.";
 "s3Authentication.hint.storj" = "Hozzon létre S3-hitelesítő adatokat a Storj konzolban, hogy megkapja a hozzáférési kulcsot és a titkos kulcsot.";
 "s3Authentication.hint.vultr" = "A végpont nevét az Object Storage gazdagépnevében találja meg, a .vultrobjects.com előtt.";
+
+"serverAuthentication.server" = "Szerver címe";
 
 "trialStatus.active" = "Aktív";
 "trialStatus.expired" = "Lejárt";
