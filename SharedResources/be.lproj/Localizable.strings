@@ -34,6 +34,8 @@
 "recoveryKey.button.print" = "Друкаваць";
 
 "settings.title" = "Налады";
+"sftpAuthentication.publicKey.copy" = "Капіяваць";
+"smbAuthentication.share" = "Абагуліць";
 
 "s3Authentication.displayName" = "Бачнае імя";
 "s3Authentication.accessKey" = "Ключ доступу";
