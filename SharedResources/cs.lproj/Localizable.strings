@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Heslo, které bylo uloženo pro %@ je nesprávné. Zkuste to prosím znovu a zadejte heslo pro opětovné povolení %@.";
 "fileProvider.error.defaultLock.title" = "Požadováno odemknutí";
 "fileProvider.error.defaultLock.message" = "Pro přístup a zobrazení obsahu vašeho trezoru musí být trezor odemčen.";
+"fileProvider.error.fileServer.button" = "Podrobnosti";
 "fileProvider.error.unlockButton" = "Odemknout";
 "fileProvider.clearFileFromCache.title" = "Smazat soubor z mezipaměti";
 "fileProvider.clearFileFromCache.message" = "Pouze smaže soubor z Vašeho zařízení a ponechá soubor v cloudu.";
@@ -201,6 +202,10 @@
 "settings.sendLogFile" = "Odeslat log soubor";
 "settings.shortcutsGuide" = "Průvodce zkratkami";
 "settings.unlockFullVersion" = "Odemknout plnou verzi";
+"sftpAuthentication.newServer.alert.trust" = "Důvěřovat";
+"sftpAuthentication.publicKey.copy" = "Kopírovat";
+"sftpAuthentication.publicKey.share" = "Sdílet…";
+"smbAuthentication.share" = "Sdílet";
 
 "shareVault.title" = "Sdílet trezor";
 "shareVault.normal.header.title" = "Bezpečný způsob práce v týmech";
