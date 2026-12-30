@@ -44,13 +44,9 @@ class RequestFailureLoggingTests: XCTestCase {
 	}
 
 	private func assertLogged(_ error: Error, with flag: DDLogFlag, file: StaticString = #filePath, line: UInt = #line) {
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
+		let logger = CapturingLogger.capture {
+			logRequestFailure(of: "TestRequest", error: error)
 		}
-		logRequestFailure(of: "TestRequest", error: error)
-		DDLog.flushLog()
 		let messages = logger.messages.filter { $0.contains("TestRequest") }
 		XCTAssertEqual(messages, logger.messages(with: flag).filter { $0.contains("TestRequest") }, "Another level", file: file, line: line)
 		XCTAssertEqual(1, messages.count, file: file, line: line)

@@ -6,7 +6,6 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import StoreKit
 import XCTest
 @testable import Cryptomator
@@ -824,13 +823,7 @@ class StoreObserverTests: XCTestCase {
 
 	/// Only the error lines that name the full version, because the test host can log other errors meanwhile.
 	private func errorMessages(during operation: () async throws -> Void) async throws -> [String] {
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
-		}
-		try await operation()
-		DDLog.flushLog()
+		let logger = try await CapturingLogger.capture(during: operation)
 		return logger.messages(with: .error).filter { $0.contains(ProductIdentifier.fullVersion.rawValue) }
 	}
 

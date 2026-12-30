@@ -6,7 +6,6 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
 import GRDB
@@ -229,15 +228,11 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		cloud.onRequest { _ in
 			throw URLError(.timedOut)
 		}
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
+
+		let logger = try await CapturingLogger.capture {
+			_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
 		}
 
-		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), provider: cloud.provider)
-
-		DDLog.flushLog()
 		XCTAssertEqual(["Upload of item \(fixture.itemID) failed with NSURLErrorDomain -1001"], logger.messages(with: .error))
 	}
 

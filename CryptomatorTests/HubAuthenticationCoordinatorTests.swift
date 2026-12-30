@@ -7,7 +7,6 @@
 //
 
 import AppAuthCore
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import Dependencies
 import JOSESwift
@@ -76,16 +75,15 @@ class HubAuthenticationCoordinatorTests: XCTestCase {
 	}
 
 	func testTrustedHostLeadsToLoginWithoutItsAddressInTheLog() async throws {
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer { DDLog.remove(logger) }
-		try startLogin(keyId: keyId)
+		let logger = try await CapturingLogger.capture {
+			try startLogin(keyId: keyId)
 
-		try await tapButton(LocalizedString.getValue("hubAuthentication.trustHost.alert.trustButton"))
+			try await tapButton(LocalizedString.getValue("hubAuthentication.trustHost.alert.trustButton"))
 
-		try await waitUntil { hubAuthenticatorStub.authenticateCallsCount == 1 }
+			try await waitUntil { hubAuthenticatorStub.authenticateCallsCount == 1 }
+		}
+
 		XCTAssertEqual([hubAuthority], CryptomatorUserDefaults.shared.trustedHubAuthorities)
-		DDLog.flushLog()
 		XCTAssertEqual(1, logger.messages.filter { $0.contains("trustedHubAuthorities") }.count)
 		XCTAssertEqual([], logger.messages.filter { $0.contains("hub.example.com") })
 	}

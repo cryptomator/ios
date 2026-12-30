@@ -6,7 +6,6 @@
 //  Copyright © 2022 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import XCTest
 @testable import CryptomatorCommonCore
@@ -36,23 +35,19 @@ class WorkflowDependencyFactoryTests: XCTestCase {
 	}
 
 	func testLogLinesTieAWaitingWorkflowToTheOneItWaitsFor() async throws {
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
-		}
 		let itemMetadata = ItemMetadata(id: 42, name: "Secret", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
 		let task = DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 42, localURL: URL(fileURLWithPath: "/Secret")), itemMetadata: itemMetadata, cloudPath: CloudPath("/Secret"), onURLSessionTaskCreation: nil)
 		let writeDependency = factory.createDependencies(for: task.cloudPath, lockType: .write)
 		let readDependency = factory.createDependencies(for: task.cloudPath, lockType: .read)
 
-		for dependency in [writeDependency, readDependency] {
-			let middleware = WorkflowDependencyMiddleware<Void>(dependency: dependency)
-			middleware.setNext(WorkflowMiddlewareMock<Void> { _ in }.eraseToAnyWorkflowMiddleware())
-			try await middleware.execute(task: task)
+		let logger = try await CapturingLogger.capture {
+			for dependency in [writeDependency, readDependency] {
+				let middleware = WorkflowDependencyMiddleware<Void>(dependency: dependency)
+				middleware.setNext(WorkflowMiddlewareMock<Void> { _ in }.eraseToAnyWorkflowMiddleware())
+				try await middleware.execute(task: task)
+			}
 		}
 
-		DDLog.flushLog()
 		let (first, second) = (writeDependency.lockNumber, readDependency.lockNumber)
 		let expectedMessages = [
 			"Lock \(first) (write, DownloadTask, item 42) waits for nothing",

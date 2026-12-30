@@ -6,7 +6,6 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import Dependencies
 import GRDB
 import XCTest
@@ -26,18 +25,14 @@ class CryptomatorDatabaseTests: XCTestCase {
 			try db.execute(sql: "INSERT INTO vaultAccounts (vaultUID, delegateAccountUID, vaultPath, vaultName) VALUES ('Vault1', 'missing', '/Secret', 'Secret')")
 			try db.execute(sql: "PRAGMA foreign_keys = ON")
 		}
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
-		}
 
-		_ = withDependencies {
-			$0.databaseLocation = databaseURL
-		} operation: {
-			CryptomatorDatabase.live
+		let logger = CapturingLogger.capture {
+			_ = withDependencies {
+				$0.databaseLocation = databaseURL
+			} operation: {
+				CryptomatorDatabase.live
+			}
 		}
-		DDLog.flushLog()
 
 		let messages = logger.messages.filter { $0.contains("Failed to migrate database") }
 		XCTAssertEqual(1, messages.count)

@@ -6,7 +6,6 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import XCTest
 @testable import CryptomatorCommonCore
@@ -16,18 +15,14 @@ class CryptomatorKeychainTests: XCTestCase {
 	private let malformedQuery = [kSecClass as String: "invalid"] as CFDictionary
 
 	func testKeychainReadFailureIsLoggedWithStatus() {
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
-		}
 		let expectedStatus = SecItemCopyMatching(malformedQuery, nil)
 		XCTAssertNotEqual(noErr, expectedStatus)
 		XCTAssertNotEqual(errSecItemNotFound, expectedStatus)
 
-		_ = keychain.getAsData(UUID().uuidString)
-		_ = keychain.getAsDataMaskedError(query: malformedQuery)
-		DDLog.flushLog()
+		let logger = CapturingLogger.capture {
+			_ = keychain.getAsData(UUID().uuidString)
+			_ = keychain.getAsDataMaskedError(query: malformedQuery)
+		}
 
 		let messages = logger.messages.filter { $0.contains(keychain.prefixedService) }
 		XCTAssertEqual(1, messages.count)

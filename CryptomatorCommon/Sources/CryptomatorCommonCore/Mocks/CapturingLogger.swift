@@ -14,6 +14,28 @@ import os
 final class CapturingLogger: DDAbstractLogger, @unchecked Sendable {
 	private let capturedMessages = OSAllocatedUnfairLock(initialState: [(message: String, flag: DDLogFlag)]())
 
+	static func capture(during operation: () throws -> Void) rethrows -> CapturingLogger {
+		let logger = CapturingLogger()
+		DDLog.add(logger)
+		defer {
+			DDLog.remove(logger)
+		}
+		try operation()
+		DDLog.flushLog()
+		return logger
+	}
+
+	static func capture(during operation: () async throws -> Void) async rethrows -> CapturingLogger {
+		let logger = CapturingLogger()
+		DDLog.add(logger)
+		defer {
+			DDLog.remove(logger)
+		}
+		try await operation()
+		DDLog.flushLog()
+		return logger
+	}
+
 	var messages: [String] {
 		capturedMessages.withLock { $0.map(\.message) }
 	}

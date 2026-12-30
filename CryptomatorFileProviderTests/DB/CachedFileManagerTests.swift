@@ -6,7 +6,6 @@
 //  Copyright © 2020 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import FileProvider
 import GRDB
@@ -1055,16 +1054,14 @@ class CachedFileManagerTests: CacheTestCase {
 		let (id, urls) = try cacheFilesThatAnAppOnlyMapped()
 		let mainURL = urls[0]
 		try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: mainURL.path)
-		let logger = CapturingLogger()
-		DDLog.add(logger)
 		defer {
-			DDLog.remove(logger)
 			try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: mainURL.path)
 		}
 
-		XCTAssertFalse(try manager.prepareFile(for: id, at: mainURL).wasCloned)
+		let logger = try CapturingLogger.capture {
+			XCTAssertFalse(try manager.prepareFile(for: id, at: mainURL).wasCloned)
+		}
 
-		DDLog.flushLog()
 		XCTAssertEqual([], logger.messages.filter { $0.contains("unreported edit of item \(id)") }, "Tried to read the file")
 	}
 

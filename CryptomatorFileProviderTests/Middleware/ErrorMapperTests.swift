@@ -6,7 +6,6 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
 import os
 import XCTest
@@ -27,14 +26,9 @@ class ErrorMapperTests: XCTestCase {
 	}
 
 	func testInvalidPathIsNotLoggedAsProgrammingError() async {
-		let logger = CapturingLogger()
-		DDLog.add(logger)
-		defer {
-			DDLog.remove(logger)
-		}
-		await compareCloudProviderErrorMapping(for: .invalidPath, expectedMappedError: NSFileProviderError(.noSuchItem) as Error)
-		DDLog.flushLog()
-		let messages = logger.messages
+		let messages = await CapturingLogger.capture {
+			await compareCloudProviderErrorMapping(for: .invalidPath, expectedMappedError: NSFileProviderError(.noSuchItem) as Error)
+		}.messages
 		XCTAssert(messages.contains { $0.contains("invalidPath") }, "No line names the error: \(messages)")
 		XCTAssertFalse(messages.contains { $0.contains("programming error") })
 	}
