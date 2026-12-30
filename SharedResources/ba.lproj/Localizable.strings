@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "%@ өсөн һаҡланған серһүҙ дөрөҫ түгел. Ҡабатлап ҡарағыҙ һәм %@ ғәмәлғә инһен өсөн серһүҙҙе яңынан яҙығыҙ.";
 "fileProvider.error.defaultLock.title" = "Бикте асыу кәрәкле";
 "fileProvider.error.defaultLock.message" = "Һаҡлағысығыҙға инеү һәм эстәлеген күреү өсөн, уны асырға кәрәк.";
+"fileProvider.error.fileServer.button" = "Тулыраҡ мәғлүмәт";
 "fileProvider.error.unlockButton" = "Биген ас";
 "fileProvider.clearFileFromCache.title" = "Файлды кэштан таҙалау";
 "fileProvider.clearFileFromCache.message" = "Был йыһазығыҙҙағы урындағы файлды ғына алып ташлай һәм болоттағы файлды юймай.";
@@ -202,6 +203,9 @@
 "settings.sendLogFile" = "Журнал файлын ебәр";
 "settings.shortcutsGuide" = "Ҡыҫҡа юлдар гиды";
 "settings.unlockFullVersion" = "Тулы версияны асыу";
+"sftpAuthentication.newServer.alert.trust" = "Ышан";
+"sftpAuthentication.publicKey.copy" = "Күсермәһен ал";
+"smbAuthentication.share" = "Уртаҡлаш";
 
 "snapshots.fileprovider.file1" = "/Иҫәп-хисап.numbers";
 "snapshots.fileprovider.file2" = "/Һуңғы презентация.key";
