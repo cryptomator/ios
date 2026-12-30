@@ -109,6 +109,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Den adgangskode, der er gemt for %@ er forkert. Prøv venligst igen og indtast din adgangskode for at genaktivere %@.";
 "fileProvider.error.defaultLock.title" = "Oplåsning kræves";
 "fileProvider.error.defaultLock.message" = "For at tilgå, og vise, indholdet af din boks, skal den være låst op.";
+"fileProvider.error.fileServer.button" = "Detaljer";
 "fileProvider.error.unlockButton" = "Lås op";
 "fileProvider.clearFileFromCache.title" = "Ryd fil fra cache";
 "fileProvider.clearFileFromCache.message" = "Dette fjerner kun den lokale fil fra din enhed og sletter ikke filen i skyen.";
@@ -248,6 +249,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Prøveversions udløbsdato: %@";
 "settings.upgradeToLifetime" = "Opgradér til livstid";
 "settings.hub.trustedHosts" = "Pålidelige Hub-værter";
+"sftpAuthentication.newServer.alert.title" = "Stol på denne server?";
+"sftpAuthentication.newServer.alert.trust" = "Hav tillid";
+"sftpAuthentication.publicKey.copy" = "Kopiér";
+"sftpAuthentication.publicKey.share" = "Del…";
 
 "sharePoint.enterURL.title" = "Indtast SharePoint URL";
 "sharePoint.enterURL.placeholder" = "SharePoint Websted URL";
@@ -257,6 +262,7 @@
 "sharePoint.selectDrive.title" = "Vælg dokumentbibliotek";
 "sharePoint.selectDrive.header.title" = "Vælg det SharePoint-dokumentbibliotek, du vil arbejde med.";
 "sharePoint.selectDrive.emptyList.footer" = "Ingen dokumentbiblioteker tilgængelige";
+"smbAuthentication.share" = "Del";
 
 "shareVault.title" = "Del boks";
 "shareVault.normal.header.title" = "Den sikre måde at arbejde i hold";
