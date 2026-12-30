@@ -47,6 +47,11 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 		}.store(in: &subscribers)
 	}
 
+	override func viewDidLayoutSubviews() {
+		super.viewDidLayoutSubviews()
+		(tableView.backgroundView as? EmptyListMessage)?.pointArrow(at: navigationItem.rightBarButtonItem)
+	}
+
 	func registerCells() {
 		tableView.register(TableViewCell.self, forCellReuseIdentifier: "Cell")
 	}

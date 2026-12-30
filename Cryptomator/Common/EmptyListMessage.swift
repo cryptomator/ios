@@ -10,9 +10,11 @@ import Foundation
 import UIKit
 
 class EmptyListMessage: UIView {
+	private lazy var arrowTrailingConstraint = arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -30)
+	private let arrow = CurvedArrow(lineWidth: 1)
+
 	convenience init(message: String) {
 		self.init(frame: CGRect.zero)
-		let arrow = CurvedArrow(lineWidth: 1)
 		arrow.translatesAutoresizingMaskIntoConstraints = false
 		addSubview(arrow)
 
@@ -33,10 +35,18 @@ class EmptyListMessage: UIView {
 
 		NSLayoutConstraint.activate([
 			arrow.leadingAnchor.constraint(equalTo: messageLabel.centerXAnchor),
-			arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -30),
+			arrowTrailingConstraint,
 			arrow.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 20),
 			arrow.bottomAnchor.constraint(equalTo: messageLabel.topAnchor, constant: -10)
 		])
+	}
+
+	func pointArrow(at barButtonItem: UIBarButtonItem?) {
+		guard window != nil, let buttonFrame = barButtonItem?.frame(in: self) else {
+			return
+		}
+		let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+		arrowTrailingConstraint.constant = isRightToLeft ? bounds.minX - buttonFrame.midX : buttonFrame.midX - bounds.maxX
 	}
 
 	class CurvedArrow: UIView {
@@ -48,18 +58,21 @@ class EmptyListMessage: UIView {
 		}
 
 		private func arrowPath() -> UIBezierPath {
+			let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+			let startX = isRightToLeft ? layer.bounds.maxX : layer.bounds.minX
+			let endX = isRightToLeft ? layer.bounds.minX : layer.bounds.maxX
 			let path = UIBezierPath()
 			path.move(to: .init(
-				x: layer.bounds.minX,
+				x: startX,
 				y: layer.bounds.maxY
 			))
 
 			path.addQuadCurve(to: .init(
-				x: layer.bounds.maxX,
+				x: endX,
 				y: layer.bounds.minY
 			),
 			controlPoint: .init(
-				x: layer.bounds.maxX,
+				x: endX,
 				y: layer.bounds.maxY / 2
 			))
 			return path
