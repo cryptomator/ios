@@ -98,6 +98,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Kata sandi yang tersimpan untuk %@ salah. Silahkan coba lagi dan masukkan kata sandi Anda untuk mengaktifkan kembali %@.";
 "fileProvider.error.defaultLock.title" = "Kunci Perlu Dibuka";
 "fileProvider.error.defaultLock.message" = "Kunci perlu dibuka untuk mengakses dan menunjukkan isi vault Anda.";
+"fileProvider.error.fileServer.button" = "Rincian";
 "fileProvider.error.unlockButton" = "Buka Kunci";
 "fileProvider.clearFileFromCache.title" = "Hapus File dari Cache";
 "fileProvider.clearFileFromCache.message" = "Ini hanya akan menghapus file lokal di perangkat Anda dan tidak akan menghapus file yang ada di cloud.";
@@ -210,6 +211,9 @@
 "settings.sendLogFile" = "Kirim File Log";
 "settings.shortcutsGuide" = "Panduan Shortcut";
 "settings.unlockFullVersion" = "Buka Versi Lengkap";
+"sftpAuthentication.newServer.alert.trust" = "Percayai";
+"sftpAuthentication.publicKey.copy" = "Salin";
+"sftpAuthentication.publicKey.share" = "Bagikan…";
 
 "sharePoint.enterURL.title" = "Masukkan URL SharePoint";
 "sharePoint.enterURL.placeholder" = "URL Situs SharePoint";
@@ -219,6 +223,7 @@
 "sharePoint.selectDrive.title" = "Pilih Pustaka Dokumen";
 "sharePoint.selectDrive.header.title" = "Pilih pustaka dokumen SharePoint yang Anda ingin pakai kerja.";
 "sharePoint.selectDrive.emptyList.footer" = "Tidak Ada Pustaka Dokumen Yang Tersedia";
+"smbAuthentication.share" = "Bagikan";
 
 "shareVault.title" = "Bagikan Vault";
 "shareVault.normal.header.title" = "Cara aman untuk bekerja dalam tim";
