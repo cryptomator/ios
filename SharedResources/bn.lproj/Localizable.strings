@@ -117,6 +117,8 @@
 "recoveryKey.button.print" = "প্রিন্ট";
 
 "settings.title" = "সেটিংস";
+"sftpAuthentication.publicKey.copy" = "কপি";
+"smbAuthentication.share" = "শেয়ার";
 
 "s3Authentication.displayName" = "নাম প্রদর্শন করুন";
 "s3Authentication.accessKey" = "Access Key";
