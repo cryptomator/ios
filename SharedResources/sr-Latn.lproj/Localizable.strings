@@ -14,6 +14,7 @@
 "recoveryKey.button.show" = "Prikaži";
 "recoveryKey.button.copy" = "Kopiraj";
 "recoveryKey.button.print" = "Štampaj";
+"sftpAuthentication.publicKey.copy" = "Kopiraj";
 
 "unlockVault.button.unlock" = "Otključaj";
 
