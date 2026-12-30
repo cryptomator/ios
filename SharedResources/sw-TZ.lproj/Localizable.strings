@@ -95,6 +95,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Neno la siri ambalo limehifadhiwa kwa %@ sio sahihi. Tafadhali jaribu tena na ingiza neno la siri lako ili kuwezesha tena %@.";
 "fileProvider.error.defaultLock.title" = "Fungua Inahitajika";
 "fileProvider.error.defaultLock.message" = "Ili kufikia na kuonyesha yaliyomo kwenye vault yako, inapaswa kufunguliwa.";
+"fileProvider.error.fileServer.button" = "Maelezo";
 "fileProvider.error.unlockButton" = "Fungua";
 "fileProvider.clearFileFromCache.title" = "Ondoa Mafaili kutoka kwa Akiba";
 "fileProvider.clearFileFromCache.message" = "Hii huondoa tu faili ya ndani kutoka kwa kifaa chako na haifuti faili kwenye wingu.";
@@ -192,6 +193,9 @@
 "settings.sendLogFile" = "Tuma Faili logi";
 "settings.shortcutsGuide" = "Mwongozo wa njia za mkato";
 "settings.unlockFullVersion" = "Fungua Toleo Kamili";
+"sftpAuthentication.newServer.alert.trust" = "Amini";
+"sftpAuthentication.publicKey.copy" = "Nakili";
+"smbAuthentication.share" = "Kushiriki";
 
 "snapshots.fileprovider.file1" = "/Namba.za Uhasibu";
 "snapshots.fileprovider.file2" = "/Uwasilishaji wa Mwisho.ufunguo";
