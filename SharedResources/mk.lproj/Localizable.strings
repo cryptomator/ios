@@ -44,5 +44,6 @@
 "recoveryKey.button.show" = "Покажи";
 "recoveryKey.button.copy" = "Копирај";
 "recoveryKey.button.print" = "Печати";
+"sftpAuthentication.publicKey.copy" = "Копирај";
 
 "unlockVault.button.unlock" = "Отклучи";
