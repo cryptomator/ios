@@ -78,6 +78,7 @@
 "fileProvider.error.biometricalAuthCanceled.message" = "Mở khóa qua %@ không thành công. Vui lòng thử lại.";
 "fileProvider.error.biometricalAuthWrongPassword.title" = "Sai mật khẩu";
 "fileProvider.error.defaultLock.title" = "Cần mở khóa";
+"fileProvider.error.fileServer.button" = "Chi tiết";
 "fileProvider.error.unlockButton" = "Mở khoá";
 "fileProvider.clearFileFromCache.title" = "Xóa tệp khỏi bộ nhớ đệm";
 "fileProvider.uploadProgress.connecting" = "Đang kết nối…";
@@ -136,6 +137,10 @@
 "settings.debugMode.alert.message" = "Ở chế độ này, dữ liệu nhạy cảm có thể được ghi vào tệp nhật ký trên thiết bị của bạn (ví dụ: tên tệp và đường dẫn). Mật khẩu, cookie, v.v. được loại trừ rõ ràng.\n\nHãy nhớ tắt chế độ gỡ lỗi càng sớm càng tốt.";
 "settings.rateApp" = "Đánh giá ứng dụng";
 "settings.unlockFullVersion" = "Mở khóa bản đầy đủ";
+"sftpAuthentication.newServer.alert.trust" = "Tin tưởng";
+"sftpAuthentication.publicKey.copy" = "Sao chép";
+"sftpAuthentication.publicKey.share" = "Chia sẻ…";
+"smbAuthentication.share" = "Chia sẻ";
 
 "shareVault.title" = "Chia sẻ Vault";
 "shareVault.normal.header.title" = "Cách an toàn để làm việc theo nhóm";
