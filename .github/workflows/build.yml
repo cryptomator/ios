@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # GitHub runs a step without `shell` as `bash -e`. Only an explicit `bash` adds `-o pipefail`, so that a pipe fails if any of its commands does.
+    shell: bash
+
 jobs:
   build:
     name: Build and test
@@ -43,7 +48,6 @@ jobs:
       - name: Slim the simulator
         # Turns off background services the tests don't need, because they slow down the simulator's boot and the tests. This covers every simulator with this name, because the Test step selects one by name only. They stay shut down, so the first boot in the Test step is already slim.
         run: |
-          set -o pipefail
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/simslim.tar.gz" "https://github.com/MobAI-App/simslim/releases/download/v$SIMSLIM_VERSION/simslim-v$SIMSLIM_VERSION-macos-arm64.tar.gz"
           echo "$SIMSLIM_SHA256  $RUNNER_TEMP/simslim.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/simslim.tar.gz" -C "$RUNNER_TEMP" simslim
@@ -80,9 +84,9 @@ jobs:
         run: |
           echo "BUILD_CMD=SWIFT_ACTIVE_COMPILATION_CONDITIONS='\$(inherited) ALWAYS_PREMIUM'" >> $GITHUB_ENV
       - name: Build
-        run: set -o pipefail && env NSUnbufferedIO=YES xcodebuild clean build-for-testing -scheme 'AllTests' -destination "name=$DEVICE" -derivedDataPath $DERIVED_DATA_PATH SWIFT_COMPILATION_MODE=wholemodule COMPILER_INDEX_STORE_ENABLE=NO ${{ env.BUILD_CMD }} | xcbeautify
+        run: env NSUnbufferedIO=YES xcodebuild clean build-for-testing -scheme 'AllTests' -destination "name=$DEVICE" -derivedDataPath $DERIVED_DATA_PATH SWIFT_COMPILATION_MODE=wholemodule COMPILER_INDEX_STORE_ENABLE=NO ${{ env.BUILD_CMD }} | xcbeautify
       - name: Test
-        run: set -o pipefail && env NSUnbufferedIO=YES xcodebuild test-without-building -xctestrun $(find . -type f -name "*.xctestrun") -destination "name=$DEVICE" -derivedDataPath $DERIVED_DATA_PATH -test-timeouts-enabled YES -collect-test-diagnostics never | xcbeautify
+        run: env NSUnbufferedIO=YES xcodebuild test-without-building -xctestrun $(find . -type f -name "*.xctestrun") -destination "name=$DEVICE" -derivedDataPath $DERIVED_DATA_PATH -test-timeouts-enabled YES -collect-test-diagnostics never | xcbeautify
       - name: Generate coverage report
         if: ${{ matrix.config == 'freemium' }}
         run: |
