@@ -6,7 +6,6 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
-import CocoaLumberjackSwift
 import Combine
 import CryptomatorCommonCore
 import Foundation
@@ -65,12 +64,15 @@ class SettingsViewController: StaticUITableViewController<SettingsSection> {
 	}
 
 	func clearCache() {
-		// Without `self`, because a running request would otherwise keep a closed screen and its subscriptions alive.
-		Task { [viewModel] in
+		// Without a strong `self`, because a running request would otherwise keep a closed screen and its subscriptions alive.
+		Task { [viewModel, weak self] in
 			do {
 				try await viewModel.clearCache()
 			} catch {
-				DDLogError("Settings: clear cache failed with error: \(error)")
+				guard let self else {
+					return
+				}
+				coordinator?.handleError(error, for: self)
 			}
 		}
 	}

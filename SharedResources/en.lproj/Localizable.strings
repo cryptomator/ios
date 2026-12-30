@@ -71,6 +71,8 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
+"cacheController.error.clearingFailed" = "The cache couldn't be cleared completely. Please try again.";
+
 "changePassword.header.currentPassword.title" = "Enter the current password.";
 "changePassword.header.newPassword.title" = "Enter a new password.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirm the new password.";

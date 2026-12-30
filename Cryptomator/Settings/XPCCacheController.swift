@@ -1,5 +1,7 @@
+import CocoaLumberjackSwift
 import CryptomatorCommonCore
 import Dependencies
+import Foundation
 
 nonisolated protocol CacheControlling: Sendable {
 	/**
@@ -14,8 +16,28 @@ nonisolated protocol CacheControlling: Sendable {
 	 Clears the local cache through the File Provider cache service.
 
 	 Entries that the underlying service cannot currently evict may remain cached.
+	 Throws `CacheControllerError.clearingFailed` on every failure. The caches of some vaults may have been cleared then.
 	 */
 	func clearCache() async throws
+}
+
+/// App Intents take the text of a thrown error from `CustomLocalizedStringResourceConvertible`.
+nonisolated enum CacheControllerError: LocalizedError, CustomLocalizedStringResourceConvertible {
+	case clearingFailed
+
+	var errorDescription: String? {
+		switch self {
+		case .clearingFailed:
+			return LocalizedString.getValue("cacheController.error.clearingFailed")
+		}
+	}
+
+	var localizedStringResource: LocalizedStringResource {
+		switch self {
+		case .clearingFailed:
+			return LocalizedStringResource("cacheController.error.clearingFailed", defaultValue: "The cache couldn't be cleared completely. Please try again.")
+		}
+	}
 }
 
 nonisolated struct XPCCacheController: CacheControlling {
@@ -34,14 +56,19 @@ nonisolated struct XPCCacheController: CacheControlling {
 	}
 
 	func clearCache() async throws {
-		try await callService { (service: CryptomatorCommonCore.CacheManaging, reply: OneShotSignal<Void>) in
-			service.clearCache { error in
-				if let error {
-					reply.reject(error)
-				} else {
-					reply.fulfill(())
+		do {
+			try await callService { (service: CryptomatorCommonCore.CacheManaging, reply: OneShotSignal<Void>) in
+				service.clearCache { error in
+					if let error {
+						reply.reject(error)
+					} else {
+						reply.fulfill(())
+					}
 				}
 			}
+		} catch {
+			DDLogError("Clearing the cache failed with error: \(error)")
+			throw CacheControllerError.clearingFailed
 		}
 	}
 

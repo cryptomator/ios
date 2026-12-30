@@ -169,12 +169,14 @@ class SettingsViewModel: TableViewModel<SettingsSection> {
 		} : nil
 		do {
 			cacheSizeInBytes = try await cacheController.getLocalCacheSizeInBytes()
+			clearCacheButtonCellViewModel.isEnabled.value = cacheSizeInBytes != 0
 		} catch {
 			DDLogError("Settings: refresh cache size failed with error: \(error)")
+			// A single vault whose size can't be read makes the request fail, and the caches of the others can still be cleared.
+			clearCacheButtonCellViewModel.isEnabled.value = true
 		}
 		showLoadingTask?.cancel()
 		cacheSizeCellViewModel.isLoading.value = false
-		clearCacheButtonCellViewModel.isEnabled.value = (cacheSizeInBytes ?? 0) > 0
 		cacheSizeCellViewModel.detailTitle.value = cacheSizeInBytes.map { ByteCountFormatter().string(fromByteCount: Int64($0)) }
 	}
 

@@ -69,6 +69,27 @@ class SettingsViewControllerTests: XCTestCase {
 		clearing.fulfill(())
 	}
 
+	func testFailedClearCacheShowsAnAlert() async throws {
+		cacheControllerMock.getLocalCacheSizeInBytesClosure = { 1024 }
+		cacheControllerMock.clearCacheClosure = {
+			throw CacheControllerError.clearingFailed
+		}
+		let viewController = createSettingsViewController()
+		let navigationController = UINavigationController(rootViewController: viewController)
+		let coordinator = SettingsCoordinator(navigationController: navigationController)
+		viewController.coordinator = coordinator
+		let window = try showInWindow(navigationController)
+		defer {
+			window.isHidden = true
+		}
+
+		viewController.clearCache()
+
+		let alertController = try await dismissAlert(of: viewController)
+		XCTAssertEqual(LocalizedString.getValue("common.alert.error.title"), alertController.title)
+		XCTAssertEqual(LocalizedString.getValue("cacheController.error.clearingFailed"), alertController.message)
+	}
+
 	func testCacheSizeStaysVisibleWhenItArrivesAsLoadingStarts() async {
 		let cellViewModel = LoadingWithLabelCellViewModel(title: "Cache Size")
 		let cell = LoadingWithLabelCell(style: .value1, reuseIdentifier: nil)
