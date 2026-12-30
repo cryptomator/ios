@@ -168,11 +168,11 @@ import SwiftUI
 private class AccountListViewModelMock: AccountListViewModelProtocol {
 	let removeButtonTitle = ""
 
-	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+	func removeAlert(unsentFiles _: UnsentFiles) -> ListViewModelAlertContent {
 		return ListViewModelAlertContent(title: "", message: "")
 	}
 
-	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+	func countUnsentFiles(ofRowWithUID _: String) async -> UnsentFiles {
 		return .count(0)
 	}
 

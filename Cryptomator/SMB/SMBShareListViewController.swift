@@ -66,7 +66,7 @@ class SMBShareListViewController: SingleSectionTableViewController {
 
 	// MARK: - UITableViewDataSource
 
-	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+	override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
 		return viewModel.shares.count + 1
 	}
 
@@ -86,7 +86,7 @@ class SMBShareListViewController: SingleSectionTableViewController {
 		return cell
 	}
 
-	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+	override func tableView(_: UITableView, titleForFooterInSection _: Int) -> String? {
 		return viewModel.shares.isEmpty ? LocalizedString.getValue("smbAuthentication.selectShare.emptyList.footer") : nil
 	}
 
