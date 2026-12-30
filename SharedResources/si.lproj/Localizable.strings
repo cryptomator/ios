@@ -23,5 +23,6 @@
 "recoveryKey.button.show" = "පෙන්වන්න";
 "recoveryKey.button.copy" = "පිටපත් කරන්න";
 "recoveryKey.button.print" = "මුද්‍රණය කරන්න";
+"sftpAuthentication.publicKey.copy" = "පිටපත් කරන්න";
 
 "unlockVault.button.unlock" = "අගුළුහරින්න";
