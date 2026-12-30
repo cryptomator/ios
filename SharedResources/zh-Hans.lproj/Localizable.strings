@@ -102,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "已保存至 %@ 的密码不正确，请重新输入您的密码以重新启用 %@。";
 "fileProvider.error.defaultLock.title" = "需要解锁";
 "fileProvider.error.defaultLock.message" = "需解锁才能访问和显示您的保险库中的内容。";
+"fileProvider.error.fileServer.button" = "详情";
 "fileProvider.error.unlockButton" = "解锁";
 "fileProvider.clearFileFromCache.title" = "清除缓存文件";
 "fileProvider.clearFileFromCache.message" = "该操作仅会删除设备中的本地文件，不会删除云存储中的文件";
@@ -221,6 +222,10 @@
 "settings.unlockFullVersion" = "解锁完整版";
 "settings.upgradeToLifetime" = "升级到终生版";
 "settings.hub.trustedHosts" = "可信的 Hub 主机";
+"sftpAuthentication.newServer.alert.title" = "是否信任这台服务器？";
+"sftpAuthentication.newServer.alert.trust" = "信任";
+"sftpAuthentication.publicKey.copy" = "复制";
+"sftpAuthentication.publicKey.share" = "共享…";
 
 "sharePoint.enterURL.title" = "输入 SharePoint 链接";
 "sharePoint.enterURL.placeholder" = "SharePoint 网站链接";
@@ -230,6 +235,7 @@
 "sharePoint.selectDrive.title" = "选择文档库";
 "sharePoint.selectDrive.header.title" = "选择要处理的 SharePoint 文档库";
 "sharePoint.selectDrive.emptyList.footer" = "无可用的文档库";
+"smbAuthentication.share" = "分享";
 
 "shareVault.title" = "共享保险库";
 "shareVault.normal.header.title" = "安全的团队合作方式";
