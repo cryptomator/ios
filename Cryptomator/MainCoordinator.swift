@@ -179,6 +179,10 @@ extension MainCoordinator: UISplitViewControllerDelegate {
 	/// Without this, UIKit brings back the details that it showed before it collapsed, even if their vault was removed.
 	func splitViewController(_: UISplitViewController, separateSecondaryFrom _: UIViewController) -> UIViewController? {
 		navigationController.popToRootViewController(animated: false)
+		// The split view counts as collapsed until it has finished expanding.
+		Task {
+			(navigationController.viewControllers.first as? VaultListViewController)?.restoreSelection()
+		}
 		return vaultDetailCoordinator?.navigationController ?? EmptyDetailViewController()
 	}
 }

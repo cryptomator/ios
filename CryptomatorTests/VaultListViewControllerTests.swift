@@ -25,13 +25,18 @@ class VaultListViewControllerTests: XCTestCase {
 	}
 }
 
-private class VaultListViewModelStub: VaultListViewModelProtocol {
+class VaultListViewModelStub: VaultListViewModelProtocol {
 	let headerTitle = ""
 	let emptyListMessage = ""
 	let rowUIDs = [String]()
 	private(set) var refreshVaultLockStatesCallsCount = 0
 
 	let removeButtonTitle = ""
+	private let vaults: [VaultInfo]
+
+	init(vaults: [VaultInfo] = []) {
+		self.vaults = vaults
+	}
 
 	func removeAlert(unsentFiles _: UnsentFiles) -> ListViewModelAlertContent {
 		return ListViewModelAlertContent(title: "", message: "")
@@ -46,7 +51,7 @@ private class VaultListViewModelStub: VaultListViewModelProtocol {
 	func removeRow(at _: Int, acceptedLoss _: UnsentFiles) throws {}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
-		return Empty().eraseToAnyPublisher()
+		return Just(.success(vaults.map { VaultCellViewModel(vault: $0) })).eraseToAnyPublisher()
 	}
 
 	func refreshVaultLockStates() async throws {

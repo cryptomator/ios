@@ -212,7 +212,7 @@ class ListViewController<T: TableViewCellViewModel>: BaseUITableViewController {
 		}
 	}
 
-	private func restoreSelection() {
+	func restoreSelection() {
 		guard let splitViewController = splitViewController, !splitViewController.isCollapsed else {
 			return
 		}

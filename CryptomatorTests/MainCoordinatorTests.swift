@@ -173,6 +173,20 @@ class MainCoordinatorTests: XCTestCase {
 		XCTAssertIdentical(otherDetails.navigationController, coordinator.rootViewController.viewControllers.last)
 	}
 
+	func testExpandingSelectsShownVaultInList() async throws {
+		let vaultList = VaultListViewController(with: VaultListViewModelStub(vaults: [otherVault, vault]))
+		coordinator.navigationController.viewControllers = [vaultList]
+		collapse()
+		let indexPath = IndexPath(row: 1, section: 0)
+		vaultList.tableView(vaultList.tableView, didSelectRowAt: indexPath)
+		_ = try await showDetails(of: vault)
+		XCTAssertNil(vaultList.tableView.indexPathForSelectedRow)
+
+		expand()
+
+		try await waitUntil { vaultList.tableView.indexPathForSelectedRow == indexPath }
+	}
+
 	func testExpandingMovesShownDetailsOutOfVaultList() async throws {
 		collapse()
 		let details = try await showDetails(of: vault)
