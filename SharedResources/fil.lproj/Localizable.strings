@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Mali ang password na na-save para sa %@. Pakisubukang muli at ilagay ang iyong password upang muling paganahin ang %@.";
 "fileProvider.error.defaultLock.title" = "Kinakailangan ang I-unlock";
 "fileProvider.error.defaultLock.message" = "Upang ma-access at maipakita ang mga nilalaman ng iyong vault, kailangan itong i-unlock.";
+"fileProvider.error.fileServer.button" = "Mga detalye";
 "fileProvider.error.unlockButton" = "I-unlock";
 "fileProvider.clearFileFromCache.title" = "I-clear ang File mula sa Cache";
 "fileProvider.clearFileFromCache.message" = "Inaalis lang nito ang lokal na file sa iyong device at hindi tinatanggal ang file sa cloud.";
@@ -202,6 +203,10 @@
 "settings.sendLogFile" = "Magpadala ng Log File";
 "settings.shortcutsGuide" = "Gabay sa Mga Shortcut";
 "settings.unlockFullVersion" = "I-unlock ang Buong Bersyon";
+"sftpAuthentication.newServer.alert.trust" = "Magtiwala";
+"sftpAuthentication.publicKey.copy" = "Kopyahin";
+"sftpAuthentication.publicKey.share" = "Ibahagi…";
+"smbAuthentication.share" = "Ibahagi";
 
 "shareVault.title" = "Ibahagi ang Vault";
 "shareVault.normal.header.title" = "Ang ligtas na paraan upang magtrabaho sa mga koponan";
