@@ -79,6 +79,7 @@
 "fileProvider.error.biometricalAuthCanceled.title" = "การปลดล็อกถูกยกเลิก";
 "fileProvider.error.biometricalAuthWrongPassword.title" = "รหัสผ่านไม่ถูกต้อง";
 "fileProvider.error.defaultLock.title" = "ต้องปลดล็อก";
+"fileProvider.error.fileServer.button" = "ราย​ละเอียด";
 "fileProvider.error.unlockButton" = "ปลดล็อก";
 "fileProvider.clearFileFromCache.title" = "ล้างไฟล์จากแคช";
 "fileProvider.uploadProgress.connecting" = "เชื่อมต่อ...";
@@ -148,6 +149,10 @@
 "settings.sendLogFile" = "ส่งไฟล์บันทึก";
 "settings.shortcutsGuide" = "คู่มือทางลัด";
 "settings.unlockFullVersion" = "ปลดล็อกเวอร์ชั่นเต็ม";
+"sftpAuthentication.newServer.alert.trust" = "เชื่อถือ";
+"sftpAuthentication.publicKey.copy" = "คัดลอก";
+"sftpAuthentication.publicKey.share" = "แชร์...";
+"smbAuthentication.share" = "แชร์";
 
 "shareVault.title" = "แชร์ Vault";
 
