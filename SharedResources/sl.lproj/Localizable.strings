@@ -97,6 +97,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Shranjeno geslo za %@ je napačno. Prosimo, poskusite ponovno in vnesite geslo, da ponovno omogočite %@.";
 "fileProvider.error.defaultLock.title" = "Zahtevan odklep";
 "fileProvider.error.defaultLock.message" = "Vaš trezor mora biti odklenjen, da lahko do njega dostopate in si ogledate njegovo vsebino.";
+"fileProvider.error.fileServer.button" = "Podrobnosti";
 "fileProvider.error.unlockButton" = "Odkleni";
 "fileProvider.clearFileFromCache.title" = "Počisti datoteko iz predpomnilnika";
 "fileProvider.clearFileFromCache.message" = "To samo odstrani lokalno datoteko z naprave in ne izbriše datoteke iz oblaka.";
@@ -189,6 +190,9 @@
 "settings.title" = "Nastavitve";
 "settings.aboutCryptomator" = "O aplikaciji Cryptomator";
 "settings.unlockFullVersion" = "Odkleni polno različico";
+"sftpAuthentication.publicKey.copy" = "Kopiraj";
+"sftpAuthentication.publicKey.share" = "Deli…";
+"smbAuthentication.share" = "Deli";
 
 "s3Authentication.displayName" = "Prikazno ime";
 "s3Authentication.accessKey" = "Ključ za dostop";
