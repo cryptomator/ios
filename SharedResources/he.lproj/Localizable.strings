@@ -49,7 +49,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "בחירת סיסמה חדשה.";
 "addVault.createNewVault.password.confirmPassword.header" = "אישור סיסמה חדשה.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "אישור סיסמה?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "שים לב שאינך שוכח את סיסמתך! לא ניתן לשחזר את המידע שלך בחזרה מבלי הסיסמה.";
 "addVault.createNewVault.password.error.emptyPassword" = "סיסמה לא יכולה להיות ריקה.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "הסיסמאות אינן זהות.";
 "addVault.createNewVault.password.error.tooShortPassword" = "הסיסמא חייבת להכיל 8 תווים לפחות.";
@@ -96,6 +95,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "הסיסמה השמורה עבור %@ שגויה. אנא נסה שוב והקש את הסיסמה להפעלה מחדש של %@.";
 "fileProvider.error.defaultLock.title" = "שחרור נעילה נדרש";
 "fileProvider.error.defaultLock.message" = "לגישה וצפיה בתוכן הכספת, יש לבצע שחרור נעילה.";
+"fileProvider.error.fileServer.button" = "פרטים";
 "fileProvider.error.unlockButton" = "בטל נעילה";
 "fileProvider.clearFileFromCache.title" = "מחק את הקובץ מזיכרון המטמון";
 "fileProvider.clearFileFromCache.message" = "זה רק מוחק את הקובץ המקומי ממכשירך ולא מוחק את הקובץ בענן.";
@@ -132,7 +132,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "בחר את תיקיית הכספת";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "התיקיה שנבחרה אינה כספת. נסה שוב עם תיקיה אחרת.";
 "localFileSystemAuthentication.info.footer" = "ספקי קבצים אפורים אינם מאפשרים ״בחירת תיקיות״. זו אינה מגבלה של Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "לא ניתן לבצע את הפעולה עקב פעולות אחרות ברקע שנדרשות להסתיים לפני כן. נסה שוב מאוחר יותר.";
 
 "nameValidation.error.endsWithPeriod" = "לא ניתן להשתמש בשם שמסתיים בנקודה. אנא בחר שם אחר.";
@@ -175,6 +174,10 @@
 "purchase.unlockedFullVersion.message" = "אתה יכול להשתמש בגרסה המלאה של Cryptomator. הצפנה נעימה!";
 "purchase.unlockedFullVersion.title" = "תודה";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "ניהול מנוי";
+"recoveryKey.button.show" = "הצג";
+"recoveryKey.button.copy" = "העתק";
+"recoveryKey.button.print" = "הדפס";
+"recoveryKey.saveReminder.alert.continue" = "המשך";
 
 "settings.title" = "הגדרות";
 "settings.aboutCryptomator" = "אודות Cryptomator";
@@ -190,6 +193,9 @@
 "settings.sendLogFile" = "שלח קובץ לוג";
 "settings.shortcutsGuide" = "מדריך קיצורי דרך";
 "settings.unlockFullVersion" = "שחרור גרסה מלאה";
+"sftpAuthentication.newServer.alert.trust" = "סמוך";
+"sftpAuthentication.publicKey.copy" = "העתק";
+"smbAuthentication.share" = "שתף";
 
 "snapshots.fileprovider.file1" = "/הנהלת-חשבונות.numbers";
 "snapshots.fileprovider.file2" = "/מצגת סופית.key";
@@ -249,6 +255,8 @@
 "vaultDetail.button.moveVault" = "שנה מיקום";
 "vaultDetail.button.removeVault" = "הסרת מרשימת הכספות";
 "vaultDetail.button.renameVault" = "שנה שם";
+"vaultDetail.button.resetPassword" = "איפוס סיסמה";
+"vaultDetail.button.showRecoveryKey" = "הצגת מפתח השחזור";
 "vaultDetail.changePassword.footer" = "יש לבחור סיסמה חזקה הידועה רק לך ולשמור אותה במקום בטוח.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "אם תאפשר %@, סיסמת הכספת תשמר בצרור המפתחות של iOS.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "סיסמת הכספת תדרש רק אם אימות %@ יכשל.";

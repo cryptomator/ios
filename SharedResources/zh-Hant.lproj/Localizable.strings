@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "輸入新密碼.";
 "addVault.createNewVault.password.confirmPassword.header" = "確認新密碼.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "確認密碼？";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "重要提示： 如果您忘記了密碼，將無法復原資料。";
 "addVault.createNewVault.password.error.emptyPassword" = "密碼不可留空。";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "密碼不符.";
 "addVault.createNewVault.password.error.tooShortPassword" = "密碼必須包含至少8個字符。";
@@ -103,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "保存在%@的密碼錯誤，請重試並輸入你的密碼來重新啟用%@";
 "fileProvider.error.defaultLock.title" = "需要解鎖";
 "fileProvider.error.defaultLock.message" = "要存取加密庫和顯示其內容，需要先解鎖。";
+"fileProvider.error.fileServer.button" = "詳情";
 "fileProvider.error.moveIntoOwnSubfolder" = "無法將資料夾移動到自身或其子資料夾中。";
 "fileProvider.error.moveLeftoverLock" = "無法刪除「%@」，因為此加密檔案庫先前的移動操作可能仍在雲端留有檔案。刪除資料夾可能會連帶清除已移動資料夾中的檔案。請在 Cryptomator 中開啟此加密檔案庫以檢視後續處理方式。";
 "fileProvider.error.moveLeftoverLock.move" = "無法重新命名或移動「%@」，因為此加密檔案庫先前的移動操作可能仍在雲端留有檔案。變更資料夾可能會連帶清除已移動資料夾中的檔案。請在 Cryptomator 中開啟此加密檔案庫以檢視後續處理方式。";
@@ -158,7 +158,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "選取加密檔案庫的資料夾";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "選擇的資料夾不是加密檔案庫。請以其他資料夾重試。";
 "localFileSystemAuthentication.info.footer" = "文件提供程式顯示為灰色的表示不支援「選擇資料夾」。這並非 Cryptomator 的限制。";
-
 "maintenanceModeError.runningCloudTask" = "無法執行操作，因為此加密檔案庫的其他後台操作必須要先完成。請稍後再試。";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "存取資源必要的權限無法取得。請嘗試使用其它帳號。";
@@ -211,6 +210,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "停止未來再次扣款，請取消您的年度訂閱。";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "管理訂閱";
 
+"recoveryKey.title" = "復原金鑰";
+"recoveryKey.button.show" = "顯示";
+"recoveryKey.button.copy" = "複製";
+"recoveryKey.button.print" = "列印";
+"recoveryKey.saveReminder.alert.continue" = "繼續";
+
 "settings.title" = "設定";
 "settings.aboutCryptomator" = "關於 Cryptomator";
 "settings.aboutCryptomator.title" = "版本號%@（%@）";
@@ -229,6 +234,9 @@
 "settings.unlockFullVersion.detail" = "取得對您加密檔案庫的寫入權限。";
 "settings.unlockFullVersion.trialExpirationDate" = "試用到期日： %@";
 "settings.upgradeToLifetime" = "升級到永久方案";
+"sftpAuthentication.newServer.alert.trust" = "信任";
+"sftpAuthentication.publicKey.copy" = "複製";
+"sftpAuthentication.publicKey.share" = "分享…";
 
 "sharePoint.enterURL.title" = "輸入 SharePoint URL";
 "sharePoint.enterURL.placeholder" = "SharePoint 網站 URL";
@@ -238,6 +246,7 @@
 "sharePoint.selectDrive.title" = "選擇文件庫";
 "sharePoint.selectDrive.header.title" = "選擇您要使用的 SharePoint 文件庫。";
 "sharePoint.selectDrive.emptyList.footer" = "沒有可用的文件庫";
+"smbAuthentication.share" = "分享";
 
 "shareVault.title" = "與其他人共用加密檔案庫";
 "shareVault.normal.header.title" = "以安全的方式進行團隊合作";
@@ -310,7 +319,9 @@
 "vaultDetail.button.moveVault" = "移動";
 "vaultDetail.button.removeVault" = "從加密檔案庫列表中移除";
 "vaultDetail.button.renameVault" = "重新命名";
+"vaultDetail.button.resetPassword" = "重設密碼";
 "vaultDetail.button.shareVault" = "與其他人共用加密檔案庫";
+"vaultDetail.button.showRecoveryKey" = "顯示恢復金鑰";
 "vaultDetail.shareVault.footer" = "透過 Cryptomator Hub 與您的團隊安全協作。";
 "vaultDetail.changePassword.footer" = "為您的加密檔案庫選擇一個只有您知道的強密碼，並將其保管在安全的地方。";
 "vaultDetail.disabledBiometricalUnlock.footer" = "如果您啟用 %@，您的加密檔案庫密碼便會儲存在 iOS 鑰匙圈中。";

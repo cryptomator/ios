@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "输入新密码";
 "addVault.createNewVault.password.confirmPassword.header" = "确认新密码。";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "确认密码？";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "重要提示：一旦您忘记密码，将永远无法恢复您的数据。";
 "addVault.createNewVault.password.error.emptyPassword" = "密码不能为空。";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "密码不匹配。";
 "addVault.createNewVault.password.error.tooShortPassword" = "密码必须至少包含 8 个字符。";
@@ -103,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "已保存至 %@ 的密码不正确，请重新输入您的密码以重新启用 %@。";
 "fileProvider.error.defaultLock.title" = "需要解锁";
 "fileProvider.error.defaultLock.message" = "需解锁才能访问和显示您的保险库中的内容。";
+"fileProvider.error.fileServer.button" = "详情";
 "fileProvider.error.unlockButton" = "解锁";
 "fileProvider.clearFileFromCache.title" = "清除缓存文件";
 "fileProvider.clearFileFromCache.message" = "该操作仅会删除设备中的本地文件，不会删除云存储中的文件";
@@ -156,7 +156,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "选择保险库所在文件夹";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "所选文件夹不是保险库，请使用其他文件夹再试一次。";
 "localFileSystemAuthentication.info.footer" = "灰色显示的文件提供者不支持“选择文件夹”。 这并非是 Cryptomator 的限制。";
-
 "maintenanceModeError.runningCloudTask" = "操作无法进行，因为此保险库仍有后台任务在进行，请稍后再试。";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "无法获取访问资源所需的权限，请尝试使用其他账户";
@@ -202,6 +201,10 @@
 "purchase.unlockedFullVersion.title" = "谢谢";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "已激活终身许可证";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "管理订阅";
+"recoveryKey.button.show" = "显示";
+"recoveryKey.button.copy" = "复制";
+"recoveryKey.button.print" = "打印";
+"recoveryKey.saveReminder.alert.continue" = "继续";
 
 "settings.title" = "设置";
 "settings.aboutCryptomator" = "关于";
@@ -219,6 +222,10 @@
 "settings.unlockFullVersion" = "解锁完整版";
 "settings.upgradeToLifetime" = "升级到终生版";
 "settings.hub.trustedHosts" = "可信的 Hub 主机";
+"sftpAuthentication.newServer.alert.title" = "是否信任这台服务器？";
+"sftpAuthentication.newServer.alert.trust" = "信任";
+"sftpAuthentication.publicKey.copy" = "复制";
+"sftpAuthentication.publicKey.share" = "共享…";
 
 "sharePoint.enterURL.title" = "输入 SharePoint 链接";
 "sharePoint.enterURL.placeholder" = "SharePoint 网站链接";
@@ -228,6 +235,7 @@
 "sharePoint.selectDrive.title" = "选择文档库";
 "sharePoint.selectDrive.header.title" = "选择要处理的 SharePoint 文档库";
 "sharePoint.selectDrive.emptyList.footer" = "无可用的文档库";
+"smbAuthentication.share" = "分享";
 
 "shareVault.title" = "共享保险库";
 "shareVault.normal.header.title" = "安全的团队合作方式";
@@ -297,7 +305,9 @@
 "vaultDetail.button.moveVault" = "移动";
 "vaultDetail.button.removeVault" = "从保险库列表中移除";
 "vaultDetail.button.renameVault" = "重命名";
+"vaultDetail.button.resetPassword" = "重置密码";
 "vaultDetail.button.shareVault" = "共享保险库";
+"vaultDetail.button.showRecoveryKey" = "显示恢复密钥";
 "vaultDetail.shareVault.footer" = "使用 Cryptomator Hub 安全地与您的团队合作。";
 "vaultDetail.changePassword.footer" = "为您的保险库选择一个强壮的密码，确保只有您知道并做妥善保管。";
 "vaultDetail.disabledBiometricalUnlock.footer" = "如果启用 %@，您的保险库密码将存储在 iOS 密钥链中。";

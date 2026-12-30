@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Εισάγετε ένα νέο κωδικό.";
 "addVault.createNewVault.password.confirmPassword.header" = "Επιβεβαιώστε το νέο κωδικό.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Επιβεβαίωση κωδικού;";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ΣΗΜΑΝΤΙΚΟ: Εάν ξεχάσετε τον κωδικό πρόσβασής σας, δεν υπάρχει τρόπος να ανακτήσετε τα δεδομένα σας.";
 "addVault.createNewVault.password.error.emptyPassword" = "Ο κωδικός πρόσβασης δεν μπορεί να είναι κενός.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Οι κωδικοί δεν ταιριάζουν.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Ο κωδικός πρόσβασης πρέπει να περιέχει τουλάχιστον 8 χαρακτήρες.";
@@ -99,6 +98,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Ο κωδικός πρόσβασης που έχει αποθηκευτεί για %@ είναι λάθος. Παρακαλώ προσπαθήστε ξανά και εισάγετε τον κωδικό πρόσβασής σας για να ενεργοποιήσετε ξανά %@.";
 "fileProvider.error.defaultLock.title" = "Απαιτείται Ξεκλείδωμα";
 "fileProvider.error.defaultLock.message" = "Για να αποκτήσετε πρόσβαση και να εμφανίσετε τα περιεχόμενα της κρύπτη σας, πρέπει να ξεκλειδωθεί.";
+"fileProvider.error.fileServer.button" = "Λεπτομέρειες";
 "fileProvider.error.unlockButton" = "Ξεκλείδωμα";
 "fileProvider.clearFileFromCache.title" = "Εκκαθάριση αρχείου από την προσωρινή μνήμη";
 "fileProvider.clearFileFromCache.message" = "Αυτό καταργεί μόνο το τοπικό αρχείο από τη συσκευή σας και δεν διαγράφει το αρχείο στο cloud.";
@@ -146,7 +146,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Επιλογή Φακέλου Κρύπτης";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Ο επιλεγμένος φάκελος δεν είναι κρύπτη. Παρακαλώ προσπαθήστε ξανά με διαφορετικό φάκελο.";
 "localFileSystemAuthentication.info.footer" = "Οι πάροχοι αρχείων που είναι γκριζαρισμένοι δεν υποστηρίζουν \"επιλογή φακέλων\". Αυτό δεν είναι περιορισμός του Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Η λειτουργία δεν μπορεί να εκτελεστεί επειδή άλλες λειτουργίες στο παρασκήνιο αυτής της κρύπτης πρέπει να τελειώσουν πρώτα. Παρακαλώ δοκιμάστε ξανά αργότερα.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Τα απαραίτητα δικαιώματα πρόσβασης στους πόρους δεν μπόρεσαν να αποκτηθούν. Παρακαλώ δοκιμάστε να χρησιμοποιήσετε διαφορετικό λογαριασμό.";
@@ -192,6 +191,12 @@
 "purchase.unlockedFullVersion.title" = "Σας Ευχαριστούμε";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Διαχείριση Συνδρομής";
 
+"recoveryKey.title" = "Κλειδί Ανάκτησης";
+"recoveryKey.button.show" = "Εμφάνιση";
+"recoveryKey.button.copy" = "Αντιγραφή";
+"recoveryKey.button.print" = "Εκτύπωση";
+"recoveryKey.saveReminder.alert.continue" = "Συνέχεια";
+
 "settings.title" = "Ρυθμίσεις";
 "settings.aboutCryptomator" = "Σχετικά με το Cryptomator";
 "settings.aboutCryptomator.title" = "Έκδοση %@ (%@)";
@@ -206,6 +211,9 @@
 "settings.sendLogFile" = "Αποστολή Αρχείου Καταγραφής";
 "settings.shortcutsGuide" = "Οδηγός Συντομεύσεων";
 "settings.unlockFullVersion" = "Ξεκλείδωμα Πλήρους Έκδοσης";
+"sftpAuthentication.newServer.alert.trust" = "Εμπιστευτείτε";
+"sftpAuthentication.publicKey.copy" = "Αντιγραφή";
+"sftpAuthentication.publicKey.share" = "Κοινοποίηση…";
 
 "sharePoint.enterURL.title" = "Εισάγετε το URL του SharePoint";
 "sharePoint.enterURL.placeholder" = "URL Ιστοσελίδας SharePoint";
@@ -215,6 +223,7 @@
 "sharePoint.selectDrive.title" = "Επιλογή Βιβλιοθήκης Εγγράφων";
 "sharePoint.selectDrive.header.title" = "Επιλέξτε τη βιβλιοθήκη εγγράφων SharePoint με την οποία θέλετε να εργαστείτε.";
 "sharePoint.selectDrive.emptyList.footer" = "Δεν Υπάρχουν Διαθέσιμες Βιβλιοθήκες Εγγράφων";
+"smbAuthentication.share" = "Κοινοποίηση";
 
 "shareVault.title" = "Κοινή χρήση Κρύπτης";
 "shareVault.normal.header.title" = "Ο ασφαλής τρόπος εργασίας σε ομάδες";
@@ -281,7 +290,9 @@
 "vaultDetail.button.moveVault" = "Μετακίνηση";
 "vaultDetail.button.removeVault" = "Κατάργηση από την Λίστα Κρύπτης";
 "vaultDetail.button.renameVault" = "Μετονομασία";
+"vaultDetail.button.resetPassword" = "Επαναφορά Κωδικού Πρόσβασης";
 "vaultDetail.button.shareVault" = "Κοινή χρήση Κρύπτης";
+"vaultDetail.button.showRecoveryKey" = "Εμφάνιση Κλειδιού Ανάκτησης";
 "vaultDetail.changePassword.footer" = "Επιλέξτε έναν ισχυρό κωδικό πρόσβασης για την κρύπτη σας που μόνο εσείς γνωρίζετε και φυλάξτε τον σε ασφαλές μέρος.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Εάν ενεργοποιήσετε το %@, ο κωδικός πρόσβασης της κρύπτη σας θα αποθηκευτεί στο iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Ο κωδικός πρόσβασης του Vault σας θα απαιτείται μόνο εάν αποτύχει η ταυτοποίηση %@.";

@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Masukkan kata sandi baru.";
 "addVault.createNewVault.password.confirmPassword.header" = "Konfirmasi kata sandi baru.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Konfirmasi Kata Sandi?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "PENTING: Jika Anda lupa kata sandi, tidak ada cara untuk memulihkan data Anda.";
 "addVault.createNewVault.password.error.emptyPassword" = "Kata Sandi tidak boleh kosong.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Kata Sandi tidak sama.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Kata Sandi minimal harus 8 karakter.";
@@ -99,6 +98,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Kata sandi yang tersimpan untuk %@ salah. Silahkan coba lagi dan masukkan kata sandi Anda untuk mengaktifkan kembali %@.";
 "fileProvider.error.defaultLock.title" = "Kunci Perlu Dibuka";
 "fileProvider.error.defaultLock.message" = "Kunci perlu dibuka untuk mengakses dan menunjukkan isi vault Anda.";
+"fileProvider.error.fileServer.button" = "Rincian";
 "fileProvider.error.unlockButton" = "Buka Kunci";
 "fileProvider.clearFileFromCache.title" = "Hapus File dari Cache";
 "fileProvider.clearFileFromCache.message" = "Ini hanya akan menghapus file lokal di perangkat Anda dan tidak akan menghapus file yang ada di cloud.";
@@ -146,7 +146,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Pilih Folder Vault";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Folder yang dipilih bukanlah sebuah vault. Silahkan coba lagi dengan folder berbeda.";
 "localFileSystemAuthentication.info.footer" = "Penyedia layanan file yang berwarna abu-abu tidak mendukung \"pilih folder\". Ini bukan merupakan limitasi dari Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Operasi tidak dapat dilakukan karena operasi di background lainnya untuk vault ini harus diselesaikan terlebih dahulu. Silakan coba lagi nanti.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Izin yang diperlukan untuk mengakses sumber daya tidak bisa diperoleh. Harap coba memakai akun lain.";
@@ -192,6 +191,12 @@
 "purchase.unlockedFullVersion.title" = "Terima Kasih";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Atur Langganan";
 
+"recoveryKey.title" = "Kunci Pemulihan";
+"recoveryKey.button.show" = "Tampilkan";
+"recoveryKey.button.copy" = "Salin";
+"recoveryKey.button.print" = "Cetak";
+"recoveryKey.saveReminder.alert.continue" = "Lanjut";
+
 "settings.title" = "Pengaturan";
 "settings.aboutCryptomator" = "Tentang Cryptomator";
 "settings.aboutCryptomator.title" = "Versi %@ (%@)";
@@ -206,6 +211,9 @@
 "settings.sendLogFile" = "Kirim File Log";
 "settings.shortcutsGuide" = "Panduan Shortcut";
 "settings.unlockFullVersion" = "Buka Versi Lengkap";
+"sftpAuthentication.newServer.alert.trust" = "Percayai";
+"sftpAuthentication.publicKey.copy" = "Salin";
+"sftpAuthentication.publicKey.share" = "Bagikan…";
 
 "sharePoint.enterURL.title" = "Masukkan URL SharePoint";
 "sharePoint.enterURL.placeholder" = "URL Situs SharePoint";
@@ -215,6 +223,7 @@
 "sharePoint.selectDrive.title" = "Pilih Pustaka Dokumen";
 "sharePoint.selectDrive.header.title" = "Pilih pustaka dokumen SharePoint yang Anda ingin pakai kerja.";
 "sharePoint.selectDrive.emptyList.footer" = "Tidak Ada Pustaka Dokumen Yang Tersedia";
+"smbAuthentication.share" = "Bagikan";
 
 "shareVault.title" = "Bagikan Vault";
 "shareVault.normal.header.title" = "Cara aman untuk bekerja dalam tim";
@@ -281,7 +290,9 @@
 "vaultDetail.button.moveVault" = "Pindah";
 "vaultDetail.button.removeVault" = "Hapus dari Daftar Vault";
 "vaultDetail.button.renameVault" = "Ganti nama";
+"vaultDetail.button.resetPassword" = "Atur Ulang Kata Sandi";
 "vaultDetail.button.shareVault" = "Bagikan Vault";
+"vaultDetail.button.showRecoveryKey" = "Tampilkan Kunci Pemulihan";
 "vaultDetail.changePassword.footer" = "Pilih kata sandi vault yang kuat yang mana hanya Anda yang tahu dan simpan di tempat yang aman.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Jika diaktifkan %@, kata sandi vault akan di dimpan di iOS keychain.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Kata Sandi vault hanya dibutuhkan jika otentikasi %@ gagal.";

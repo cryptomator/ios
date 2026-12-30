@@ -43,7 +43,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Nhập mật khẩu mới.";
 "addVault.createNewVault.password.confirmPassword.header" = "Xác nhận mật khẩu mới.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Xác nhận mật khẩu?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "QUAN TRỌNG: Nếu bạn quên mật khẩu, không có cách nào để khôi phục dữ liệu của bạn.";
 "addVault.createNewVault.password.error.emptyPassword" = "Mật khẩu không thể để trống.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Mật khẩu không khớp.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Mật khẩu phải chứa tối thiểu 8 ký tự.";
@@ -79,6 +78,7 @@
 "fileProvider.error.biometricalAuthCanceled.message" = "Mở khóa qua %@ không thành công. Vui lòng thử lại.";
 "fileProvider.error.biometricalAuthWrongPassword.title" = "Sai mật khẩu";
 "fileProvider.error.defaultLock.title" = "Cần mở khóa";
+"fileProvider.error.fileServer.button" = "Chi tiết";
 "fileProvider.error.unlockButton" = "Mở khoá";
 "fileProvider.clearFileFromCache.title" = "Xóa tệp khỏi bộ nhớ đệm";
 "fileProvider.uploadProgress.connecting" = "Đang kết nối…";
@@ -122,6 +122,10 @@
 "purchase.retry.button" = "Thử lại";
 "purchase.title" = "Mở khóa bản đầy đủ";
 "purchase.unlockedFullVersion.title" = "Cảm ơn bạn";
+"recoveryKey.button.show" = "Hiện";
+"recoveryKey.button.copy" = "Sao chép";
+"recoveryKey.button.print" = "In";
+"recoveryKey.saveReminder.alert.continue" = "Tiếp tục";
 
 "settings.title" = "Các cài đặt";
 "settings.aboutCryptomator" = "Về Cryptomator";
@@ -133,6 +137,10 @@
 "settings.debugMode.alert.message" = "Ở chế độ này, dữ liệu nhạy cảm có thể được ghi vào tệp nhật ký trên thiết bị của bạn (ví dụ: tên tệp và đường dẫn). Mật khẩu, cookie, v.v. được loại trừ rõ ràng.\n\nHãy nhớ tắt chế độ gỡ lỗi càng sớm càng tốt.";
 "settings.rateApp" = "Đánh giá ứng dụng";
 "settings.unlockFullVersion" = "Mở khóa bản đầy đủ";
+"sftpAuthentication.newServer.alert.trust" = "Tin tưởng";
+"sftpAuthentication.publicKey.copy" = "Sao chép";
+"sftpAuthentication.publicKey.share" = "Chia sẻ…";
+"smbAuthentication.share" = "Chia sẻ";
 
 "shareVault.title" = "Chia sẻ Vault";
 "shareVault.normal.header.title" = "Cách an toàn để làm việc theo nhóm";
@@ -184,7 +192,9 @@
 "vaultDetail.button.moveVault" = "Di chuyển";
 "vaultDetail.button.removeVault" = "Xóa khỏi Danh sách Vault";
 "vaultDetail.button.renameVault" = "Đổi tên";
+"vaultDetail.button.resetPassword" = "Đặt lại Mật khẩu";
 "vaultDetail.button.shareVault" = "Chia sẻ Vault";
+"vaultDetail.button.showRecoveryKey" = "Hiển thị Khóa Khôi Phục";
 "vaultDetail.info.footer.accessVault" = "Truy cập vault thông qua ứng dụng Tệp.";
 "vaultDetail.info.footer.accountInfo" = "Đăng nhập bằng %@ qua %@.";
 "vaultDetail.keepUnlocked.title" = "Thời lượng mở khóa";

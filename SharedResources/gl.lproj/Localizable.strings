@@ -11,10 +11,13 @@
 "common.button.retry" = "Tentar de novo";
 "common.cells.url" = "URL";
 "common.cells.username" = "Nome de usuario";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANTE: Se esqueces o teu contrasinal, non será posíbel recuperar os teus datos.";
 "purchase.retry.button" = "Tentar de novo";
+"recoveryKey.button.copy" = "Copiar";
+"recoveryKey.button.print" = "Imprimir";
 
 "settings.title" = "Axustes";
+"sftpAuthentication.publicKey.copy" = "Copiar";
+"smbAuthentication.share" = "Compartir";
 
 "s3Authentication.displayName" = "Nome a mostrar";
 "s3Authentication.accessKey" = "Chave de acceso";

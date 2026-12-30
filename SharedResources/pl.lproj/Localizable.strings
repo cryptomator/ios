@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Wprowadź nowe hasło.";
 "addVault.createNewVault.password.confirmPassword.header" = "Potwierdź nowe hasło.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potwierdzić hasło?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "WAŻNE: Jeśli zapomnisz hasła, nie ma możliwości odzyskania danych.";
 "addVault.createNewVault.password.error.emptyPassword" = "Hasło nie może być puste.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Hasła nie są identyczne.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Hasło musi zawierać co najmniej 8 znaków.";
@@ -99,6 +98,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Hasło zapisane dla %@ jest błędne. Spróbuj ponownie i wpisz hasło, aby ponownie włączyć %@.";
 "fileProvider.error.defaultLock.title" = "Wymagane odblokowanie";
 "fileProvider.error.defaultLock.message" = "Sejf musi być odblokowany aby zobaczyć i mieć dostęp do jego zawartości.";
+"fileProvider.error.fileServer.button" = "Szczegóły";
 "fileProvider.error.unlockButton" = "Odblokuj";
 "fileProvider.clearFileFromCache.title" = "Usuń plik z pamięci podręcznej";
 "fileProvider.clearFileFromCache.message" = "Powoduje to jedynie usunięcie pliku lokalnego z urządzenia, a nie usunięcie pliku w chmurze.";
@@ -146,7 +146,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Wybierz folder sejfu";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Wybrany folder nie jest sejfem. Spróbuj ponownie z innym katalogiem.";
 "localFileSystemAuthentication.info.footer" = "Serwisy na szaro nie wspierają \"wybierania katalogów\". To nie jest ograniczenie w Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "Operacja nie może być wykonana, ponieważ inne operacje działające w tle dla tego sejfu muszą zostać zakończone. Spróbuj ponownie później.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Nie można uzyskać niezbędnych uprawnień dostępu do zasobów. Spróbuj użyć innego konta.";
@@ -192,6 +191,12 @@
 "purchase.unlockedFullVersion.title" = "Dziękujemy";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Zarządzaj subskrypcją";
 
+"recoveryKey.title" = "Klucz odzyskiwania";
+"recoveryKey.button.show" = "Wyświetl";
+"recoveryKey.button.copy" = "Skopiuj";
+"recoveryKey.button.print" = "Drukuj";
+"recoveryKey.saveReminder.alert.continue" = "Kontynuuj";
+
 "settings.title" = "Ustawienia";
 "settings.aboutCryptomator" = "O Cryptomator";
 "settings.aboutCryptomator.title" = "Wersja %@ (%@)";
@@ -206,6 +211,9 @@
 "settings.sendLogFile" = "Wyślij plik logów";
 "settings.shortcutsGuide" = "Przewodnik po skrótach";
 "settings.unlockFullVersion" = "Odblokuj pełną wersję";
+"sftpAuthentication.newServer.alert.trust" = "Zaufany";
+"sftpAuthentication.publicKey.copy" = "Skopiuj";
+"sftpAuthentication.publicKey.share" = "Udostępnij…";
 
 "sharePoint.enterURL.title" = "Wprowadź adres URL witryny SharePoint";
 "sharePoint.enterURL.placeholder" = "Adres witryny SharePoint";
@@ -215,6 +223,7 @@
 "sharePoint.selectDrive.title" = "Wybierz bibliotekę dokumentów";
 "sharePoint.selectDrive.header.title" = "Wybierz bibliotekę dokumentów SharePoint, z którą chcesz pracować.";
 "sharePoint.selectDrive.emptyList.footer" = "Brak dostępnych bibliotek dokumentów";
+"smbAuthentication.share" = "Udostępnij";
 
 "shareVault.title" = "Udostępnij sejf";
 "shareVault.normal.header.title" = "Bezpieczny sposób pracy w zespołach";
@@ -281,7 +290,9 @@
 "vaultDetail.button.moveVault" = "Przenieś";
 "vaultDetail.button.removeVault" = "Usuń z listy sejfów";
 "vaultDetail.button.renameVault" = "Zmień nazwę";
+"vaultDetail.button.resetPassword" = "Resetuj hasło";
 "vaultDetail.button.shareVault" = "Udostępnij sejf";
+"vaultDetail.button.showRecoveryKey" = "Wyświetl kod odzyskiwania";
 "vaultDetail.changePassword.footer" = "Wybierz silne hasło dla swojego sejfu, nikomu go nie podawaj i trzymaj je w bezpiecznym miejscu.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Jeśli włączysz %@, hasło sejfu będzie przechowywane w pęku kluczy iOS.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Twoje hasło do sejfu będzie wymagane tylko gdy uwierzytelnienie %@ nie powiedzie się.";

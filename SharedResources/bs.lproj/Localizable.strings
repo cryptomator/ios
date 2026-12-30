@@ -32,8 +32,13 @@
 "hubAuthentication.trustHost.alert.trustButton" = "Povjerenje";
 
 "onboarding.title" = "Dobrodošli,";
+"recoveryKey.button.show" = "Pokaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Ispis";
 
 "settings.title" = "Postavke";
+"sftpAuthentication.newServer.alert.trust" = "Povjerenje";
+"sftpAuthentication.publicKey.copy" = "Kopiraj";
 
 "unlockVault.button.unlock" = "Otključaj";
 "untrustedTLSCertificate.add" = "Povjerenje";

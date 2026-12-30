@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Jāievada jaunā parole.";
 "addVault.createNewVault.password.confirmPassword.header" = "Apstiprināt jauno paroli.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Apstiprināt paroli?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "SVARĪGI: ja tiek aizmirsta parole, nav iespējams atkopt savus datus.";
 "addVault.createNewVault.password.error.emptyPassword" = "Parole nevar būt tukša.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Paroles nesakrīt.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Parolē jābūt vismaz 8 rakstzīmēm.";
@@ -102,6 +101,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Parole, kas tika saglabāta %@, ir nepareiza. Lūgums mēģināt vēlreiz un ievadīt savu paroli, lai atkārtoti iespējotu %@.";
 "fileProvider.error.defaultLock.title" = "Nepieciešama atslēgšana";
 "fileProvider.error.defaultLock.message" = "Lai piekļūtu un redzētu savas glabātavas saturu, tā ir jāatslēdz.";
+"fileProvider.error.fileServer.button" = "Informācija";
 "fileProvider.error.unlockButton" = "Atslēgt";
 "fileProvider.clearFileFromCache.title" = "Iztīrīt datni no kešatmiņas";
 "fileProvider.clearFileFromCache.message" = "Šī darbība tikai noņem ierīcē esošo datni un neizdzēš to mākonī.";
@@ -154,7 +154,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Atlasīt glabātavas mapi";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Atlasītā mape nav glabātava. Lūgums mēģināt vēlreiz ar citu mapi.";
 "localFileSystemAuthentication.info.footer" = "Datņu nodrošinātāji, kuri ir pelēki, nenodrošina mapju izvēlēšanos. Tas nav Cryptomator ierobežojums.";
-
 "maintenanceModeError.runningCloudTask" = "Darbību nevar veikt, jo vispirms ir jābeidzas citām šīs glabātavas fona darbībām. Lūgums vēlāk mēģināt vēlreiz.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Nevarēja iegūt nepieciešamāš atļaujas, lai piekļūtu resursiem. Lūgums mēģināt izmantot citu kontu.";
@@ -201,6 +200,12 @@
 "purchase.error.paymentNotAllowed" = "Šajā ierīcē pirkumi lietotnē nav atļauti. Lūgums pārbaudīt ekrāna laika iestatījumus sadaļā “Saturs un privātuma ierobežojumi”, lai iespējotu pirkumus.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Pārvaldīt abonementu";
 
+"recoveryKey.title" = "Atkopes atslēga";
+"recoveryKey.button.show" = "Rādīt";
+"recoveryKey.button.copy" = "Ievietot starpliktuvē";
+"recoveryKey.button.print" = "Drukāt";
+"recoveryKey.saveReminder.alert.continue" = "Turpināt";
+
 "settings.title" = "Iestatījumi";
 "settings.aboutCryptomator" = "Par Cryptomator";
 "settings.aboutCryptomator.title" = "Versija %@ (%@)";
@@ -218,6 +223,9 @@
 "settings.unlockFullVersion" = "Atslēgt pilno versiju";
 "settings.unlockFullVersion.detail" = "Iegūsti rakstīsānas piekļuvi savām glabātavām!";
 "settings.unlockFullVersion.trialExpirationDate" = "Izmēģinājuma beigu datums: %@";
+"sftpAuthentication.newServer.alert.trust" = "Uzticēties";
+"sftpAuthentication.publicKey.copy" = "Ievietot starpliktuvē";
+"sftpAuthentication.publicKey.share" = "Kopīgot…";
 
 "sharePoint.enterURL.title" = "Jāievada SharePoint URL";
 "sharePoint.enterURL.placeholder" = "SharePoint vietnes URL";
@@ -227,6 +235,7 @@
 "sharePoint.selectDrive.title" = "Atlasīt dokumentu bibliotēku";
 "sharePoint.selectDrive.header.title" = "Atlasīt SharePoint dokumentu bibliotēku, ar kuru ir vēlme strādāt.";
 "sharePoint.selectDrive.emptyList.footer" = "Nav pieejama neviena dokumentu bibliotēka";
+"smbAuthentication.share" = "Kopīgot";
 
 "shareVault.title" = "Kopīgot glabātavu";
 "shareVault.normal.header.title" = "Drošs veids, kā darboties komandās";
@@ -299,7 +308,9 @@
 "vaultDetail.button.moveVault" = "Pārvietot";
 "vaultDetail.button.removeVault" = "Noņemt no glabātavu saraksta";
 "vaultDetail.button.renameVault" = "Pārdēvēt";
+"vaultDetail.button.resetPassword" = "Atiestatīt paroli";
 "vaultDetail.button.shareVault" = "Kopīgot glabātavu";
+"vaultDetail.button.showRecoveryKey" = "Parādīt atkopes atslēgu";
 "vaultDetail.shareVault.footer" = "Sadarbošanās ar savu komandu drošā veidā ar Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "Jāizvēlas tikai sev zināma stipra glabātavas parole un jātur tā drošā vietā.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Ja iespējo %@, glabātavas parole tiks glabāta iOS atslēgu saišķī.";

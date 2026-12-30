@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Introduïu una nova contrasenya.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirma la nova contrasenya.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmeu la contrasenya?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "ALERTA: Si oblideu la contrasenya no hi haurà manera de recuperar les dades.";
 "addVault.createNewVault.password.error.emptyPassword" = "La contrasenya no es pot deixar en blanc.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Les contrasenyes no coincideixen.";
 "addVault.createNewVault.password.error.tooShortPassword" = "La contrasenya ha de tenir, si més no, 8 caràcters.";
@@ -98,7 +97,9 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "La contrasenya que s'ha desat per a %@ és incorrecta. Torneu-ho a provar-ho i introduïu la vostra contrasenya per tornar a activar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueig requerit";
 "fileProvider.error.defaultLock.message" = "Per accedir i mostrar el contingut de la vostra volta, abans l'heu de desbloquejar.";
+"fileProvider.error.fileServer.button" = "Detalls";
 "fileProvider.error.unlockButton" = "Desbloqueja";
+"fileProvider.error.uploadFailed" = "No s'ha pogut pujar aquest element.";
 "fileProvider.clearFileFromCache.title" = "Elimina el fitxer de la memòria cau";
 "fileProvider.clearFileFromCache.message" = "Això només elimina el fitxer local del vostre dispositiu i no el fitxer al núvol.";
 "fileProvider.fileImporting.error.missingPremium" = "Desbloquegeu la versió completa a l'aplicació Cryptomator per obtenir accés d'escriptura a les vostres caixes fortes.";
@@ -142,7 +143,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Selecciona la carpeta de la caixa forta";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "La carpeta seleccionada no és una caixa forta. Provi una carpeta diferent si us plau.";
 "localFileSystemAuthentication.info.footer" = "Els proveïdors d'arxius que estan atenuats no admeten la selecció de diverses carpetes a la vegada. Això no és una limitació de Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "L'operació no ha pogut completar-se perquè encara han de finalitzar altres operacions en segon pla per aquesta caixa forta. Torni a provar més tard.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "No s'han pogut obtenir els permisos necessaris per accedir als recursos. Prova d'utilitzar un compte diferent.";
@@ -179,6 +179,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Podeu utilitzar la versió completa de Cryptomator durant un temps limitat. La vostra prova caducà el %@. Després d'això, les vostres caixes fortes encara seran accessibles en mode de només lectura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "S'ha restaurat amb èxit";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Sense versió completa";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "No hem trobat cap compra de la versió completa associada al vostre compte d'Apple. Motius habituals:\n\n• Heu comprat l'aplicació independent \"Cryptomator: Full Version\". La compra no es pot transferir, així que continueu utilitzant aquella aplicació.\n• Heu fet la compra amb un altre compte d'Apple. Comproveu-ho a Configuració > [your name] > Contingut i compres.\n• Una compra compartida mitjançant En família pot trigar una estona a estar disponible. Torneu-ho a provar més tard.\n• Heu comprat Cryptomator 1.x. Envieu-nos el rebut de l'App Store i us ajudarem a obtenir l'actualització gratuïta.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Apte per l'actualització";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Sembla que esteu intentant actualitzar des d'una versió anterior de Cryptomator. En aquest cas, seleccioneu l'opció \"Oferta d'actualització\".";
 "purchase.retry.button" = "Reintenta";
@@ -187,6 +188,10 @@
 "purchase.unlockedFullVersion.message" = "Ja podeu fer servir la versió completa de Cryptomator. Feliç encriptació!";
 "purchase.unlockedFullVersion.title" = "Gràcies";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Gestionar Subscripcions";
+"recoveryKey.button.show" = "Mostra";
+"recoveryKey.button.copy" = "Copia";
+"recoveryKey.button.print" = "Imprimeix";
+"recoveryKey.saveReminder.alert.continue" = "Continua";
 
 "settings.title" = "Configuració";
 "settings.aboutCryptomator" = "Quant a Cryptomator";
@@ -202,6 +207,9 @@
 "settings.sendLogFile" = "Envia el fitxer de registre";
 "settings.shortcutsGuide" = "Guia de dreceres";
 "settings.unlockFullVersion" = "Desbloca la versió completa";
+"sftpAuthentication.newServer.alert.trust" = "Confia-hi";
+"sftpAuthentication.publicKey.copy" = "Copia";
+"sftpAuthentication.publicKey.share" = "Compateix…";
 
 "sharePoint.enterURL.title" = "Introdueix l'URL de SharePoint";
 "sharePoint.enterURL.placeholder" = "URL del lloc de SharePoint";
@@ -211,6 +219,7 @@
 "sharePoint.selectDrive.title" = "Selecciona biblioteca de documents";
 "sharePoint.selectDrive.header.title" = "Selecciona la biblioteca de documents de SharePoint amb la qual vols treballar.";
 "sharePoint.selectDrive.emptyList.footer" = "No hi ha biblioteques de documents disponibles";
+"smbAuthentication.share" = "Comparteix";
 
 "shareVault.title" = "Comparteix la caixa forta";
 "shareVault.normal.header.title" = "La forma segura de treballar en equip";
@@ -272,12 +281,16 @@
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Ja heu afegit aquesta caixa forta.";
 
+"vaultConfigFile.error.keyMismatch" = "El fitxer de configuració de la caixa forta \"vault.cryptomator\" no coincideix amb la clau de la caixa forta. Restaureu-ne una versió anterior des del vostre emmagatzematge al núvol o des d'una còpia de seguretat.";
+
 "vaultDetail.button.changeVaultPassword" = "Canvia la contrasenya";
 "vaultDetail.button.lock" = "Bloca ara";
 "vaultDetail.button.moveVault" = "Mou";
 "vaultDetail.button.removeVault" = "Elimina de la llista de caixes fortes";
 "vaultDetail.button.renameVault" = "Canvia el nom";
+"vaultDetail.button.resetPassword" = "Canviar contrasenya";
 "vaultDetail.button.shareVault" = "Comparteix la caixa forta";
+"vaultDetail.button.showRecoveryKey" = "Veure clau de recuperació";
 "vaultDetail.changePassword.footer" = "Trieu una contrasenya forta per a la caixa forta que no conegui ningú més i deseu-la en un lloc segur.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "Si activeu %@, la contrasenya de la caixa forta serà desada al clauer de iOS.";
 "vaultDetail.enabledBiometricalUnlock.footer" = "Només es demanarà la contrasenya de la caixa forta is l'autenticació %@ falla.";

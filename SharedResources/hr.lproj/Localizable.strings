@@ -48,7 +48,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "Unesite novu lozinku.";
 "addVault.createNewVault.password.confirmPassword.header" = "Potvrdite novu lozinku.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Potvrdi lozinku?";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "VAŽNO: Ako zaboravite svoju lozinku, nema načina za povrat Vaših podataka.";
 "addVault.createNewVault.password.error.emptyPassword" = "Lozinka ne može biti prazna.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "Lozinke se ne podudaraju.";
 "addVault.createNewVault.password.error.tooShortPassword" = "Lozinka mora sadržavati najmanje 8 znakova.";
@@ -95,6 +94,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Lozinka koja je bila pohranjena za %@ je pogrešna. Molimo pokušajte ponovno i unesite lozinku da ponovno omogućite %@.";
 "fileProvider.error.defaultLock.title" = "Potrebno je otključanje";
 "fileProvider.error.defaultLock.message" = "Za pristup i prikaz sadržaja Vašeg trezora, on mora biti otključan.";
+"fileProvider.error.fileServer.button" = "Detalji";
 "fileProvider.error.unlockButton" = "Otključaj";
 "fileProvider.clearFileFromCache.title" = "Očisti datoteku iz predmemorije";
 "fileProvider.clearFileFromCache.message" = "Ovo samo uklanja lokalnu datoteku s vašeg uređaja, a ne briše datoteku u oblaku.";
@@ -129,7 +129,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "Odaberite mapu trezora";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "Odabrana mapa nije trezor. Pokušajte ponovno s drugom mapom.";
 "localFileSystemAuthentication.info.footer" = "Pružatelji datoteka koji su zasivljeni ne podržavaju \"biranje mapa\". Ovo nije ograničenje Cryptomator-a.";
-
 "maintenanceModeError.runningCloudTask" = "Zahvat se ne može izvesti jer drugi pozadinski zahvati za ovaj trezor moraju završiti prve. Molimo pokušajte ponovo kasnije.";
 
 "nameValidation.error.endsWithPeriod" = "Ne možete koristiti ime koje završava točkom. Molimo odaberite drugo ime.";
@@ -172,6 +171,10 @@
 "purchase.unlockedFullVersion.message" = "Sada možete koristiti punu verziju Cryptomator-a. Sretno šifriranje!";
 "purchase.unlockedFullVersion.title" = "Hvala Vam";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "Upravljaj pretplatom";
+"recoveryKey.button.show" = "Prikaži";
+"recoveryKey.button.copy" = "Kopiraj";
+"recoveryKey.button.print" = "Ispiši";
+"recoveryKey.saveReminder.alert.continue" = "Nastavi";
 
 "settings.title" = "Postavke";
 "settings.aboutCryptomator" = "O Cryptomator-u";
@@ -187,6 +190,9 @@
 "settings.sendLogFile" = "Pošalji log datoteku";
 "settings.shortcutsGuide" = "Vodič za prečace";
 "settings.unlockFullVersion" = "Otključaj punu verziju";
+"sftpAuthentication.newServer.alert.trust" = "Vjeruj";
+"sftpAuthentication.publicKey.copy" = "Kopiraj";
+"smbAuthentication.share" = "Podijeli";
 
 "snapshots.fileprovider.file1" = "/Računovodstvo.brojevi";
 "snapshots.fileprovider.file2" = "/Završna prezentacija.ključ";

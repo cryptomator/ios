@@ -50,7 +50,6 @@
 "addVault.createNewVault.password.enterPassword.header" = "أدخل كلمة مرور جديدة.";
 "addVault.createNewVault.password.confirmPassword.header" = "تأكيد كلمة المرور الجديدة.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "تأكيد كلمة المرور؟";
-"addVault.createNewVault.password.confirmPassword.alert.message" = "هام: إذا نسيت كلمة المرور الخاصة بك، لا توجد طريقة لاستعادة بياناتك.";
 "addVault.createNewVault.password.error.emptyPassword" = "كلمة المرور لا يمكن أن تكون فارغة.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "كلمتا المرور غير متطابقتين.";
 "addVault.createNewVault.password.error.tooShortPassword" = "يجب أن تحتوي كلمة المرور على 8 محارف في الأقل.";
@@ -103,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "كلمة المرور التي تم حفظها لـ %@ خاطئة. الرجاء المحاولة مرة أخرى وإدخال كلمة المرور الخاصة بك لإعادة تمكين %@.";
 "fileProvider.error.defaultLock.title" = "يلزم فك القفل";
 "fileProvider.error.defaultLock.message" = "للوصول إلى محتويات خزانتك وعرضها، يجب فتح قفلها.";
+"fileProvider.error.fileServer.button" = "تفاصيل";
 "fileProvider.error.unlockButton" = "افتح";
 "fileProvider.clearFileFromCache.title" = "مسح الملف من ذاكرة التخزين المؤقت";
 "fileProvider.clearFileFromCache.message" = "هذا يزيل الملف المحلي من جهازك فقط ولا يحذف الملف من السحابة.";
@@ -163,7 +163,6 @@
 "localFileSystemAuthentication.openExistingVault.button" = "حدد مجلد المخزن";
 "localFileSystemAuthentication.openExistingVault.error.noVaultFound" = "المجلد المحدد ليس مخزن. الرجاء المحاولة مرة أخرى مع مجلد مختلف.";
 "localFileSystemAuthentication.info.footer" = "موفرو الملفات الذين يظهرون باللون الرمادي لا يدعمون \"اختيار المجلدات\". هذا ليس قيدًا من Cryptomator.";
-
 "maintenanceModeError.runningCloudTask" = "لا يمكن تنفيذ العملية لأن العمليات الخلفية الأخرى لهذه الخزانة يجب أن تنتهي أولاً. يرجى المحاولة مرة أخرى لاحقًا.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "لا يمكن الحصول على الأوذنات اللازمة للوصول إلى المورد. الرجاء محاولة استخدام حساب مختلف.";
@@ -215,6 +214,12 @@
 "purchase.lifetime.subscriptionCancelGuide.alert.message" = "لإيقاف رسوم الاشتراك المستقبلية، يرجى إلغاء اشتراكك السنوي.";
 "purchase.lifetime.subscriptionCancelGuide.alert.manageSubscriptions" = "إدارة الاشتراك";
 
+"recoveryKey.title" = "مفتاح الاستعادة";
+"recoveryKey.button.show" = "عرض";
+"recoveryKey.button.copy" = "نسخ";
+"recoveryKey.button.print" = "طباعة";
+"recoveryKey.saveReminder.alert.continue" = "استمرار";
+
 "settings.title" = "الإعدادات";
 "settings.aboutCryptomator" = "حول Cryptomator";
 "settings.aboutCryptomator.title" = "الإصدار %@ (%@)";
@@ -234,6 +239,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "تاريخ انتهاء الفترة التجريبية: %@";
 "settings.upgradeToLifetime" = "الترقية إلى مدى الحياة";
 "settings.hub.trustedHosts" = "مضيفو Hub الموثوقون";
+"sftpAuthentication.newServer.alert.title" = "هل تثق بهذا الخادم؟";
+"sftpAuthentication.newServer.alert.trust" = "ثق";
+"sftpAuthentication.publicKey.copy" = "نسخ";
+"sftpAuthentication.publicKey.share" = "مشاركة…";
 
 "sharePoint.enterURL.title" = "ادخل رابط SharePoint";
 "sharePoint.enterURL.placeholder" = "رابط موقع SharePoint";
@@ -243,6 +252,7 @@
 "sharePoint.selectDrive.title" = "حدد مكتبة المستندات";
 "sharePoint.selectDrive.header.title" = "حدد مكتبة SharePoint التي تريد العمل معها.";
 "sharePoint.selectDrive.emptyList.footer" = "لا توجد مكاتب مستندات متوفرة حاليا";
+"smbAuthentication.share" = "مشاركة";
 
 "shareVault.title" = "مشاركة الخزانة";
 "shareVault.normal.header.title" = "الطريقة الآمنة للعمل ضمن الفرق";
@@ -319,7 +329,9 @@
 "vaultDetail.button.moveVault" = "نقل";
 "vaultDetail.button.removeVault" = "إزالة من قائمة المخازن";
 "vaultDetail.button.renameVault" = "إعادة تسمية";
+"vaultDetail.button.resetPassword" = "إعادة تعيين كلمة المرور";
 "vaultDetail.button.shareVault" = "مشاركة الخزانة";
+"vaultDetail.button.showRecoveryKey" = "إظهار مفتاح الاسترداد";
 "vaultDetail.shareVault.footer" = "تعاون بأمان مع فريقك باستخدام Cryptomator Hub.";
 "vaultDetail.changePassword.footer" = "اختر كلمة مرور قوية لخزانتك يعرفها فقط أنت واحفظها في مكان آمن.";
 "vaultDetail.disabledBiometricalUnlock.footer" = "إذا مكّنت %@، سيتم تخزين كلمة المرور الخاصة بك في سلسلة مفاتيح iOS.";
