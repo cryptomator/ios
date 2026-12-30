@@ -162,6 +162,33 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	func testChangedServerKeyIsRememberedAndPassedOn() async {
+		let vault = createDropboxVault()
+		var deniedAccountUIDs = [String?]()
+		let subscriber = NotificationCenter.default.publisher(for: .accountAccessWasDenied).sink { deniedAccountUIDs.append($0.object as? String) }
+		defer { subscriber.cancel() }
+		await XCTAssertThrowsAsyncError(try await VaultAccountAccess(vault: vault, signInStatusManager: signInStatusManagerMock).perform { throw serverKeyChangedErrorMock }) { XCTAssert($0.isServerKeyChangedError) }
+		XCTAssertEqual([vault.vaultUID], signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations)
+		XCTAssertFalse(signInStatusManagerMock.markSignInRequiredForVaultUIDCalled)
+		XCTAssertEqual([vault.delegateAccountUID], deniedAccountUIDs)
+	}
+
+	func testChangedServerKeyIsCheckedBeforeTheLoginIsEdited() throws {
+		vaultInfo = try createVaultInfo(cloudProviderType: .sftp)
+		vaultInfo.signInRequired.value = true
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = true
+		try withTestDatabase {
+			let viewModel = createViewModel()
+			XCTAssertEqual(["editAccount"], actions(viewModel, in: 0))
+
+			signInStatusManagerMock.isServerKeyChangedReturnValue = true
+			NotificationCenter.default.post(name: .accountAccessWasDenied, object: vaultInfo.delegateAccountUID)
+
+			XCTAssertEqual(["checkServerKey"], actions(viewModel, in: 0))
+			XCTAssertEqual(LocalizedString.getValue("vaultDetail.serverKeyChanged.footer"), try footerTitle(viewModel, in: 0))
+		}
+	}
+
 	func testSignInSectionComesBeforeRelinkSection() throws {
 		try cacheVault(masterkeyFileData: exportMasterkey(vaultVersion: 999), vaultConfigToken: nil)
 		vaultInfo.signInRequired.value = true

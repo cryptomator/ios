@@ -23,6 +23,13 @@ class MoveVaultViewController: ChooseFolderViewController {
 		navigationItem.rightBarButtonItem = chooseFolderButton
 	}
 
+	override func onItemsChange() {
+		super.onItemsChange()
+		if let viewModel = viewModel as? MoveVaultViewModelProtocol {
+			navigationItem.rightBarButtonItem?.isEnabled = viewModel.isAllowedToMove() && viewModel.isFolderUsable
+		}
+	}
+
 	override func showDetectedVault(_ vault: VaultDetailItem) {
 		let failureView = DetectedVaultFailureView(text: LocalizedString.getValue("vaultDetail.moveVault.detectedMasterkey.text"))
 		let containerView = UIView()

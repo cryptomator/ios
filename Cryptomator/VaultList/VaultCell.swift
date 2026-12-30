@@ -14,7 +14,7 @@ import UIKit
 class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 	private weak var viewModel: VaultCellViewModel?
 	private var buttonSubscriber: AnyCancellable?
-	private var warningSubscriber: AnyCancellable?
+	private var detailSubscriber: AnyCancellable?
 
 	private lazy var lockButton: ActionButton = {
 		let button = ActionButton()
@@ -54,16 +54,19 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		imageView?.image = UIImage(vaultIconFor: vault.cloudProviderType, state: .normal)
 		imageView?.highlightedImage = UIImage(vaultIconFor: vault.cloudProviderType, state: .highlighted)
 		textLabel?.text = vault.vaultName
-		warningSubscriber = viewModel.relinkNeed.combineLatest(viewModel.signInRequired, viewModel.credentialMissing).sink { [weak self] relinkNeed, signInRequired, credentialMissing in
-			let warning = VaultCell.warning(for: vault.cloudProviderType, relinkNeed: relinkNeed, signInRequired: signInRequired, credentialMissing: credentialMissing)
-			self?.configureDetailTextLabel(vaultPath: vault.vaultPath, warning: warning)
-			self?.setNeedsLayout()
+		detailSubscriber = viewModel.relinkNeed.combineLatest(viewModel.signInRequired, viewModel.serverKeyChanged, viewModel.credentialMissing).combineLatest(vault.pendingUploads.$value).sink { [weak self] accessState, pendingUploads in
+			let (relinkNeed, signInRequired, serverKeyChanged, credentialMissing) = accessState
+			let warning = VaultCell.warning(for: vault.cloudProviderType, relinkNeed: relinkNeed, signInRequired: signInRequired, serverKeyChanged: serverKeyChanged, credentialMissing: credentialMissing)
+			self?.configureDetailTextLabel(for: vault, warning: warning, pendingUploads: pendingUploads)
 		}
 	}
 
-	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool, credentialMissing: Bool) -> String? {
+	private static func warning(for cloudProviderType: CloudProviderType, relinkNeed: VaultRelinkNeed?, signInRequired: Bool, serverKeyChanged: Bool, credentialMissing: Bool) -> String? {
 		if credentialMissing {
 			return LocalizedString.getValue("vaultList.cell.credentialMissing")
+		}
+		if serverKeyChanged {
+			return LocalizedString.getValue("vaultList.cell.serverKeyChanged")
 		}
 		if signInRequired, let signInRequiredWarningText = cloudProviderType.signInRequiredWarningText {
 			return signInRequiredWarningText
@@ -71,10 +74,13 @@ class VaultCell: UITableViewCell, ConfigurableTableViewCell {
 		return relinkNeed != nil ? LocalizedString.getValue("vaultList.cell.vaultFolderNotFound") : nil
 	}
 
-	private func configureDetailTextLabel(vaultPath: CloudPath, warning: String?) {
+	private func configureDetailTextLabel(for vault: VaultInfo, warning: String?, pendingUploads: PendingUploads?) {
+		defer {
+			setNeedsLayout()
+		}
 		guard let warning else {
 			detailTextLabel?.attributedText = nil
-			detailTextLabel?.text = vaultPath.path
+			detailTextLabel?.text = pendingUploads?.countText ?? vault.vaultPath.path
 			detailTextLabel?.textColor = .secondaryLabel
 			return
 		}

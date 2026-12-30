@@ -49,6 +49,7 @@ let package = Package(
 			dependencies: [
 				.product(name: "CocoaLumberjackSwift", package: "CocoaLumberjack"),
 				.product(name: "CryptomatorCloudAccessCore", package: "cloud-access-swift"),
+				.product(name: "CryptomatorCloudAccessSFTP", package: "cloud-access-swift"),
 				.product(name: "Dependencies", package: "swift-dependencies"),
 				.product(name: "SwiftECC", package: "SwiftECC")
 			],

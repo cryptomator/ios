@@ -7,8 +7,9 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import CryptomatorCommonCore
-import Foundation
+import UIKit
 
 protocol DefaultShowEditAccountBehavior {}
 
@@ -21,6 +22,10 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 		switch account.cloudProviderType {
 		case let .s3(type):
 			showEditForS3Account(account, type: type)
+		case .sftp:
+			showEditForServerAccount(account, credentialManager: ServerCredentialManager<SFTPCredential>.shared) { $0.makeEditForm(for: $1, ofAccountWithUID: account.accountUID) }
+		case .smb:
+			showEditForServerAccount(account, credentialManager: ServerCredentialManager<SMBCredential>.shared) { $0.makeEditForm(for: $1, ofAccountWithUID: account.accountUID) }
 		case let .webDAV(type):
 			showEditForWebDAVAccount(account, type: type)
 		default:
@@ -39,6 +44,25 @@ extension Coordinator where Self: DefaultShowEditAccountBehavior {
 				try checkAccountStillExists(account)
 				child = S3CredentialCoordinator(repairingAccountWithUID: account.accountUID, displayName: displayName, type: type, navigationController: modalNavigationController)
 			}
+		} catch {
+			handleError(error, for: navigationController)
+			return
+		}
+		navigationController.present(modalNavigationController, animated: true)
+		childCoordinators.append(child)
+		child.parentCoordinator = self
+		child.start()
+	}
+
+	private func showEditForServerAccount<Credential: ServerCredential>(_ account: CloudProviderAccount, credentialManager: any ServerCredentialManaging<Credential>, makeForm: @escaping (ServerLoginCoordinator<Credential>, Credential?) -> UIViewController) {
+		let modalNavigationController = BaseNavigationController()
+		let child: ServerLoginCoordinator<Credential>
+		do {
+			let credential = try credentialManager.getCredential(with: account.accountUID)
+			if credential == nil {
+				try checkAccountStillExists(account)
+			}
+			child = ServerLoginCoordinator(navigationController: modalNavigationController) { makeForm($0, credential) }
 		} catch {
 			handleError(error, for: navigationController)
 			return

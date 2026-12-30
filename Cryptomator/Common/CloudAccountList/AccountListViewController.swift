@@ -67,17 +67,21 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 		let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
 
-		let removeAction = UIAlertAction(title: viewModel.removeAlert.confirmButtonText, style: .destructive, handler: { _ in
+		let removeAction = UIAlertAction(title: viewModel.removeButtonTitle, style: .destructive, handler: { _ in
 			Task {
-				if await self.presentUserConfirmationForLogout() {
-					self.handleLogout(of: accountInfo)
-				}
+				await self.removeRowAfterConfirmation(withUID: accountInfo.accountUID)
 				sender.setSelected(false)
 			}
 		})
 		let cancelAction = UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, handler: { _ in
 			sender.setSelected(false)
 		})
+		if accountCellContent.isServerKeyChanged {
+			actionSheet.addAction(UIAlertAction(title: LocalizedString.getValue("vaultDetail.button.checkServerKey"), style: .default) { [weak self] _ in
+				sender.setSelected(false)
+				self?.coordinator?.checkServerKey(for: accountInfo)
+			})
+		}
 		if supportsEditing(accountInfo.cloudProviderType) {
 			let editAction = UIAlertAction(title: LocalizedString.getValue("common.button.edit"), style: .default) { [weak self] _ in
 				sender.setSelected(false)
@@ -109,7 +113,9 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 			return
 		}
 		let accountInfo = viewModel.accountInfos[indexPath.row]
-		if viewModel.accounts[indexPath.row].warningText != nil, accountInfo.cloudProviderType.accountRecoveryMode == .reauthenticate {
+		if viewModel.accounts[indexPath.row].isServerKeyChanged {
+			coordinator?.checkServerKey(for: accountInfo)
+		} else if viewModel.accounts[indexPath.row].warningText != nil, accountInfo.cloudProviderType.accountRecoveryMode == .reauthenticate {
 			coordinator?.selectedAccountRequiringSignIn(accountInfo)
 		} else {
 			coordinator?.selectedAccount(accountInfo)
@@ -128,23 +134,6 @@ class AccountListViewController: ListViewController<AccountCellContent>, ASWebAu
 
 	// MARK: - Internal
 
-	private func handleLogout(of account: AccountInfo) {
-		do {
-			try removeRow(withUID: account.accountUID)
-		} catch {
-			handleError(error)
-		}
-	}
-
-	private func presentUserConfirmationForLogout() async -> Bool {
-		return await presentAlert(title: viewModel.removeAlert.title,
-		                          message: viewModel.removeAlert.message,
-		                          buttons: [
-		                          	AlertButton(title: viewModel.removeAlert.confirmButtonText, style: .destructive, value: true),
-		                          	AlertButton(title: LocalizedString.getValue("common.button.cancel"), style: .cancel, value: false)
-		                          ]) ?? false
-	}
-
 	private func supportsEditing(_ cloudProviderType: CloudProviderType) -> Bool {
 		return cloudProviderType.accountRecoveryMode == .editExisting
 	}
@@ -157,7 +146,15 @@ import CryptomatorCommonCore
 import SwiftUI
 
 private class AccountListViewModelMock: AccountListViewModelProtocol {
-	let removeAlert = ListViewModelAlertContent(title: "", message: "", confirmButtonText: "")
+	let removeButtonTitle = ""
+
+	func removeAlert(unsentFiles _: UnsentFiles) -> ListViewModelAlertContent {
+		return ListViewModelAlertContent(title: "", message: "")
+	}
+
+	func countUnsentFiles(ofRowWithUID _: String) async -> UnsentFiles {
+		return .count(0)
+	}
 
 	let headerTitle = "Accounts"
 
@@ -178,7 +175,7 @@ private class AccountListViewModelMock: AccountListViewModelProtocol {
 	func refreshItems() {}
 
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
-	func removeRow(at index: Int) throws {}
+	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {}
 	func startListenForChanges(onError: @escaping (Error) -> Void, onChange: @escaping () -> Void) {}
 }
 

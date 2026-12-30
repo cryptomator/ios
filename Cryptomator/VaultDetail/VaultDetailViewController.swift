@@ -79,6 +79,8 @@ class VaultDetailViewController: BaseUITableViewController {
 			coordinator?.signInAgain()
 		case .editAccount:
 			coordinator?.editAccount()
+		case .checkServerKey:
+			coordinator?.checkServerKey()
 		case .relinkVault:
 			coordinator?.relinkVault()
 		case .checkMoveLeftovers:
@@ -90,7 +92,9 @@ class VaultDetailViewController: BaseUITableViewController {
 		case .lockVault:
 			lockVault()
 		case .removeVault:
-			removeVault()
+			Task {
+				await removeVault()
+			}
 		case let .showUnlockScreen(vault: vault, biometryTypeName: biometryType):
 			showUnlockScreen(for: vault, biometryTypeName: biometryType)
 		case .showRenameVault:
@@ -162,19 +166,19 @@ class VaultDetailViewController: BaseUITableViewController {
 		}
 	}
 
-	private func removeVault() {
-		let alertController = UIAlertController(title: LocalizedString.getValue("vaultList.remove.alert.title"), message: LocalizedString.getValue("vaultList.remove.alert.message"), preferredStyle: .alert)
-		let okAction = UIAlertAction(title: LocalizedString.getValue("common.button.remove"), style: .destructive) { _ in
-			do {
-				try self.viewModel.removeVault()
-				self.coordinator?.removedVault()
-			} catch {
-				self.coordinator?.handleError(error, for: self)
-			}
+	private func removeVault() async {
+		let acceptedLoss = await confirmRemoval(buttonTitle: LocalizedString.getValue("common.button.remove"),
+		                                        countUnsentFiles: { await viewModel.countUnsentFiles() },
+		                                        makeAlert: ListViewModelAlertContent.vaultRemoval)
+		guard acceptedLoss != nil else {
+			return
 		}
-		alertController.addAction(okAction)
-		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
-		present(alertController, animated: true, completion: nil)
+		do {
+			try viewModel.removeVault()
+			coordinator?.removedVault()
+		} catch {
+			coordinator?.handleError(error, for: self)
+		}
 	}
 
 	private func lockVault() {

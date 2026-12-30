@@ -28,13 +28,22 @@ class VaultListViewControllerTests: XCTestCase {
 private class VaultListViewModelStub: VaultListViewModelProtocol {
 	let headerTitle = ""
 	let emptyListMessage = ""
-	let removeAlert = ListViewModelAlertContent(title: "", message: "", confirmButtonText: "")
 	let rowUIDs = [String]()
 	private(set) var refreshVaultLockStatesCallsCount = 0
 
+	let removeButtonTitle = ""
+
+	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+		return ListViewModelAlertContent(title: "", message: "")
+	}
+
+	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+		return .count(0)
+	}
+
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {}
 
-	func removeRow(at index: Int) throws {}
+	func removeRow(at index: Int, acceptedLoss _: UnsentFiles) throws {}
 
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never> {
 		return Empty().eraseToAnyPublisher()

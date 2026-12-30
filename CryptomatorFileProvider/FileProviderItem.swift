@@ -224,7 +224,8 @@ private extension Error {
 		guard ![NSCocoaErrorDomain, NSFileProviderErrorDomain].contains((self as NSError).domain) else {
 			return self
 		}
-		return CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.uploadFailed")])
+		let description = (self as? UploadPauseError)?.errorDescription ?? LocalizedString.getValue("fileProvider.error.uploadFailed")
+		return CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: description])
 	}
 }
 

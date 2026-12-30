@@ -118,11 +118,11 @@ class VaultListViewController: ListViewController<VaultCellViewModel> {
 		header.isEditing = editing
 	}
 
-	override func removeRow(at indexPath: IndexPath) throws {
+	override func removeRow(at indexPath: IndexPath, acceptedLoss: UnsentFiles) throws {
 		guard let vaultCellViewModel = dataSource?.itemIdentifier(for: indexPath) else {
 			return
 		}
-		try super.removeRow(at: indexPath)
+		try super.removeRow(at: indexPath, acceptedLoss: acceptedLoss)
 		coordinator?.removedVault(vaultCellViewModel.vault)
 	}
 

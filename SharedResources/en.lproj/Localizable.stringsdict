@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>accountList.signOut.alert.message.unsentFiles</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>By signing out, all associated vaults will be removed from the vault list. %ld file hasn't been uploaded yet and will be deleted.</string>
+			<key>other</key>
+			<string>By signing out, all associated vaults will be removed from the vault list. %ld files haven't been uploaded yet and will be deleted.</string>
+		</dict>
+	</dict>
+	<key>vaultList.remove.alert.message.unsentFiles</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>This will remove the vault from the vault list. %ld file hasn't been uploaded yet and will be deleted.</string>
+			<key>other</key>
+			<string>This will remove the vault from the vault list. %ld files haven't been uploaded yet and will be deleted.</string>
+		</dict>
+	</dict>
+	<key>vaultList.cell.uploadsLeft</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld upload left</string>
+			<key>other</key>
+			<string>%ld uploads left</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

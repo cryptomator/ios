@@ -170,6 +170,13 @@ class RecoveryKeyLoaderTests: XCTestCase {
 		}
 	}
 
+	func testLoadRecoveryKeyWithChangedServerKey() async {
+		cloudProviderMock.downloadFileFromToThrowableError = serverKeyChangedErrorMock
+		await XCTAssertThrowsAsyncError(try await loader.loadRecoveryKey(forVaultUID: vaultUID, password: "new")) { error in
+			XCTAssert(error.isServerKeyChangedError)
+		}
+	}
+
 	func testLoadRecoveryKeyWithMissingCredential() async {
 		let providerManagerMock = CloudProviderManagerMock(provider: cloudProviderMock, accountManager: providerAccountManager)
 		providerManagerMock.getProviderError = CloudProviderAccountError.credentialMissing

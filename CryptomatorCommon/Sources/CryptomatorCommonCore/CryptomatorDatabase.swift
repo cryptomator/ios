@@ -115,6 +115,9 @@ public class CryptomatorDatabase {
 		migrator.registerMigration("accountSignInRequired") { db in
 			try accountSignInRequiredMigration(db)
 		}
+		migrator.registerMigration("accountServerKeyChanged") { db in
+			try accountServerKeyChangedMigration(db)
+		}
 		return migrator
 	}
 
@@ -317,6 +320,12 @@ public class CryptomatorDatabase {
 	class func accountSignInRequiredMigration(_ db: Database) throws {
 		try db.alter(table: "cloudProviderAccounts") { table in
 			table.add(column: "needsSignIn", .boolean).notNull().defaults(to: false)
+		}
+	}
+
+	class func accountServerKeyChangedMigration(_ db: Database) throws {
+		try db.alter(table: "cloudProviderAccounts") { table in
+			table.add(column: "serverKeyChanged", .boolean).notNull().defaults(to: false)
 		}
 	}
 

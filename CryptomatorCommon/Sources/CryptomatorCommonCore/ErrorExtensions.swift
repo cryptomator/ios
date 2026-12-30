@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import CryptomatorCryptoLib
 import FileProvider
 import Foundation
@@ -45,6 +46,16 @@ public extension Error {
 		return false
 	}
 
+	var isItemTypeMismatchError: Bool {
+		if let cloudProviderError = self as? CloudProviderError, cloudProviderError == .itemTypeMismatch {
+			return true
+		}
+		if let localizedError = self as? LocalizedCloudProviderError, case .itemTypeMismatch = localizedError {
+			return true
+		}
+		return false
+	}
+
 	var relinkNeed: VaultRelinkNeed? {
 		return VaultRelinkNeed.allCases.first { hasSameDomainAndCode(as: $0.error) }
 	}
@@ -59,6 +70,26 @@ public extension Error {
 
 	var isInvalidPassphraseError: Bool {
 		return hasSameDomainAndCode(as: MasterkeyFileError.invalidPassphrase)
+	}
+
+	/// The server presented another key than the one that the user trusted.
+	var isServerKeyChangedError: Bool {
+		return hasSameDomainAndCode(as: SFTPError.hostKeyMismatch)
+	}
+
+	/// Only SMB or SFTP has such an error, and it has a text of its own.
+	var isFileServerError: Bool {
+		return self is SMBError || self is SFTPError
+	}
+
+	/// Whether the File Provider extension made it with `CocoaError.fileServerFailure(text:)`, also after it went through Files.
+	var isReportedFileServerError: Bool {
+		return (self as? CocoaError)?.userInfo[fileServerErrorKey] != nil
+	}
+
+	/// The user has no access to the item, which for the top level of a share says nothing about the folders below it.
+	var isShareAccessDeniedError: Bool {
+		return self as? SMBError == .accessDenied
 	}
 
 	/**
@@ -84,5 +115,14 @@ public extension Error {
 		        NSURLErrorNetworkConnectionLost,
 		        NSURLErrorDNSLookupFailed,
 		        NSURLErrorNotConnectedToInternet].contains(nsError.code)
+	}
+}
+
+private let fileServerErrorKey = "fileServerError"
+
+public extension CocoaError {
+	/// How the File Provider extension reports an `isFileServerError`, because Files drops the text of an error outside the Cocoa and File Provider domains.
+	static func fileServerFailure(text: String) -> CocoaError {
+		return CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: text, fileServerErrorKey: true])
 	}
 }

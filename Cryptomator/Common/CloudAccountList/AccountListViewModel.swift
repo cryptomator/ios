@@ -9,7 +9,9 @@
 import CocoaLumberjackSwift
 import Combine
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import CryptomatorCommonCore
+import Dependencies
 import Foundation
 import GRDB
 import UIKit
@@ -17,19 +19,20 @@ import UIKit
 class AccountListViewModel: AccountListViewModelProtocol {
 	let headerTitle = LocalizedString.getValue("accountList.header.title")
 	let emptyListMessage = LocalizedString.getValue("accountList.emptyList.message")
-	let removeAlert = ListViewModelAlertContent(title: LocalizedString.getValue("accountList.signOut.alert.title"),
-	                                            message: LocalizedString.getValue("accountList.signOut.alert.message"),
-	                                            confirmButtonText: LocalizedString.getValue("common.button.signOut"))
 	let cloudProviderType: CloudProviderType
 	private let dbManager: DatabaseManager
 	private let cloudAuthenticator: CloudAuthenticator
 	private let signInStatusManager: CloudAccountSignInStatusManager
+	private let vaultAccountManager: VaultAccountManager
+	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private var observation: DatabaseCancellable?
 	private lazy var databaseChangedPublisher = CurrentValueSubject<Result<[TableViewCellViewModel], Error>, Never>(.success([]))
 	private let signOutErrorSubject = PassthroughSubject<Error, Never>()
 	private let cachedLoginInfo: (CloudProviderType, String) throws -> OAuthLoginInfo?
 	private let fetchLoginInfo: (CloudProviderType, String) async throws -> OAuthLoginInfo
 	private let s3CredentialManager: S3CredentialManagerType
+	private let sftpCredentialManager: any ServerCredentialManaging<SFTPCredential>
+	private let smbCredentialManager: any ServerCredentialManaging<SMBCredential>
 	private let webDAVCredentialManager: WebDAVCredentialManaging
 	private let microsoftGraphAccountManager: MicrosoftGraphAccountManager
 	private let microsoftGraphUsername: @MainActor (_ credentialID: String) throws -> String
@@ -43,9 +46,12 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	     dbManager: DatabaseManager = DatabaseManager.shared,
 	     cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared),
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
+	     vaultAccountManager: VaultAccountManager = VaultAccountDBManager.shared,
 	     cachedLoginInfo: @escaping (CloudProviderType, String) throws -> OAuthLoginInfo? = OAuthLogins.cachedLoginInfo(for:accountUID:),
 	     fetchLoginInfo: @escaping (CloudProviderType, String) async throws -> OAuthLoginInfo = OAuthLogins.fetchLoginInfo(for:accountUID:),
 	     s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared,
+	     sftpCredentialManager: any ServerCredentialManaging<SFTPCredential> = ServerCredentialManager<SFTPCredential>.shared,
+	     smbCredentialManager: any ServerCredentialManaging<SMBCredential> = ServerCredentialManager<SMBCredential>.shared,
 	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
 	     microsoftGraphAccountManager: MicrosoftGraphAccountManager = MicrosoftGraphAccountDBManager.shared,
 	     microsoftGraphUsername: @escaping @MainActor (_ credentialID: String) throws -> String = { try MicrosoftGraphLogins.username(for: $0, setup: CloudAccessSetups.microsoftGraph()) }) {
@@ -53,13 +59,34 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
 		self.signInStatusManager = signInStatusManager
+		self.vaultAccountManager = vaultAccountManager
 		self.cachedLoginInfo = cachedLoginInfo
 		self.fetchLoginInfo = fetchLoginInfo
 		self.s3CredentialManager = s3CredentialManager
+		self.sftpCredentialManager = sftpCredentialManager
+		self.smbCredentialManager = smbCredentialManager
 		self.webDAVCredentialManager = webDAVCredentialManager
 		self.microsoftGraphAccountManager = microsoftGraphAccountManager
 		self.microsoftGraphUsername = microsoftGraphUsername
 		setupBinding()
+	}
+
+	var removeButtonTitle: String {
+		LocalizedString.getValue("common.button.signOut")
+	}
+
+	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+		return ListViewModelAlertContent(title: LocalizedString.getValue("accountList.signOut.alert.title"),
+		                                 message: unsentFiles.removalMessage(forKey: "accountList.signOut.alert.message"))
+	}
+
+	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles {
+		do {
+			return try await fileProviderConnector.countUnsentFiles(inVaultsWithUIDs: vaultAccountManager.getVaultUIDs(forAccountUID: uid))
+		} catch {
+			DDLogError("Reading the vaults of account \(uid) failed with error: \(error)")
+			return .unknown
+		}
 	}
 
 	private(set) var accounts = [AccountCellContent]()
@@ -97,7 +124,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			guard let shownContent = shownContents[accountInfo.accountUID], shownContent.hasSameLabels(as: refreshedContent) || storedContents?[accountInfo.accountUID]?.hasSameLabels(as: refreshedContent) == true else {
 				return refreshedContent
 			}
-			return shownContent.warningText == refreshedContent.warningText ? shownContent : shownContent.withWarningText(refreshedContent.warningText)
+			return shownContent.warningText == refreshedContent.warningText ? shownContent : shownContent.withWarningText(refreshedContent.warningText, isServerKeyChanged: refreshedContent.isServerKeyChanged)
 		}
 		let rowsChanged = storedContents == nil || !refreshedAccounts.elementsEqual(accounts, by: ===)
 		storedContents = Dictionary(uniqueKeysWithValues: zip(refreshedAccountInfos.map { $0.accountUID }, refreshedContents))
@@ -152,6 +179,9 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	}
 
 	private func withSignInWarning(_ accountCellContent: AccountCellContent, for accountInfo: AccountInfo) -> AccountCellContent {
+		if signInStatusManager.isServerKeyChanged(forAccountUID: accountInfo.accountUID) {
+			return accountCellContent.withWarningText(LocalizedString.getValue("vaultList.cell.serverKeyChanged"), isServerKeyChanged: true)
+		}
 		guard signInStatusManager.isSignInRequired(forAccountUID: accountInfo.accountUID) else {
 			return accountCellContent
 		}
@@ -168,31 +198,30 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			let account = try microsoftGraphAccountManager.getAccount(for: accountInfo.accountUID)
 			return try createAccountCellContentPlaceholder(for: account)
 		case .s3:
-			let credential: S3Credential?
-			do {
-				credential = try s3CredentialManager.getCredential(with: accountInfo.accountUID)
-			} catch {
-				DDLogError("Reading the credential of account \(accountInfo.accountUID) failed with error: \(error)")
-				return createAccountCellContentPlaceholder()
+			return try createAccountCellContent(for: accountInfo, getCredential: s3CredentialManager.getCredential) {
+				try createAccountCellContent(for: $0, displayName: s3CredentialManager.getDisplayName(for: $0))
 			}
-			guard let credential else {
-				throw CloudProviderAccountError.credentialMissing
-			}
-			let displayName = try s3CredentialManager.getDisplayName(for: credential)
-			return createAccountCellContent(for: credential, displayName: displayName)
+		case .sftp:
+			return try createAccountCellContent(for: accountInfo, getCredential: sftpCredentialManager.getCredential) { createAccountCellContent(for: $0) }
+		case .smb:
+			return try createAccountCellContent(for: accountInfo, getCredential: smbCredentialManager.getCredential) { createAccountCellContent(for: $0) }
 		case .webDAV:
-			let credential: WebDAVCredential?
-			do {
-				credential = try webDAVCredentialManager.getCredentialFromKeychain(with: accountInfo.accountUID)
-			} catch {
-				DDLogError("Reading the credential of account \(accountInfo.accountUID) failed with error: \(error)")
-				return createAccountCellContentPlaceholder()
-			}
-			guard let credential else {
-				throw CloudProviderAccountError.credentialMissing
-			}
-			return createAccountCellContent(for: credential)
+			return try createAccountCellContent(for: accountInfo, getCredential: webDAVCredentialManager.getCredentialFromKeychain) { createAccountCellContent(for: $0) }
 		}
+	}
+
+	private func createAccountCellContent<Credential>(for accountInfo: AccountInfo, getCredential: (String) throws -> Credential?, makeContent: (Credential) throws -> AccountCellContent) throws -> AccountCellContent {
+		let credential: Credential?
+		do {
+			credential = try getCredential(accountInfo.accountUID)
+		} catch {
+			DDLogError("Reading the credential of account \(accountInfo.accountUID) failed with error: \(error)")
+			return createAccountCellContentPlaceholder()
+		}
+		guard let credential else {
+			throw CloudProviderAccountError.credentialMissing
+		}
+		return try makeContent(credential)
 	}
 
 	private func createAccountCellContentPlaceholder() -> AccountCellContent {
@@ -273,6 +302,15 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		return AccountCellContent(mainLabelText: displayName ?? "<unknown-display-name>", detailLabelText: detailLabelText)
 	}
 
+	func createAccountCellContent(for credential: SFTPCredential) -> AccountCellContent {
+		let detailLabelText = credential.basePath.map { "\(credential.username) • \($0.path)" } ?? credential.username
+		return AccountCellContent(mainLabelText: ServerEndpoint.address(host: credential.host, port: credential.port, defaultPort: SFTPLogin.defaultPort), detailLabelText: detailLabelText)
+	}
+
+	func createAccountCellContent(for credential: SMBCredential) -> AccountCellContent {
+		return AccountCellContent(mainLabelText: ServerEndpoint.address(host: credential.host, port: credential.port, defaultPort: SMBLogin.defaultPort), detailLabelText: "\(credential.qualifiedUsername) • \(credential.share)")
+	}
+
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws {
 		let movedAccountCell = accounts.remove(at: sourceIndex)
 		let movedAccountInfo = accountInfos.remove(at: sourceIndex)
@@ -282,13 +320,13 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		databaseChangedPublisher.send(.success(accounts))
 	}
 
-	func removeRow(at index: Int) throws {
+	func removeRow(at index: Int, acceptedLoss: UnsentFiles) throws {
 		_ = accounts.remove(at: index)
 		let removedAccountInfo = accountInfos.remove(at: index)
 		signingOutAccountUIDs.insert(removedAccountInfo.accountUID)
 		Task {
 			do {
-				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount)
+				let accountWasRemoved = try await cloudAuthenticator.deauthenticate(account: removedAccountInfo.cloudProviderAccount, acceptedLoss: acceptedLoss)
 				signingOutAccountUIDs.remove(removedAccountInfo.accountUID)
 				if !accountWasRemoved {
 					reloadRows()
@@ -363,6 +401,14 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		switch cloudProviderType {
 		case .webDAV:
 			webDAVCredentialManager.didUpdate.sink { [weak self] in
+				self?.reloadRows()
+			}.store(in: &subscribers)
+		case .sftp:
+			sftpCredentialManager.didUpdate.sink { [weak self] in
+				self?.reloadRows()
+			}.store(in: &subscribers)
+		case .smb:
+			smbCredentialManager.didUpdate.sink { [weak self] in
 				self?.reloadRows()
 			}.store(in: &subscribers)
 		case .s3:

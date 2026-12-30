@@ -33,6 +33,8 @@ struct WorkflowFactory {
 	let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 	let onFoldersChanged: (@Sendable (Set<Int64>) -> Void)?
 	let onCloudVersionCopied: (@Sendable (Int64) -> Void)?
+	/// Called with the folder of an upload that is the first to meet another server key.
+	let onServerKeyChanged: (@Sendable (Int64) -> Void)?
 
 	nonisolated init(provider: CloudProvider,
 	                 uploadTaskManager: UploadTaskManager,
@@ -50,7 +52,8 @@ struct WorkflowFactory {
 	                 onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
 	                 onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil,
 	                 onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil,
-	                 onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) {
+	                 onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil,
+	                 onServerKeyChanged: (@Sendable (Int64) -> Void)? = nil) {
 		self.provider = provider
 		self.uploadTaskManager = uploadTaskManager
 		self.cachedFileManager = cachedFileManager
@@ -68,11 +71,12 @@ struct WorkflowFactory {
 		self.onListingDeferred = onListingDeferred
 		self.onFoldersChanged = onFoldersChanged
 		self.onCloudVersionCopied = onCloudVersionCopied
+		self.onServerKeyChanged = onServerKeyChanged
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
 		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, onItemsRemoved: onItemsRemoved)
-		let errorMapper = ErrorMapper<Void>()
+		let errorMapper = ErrorMapper<Void>(serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -83,7 +87,11 @@ struct WorkflowFactory {
 
 	func createWorkflow(for uploadTask: UploadTask) -> Workflow<FileProviderItem> {
 		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-		let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: uploadTask), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied)
+		let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: uploadTask), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, scheduledUpload: uploadTask.scheduledUpload, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied, serverKeyChanged: { [signInStatusManager, domainIdentifier, onServerKeyChanged] in
+			if signInStatusManager.markServerKeyChanged(forVaultUID: domainIdentifier.rawValue) {
+				onServerKeyChanged?($0)
+			}
+		})
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
 		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())
@@ -97,7 +105,7 @@ struct WorkflowFactory {
 	/// - Parameter onEditKept: Required, because an edit that the download registered has no upload until the handler schedules it.
 	func createWorkflow(for downloadTask: DownloadTask, beforeEditRegistration: @escaping EditRegistrationPreparation, onEditKept: @escaping KeptEditHandler) -> Workflow<FileProviderItem> {
 		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: downloadTask), downloadTaskManager: downloadTaskManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, limiter: downloadLimiter, beforeEditRegistration: beforeEditRegistration, onEditKept: onEditKept)
-		let errorMapper = ErrorMapper<FileProviderItem>(signInRequired: markSignInRequired)
+		let errorMapper = ErrorMapper<FileProviderItem>(signInRequired: markSignInRequired, serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -108,7 +116,7 @@ struct WorkflowFactory {
 
 	func createWorkflow(for reparentTask: ReparentTask) -> Workflow<FileProviderItem> {
 		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: reparentTask), reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock)
-		let errorMapper = ErrorMapper<FileProviderItem>()
+		let errorMapper = ErrorMapper<FileProviderItem>(serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -122,7 +130,7 @@ struct WorkflowFactory {
 	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask, beforeEditRegistration: @escaping EditRegistrationPreparation) -> Workflow<FileProviderItemList> {
 		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred, onFoldersChanged: onFoldersChanged, beforeEditRegistration: beforeEditRegistration)
 		// A per-object policy can refuse a single file while the account works, thus a file's metadata check reports that file as unreadable instead of marking.
-		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil)
+		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil, serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -135,7 +143,7 @@ struct WorkflowFactory {
 	func createWorkflow(for folderCreationTask: FolderCreationTask) -> Workflow<FileProviderItem> {
 		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
 		let taskExecutor = FolderCreationTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: folderCreationTask), itemMetadataManager: itemMetadataManager, limiter: folderCreationLimiter)
-		let errorMapper = ErrorMapper<FileProviderItem>()
+		let errorMapper = ErrorMapper<FileProviderItem>(serverKeyChanged: markServerKeyChanged)
 		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())
 		onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
@@ -153,6 +161,12 @@ struct WorkflowFactory {
 		let signInStatusManager = signInStatusManager
 		let vaultUID = domainIdentifier.rawValue
 		return { signInStatusManager.markSignInRequired(forVaultUID: vaultUID) }
+	}
+
+	private var markServerKeyChanged: @Sendable () -> Void {
+		let signInStatusManager = signInStatusManager
+		let vaultUID = domainIdentifier.rawValue
+		return { signInStatusManager.markServerKeyChanged(forVaultUID: vaultUID) }
 	}
 
 	private func wrapIntoDependencyMiddleware<T>(_ middleware: AnyWorkflowMiddleware<T>, workflowDependency: WorkflowDependency) -> AnyWorkflowMiddleware<T> {

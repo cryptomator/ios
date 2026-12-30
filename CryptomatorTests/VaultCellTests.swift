@@ -47,6 +47,35 @@ class VaultCellTests: XCTestCase {
 		try assertWarning(LocalizedString.getValue("vaultList.cell.accountAccessDenied"), in: configuredCell(for: vault))
 	}
 
+	func testChangedServerKeyTakesPrecedenceOverADeniedLogin() throws {
+		let vault = createVault(cloudProviderType: .sftp)
+		vault.serverKeyChanged.value = true
+		vault.signInRequired.value = true
+		let cell = configuredCell(for: vault)
+		try assertWarning(LocalizedString.getValue("vaultList.cell.serverKeyChanged"), in: cell)
+
+		vault.serverKeyChanged.value = false
+		try assertWarning(LocalizedString.getValue("vaultList.cell.accountAccessDenied"), in: cell)
+	}
+
+	func testPendingUploadsAreShownUnlessThereIsAWarning() throws {
+		let vault = createVault(cloudProviderType: .smb)
+		let cell = configuredCell(for: vault)
+		XCTAssertEqual("/Vault", cell.detailTextLabel?.text)
+
+		for (count, expectedText) in [(2, "2 uploads left"), (1, "1 upload left")] {
+			vault.pendingUploads.value = PendingUploads(count: count, totalCount: count, progress: 0, isUploading: true, isVaultUnlocked: true)
+			XCTAssertEqual(expectedText, cell.detailTextLabel?.text)
+		}
+		vault.signInRequired.value = true
+		try assertWarning(LocalizedString.getValue("vaultList.cell.accountAccessDenied"), in: cell)
+		vault.signInRequired.value = false
+		XCTAssertEqual("1 upload left", cell.detailTextLabel?.text)
+
+		vault.pendingUploads.value = nil
+		XCTAssertEqual("/Vault", cell.detailTextLabel?.text)
+	}
+
 	// MARK: - Helpers
 
 	private func createVault(cloudProviderType: CloudProviderType) -> VaultInfo {

@@ -63,4 +63,10 @@ private final class UploadRetryingFake: UploadRetrying {
 	func getCurrentFractionalUploadProgress(for itemIdentifier: NSFileProviderItemIdentifier, reply: @escaping (NSNumber?) -> Void) {
 		reply(fractionalUploadProgress)
 	}
+
+	func continueUploads(withOptions options: Int, reply: @escaping (Error?) -> Void) {}
+
+	func getUploadSummary(reply: @escaping (Data?) -> Void) {}
+
+	func countUnsentFiles(reply: @escaping (NSNumber?) -> Void) {}
 }

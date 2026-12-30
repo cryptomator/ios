@@ -42,8 +42,12 @@ body:
         - Google Drive
         - OneDrive
         - pCloud
+        - Box
+        - SharePoint
         - WebDAV
         - S3
+        - SMB
+        - SFTP
         - Other File Provider
     validations:
       required: false

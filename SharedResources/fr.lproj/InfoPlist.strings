@@ -1,0 +1,2 @@
+"NSFaceIDUsageDescription" = "Cela vous permet de déverrouiller votre coffre.";
+"NSLocalNetworkUsageDescription" = "Cryptomator se connecte aux serveurs de votre réseau local, par exemple à un NAS.";

@@ -56,7 +56,7 @@ extension UIViewController {
 		}
 	}
 
-	/// Takes no input while `operation` runs. iOS needs a moment to show its offer to save, and until then the person could leave the screen or start the same action again.
+	/// Takes no input while `operation` runs, because the person could otherwise leave the screen or start the same action again. That holds even if iOS shows something itself, such as its offer to save, because it needs a moment to do so.
 	func lockScreen<T>(during operation: () async throws -> T) async rethrows -> T {
 		let lockedView = outermostParent.view
 		let wasModalInPresentation = isModalInPresentation

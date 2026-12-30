@@ -43,6 +43,10 @@ class FileProviderCoordinator: Coordinator {
 	}
 
 	func endRequest(_ ending: UnlockRequestEnding) {
+		// iOS keeps the process, and a cached SMB or SFTP provider would keep its connection to the server open with it.
+		if let authenticatingDomain {
+			VaultDBManager.shared.providerShouldUpdate(forVaultUID: authenticatingDomain.identifier.rawValue)
+		}
 		if ending.reloadsVault {
 			extensionContext.completeRequest()
 		} else {
@@ -79,43 +83,22 @@ class FileProviderCoordinator: Coordinator {
 	}
 
 	private func handle(_ internalError: Error, for domain: NSFileProviderDomain) {
-		let domainIdentifier = domain.identifier
-		let vaultName = domain.displayName
-		if VaultDBManager.shared.credentialMissing(forVaultUID: domainIdentifier.rawValue) {
+		let vaultUID = domain.identifier.rawValue
+		// The unlock opens a database again that couldn't be opened.
+		let state = VaultAccessScreen.State(needsUnlock: internalError is UnlockError || (internalError as NSError).domain == VaultDatabaseError.errorDomain,
+		                                    credentialMissing: VaultDBManager.shared.credentialMissing(forVaultUID: vaultUID),
+		                                    relinkNeed: VaultDBManager.shared.relinkNeed(forVaultUID: vaultUID),
+		                                    serverKeyChanged: signInStatusManager.isServerKeyChanged(forVaultUID: vaultUID),
+		                                    signInRequired: signInStatusManager.isSignInRequired(forVaultUID: vaultUID))
+		switch VaultAccessScreen(error: internalError, state: state) {
+		case let .accessError(reason):
 			authenticatingDomain = domain
-			showVaultAccessErrorScreen(vaultName: vaultName, reason: .credentialMissing)
-			return
-		}
-		// Besides a missing credential, only lost folder access skips the unlock here. A cached `folderNotFound` or `hubVaultFolderNotFound` may be stale, and both unlock paths refresh the cache first, so a folder that came back unlocks normally.
-		if VaultDBManager.shared.relinkNeed(forVaultUID: domainIdentifier.rawValue) == .folderAccessLost {
-			authenticatingDomain = domain
-			showVaultAccessErrorScreen(vaultName: vaultName, reason: .relinkNeeded(.folderAccessLost))
-			return
-		}
-		switch internalError {
-		case let unlockError as UnlockError:
-			startAuthentication(for: domain, unlockError: unlockError)
-		case let error where error.relinkNeed == .folderNotFound || error.relinkNeed == .hubVaultFolderNotFound:
-			startAuthentication(for: domain, unlockError: .defaultLock)
-		case let error as NSError where error.domain == NSFileProviderErrorDomain && error.code == NSFileProviderError.notAuthenticated.rawValue:
-			// A listing of an unlocked vault met an expired session, and the extension marked the account. Files keeps handing over this error until it relaunches. Once the user fixed the credential, the marker is gone, and the vault that the recovery locked needs an unlock instead.
-			if signInStatusManager.isSignInRequired(forVaultUID: domainIdentifier.rawValue) {
-				authenticatingDomain = domain
-				showVaultAccessErrorScreen(vaultName: vaultName, reason: .unauthorized)
-			} else {
-				startAuthentication(for: domain, unlockError: .defaultLock)
-			}
-		case let error where error.isCredentialMissingError:
-			// Files keeps handing over this error until it relaunches. The check above no longer reports the credential as missing, so the vault needs an unlock instead.
-			DDLogInfo("Stale credential-missing error; credential is present again, starting unlock")
-			startAuthentication(for: domain, unlockError: .defaultLock)
-		case let error where error.isOperationRunningError:
-			// Files keeps handing over this error until it relaunches. The operation has ended, so the vault needs an unlock instead.
-			startAuthentication(for: domain, unlockError: .defaultLock)
-		case let error as NSError where error.domain == VaultDatabaseError.errorDomain:
-			// The unlock opens the database again.
-			startAuthentication(for: domain, unlockError: .defaultLock)
-		default:
+			showVaultAccessErrorScreen(vaultName: domain.displayName, reason: reason)
+		case .unlock:
+			startAuthentication(for: domain, unlockError: internalError as? UnlockError ?? .defaultLock)
+		case .message:
+			reportError(internalError)
+		case .onboarding:
 			showOnboarding()
 		}
 	}
@@ -145,7 +128,7 @@ class FileProviderCoordinator: Coordinator {
 		navigationController.pushViewController(onboardingVC, animated: false)
 	}
 
-	private func showVaultAccessErrorScreen(vaultName: String, reason: VaultAccessErrorViewController.Reason) {
+	private func showVaultAccessErrorScreen(vaultName: String, reason: VaultAccessErrorReason) {
 		let vaultAccessErrorVC = VaultAccessErrorViewController(vaultName: vaultName, reason: reason)
 		vaultAccessErrorVC.coordinator = self
 		// The Hub login hides it, and the screen's Cancel button is in it.
@@ -331,6 +314,10 @@ class FileProviderCoordinator: Coordinator {
 			DDLogError("Error: \(error)")
 			signInStatusManager.markSignInRequired(forVaultUID: authenticatingDomain.identifier.rawValue)
 			showVaultAccessErrorScreen(vaultName: vaultName, reason: .unauthorized)
+		} else if error.isServerKeyChangedError {
+			DDLogError("Error: \(error)")
+			signInStatusManager.markServerKeyChanged(forVaultUID: authenticatingDomain.identifier.rawValue)
+			showVaultAccessErrorScreen(vaultName: vaultName, reason: .serverKeyChanged)
 		} else if let relinkNeed = error.relinkNeed {
 			DDLogError("Error: \(error)")
 			showVaultAccessErrorScreen(vaultName: vaultName, reason: .relinkNeeded(relinkNeed))

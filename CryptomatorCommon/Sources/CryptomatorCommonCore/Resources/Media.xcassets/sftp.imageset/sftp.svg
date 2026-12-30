@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 56 56">
+	<defs>
+		<linearGradient id="frame" x1="0" y1="4.83" x2="0" y2="44.43" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#bdc3c7"/><stop offset="1" stop-color="#a5aaad"/></linearGradient>
+		<linearGradient id="surface" x1="0" y1="5.48" x2="0" y2="36.29" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34495e"/><stop offset="1" stop-color="#2c3e50"/></linearGradient>
+		<linearGradient id="front" x1="0" y1="42.30" x2="0" y2="51.17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#bdc3c7"/><stop offset="1" stop-color="#a5aaad"/></linearGradient>
+		<radialGradient id="cove"><stop offset="0.7" stop-color="#444647"/><stop offset="1" stop-color="#1c1d1e"/></radialGradient>
+		<radialGradient id="light"><stop offset="0" stop-color="#31d978"/><stop offset="1" stop-color="#2ecc71"/></radialGradient>
+	</defs>
+	<path d="M6.4,42.3C6.4,42.3 6.44,42.65 6.78,43C7.12,43.35 7.75,43.71 8.94,43.71C10.17,43.71 19.1,43.71 28.02,43.71C36.94,43.71 45.85,43.71 47.06,43.71C48.28,43.71 48.91,43.35 49.24,43C49.57,42.65 49.6,42.3 49.6,42.3L48.99,49.84C48.99,49.84 48.97,50.17 48.65,50.51C48.33,50.84 47.71,51.17 46.53,51.17C45.36,51.17 36.68,51.17 28,51.17C19.32,51.17 10.64,51.17 9.47,51.17C8.29,51.17 7.67,50.84 7.35,50.51C7.03,50.17 7.01,49.84 7.01,49.84L6.4,42.3z" fill="url(#front)"/>
+	<circle cx="41.16" cy="47.85" r="1.04" fill="url(#cove)"/>
+	<circle cx="41.16" cy="47.65" r="0.74" fill="url(#light)"/>
+	<path d="M11.7,4.83L44.31,4.83C44.79,4.83 45.23,5.02 45.57,5.33C45.9,5.64 46.14,6.07 46.18,6.55L49.57,41.96C49.63,42.63 49.46,43.25 49.13,43.7C48.8,44.15 48.31,44.43 47.74,44.43L8.26,44.43C7.69,44.43 7.2,44.15 6.87,43.7C6.54,43.25 6.37,42.63 6.44,41.96L9.83,6.55C9.87,6.07 10.11,5.64 10.44,5.33C10.78,5.02 11.22,4.83 11.7,4.83z" fill="url(#frame)"/>
+	<path d="M11.96,5.48L44.05,5.48C44.38,5.48 44.7,5.62 44.94,5.84C45.18,6.06 45.35,6.37 45.38,6.72L47.93,34.64C47.97,35.09 47.85,35.5 47.62,35.8C47.39,36.1 47.05,36.29 46.66,36.29L9.35,36.29C8.95,36.29 8.62,36.1 8.39,35.8C8.16,35.5 8.03,35.09 8.08,34.64L10.63,6.72C10.66,6.37 10.83,6.06 11.07,5.84C11.31,5.62 11.63,5.48 11.96,5.48z" fill="url(#surface)"/>
+	<path d="M18.04,13.66L19.9,11.82L27.19,19.72L19.21,28.3L17.41,26.17L23.53,19.72L18.04,13.66zM28.73,25.3L38.6,25.3L38.75,28.3L28.74,28.3L28.73,25.3z" fill="#fff" fill-rule="evenodd"/>
+</svg>

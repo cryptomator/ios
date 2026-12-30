@@ -1,0 +1,2 @@
+"NSFaceIDUsageDescription" = "This lets you unlock your vault.";
+"NSLocalNetworkUsageDescription" = "Cryptomator connects to servers in your local network, such as a NAS.";

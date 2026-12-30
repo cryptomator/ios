@@ -6,6 +6,7 @@
 //  Copyright © 2021 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCommonCore
 import FileProvider
 import Foundation
 
@@ -45,7 +46,13 @@ public enum ErrorWrapper {
 				userInfo[FileProviderLocalizedActionErrorKey] = recoverySuggestion
 			}
 		}
-		userInfo[FileProviderLocalizedTitleErrorKey] = error.localizedDescription
+		if error.isReportedFileServerError {
+			userInfo[FileProviderLocalizedTitleErrorKey] = LocalizedString.getValue("common.alert.error.title")
+			userInfo[FileProviderLocalizedDescriptionErrorKey] = error.localizedDescription
+			userInfo[FileProviderLocalizedActionErrorKey] = LocalizedString.getValue("fileProvider.error.fileServer.button")
+		} else {
+			userInfo[FileProviderLocalizedTitleErrorKey] = error.localizedDescription
+		}
 		return NSFileProviderError(.notAuthenticated, userInfo: userInfo)
 	}
 }

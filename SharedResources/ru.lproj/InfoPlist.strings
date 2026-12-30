@@ -1,0 +1,2 @@
+"NSFaceIDUsageDescription" = "Это позволяет разблокировать хранилище.";
+"NSLocalNetworkUsageDescription" = "Cryptomator подключается к серверам в вашей локальной сети, например к NAS.";

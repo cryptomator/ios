@@ -8,6 +8,7 @@
 
 import Combine
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import GRDB
 import XCTest
 @testable import Cryptomator
@@ -52,7 +53,7 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(0, accountListViewModel.accountInfos[0].listPosition)
 		XCTAssertEqual(1, accountListViewModel.accountInfos[1].listPosition)
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(1))
 
 		XCTAssertEqual(1, accountListViewModel.accounts.count)
 		XCTAssertEqual(1, accountListViewModel.accountInfos.count)
@@ -62,6 +63,7 @@ class AccountListViewModelTests: XCTestCase {
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual("account1", cloudAuthenticatorMock.deauthenticatedAccounts[0].accountUID)
+		XCTAssertEqual([.count(1)], cloudAuthenticatorMock.acceptedLosses)
 	}
 
 	func testFailedSignOutRestoresRow() async throws {
@@ -79,7 +81,7 @@ class AccountListViewModelTests: XCTestCase {
 		}
 		try accountListViewModel.refreshItems()
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
 		await fulfillment(of: [signOutFailed], timeout: 120.0)
@@ -105,7 +107,7 @@ class AccountListViewModelTests: XCTestCase {
 			deauthenticated.fulfill()
 		}
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual([[], ["account1"]], publishedRows.mainLabelTexts, "The table would show its message for an empty list twice")
@@ -118,7 +120,7 @@ class AccountListViewModelTests: XCTestCase {
 		let publishedRows = PublishedRows(of: accountListViewModel)
 		dbManagerMock.onChange?([])
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		dbManagerMock.readError = MockError.notMocked
 		dbManagerMock.onChange?([])
 		dbManagerMock.readError = nil
@@ -158,7 +160,7 @@ class AccountListViewModelTests: XCTestCase {
 			deauthenticated.fulfill()
 		}
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual([[], ["account1", "account2"], ["account2", "account3"]], publishedRows.mainLabelTexts)
@@ -186,7 +188,7 @@ class AccountListViewModelTests: XCTestCase {
 			deauthenticated.fulfill()
 		}
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 
 		await fulfillment(of: [deauthenticated], timeout: 120.0)
 		XCTAssertEqual(["account2"], accountListViewModel.accountInfos.map { $0.accountUID })
@@ -219,7 +221,7 @@ class AccountListViewModelTests: XCTestCase {
 		}
 		try accountListViewModel.refreshItems()
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		XCTAssertEqual(["account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 
 		await fulfillment(of: [rowsRestored], timeout: 120.0)
@@ -368,7 +370,7 @@ class AccountListViewModelTests: XCTestCase {
 		let fetch = Task { try await accountListViewModel.refreshOAuthItems() }
 		try await waitUntil { fetchHasStarted }
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		fetchMayEnd = true
 
 		try await fetch.value
@@ -393,7 +395,7 @@ class AccountListViewModelTests: XCTestCase {
 		let fetch = Task { try await accountListViewModel.refreshOAuthItems() }
 		try await waitUntil { fetchHasStarted }
 
-		try accountListViewModel.removeRow(at: 0)
+		try accountListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		fetchMayEnd = true
 
 		try await fetch.value
@@ -459,6 +461,22 @@ class AccountListViewModelTests: XCTestCase {
 		try await accountListViewModel.refreshOAuthItems()
 		XCTAssertEqual(["fetched-account1", "fetched-account2"], accountListViewModel.accounts.map { $0.mainLabelText })
 		XCTAssertEqual([nil, LocalizedString.getValue("vaultList.cell.signInRequired")], accountListViewModel.accounts.map { $0.warningText })
+	}
+
+	func testChangedServerKeyTakesPrecedenceOverADeniedLogin() throws {
+		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = true
+		signInStatusManagerMock.isServerKeyChangedReturnValue = true
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedLoginInfo: { _, _ in nil })
+
+		try accountListViewModel.refreshItems()
+		let warning = LocalizedString.getValue("vaultList.cell.serverKeyChanged")
+		XCTAssertEqual([warning, warning], accountListViewModel.accounts.map { $0.warningText })
+		XCTAssertEqual([true, true], accountListViewModel.accounts.map(\.isServerKeyChanged))
+
+		signInStatusManagerMock.isServerKeyChangedReturnValue = false
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual([false, false], accountListViewModel.accounts.map(\.isServerKeyChanged))
 	}
 
 	func testAccountAccessRecoveryRemovesSignInWarning() throws {
@@ -662,7 +680,7 @@ class AccountListViewModelTests: XCTestCase {
 			dbManagerMock.removeAccount("account1")
 		}
 
-		try viewController.removeRow(at: IndexPath(row: 0, section: 0))
+		try viewController.removeRow(at: IndexPath(row: 0, section: 0), acceptedLoss: .count(0))
 		try await waitUntil { viewController.headerHasFadedOut }
 		return (viewController, dbManagerMock)
 	}
@@ -881,6 +899,44 @@ class AccountListViewModelTests: XCTestCase {
 		assertRowsReflectEachCredentialState(accountListViewModel.accounts, readableMainLabelText: "Display Name")
 	}
 
+	func testServerRowsReflectEachCredentialState() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		dbManagerMock.appendAccount("account3")
+		let smbManagerMock = ServerCredentialManagerMock<SMBCredential>()
+		smbManagerMock.getCredentialWithClosure = { accountUID in
+			switch accountUID {
+			case "account1":
+				return SMBCredential(host: "nas.local", share: "Files", username: "user", password: "pass", identifier: accountUID)
+			case "account2":
+				return nil
+			default:
+				throw CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+			}
+		}
+		let accountListViewModel = AccountListViewModel(with: .smb, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), smbCredentialManager: smbManagerMock)
+		_ = accountListViewModel.startListenForChanges()
+
+		try accountListViewModel.refreshItems()
+		assertRowsReflectEachCredentialState(accountListViewModel.accounts, readableMainLabelText: "nas.local")
+		XCTAssertEqual("user • Files", accountListViewModel.accounts.first?.detailLabelText)
+
+		smbManagerMock.getCredentialWithClosure = { SMBCredential(host: "fd00::25", port: 1445, share: "Media", username: "user", password: "pass", domain: "OFFICE", identifier: $0) }
+		smbManagerMock.didUpdatePublisher.send(())
+		XCTAssertEqual("[fd00::25]:1445", accountListViewModel.accounts.first?.mainLabelText)
+		XCTAssertEqual("OFFICE\\user • Media", accountListViewModel.accounts.first?.detailLabelText)
+	}
+
+	func testSFTPRowShowsTheStartFolder() throws {
+		let sftpManagerMock = ServerCredentialManagerMock<SFTPCredential>()
+		sftpManagerMock.getCredentialWithClosure = { accountUID in
+			SFTPCredential(host: "example.com", port: accountUID == "account1" ? 22 : 2222, username: "user", authentication: .password("pass"), basePath: accountUID == "account1" ? nil : CloudPath("/data"), hostKey: SFTPHostKey(data: Data()), identifier: accountUID)
+		}
+		let accountListViewModel = AccountListViewModel(with: .sftp, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), sftpCredentialManager: sftpManagerMock)
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual(["example.com", "example.com:2222"], accountListViewModel.accounts.map(\.mainLabelText))
+		XCTAssertEqual(["user", "user • /data"], accountListViewModel.accounts.map(\.detailLabelText))
+	}
+
 	func testSavedS3CredentialRereadsRows() throws {
 		let credentialManagerMock = S3CredentialManagerTypeMock()
 		credentialManagerMock.getDisplayNameForReturnValue = "Display Name"
@@ -1071,12 +1127,14 @@ private class AccountListViewModelMock: AccountListViewModel {
 
 private class CloudAuthenticatorMock: CloudAuthenticator {
 	var deauthenticatedAccounts = [CloudProviderAccount]()
+	private(set) var acceptedLosses = [UnsentFiles]()
 	var deauthenticateError: Error?
 	var keepsAccount = false
 	var beforeDeauthenticate: (() async -> Void)?
 	var onDeauthenticate: (() -> Void)?
 
-	override func deauthenticate(account: CloudProviderAccount) async throws -> Bool {
+	override func deauthenticate(account: CloudProviderAccount, acceptedLoss: UnsentFiles) async throws -> Bool {
+		acceptedLosses.append(acceptedLoss)
 		await beforeDeauthenticate?()
 		defer {
 			onDeauthenticate?()

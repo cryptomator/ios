@@ -104,6 +104,40 @@ final class CloudAccountSignInStatusManagerMock: CloudAccountSignInStatusManager
 		isSignInRequiredForAccountUIDReceivedInvocations.append(accountUID)
 		return isSignInRequiredForAccountUIDClosure.map({ $0(accountUID) }) ?? isSignInRequiredForAccountUIDReturnValue
 	}
+
+	// MARK: - markServerKeyChanged
+
+	var markServerKeyChangedForVaultUIDReceivedInvocations: [String] = []
+	var markServerKeyChangedForVaultUIDReturnValue = true
+
+	@discardableResult
+	func markServerKeyChanged(forVaultUID vaultUID: String) -> Bool {
+		markServerKeyChangedForVaultUIDReceivedInvocations.append(vaultUID)
+		return markServerKeyChangedForVaultUIDReturnValue
+	}
+
+	var markServerKeyChangedForAccountUIDReceivedInvocations: [String] = []
+
+	func markServerKeyChanged(forAccountUID accountUID: String) {
+		markServerKeyChangedForAccountUIDReceivedInvocations.append(accountUID)
+	}
+
+	// MARK: - isServerKeyChanged
+
+	var isServerKeyChangedForVaultUIDReceivedInvocations: [String] = []
+	var isServerKeyChangedForAccountUIDReceivedInvocations: [String] = []
+	/// For both functions.
+	var isServerKeyChangedReturnValue = false
+
+	func isServerKeyChanged(forVaultUID vaultUID: String) -> Bool {
+		isServerKeyChangedForVaultUIDReceivedInvocations.append(vaultUID)
+		return isServerKeyChangedReturnValue
+	}
+
+	func isServerKeyChanged(forAccountUID accountUID: String) -> Bool {
+		isServerKeyChangedForAccountUIDReceivedInvocations.append(accountUID)
+		return isServerKeyChangedReturnValue
+	}
 }
 
 // swiftlint:enable all

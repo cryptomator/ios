@@ -14,7 +14,7 @@ import CryptomatorCommonCore
 import Foundation
 import UIKit
 
-class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEditAccountBehavior, DefaultAccountSelectionBehavior, Coordinator {
+class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultServerKeyCheckBehavior, DefaultShowEditAccountBehavior, DefaultAccountSelectionBehavior, Coordinator {
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
 	weak var parentCoordinator: AddVaultCoordinator?
@@ -26,7 +26,7 @@ class OpenExistingVaultCoordinator: AccountListing, CloudChoosing, DefaultShowEd
 	}
 
 	func start() {
-		let viewModel = ChooseCloudViewModel(builtInClouds: [.localFileSystem(type: .iCloudDrive), .dropbox, .googleDrive, .microsoftGraph(type: .oneDrive), .microsoftGraph(type: .sharePoint), .pCloud, .box, .webDAV(type: .custom), .s3(type: .custom), .localFileSystem(type: .custom)], questionHeader: LocalizedString.getValue("addVault.openExistingVault.chooseCloud.header"))
+		let viewModel = ChooseCloudViewModel(builtInClouds: ChooseCloudViewModel.builtInClouds, questionHeader: LocalizedString.getValue("addVault.openExistingVault.chooseCloud.header"))
 		let chooseCloudVC = ChooseCloudViewController(viewModel: viewModel)
 		chooseCloudVC.title = LocalizedString.getValue("addVault.openExistingVault.title")
 		chooseCloudVC.coordinator = self
@@ -121,7 +121,7 @@ private class AuthenticatedOpenExistingVaultCoordinator: VaultInstalling, Folder
 	// MARK: - FolderChoosing
 
 	func showItems(for path: CloudPath) {
-		let viewModel = ChooseFolderViewModel(canCreateFolder: false, cloudPath: path, provider: provider)
+		let viewModel = ChooseFolderViewModel(canCreateFolder: false, cloudPath: path, provider: provider, accountUID: account.accountUID)
 		let chooseFolderVC = OpenExistingVaultChooseFolderViewController(with: viewModel)
 		chooseFolderVC.coordinator = self
 		navigationController.pushViewController(chooseFolderVC, animated: true)

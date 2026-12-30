@@ -16,6 +16,13 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 
 	private lazy var header: HeaderWithSearchbar = .init(title: viewModel.headerTitle, searchBar: searchController.searchBar)
 	private lazy var searchController: UISearchController = .init()
+	private lazy var createFolderButton: UIBarButtonItem = {
+		let createFolderButton = UIBarButtonItem(title: LocalizedString.getValue("common.button.createFolder"), style: .plain, target: self, action: #selector(createNewFolder))
+		createFolderButton.tintColor = .cryptomatorPrimary
+		return createFolderButton
+	}()
+
+	private lazy var enterPathButtonViewModel = ButtonCellViewModel(action: "enterPath", title: LocalizedString.getValue("chooseFolder.enterPath.button"))
 
 	init(with viewModel: ChooseFolderViewModelProtocol) {
 		self.viewModel = viewModel
@@ -29,8 +36,6 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 		var toolbarItems = [cancelButton]
 		if viewModel.canCreateFolder {
 			let flexibleSpaceItem = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-			let createFolderButton = UIBarButtonItem(title: LocalizedString.getValue("common.button.createFolder"), style: .plain, target: self, action: #selector(createNewFolder))
-			createFolderButton.tintColor = .cryptomatorPrimary
 			toolbarItems.append(flexibleSpaceItem)
 			toolbarItems.append(createFolderButton)
 		}
@@ -73,6 +78,7 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 
 	func onItemsChange() {
 		refreshControl?.endRefreshing()
+		createFolderButton.isEnabled = viewModel.isFolderUsable
 		tableView.reloadData()
 	}
 
@@ -82,6 +88,32 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 
 	@objc func createNewFolder() {
 		coordinator?.showCreateNewFolder(parentPath: viewModel.cloudPath, delegate: viewModel)
+	}
+
+	private func askForPath() {
+		let alertController = UIAlertController(title: LocalizedString.getValue("chooseFolder.enterPath.alert.title"), message: nil, preferredStyle: .alert)
+		alertController.addTextField { textField in
+			textField.placeholder = LocalizedString.getValue("chooseFolder.enterPath.alert.placeholder")
+			textField.autocapitalizationType = .none
+			textField.autocorrectionType = .no
+			textField.returnKeyType = .go
+		}
+		alertController.addAction(UIAlertAction(title: LocalizedString.getValue("common.button.cancel"), style: .cancel))
+		let openAction = UIAlertAction(title: LocalizedString.getValue("chooseFolder.enterPath.alert.open"), style: .default) { [weak self, weak alertController] _ in
+			self?.showFolder(atEnteredPath: alertController?.textFields?.first?.text ?? "")
+		}
+		alertController.addAction(openAction)
+		alertController.preferredAction = openAction
+		present(alertController, animated: true)
+	}
+
+	private func showFolder(atEnteredPath enteredPath: String) {
+		let path = enteredPath.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\", with: "/")
+		let cloudPath = CloudPath("/\(path)")
+		guard cloudPath != viewModel.cloudPath else {
+			return
+		}
+		coordinator?.showItems(for: cloudPath)
 	}
 
 	@objc func pullToRefresh() {
@@ -98,10 +130,15 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 	// MARK: - UITableViewDataSource
 
 	override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-		return viewModel.items.count
+		return viewModel.isTopLevelOffLimits ? 1 : viewModel.items.count
 	}
 
 	override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+		if viewModel.isTopLevelOffLimits {
+			let cell = enterPathButtonViewModel.type.init(style: enterPathButtonViewModel.cellStyle, reuseIdentifier: nil)
+			cell.configure(with: enterPathButtonViewModel)
+			return cell
+		}
 		let cell: CloudItemCell
 		let item = viewModel.items[indexPath.row]
 		switch item.itemType {
@@ -119,8 +156,11 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 	}
 
 	override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+		if viewModel.isTopLevelOffLimits {
+			return LocalizedString.getValue("chooseFolder.enterPath.footer")
+		}
 		let itemsLoading = refreshControl?.isRefreshing ?? true
-		if !itemsLoading, viewModel.items.isEmpty {
+		if !itemsLoading, viewModel.items.isEmpty, viewModel.isFolderUsable {
 			return LocalizedString.getValue("chooseFolder.emptyFolder.footer")
 		} else {
 			return nil
@@ -139,6 +179,11 @@ class ChooseFolderViewController: SingleSectionTableViewController {
 	}
 
 	override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+		if viewModel.isTopLevelOffLimits {
+			tableView.deselectRow(at: indexPath, animated: true)
+			askForPath()
+			return
+		}
 		let item = viewModel.items[indexPath.row]
 		coordinator?.showItems(for: item.cloudPath)
 	}

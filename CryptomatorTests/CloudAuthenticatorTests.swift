@@ -7,6 +7,9 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
+import Dependencies
+import FileProvider
 import UIKit
 import XCTest
 @testable import Cryptomator
@@ -39,7 +42,7 @@ class CloudAuthenticatorTests: XCTestCase {
 		defer {
 			window.isHidden = true
 		}
-		for cloudProviderType in [CloudProviderType.s3(type: .custom), .webDAV(type: .custom), .microsoftGraph(type: .sharePoint)] {
+		for cloudProviderType in [CloudProviderType.s3(type: .custom), .sftp, .smb, .webDAV(type: .custom), .microsoftGraph(type: .sharePoint)] {
 			let login = Task { try await authenticator.authenticate(cloudProviderType, from: viewController) }
 			try await waitForPresentedViewController(of: viewController)
 
@@ -61,7 +64,7 @@ class CloudAuthenticatorTests: XCTestCase {
 			removedUIDs.append(accountUID)
 		}
 
-		let accountWasRemoved = try await authenticator.deauthenticate(account: account)
+		let accountWasRemoved = try await authenticator.deauthenticate(account: account, acceptedLoss: .unknown)
 
 		XCTAssertEqual(["vault-1", "vault-3", "account-1"], removedUIDs)
 		XCTAssertTrue(accountWasRemoved)
@@ -76,7 +79,7 @@ class CloudAuthenticatorTests: XCTestCase {
 			accountRemoved = true
 		}
 
-		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account, acceptedLoss: .unknown)) { error in
 			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
 		}
 		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
@@ -88,7 +91,7 @@ class CloudAuthenticatorTests: XCTestCase {
 			throw MockError.notMocked
 		}
 
-		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account)) { error in
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: account, acceptedLoss: .unknown)) { error in
 			XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError)
 		}
 		XCTAssertTrue(vaultManagerMock.removeVaultsWithUIDsCalled)
@@ -97,7 +100,7 @@ class CloudAuthenticatorTests: XCTestCase {
 	func testDeauthenticateKeepsAccountWhenLocalDeletionFails() async throws {
 		for cloudProviderType in [CloudProviderType.box, .dropbox] {
 			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { true })
-			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))) { error in
+			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType), acceptedLoss: .unknown)) { error in
 				XCTAssertEqual(.notMocked, error as? MockError)
 			}
 		}
@@ -108,7 +111,7 @@ class CloudAuthenticatorTests: XCTestCase {
 		for cloudProviderType in [CloudProviderType.box, .dropbox] {
 			removedAccountUIDs = []
 			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { false })
-			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType), acceptedLoss: .unknown)
 			XCTAssertEqual(["account-1"], removedAccountUIDs, "\(cloudProviderType)")
 			XCTAssertTrue(accountWasRemoved, "\(cloudProviderType)")
 		}
@@ -116,7 +119,7 @@ class CloudAuthenticatorTests: XCTestCase {
 
 	func testDeauthenticateKeepsBoxAccountWhenStoredLoginCheckFails() async throws {
 		let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { throw CancellationError() })
-		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .box))) { error in
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .box), acceptedLoss: .unknown)) { error in
 			XCTAssertEqual(.notMocked, error as? MockError)
 		}
 		XCTAssert(removedAccountUIDs.isEmpty)
@@ -125,7 +128,7 @@ class CloudAuthenticatorTests: XCTestCase {
 	func testDeauthenticateKeepsAccountWithoutRevocationOnAnyError() async throws {
 		for cloudProviderType in [CloudProviderType.googleDrive, .pCloud] {
 			let authenticator = makeAuthenticator(deauthenticateError: MockError.notMocked, hasStoredLogin: { false })
-			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType))) { error in
+			await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType), acceptedLoss: .unknown)) { error in
 				XCTAssertEqual(.notMocked, error as? MockError)
 			}
 		}
@@ -134,7 +137,7 @@ class CloudAuthenticatorTests: XCTestCase {
 
 	func testDeauthenticateKeepsAccountWhenNewLoginWasStored() async throws {
 		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: { true })
-		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox), acceptedLoss: .unknown)
 		XCTAssert(removedAccountUIDs.isEmpty)
 		XCTAssertFalse(vaultManagerMock.removeVaultsWithUIDsCalled)
 		XCTAssertFalse(accountWasRemoved)
@@ -146,7 +149,7 @@ class CloudAuthenticatorTests: XCTestCase {
 			newLoginWasStored = true
 		}
 		let authenticator = makeAuthenticator(deauthenticateError: nil, hasStoredLogin: { newLoginWasStored })
-		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox), acceptedLoss: .unknown)
 		XCTAssertEqual([["vault-1", "vault-3"]], vaultManagerMock.removeVaultsWithUIDsReceivedInvocations)
 		XCTAssert(removedAccountUIDs.isEmpty)
 		XCTAssertFalse(accountWasRemoved)
@@ -163,7 +166,7 @@ class CloudAuthenticatorTests: XCTestCase {
 			}
 			return false
 		})
-		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox))) { error in
+		await XCTAssertThrowsAsyncError(try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox), acceptedLoss: .unknown)) { error in
 			XCTAssertEqual(.notMocked, error as? MockError)
 		}
 		XCTAssert(vaultsRemoved)
@@ -197,7 +200,102 @@ class CloudAuthenticatorTests: XCTestCase {
 			MicrosoftGraphAccount(accountUID: "account-2", credentialID: isShared ? "credential" : "other-credential", driveID: "drive", type: .sharePoint)
 		])
 		let authenticator = CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, microsoftGraphAccountManager: microsoftGraphAccountManagerMock, deauthenticateMicrosoftGraphLogin: deauthenticateLogin)
-		return try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .microsoftGraph(type: .oneDrive)))
+		return try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .microsoftGraph(type: .oneDrive)), acceptedLoss: .unknown)
+	}
+
+	/// The same login added again while the vaults are locked then belongs to a new account.
+	func testServerSignOutRemovesTheCredentialBeforeItClosesTheConnections() async throws {
+		for (cloudProviderType, connectionWorks) in [(CloudProviderType.sftp, true), (.smb, true), (.smb, false)] {
+			let vaultLockingMock = VaultLockingMock()
+			let connectorMock = FileProviderConnectorMock()
+			connectorMock.proxy = connectionWorks ? vaultLockingMock : nil
+			let providerManagerMock = CloudProviderUpdatingMock()
+			let sftpManagerMock = ServerCredentialManagerMock<SFTPCredential>()
+			let smbManagerMock = ServerCredentialManagerMock<SMBCredential>()
+			let assertIsOpen: (String) -> Void = { accountUID in
+				XCTAssertEqual("account-1", accountUID)
+				XCTAssert(vaultLockingMock.forceLockVaultReceivedDomainIdentifiers.isEmpty)
+			}
+			sftpManagerMock.removeCredentialWithClosure = assertIsOpen
+			smbManagerMock.removeCredentialWithClosure = assertIsOpen
+			let authenticator = withDependencies {
+				$0.fileProviderConnector = connectorMock
+			} operation: {
+				CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, sftpCredentialManager: sftpManagerMock, smbCredentialManager: smbManagerMock, providerManager: providerManagerMock, vaultLockTimeout: .seconds(600))
+			}
+
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType), acceptedLoss: .unknown)
+
+			XCTAssert(accountWasRemoved)
+			XCTAssertEqual(connectionWorks ? ["vault-1", "vault-3"] : [], vaultLockingMock.forceLockVaultReceivedDomainIdentifiers.map(\.rawValue))
+			XCTAssertEqual(["account-1"], providerManagerMock.providerShouldUpdateWithReceivedInvocations)
+			XCTAssertEqual(cloudProviderType == .sftp ? 1 : 0, sftpManagerMock.removeCredentialWithCallsCount)
+			XCTAssertEqual(cloudProviderType == .smb ? 1 : 0, smbManagerMock.removeCredentialWithCallsCount)
+		}
+	}
+
+	/// The account list offers to enter the missing login again while the vaults are still being locked.
+	func testServerSignOutKeepsAnAccountThatWasRepairedMeanwhile() async throws {
+		for (cloudProviderType, isRepairedDuringLock) in [(CloudProviderType.sftp, true), (.sftp, false), (.smb, true), (.smb, false)] {
+			let vaultLockingMock = VaultLockingMock()
+			let connectorMock = FileProviderConnectorMock()
+			connectorMock.proxy = vaultLockingMock
+			let vaultManagerMock = VaultManagerMock()
+			let isRepaired = { isRepairedDuringLock ? !vaultLockingMock.forceLockVaultReceivedDomainIdentifiers.isEmpty : vaultManagerMock.removeVaultsWithUIDsCalled }
+			let sftpManagerMock = ServerCredentialManagerMock<SFTPCredential>()
+			sftpManagerMock.getCredentialWithClosure = { cloudProviderType == .sftp && $0 == "account-1" && isRepaired() ? SFTPCredential(host: "nas.local", username: "user", authentication: .password("pass"), hostKey: SFTPHostKey(data: Data("key".utf8)), identifier: $0) : nil }
+			let smbManagerMock = ServerCredentialManagerMock<SMBCredential>()
+			smbManagerMock.getCredentialWithClosure = { cloudProviderType == .smb && $0 == "account-1" && isRepaired() ? SMBCredential(host: "nas.local", share: "Files", username: "user", password: "pass", identifier: $0) : nil }
+			accountManagerMock.removeAccountClosure = { _ in XCTFail("Removed the repaired account: \(cloudProviderType)") }
+			let authenticator = withDependencies {
+				$0.fileProviderConnector = connectorMock
+			} operation: {
+				CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, sftpCredentialManager: sftpManagerMock, smbCredentialManager: smbManagerMock, providerManager: CloudProviderUpdatingMock(), vaultLockTimeout: .seconds(600))
+			}
+
+			let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType), acceptedLoss: .unknown)
+
+			XCTAssertFalse(accountWasRemoved, "\(cloudProviderType)")
+			XCTAssert(isRepaired())
+			XCTAssertEqual(!isRepairedDuringLock, vaultManagerMock.removeVaultsWithUIDsCalled, "\(cloudProviderType)")
+		}
+	}
+
+	func testSignOutStopsIfMoreFilesWouldBeLostThanAccepted() async {
+		for cloudProviderType in [CloudProviderType.box, .dropbox, .googleDrive, .pCloud, .sftp, .smb] {
+			for (acceptedLoss, counts) in [(.count(0), [0, 1]), (.count(0), [0, nil]), (.count(1), [0, 1]), (.count(2), [0, 1]), (.unknown, [])] as [(UnsentFiles, [Int?])] {
+				let isRemoved = acceptedLoss != .count(0)
+				removedAccountUIDs = []
+				vaultManagerMock = VaultManagerMock()
+				let connectorMock = FileProviderConnectorMock()
+				let authenticator = makeAuthenticator(connectorMock: connectorMock, unsentFiles: counts, hasStoredLogin: { false })
+
+				let result = await Task { try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: cloudProviderType), acceptedLoss: acceptedLoss) }.result
+
+				let context = "\(cloudProviderType), \(acceptedLoss), \(counts)"
+				switch result {
+				case let .success(accountWasRemoved):
+					XCTAssert(accountWasRemoved && isRemoved, context)
+				case let .failure(error):
+					XCTAssertFalse(isRemoved, context)
+					XCTAssertEqual(.signOutCleanupFailed, error as? CloudAuthenticatorError, context)
+				}
+				XCTAssertEqual(isRemoved, vaultManagerMock.removeVaultsWithUIDsCalled, context)
+				XCTAssertEqual(isRemoved ? ["account-1"] : [], removedAccountUIDs, context)
+				XCTAssertEqual(counts.isEmpty ? [] : ["vault-1", "vault-3"], Set(connectorMock.connections.openedDomainIdentifiers(for: .uploadRetryingService).compactMap { $0?.rawValue }), context)
+			}
+		}
+	}
+
+	func testSignOutKeepsAnAccountWhoseLoginReturnsDuringTheCount() async throws {
+		let connectorMock = FileProviderConnectorMock()
+		let authenticator = makeAuthenticator(connectorMock: connectorMock, unsentFiles: [0, 1], hasStoredLogin: { !connectorMock.connections.openedDomainIdentifiers(for: .uploadRetryingService).isEmpty })
+
+		let accountWasRemoved = try await authenticator.deauthenticate(account: CloudProviderAccount(accountUID: "account-1", cloudProviderType: .dropbox), acceptedLoss: .count(0))
+
+		XCTAssertFalse(accountWasRemoved)
+		XCTAssertFalse(vaultManagerMock.removeVaultsWithUIDsCalled)
+		XCTAssertEqual([], removedAccountUIDs)
 	}
 
 	func testOAuthSignInRestoresAccessToTheSavedAccount() async throws {
@@ -354,6 +452,24 @@ class CloudAuthenticatorTests: XCTestCase {
 		XCTAssert(accountManagerMock.movedAccounts.isEmpty)
 	}
 
+	/// - Parameter unsentFiles: By the vaults in the order in which they are asked. Until the login is gone and the vaults are locked, no file is unsent.
+	private func makeAuthenticator(connectorMock: FileProviderConnectorMock, unsentFiles: [Int?], hasStoredLogin: @escaping () -> Bool) -> CloudAuthenticator {
+		setUnsentFilesReplyTimeout(.seconds(600))
+		connectorMock.connections.setProxy(UploadRetryingMock(unsentFiles: [0, 0]), for: .uploadRetryingService)
+		let saveFiles = { connectorMock.connections.setProxy(UploadRetryingMock(unsentFiles: unsentFiles), for: .uploadRetryingService) }
+		let vaultLockingMock = LastLockReportingVaultLockingMock()
+		vaultLockingMock.onLastLock = saveFiles
+		connectorMock.proxy = vaultLockingMock
+		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
+			removedAccountUIDs.append(accountUID)
+		}
+		return withDependencies {
+			$0.fileProviderConnector = connectorMock
+		} operation: {
+			CloudAuthenticator(accountManager: accountManagerMock, vaultManager: vaultManagerMock, vaultAccountManager: vaultAccountManagerMock, deauthenticateStoredLogin: { _ in saveFiles() }, hasStoredLogin: { _ in hasStoredLogin() }, sftpCredentialManager: ServerCredentialManagerMock<SFTPCredential>(), smbCredentialManager: ServerCredentialManagerMock<SMBCredential>(), providerManager: CloudProviderUpdatingMock(), vaultLockTimeout: .seconds(600))
+		}
+	}
+
 	private func makeAuthenticator(deauthenticateError: Error?, hasStoredLogin: @escaping () throws -> Bool) -> CloudAuthenticator {
 		accountManagerMock.removeAccountClosure = { [unowned self] accountUID in
 			removedAccountUIDs.append(accountUID)
@@ -367,6 +483,18 @@ class CloudAuthenticatorTests: XCTestCase {
 		                          	}
 		                          },
 		                          hasStoredLogin: { _ in try hasStoredLogin() })
+	}
+}
+
+private class LastLockReportingVaultLockingMock: VaultLockingMock {
+	/// After both vaults of the account.
+	var onLastLock: (() -> Void)?
+
+	override func getIsUnlockedVault(domainIdentifier: NSFileProviderDomainIdentifier, reply: @escaping (Bool) -> Void) {
+		if forceLockVaultReceivedDomainIdentifiers.count == 2 {
+			onLastLock?()
+		}
+		super.getIsUnlockedVault(domainIdentifier: domainIdentifier, reply: reply)
 	}
 }
 

@@ -103,6 +103,10 @@ class VaultDetailCoordinator: Coordinator {
 		showEdit(for: vaultInfo.cloudProviderAccount)
 	}
 
+	func checkServerKey() {
+		checkServerKey(ofAccountWithUID: vaultInfo.delegateAccountUID)
+	}
+
 	func relinkVault() {
 		let child = RelinkVaultCoordinator(vaultInfo: vaultInfo, viewModel: RelinkVaultViewModel(vaultInfo: vaultInfo), navigationController: navigationController)
 		child.parentCoordinator = self
@@ -161,7 +165,7 @@ class VaultDetailCoordinator: Coordinator {
 	}
 }
 
-extension VaultDetailCoordinator: DefaultAccountReauthenticationBehavior, DefaultShowEditAccountBehavior {}
+extension VaultDetailCoordinator: DefaultAccountReauthenticationBehavior, DefaultServerKeyCheckBehavior, DefaultShowEditAccountBehavior {}
 
 extension VaultDetailCoordinator: VaultNaming {
 	func setVaultName(_ name: String) {

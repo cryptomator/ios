@@ -42,6 +42,8 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 			return NSError(domain: errorDomain, code: errorCode, userInfo: nil)
 		case NSCocoaErrorDomain:
 			return CocoaError(CocoaError.Code(rawValue: errorCode))
+		case UploadPauseError.errorDomain:
+			return UploadPauseError(rawValue: errorCode) ?? NSError(domain: errorDomain, code: errorCode, userInfo: nil)
 		default:
 			return NSError(domain: errorDomain, code: errorCode, userInfo: nil)
 		}
@@ -53,6 +55,10 @@ struct UploadTaskRecord: Decodable, FetchableRecord, TableRecord {
 
 	func failed(with code: NSFileProviderError.Code) -> Bool {
 		return uploadErrorDomain == NSFileProviderErrorDomain && uploadErrorCode == code.rawValue
+	}
+
+	var isPaused: Bool {
+		return uploadErrorDomain == UploadPauseError.errorDomain
 	}
 
 	func isSameAttempt(as other: UploadTaskRecord) -> Bool {

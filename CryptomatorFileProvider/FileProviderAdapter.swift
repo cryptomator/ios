@@ -32,6 +32,7 @@ public protocol FileProviderAdapterType: AnyObject, Sendable {
 	func setTagData(_ tagData: Data?, forItemIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: (NSFileProviderItem?, Error?) -> Void)
 	func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier)
 	func recoverStuckUploads()
+	func continueUploads(_ options: UploadContinuationOptions)
 	/// Signals the item unless its deletion is pending or finished, in order with the deletion's admission.
 	func signalUpdate(forItemWithIdentifier identifier: NSFileProviderItemIdentifier)
 	func getItemIdentifier(for cloudPath: CloudPath) async throws -> NSFileProviderItemIdentifier
@@ -62,6 +63,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let itemEnumerationTaskManager: ItemEnumerationTaskManager
 	private let downloadTaskManager: DownloadTaskManager
 	private let scheduler: WorkflowScheduler
+	/// `nil` if the system finishes the vault's uploads without the process.
+	private let uploadTimeKeeper: UploadTimeKeeper?
+	private nonisolated let isContinuationSubmitted = OSAllocatedUnfairLock(initialState: false)
 	private let provider: CloudProvider
 	private let localURLProvider: LocalURLProviderType
 	private let notificator: FileProviderItemUpdateDelegate?
@@ -93,6 +97,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	                 itemEnumerationTaskManager: ItemEnumerationTaskManager,
 	                 downloadTaskManager: DownloadTaskManager,
 	                 scheduler: WorkflowScheduler,
+	                 uploadTimeKeeper: UploadTimeKeeper? = nil,
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
 	                 provider: CloudProvider,
@@ -137,8 +142,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		                                       onFoldersChanged: { itemIDs in
 		                                       	notificator?.requestRelist(of: itemIDs.map { NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0) })
 		                                       },
-		                                       onCloudVersionCopied: { notificator?.requestRelist(of: [NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0)]) })
+		                                       onCloudVersionCopied: { notificator?.requestRelist(of: [NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0)]) },
+		                                       // The upload reports no reason to Files, but the listing does.
+		                                       onServerKeyChanged: { notificator?.requestRelist(of: [NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: $0)]) })
 		self.scheduler = scheduler
+		self.uploadTimeKeeper = uploadTimeKeeper
 		self.provider = provider
 		self.notificator = notificator
 		self.localURLProvider = localURLProvider
@@ -220,6 +228,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				}
 				completionHandler(localItemImportResult.item, nil)
 				self.startUpload(of: localItemImportResult)
+				self.continueUploadsAfterSave()
 			}
 		}
 	}
@@ -348,6 +357,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				DDLogError("importPackage failed for item \(rootFolder.itemMetadata.id ?? -1) with error: \(error)")
 			}
 		}
+		continueUploadsAfterSave()
 	}
 
 	/**
@@ -607,12 +617,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		let item: FileProviderItem
+		var workflow: Workflow<FileProviderItem>?
 		do {
-			item = try await run(createUploadWorkflow(taskRecord: taskRecord, itemIdentifier: itemIdentifier), for: itemIdentifier)
+			let uploadWorkflow = try createUploadWorkflow(taskRecord: taskRecord, itemIdentifier: itemIdentifier)
+			workflow = uploadWorkflow
+			item = try await run(uploadWorkflow, for: itemIdentifier)
 		} catch {
 			// The upload executor returns an item for every failure it handled, so a thrown error is one nothing has recorded.
 			DDLogError("Package import: uploading item \(itemMetadata.id ?? -1) failed with \(error)")
-			recordUploadFailure(of: taskRecord)
+			recordUploadFailure(of: taskRecord, scheduledUpload: workflow?.scheduledUpload)
 			return
 		}
 		handleFinishedUpload(of: item)
@@ -646,6 +659,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			guard let registeredTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata) else {
 				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) waits for the upload of an earlier one under another name")
 				try restartFailedUpload(ofItemWithID: itemMetadata.id!)
+				continueUploadsAfterSave()
 				return
 			}
 			uploadTaskRecord = registeredTaskRecord
@@ -658,6 +672,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		submit {
 			self.uploadFile(taskRecord: uploadTaskRecord, itemIdentifier: itemIdentifier)
 		}
+		continueUploadsAfterSave()
 	}
 
 	/**
@@ -696,7 +711,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	private nonisolated func restartFailedUpload(ofItemWithID id: Int64) throws {
-		guard let taskRecord = try uploadTaskManager.getTaskRecord(for: id), taskRecord.uploadErrorCode != nil else {
+		guard let taskRecord = try uploadTaskManager.getTaskRecord(for: id), let error = taskRecord.failedWithError, error as? UploadPauseError != .needsOpenApp else {
 			return
 		}
 		rescheduleUpload(for: taskRecord)
@@ -752,7 +767,67 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		registerUnreportedEdits()
 		failInterruptedCreations()
 		recoverActiveUploads()
-		retryConnectivityFailedUploads()
+		retryFailedUploads()
+	}
+
+	/// Every recovery that is already submitted goes first, so that its uploads don't count as abandoned.
+	public nonisolated func continueUploads(_ options: UploadContinuationOptions) {
+		submit {
+			self.startWaitingUploads(options)
+		}
+	}
+
+	/// Submits none of the uploads, because another call in between would count them as abandoned.
+	private func startWaitingUploads(_ options: UploadContinuationOptions) {
+		let taskRecords: [UploadTaskRecord]
+		do {
+			var waitingTaskRecords = try getTaskRecords(for: options)
+			if options.contains(.abandoned), let uploadTimeKeeper {
+				waitingTaskRecords += try uploadTimeKeeper.getAttemptsWithoutScheduledUpload(among: uploadTaskManager.getActiveUploadTaskRecords(), in: domainIdentifier)
+			}
+			taskRecords = waitingTaskRecords
+		} catch {
+			DDLogError("continueUploads - failed to get upload task records: \(error)")
+			return
+		}
+		for taskRecord in taskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
+			let itemIdentifier = NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: taskRecord.correspondingItem)
+			if let restartedTaskRecord = restartUpload(of: taskRecord) {
+				uploadRecoveredEdit(restartedTaskRecord, itemIdentifier: itemIdentifier)
+			}
+			// Files can show the folder already, with the item's error.
+			signalUpdate(forItemWithIdentifier: itemIdentifier)
+		}
+	}
+
+	/// Leaves out `abandoned`, which only `UploadTimeKeeper` can tell.
+	private nonisolated func getTaskRecords(for options: UploadContinuationOptions) throws -> [UploadTaskRecord] {
+		var pauses = [UploadPauseError]()
+		if options.contains(.outOfTime) {
+			pauses.append(.outOfTime)
+		}
+		if options.contains(.needsOpenApp) {
+			pauses.append(.needsOpenApp)
+		}
+		var taskRecords = try uploadTaskManager.getPausedUploadTaskRecords(with: pauses)
+		if options.contains(.lostConnection) {
+			taskRecords += try uploadTaskManager.getRetryableUploadTaskRecords()
+		}
+		return taskRecords
+	}
+
+	/// The save gives the process new time, which the uploads that ran out of it can use as well. One look is enough for all saves that arrive before it.
+	private nonisolated func continueUploadsAfterSave() {
+		guard uploadTimeKeeper != nil, !isContinuationSubmitted.withLock({ isSubmitted in
+			defer { isSubmitted = true }
+			return isSubmitted
+		}) else {
+			return
+		}
+		submit {
+			self.isContinuationSubmitted.withLock { $0 = false }
+			self.startWaitingUploads([.outOfTime, .lostConnection, .abandoned])
+		}
 	}
 
 	/// Finds the files that nothing in the database describes. A failure hides their edits only until the next unlock.
@@ -768,7 +843,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private nonisolated func registerUnreportedEdits() {
 		let itemIDs: [Int64]
 		do {
-			itemIDs = try uploadTaskManager.getIDsOfItemsWithUnreportedEdits()
+			// A file that an app has mapped for writing counts as edited until it was sent, so every unlock would start its upload again. Leaving it out loses no edit, because the upload reads the file only once it starts.
+			let idsNeedingOpenApp = try Set(uploadTaskManager.getPausedUploadTaskRecords(with: [.needsOpenApp]).map(\.correspondingItem))
+			itemIDs = try uploadTaskManager.getIDsOfItemsWithUnreportedEdits().filter { !idsNeedingOpenApp.contains($0) }
 		} catch {
 			DDLogError("registerUnreportedEdits - failed to get the items with unreported edits with \(error)")
 			return
@@ -836,59 +913,68 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	private nonisolated func retryConnectivityFailedUploads() {
+	/// Leaves out those that need the open app or another try by the user.
+	private nonisolated func retryFailedUploads() {
 		let retryableTaskRecords: [UploadTaskRecord]
 		do {
-			retryableTaskRecords = try uploadTaskManager.getRetryableUploadTaskRecords()
+			retryableTaskRecords = try getTaskRecords(for: [.outOfTime, .lostConnection])
 		} catch {
-			DDLogError("retryConnectivityFailedUploads - failed to get retryable upload task records: \(error)")
+			DDLogError("retryFailedUploads - failed to get retryable upload task records: \(error)")
 			return
 		}
 		guard !retryableTaskRecords.isEmpty else {
 			return
 		}
-		DDLogInfo("retryConnectivityFailedUploads - found \(retryableTaskRecords.count) connectivity-failed upload(s), retrying")
+		DDLogInfo("retryFailedUploads - found \(retryableTaskRecords.count) upload(s) that lost the connection or ran out of time, retrying")
 		for taskRecord in retryableTaskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
 			rescheduleUpload(for: taskRecord)
 		}
 	}
 
-	/// Changes nothing when the record is no longer the item's current one, because another adapter's upload can finish, or a save can replace it, at any time.
 	private nonisolated func rescheduleUpload(for taskRecord: UploadTaskRecord) {
+		if let restartedTaskRecord = restartUpload(of: taskRecord) {
+			submitUpload(restartedTaskRecord)
+		}
+	}
+
+	/// Changes nothing when the record is no longer the item's current one, because another adapter's upload can finish, or a save can replace it, at any time.
+	///
+	/// - Returns: The record of the upload to start.
+	private nonisolated func restartUpload(of taskRecord: UploadTaskRecord) -> UploadTaskRecord? {
 		let itemID = taskRecord.correspondingItem
 		do {
 			guard try itemMetadataManager.getCachedMetadata(for: itemID) != nil else {
 				DDLogInfo("rescheduleUpload - no metadata for item \(itemID), removing orphaned task record")
 				try uploadTaskManager.removeTaskRecord(for: itemID)
-				return
+				return nil
 			}
 			restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 			// Refuses while the file that the record stands for exists.
 			if let waitingUpload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) {
 				DDLogInfo("rescheduleUpload - scheduling an edit of item \(itemID) that waited behind the upload")
-				submitUpload(waitingUpload.taskRecord)
-				return
+				return waitingUpload.taskRecord
 			}
 			guard let localCachedFileInfo = try cachedFileManager.getLocalCachedFileInfo(for: itemID) else {
 				DDLogInfo("rescheduleUpload - no local cached file for item \(itemID), marking as error")
 				recordUploadFailure(of: taskRecord)
-				return
+				return nil
 			}
 			guard FileManager.default.fileExists(atPath: localCachedFileInfo.localURL.path) else {
 				DDLogInfo("rescheduleUpload - local file missing for item \(itemID), marking as error")
 				recordUploadFailure(of: taskRecord)
-				return
+				return nil
 			}
 			guard let newTaskRecord = try uploadTaskManager.restartUpload(of: taskRecord)?.taskRecord else {
 				DDLogInfo("rescheduleUpload - the upload of item \(itemID) finished or was replaced")
-				return
+				return nil
 			}
 			DDLogInfo("rescheduleUpload - re-scheduling upload for item \(itemID)")
-			submitUpload(newTaskRecord)
+			return newTaskRecord
 		} catch {
 			DDLogError("rescheduleUpload - failed for item \(itemID) with \(error)")
-			// A record with an error keeps it, because a connectivity error is what the next recovery looks for.
+			// A record with an error keeps it, because the next recovery looks for connectivity errors and pauses.
 			recordUploadFailure(of: taskRecord, error: taskRecord.failedWithError ?? NSFileProviderError(.noSuchItem))
+			return nil
 		}
 	}
 
@@ -934,6 +1020,17 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
+	/// For an upload that ended with an error. One that `UploadTimeKeeper` cancelled is paused rather than failed.
+	private func recordUploadFailure(of taskRecord: UploadTaskRecord, scheduledUpload: ScheduledUpload?) {
+		guard let scheduledUpload, let pause = scheduledUpload.pause else {
+			recordUploadFailure(of: taskRecord)
+			return
+		}
+		if !scheduledUpload.isContinuedByAnotherUpload {
+			recordUploadFailure(of: scheduledUpload.taskRecord, error: pause)
+		}
+	}
+
 	private nonisolated func signalUploadFailure(of itemMetadata: ItemMetadata) {
 		let item = FileProviderItem.item(from: itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 		submit {
@@ -968,7 +1065,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		startWorkflow(workflow, for: itemIdentifier, onSuccess: { item in
 			self.handleFinishedUpload(of: item)
 		}, onFailure: { _ in
-			self.recordUploadFailure(of: taskRecord)
+			self.recordUploadFailure(of: taskRecord, scheduledUpload: workflow.scheduledUpload)
 		})
 	}
 
@@ -991,7 +1088,11 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	private func createUploadWorkflow(taskRecord: UploadTaskRecord, itemIdentifier: NSFileProviderItemIdentifier) throws -> Workflow<FileProviderItem> {
-		let task = try uploadTaskManager.getTask(for: taskRecord, onURLSessionTaskCreation: makeTaskRegistrationHook(for: itemIdentifier, taskName: "URLSessionUploadTask"))
+		var task = try uploadTaskManager.getTask(for: taskRecord, onURLSessionTaskCreation: makeTaskRegistrationHook(for: itemIdentifier, taskName: "URLSessionUploadTask"))
+		if let uploadTimeKeeper {
+			let vault = ScheduledUpload.Vault(domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, signalPause: signalUploadFailure(of:))
+			task.scheduledUpload = ScheduledUpload(taskRecord: taskRecord, vault: vault, timeKeeper: uploadTimeKeeper)
+		}
 		return workflowFactory.createWorkflow(for: task)
 	}
 
@@ -1270,7 +1371,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 When the item left the position it was deleted at, the record also hid the other item that holds that position, so its folder is listed again once the record is gone. A folder is listed again too, because Files dropped its contents together with it.
 
-	 Also fails the interrupted creations and resumes the interrupted and connectivity-failed uploads in and below the item, because stuck upload recovery skips them while the item is hidden.
+	 Also fails the interrupted creations and resumes the uploads in and below the item that were interrupted, lost the connection or ran out of time, because stuck upload recovery skips them while the item is hidden.
 	 */
 	private func restoreItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, afterFailedDeletion taskRecord: DeletionTaskRecord) {
 		do {
@@ -1381,7 +1482,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return
 			}
 			// Matched in memory rather than looked up per item, because a subtree can hold more items than SQLite binds parameters in one statement.
-			let taskRecords = try (uploadTaskManager.getActiveUploadTaskRecords() + uploadTaskManager.getRetryableUploadTaskRecords()).filter { subtreeIDs.contains($0.correspondingItem) }
+			let taskRecords = try (uploadTaskManager.getActiveUploadTaskRecords() + getTaskRecords(for: [.outOfTime, .lostConnection])).filter { subtreeIDs.contains($0.correspondingItem) }
 			// An item that another pending deletion still hides is left to that deletion's restore.
 			for taskRecord in taskRecords where !isHiddenOrUnknown(itemWithID: taskRecord.correspondingItem) {
 				rescheduleUpload(for: taskRecord)
@@ -1944,21 +2045,27 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	/// Registers the task in the same synchronous stretch that creates it, so its cleanup cannot run before it is registered.
 	@discardableResult
-	private func start(for identifier: NSFileProviderItemIdentifier?, isDownload: Bool = false, _ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+	private func start(for identifier: NSFileProviderItemIdentifier?, isDownload: Bool = false, scheduledUpload: ScheduledUpload? = nil, _ body: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
 		let id = UUID()
 		let task = Task { @MainActor in
 			defer {
 				workflows[id] = nil
+				if let scheduledUpload {
+					uploadTimeKeeper?.didEnd(scheduledUpload)
+				}
 			}
 			await body()
 		}
 		workflows[id] = (identifier: identifier, isDownload: isDownload, task: task)
+		if let scheduledUpload {
+			uploadTimeKeeper?.didStart(scheduledUpload, in: task)
+		}
 		return task
 	}
 
 	private func run<T: Sendable>(_ workflow: Workflow<T>, for identifier: NSFileProviderItemIdentifier?) async throws -> T {
 		return try await withCheckedThrowingContinuation { continuation in
-			let task = start(for: identifier, isDownload: workflow.task is DownloadTask) {
+			let task = start(for: identifier, isDownload: workflow.task is DownloadTask, scheduledUpload: workflow.scheduledUpload) {
 				do {
 					let value = try await self.scheduler.schedule(workflow)
 					continuation.resume(returning: value)
@@ -1975,7 +2082,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	/// Signals the resulting item unless `onSuccess` takes it.
 	private func startWorkflow(_ workflow: Workflow<FileProviderItem>, for identifier: NSFileProviderItemIdentifier, onSuccess: (@MainActor (FileProviderItem) -> Void)? = nil, onFailure: (@MainActor (Error) -> Void)? = nil) {
-		start(for: identifier) {
+		start(for: identifier, scheduledUpload: workflow.scheduledUpload) {
 			do {
 				let item = try await self.scheduler.schedule(workflow)
 				if let onSuccess = onSuccess {
@@ -2045,6 +2152,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	struct DeleteItemLocallyResult {
 		let deletionTask: DeletionTask
 		let descendantIDs: [Int64]
+	}
+}
+
+private extension Workflow {
+	var scheduledUpload: ScheduledUpload? {
+		return (task as? UploadTask)?.scheduledUpload
 	}
 }
 

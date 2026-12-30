@@ -27,6 +27,10 @@ extension CloudProviderType {
 			return "pCloud"
 		case let .s3(type):
 			return type.displayName
+		case .sftp:
+			return "SFTP"
+		case .smb:
+			return "SMB"
 		case let .webDAV(type):
 			return type.displayName
 		}
@@ -47,6 +51,10 @@ extension CloudProviderType {
 		case .pCloud:
 			return nil
 		case .s3:
+			return nil
+		case .sftp:
+			return nil
+		case .smb:
 			return nil
 		case .webDAV:
 			return nil

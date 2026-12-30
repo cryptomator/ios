@@ -531,10 +531,11 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return try getLocalCachedFileInfo(for: identifier, at: url) != nil
 		}
 
-		func trackFilesOnDisk() throws {
+		func trackFilesOnDisk() throws -> Set<Int64> {
 			if let error = trackFilesOnDiskThrowableError {
 				throw error
 			}
+			return []
 		}
 
 		func trackFilesOnDisk(ofEvictedItemsAmongIDs ids: [Int64]) throws {}

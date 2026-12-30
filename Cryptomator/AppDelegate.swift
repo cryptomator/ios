@@ -8,6 +8,7 @@
 
 import CocoaLumberjackSwift
 import CryptomatorCloudAccessCore
+import CryptomatorCloudAccessSFTP
 import CryptomatorCommon
 import CryptomatorCommonCore
 import Dependencies
@@ -59,6 +60,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 			try WebDAVCredentialManager.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
 		} catch {
 			DDLogError("Clean up unused WebDAV Credentials failed with error: \(error)")
+		}
+		do {
+			try ServerCredentialManager<SFTPCredential>.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
+		} catch {
+			DDLogError("Clean up unused SFTP Credentials failed with error: \(error)")
+		}
+		do {
+			try ServerCredentialManager<SMBCredential>.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
+		} catch {
+			DDLogError("Clean up unused SMB Credentials failed with error: \(error)")
 		}
 	}
 

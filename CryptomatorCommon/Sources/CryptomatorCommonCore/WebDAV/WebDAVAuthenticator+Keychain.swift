@@ -125,21 +125,8 @@ extension CryptomatorKeychainType {
 	}
 
 	func getAllWebDAVCredentials() throws -> [WebDAVCredential] {
-		let query = queryWithDict([
-			kSecReturnData as String: kCFBooleanTrue,
-			kSecMatchLimit as String: kSecMatchLimitAll
-		])
-		var dataResult: AnyObject?
-		let status = SecItemCopyMatching(query as CFDictionary, &dataResult)
-		if status == errSecItemNotFound {
-			return []
-		}
-		guard status == noErr else {
-			throw CryptomatorKeychainError.unhandledError(status: status)
-		}
-		let results = dataResult as? [Data] ?? []
 		let jsonDecoder = JSONDecoder()
-		return results.compactMap { data in
+		return try getAllData().compactMap { data in
 			do {
 				return try jsonDecoder.decode(WebDAVCredential.self, from: data)
 			} catch {

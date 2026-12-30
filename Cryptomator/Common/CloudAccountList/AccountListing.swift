@@ -15,10 +15,18 @@ protocol AccountListing: AnyObject {
 	/// Called instead of `selectedAccount(_:)` for a row with a warning whose account is restored by signing in again.
 	func selectedAccountRequiringSignIn(_ account: AccountInfo)
 	func showEdit(for account: AccountInfo)
+	/// Called instead of `selectedAccount(_:)` for a row whose server presented another key.
+	func checkServerKey(for account: AccountInfo)
 }
 
 extension AccountListing {
 	func selectedAccountRequiringSignIn(_ account: AccountInfo) {
 		selectedAccount(account)
+	}
+}
+
+extension AccountListing where Self: Coordinator & DefaultServerKeyCheckBehavior {
+	func checkServerKey(for account: AccountInfo) {
+		checkServerKey(ofAccountWithUID: account.accountUID)
 	}
 }

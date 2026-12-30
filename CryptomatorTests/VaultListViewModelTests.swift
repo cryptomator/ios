@@ -80,7 +80,7 @@ class VaultListViewModelTests: XCTestCase {
 		XCTAssertEqual(0, vaultListViewModel.getVaults()[0].listPosition)
 		XCTAssertEqual(1, vaultListViewModel.getVaults()[1].listPosition)
 
-		try vaultListViewModel.removeRow(at: 0)
+		try vaultListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
 		for removalTask in vaultManagerMock.removalTasks {
 			await removalTask.value
 		}

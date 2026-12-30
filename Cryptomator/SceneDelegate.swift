@@ -52,6 +52,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		Task {
 			await PremiumManager.shared.refreshStatus()
 		}
+		UploadKeeper.shared.start()
 	}
 
 	func scene(_: UIScene, continue userActivity: NSUserActivity) {

@@ -13,17 +13,24 @@ import Foundation
 protocol ListViewModel {
 	var headerTitle: String { get }
 	var emptyListMessage: String { get }
-	var removeAlert: ListViewModelAlertContent { get }
+	var removeButtonTitle: String { get }
+	func removeAlert(unsentFiles: UnsentFiles) -> ListViewModelAlertContent
+	func countUnsentFiles(ofRowWithUID uid: String) async -> UnsentFiles
 	var rowUIDs: [String] { get }
 	func moveRow(at sourceIndex: Int, to destinationIndex: Int) throws
-	func removeRow(at index: Int) throws
+	/// - Parameter acceptedLoss: The unsent files that the user agreed to lose with the row.
+	func removeRow(at index: Int, acceptedLoss: UnsentFiles) throws
 	func startListenForChanges() -> AnyPublisher<Result<[TableViewCellViewModel], Error>, Never>
 }
 
 struct ListViewModelAlertContent {
 	let title: String
 	let message: String
-	let confirmButtonText: String
+
+	static func vaultRemoval(unsentFiles: UnsentFiles) -> ListViewModelAlertContent {
+		return ListViewModelAlertContent(title: LocalizedString.getValue("vaultList.remove.alert.title"),
+		                                 message: unsentFiles.removalMessage(forKey: "vaultList.remove.alert.message"))
+	}
 }
 
 protocol VaultListViewModelProtocol: ListViewModel {

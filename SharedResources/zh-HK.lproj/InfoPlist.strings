@@ -1,0 +1,2 @@
+"NSFaceIDUsageDescription" = "此權限可讓你解鎖加密檔案庫。";
+"NSLocalNetworkUsageDescription" = "Cryptomator 會連接至你本地網絡中的伺服器，例如 NAS。";

@@ -50,6 +50,27 @@ class VaultDetailViewControllerTests: XCTestCase {
 
 		XCTAssertEqual([vault.vaultUID], delegate.removedVaultUIDs)
 	}
+
+	func testFileSavedWhileRemovalAsksIsNotDeletedUnasked() async throws {
+		let viewModel = VaultDetailViewModelStub()
+		let viewController = VaultDetailViewController(viewModel: viewModel)
+		let window = try showInWindow(viewController)
+		defer { window.isHidden = true }
+
+		for secondAnswer in [UIAlertAction.Style.cancel, .destructive] {
+			viewModel.unsentFileCounts = [0, 1, 1]
+			viewModel.actionSubject.send(.success(.removeVault))
+
+			try await dismissAlert(of: viewController).tapButton(.destructive)
+			let secondAlert = try await dismissAlert(of: viewController)
+			// In the second round, this is also the check that Cancel removed nothing.
+			XCTAssertEqual(0, viewModel.removeVaultCallsCount)
+			XCTAssertEqual(UnsentFiles.count(1).removalMessage(forKey: "vaultList.remove.alert.message"), secondAlert.message)
+			try secondAlert.tapButton(secondAnswer)
+		}
+
+		try await waitUntil { viewModel.removeVaultCallsCount == 1 }
+	}
 }
 
 private class RemoveVaultDelegateStub: RemoveVaultDelegate {
@@ -67,10 +88,13 @@ private class VaultDetailViewModelStub: VaultDetailViewModelProtocol {
 	let title = Bindable("Vault")
 	let sectionsDidChangeSubject = PassthroughSubject<Void, Never>()
 	let vaultWasRemovedSubject = PassthroughSubject<Void, Never>()
+	let actionSubject = PassthroughSubject<Result<VaultDetailButtonAction, Error>, Never>()
 	private(set) var refreshVaultStatusCallsCount = 0
+	var unsentFileCounts = [Int]()
+	private(set) var removeVaultCallsCount = 0
 
 	var actionPublisher: AnyPublisher<Result<VaultDetailButtonAction, Error>, Never> {
-		return Empty().eraseToAnyPublisher()
+		return actionSubject.eraseToAnyPublisher()
 	}
 
 	var sectionsDidChange: AnyPublisher<Void, Never> {
@@ -95,7 +119,13 @@ private class VaultDetailViewModelStub: VaultDetailViewModelProtocol {
 
 	func didSelectRow(at indexPath: IndexPath) {}
 
-	func removeVault() throws {}
+	func countUnsentFiles() async -> UnsentFiles {
+		return .count(unsentFileCounts.removeFirst())
+	}
+
+	func removeVault() throws {
+		removeVaultCallsCount += 1
+	}
 
 	func lockVault() async throws {}
 

@@ -91,7 +91,7 @@ extension Coordinator where Self: DefaultAccountReauthenticationBehavior {
 
 	private func discard(_ account: CloudProviderAccount, with authenticator: CloudAuthenticator) async {
 		do {
-			try await authenticator.deauthenticate(account: account)
+			try await authenticator.deauthenticate(account: account, acceptedLoss: .count(0))
 		} catch {
 			DDLogError("Discarding account \(account.accountUID) added by re-authentication failed with error: \(error)")
 		}
