@@ -94,6 +94,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Lozinka koja je bila pohranjena za %@ je pogrešna. Molimo pokušajte ponovno i unesite lozinku da ponovno omogućite %@.";
 "fileProvider.error.defaultLock.title" = "Potrebno je otključanje";
 "fileProvider.error.defaultLock.message" = "Za pristup i prikaz sadržaja Vašeg trezora, on mora biti otključan.";
+"fileProvider.error.fileServer.button" = "Detalji";
 "fileProvider.error.unlockButton" = "Otključaj";
 "fileProvider.clearFileFromCache.title" = "Očisti datoteku iz predmemorije";
 "fileProvider.clearFileFromCache.message" = "Ovo samo uklanja lokalnu datoteku s vašeg uređaja, a ne briše datoteku u oblaku.";
@@ -189,6 +190,9 @@
 "settings.sendLogFile" = "Pošalji log datoteku";
 "settings.shortcutsGuide" = "Vodič za prečace";
 "settings.unlockFullVersion" = "Otključaj punu verziju";
+"sftpAuthentication.newServer.alert.trust" = "Vjeruj";
+"sftpAuthentication.publicKey.copy" = "Kopiraj";
+"smbAuthentication.share" = "Podijeli";
 
 "snapshots.fileprovider.file1" = "/Računovodstvo.brojevi";
 "snapshots.fileprovider.file2" = "/Završna prezentacija.ključ";
