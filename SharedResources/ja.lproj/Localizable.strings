@@ -101,6 +101,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "%@ に保存されたパスワードが間違っています。 %@ を再度有効にするには、再度パスワードを入力してください。";
 "fileProvider.error.defaultLock.title" = "ロック解除が必要です";
 "fileProvider.error.defaultLock.message" = "保管庫の内容にアクセスして表示するには、ロックを解除する必要があります。";
+"fileProvider.error.fileServer.button" = "詳細";
 "fileProvider.error.unlockButton" = "解錠";
 "fileProvider.clearFileFromCache.title" = "キャッシュからファイルをクリア";
 "fileProvider.clearFileFromCache.message" = "これにより、デバイスからローカルファイルが削除されるだけで、クラウド内のファイルは削除されません。";
@@ -226,10 +227,15 @@
 "settings.unlockFullVersion.detail" = "金庫への書き込み権を得る。";
 "settings.unlockFullVersion.trialExpirationDate" = "試用期限: %@";
 "settings.upgradeToLifetime" = "永久ライセンスにアップグレードする";
+"sftpAuthentication.newServer.alert.title" = "このサーバーを信頼しますか?";
+"sftpAuthentication.newServer.alert.trust" = "信頼する";
+"sftpAuthentication.publicKey.copy" = "コピー";
+"sftpAuthentication.publicKey.share" = "共有…";
 
 "sharePoint.enterURL.title" = "SharePoint URL を入力";
 "sharePoint.enterURL.placeholder" = "SharePoint サイト URL";
 "sharePoint.urlValidation.error.emptyURL" = "URL欄は空にできません。";
+"smbAuthentication.share" = "共有";
 
 "shareVault.title" = "保管庫を共有する";
 "shareVault.normal.header.title" = "チームワークの安全な方法";
