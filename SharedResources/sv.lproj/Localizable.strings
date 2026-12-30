@@ -102,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "Lösenordet som har sparats för %@ är felaktigt. Försök igen och ange ditt lösenord för att återaktivera %@.";
 "fileProvider.error.defaultLock.title" = "Upplåsning krävs";
 "fileProvider.error.defaultLock.message" = "För att komma åt och visa innehållet i ditt valv måste det låsas upp.";
+"fileProvider.error.fileServer.button" = "Detaljer";
 "fileProvider.error.unlockButton" = "Lås upp";
 "fileProvider.clearFileFromCache.title" = "Ta bort filen från cachen";
 "fileProvider.clearFileFromCache.message" = "Detta tar bara bort den lokala filen från din enhet och tar inte bort filen i molnet.";
@@ -238,6 +239,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Utgångsdatum för provperiod: %@";
 "settings.upgradeToLifetime" = "Uppgradera till livstidslicens";
 "settings.hub.trustedHosts" = "Betrodda Hub-servrar";
+"sftpAuthentication.newServer.alert.title" = "Litar du på den här servern?";
+"sftpAuthentication.newServer.alert.trust" = "Lita på";
+"sftpAuthentication.publicKey.copy" = "Kopiera";
+"sftpAuthentication.publicKey.share" = "Dela…";
 
 "sharePoint.enterURL.title" = "Ange SharePoint-adress";
 "sharePoint.enterURL.placeholder" = "Webbadress till SharePoint-webbplatsen";
@@ -247,6 +252,7 @@
 "sharePoint.selectDrive.title" = "Välj dokumentbibliotek";
 "sharePoint.selectDrive.header.title" = "Välj det SharePoint-dokumentbibliotek du vill arbeta med.";
 "sharePoint.selectDrive.emptyList.footer" = "Inga dokumentbibliotek tillgängliga";
+"smbAuthentication.share" = "Dela";
 
 "shareVault.title" = "Dela valv";
 "shareVault.normal.header.title" = "Det säkra sättet att arbeta i grupper";
