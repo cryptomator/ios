@@ -14,6 +14,8 @@
 "recoveryKey.button.show" = "كۆرسەت";
 "recoveryKey.button.copy" = "كۆچۈر";
 "recoveryKey.button.print" = "پىرىنتلاش";
+"sftpAuthentication.publicKey.copy" = "كۆچۈر";
+"sftpAuthentication.publicKey.share" = "ھەمبەھىرلە…";
 
 "shareVault.title" = "ئامبارنى ھەمبەھىرلەش";
 "shareVault.normal.header.title" = "گۇرۇپپىا بىلەن بىخەتەر ھالدا ھەمكارلىشىش";
