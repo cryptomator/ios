@@ -75,7 +75,7 @@ public protocol VaultManager: Sendable {
 	 - Throws: `RecoveryKeyLoaderError.keyNotVerified` if the vault config is unreadable or doesn't belong to a vault with a masterkey file.
 	 */
 	func verifyRecoveryKey(_ masterkey: Masterkey, forVaultUID vaultUID: String) async throws
-	/// Verifies the key like `verifyRecoveryKey(_:forVaultUID:)`. Throws `RecoveryKeyLoaderError.keyNotVerified` instead of replacing a readable masterkey file of another key.
+	/// Verifies the key like `verifyRecoveryKey(_:forVaultUID:)`. Throws `RecoveryKeyLoaderError.keyNotVerified` instead of replacing a readable masterkey file of another key. Keeps the replaced file as a backup, like `changePassphrase(oldPassphrase:newPassphrase:forVaultUID:)`.
 	func resetPassphrase(masterkey: Masterkey, newPassphrase: String, forVaultUID vaultUID: String) async throws
 	func addExistingHubVault(_ vault: ExistingHubVault) async throws
 	func manualUnlockVault(withUID vaultUID: String, rawKey: [UInt8]) throws -> CloudProvider
@@ -928,7 +928,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	public func changePassphrase(oldPassphrase: String, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		let masterkeyFileData = try await changeMasterkeyFile(forVaultUID: vaultUID, keepsBackup: true) { currentMasterkeyFileData, vaultAccount, provider in
+		let masterkeyFileData = try await changeMasterkeyFile(forVaultUID: vaultUID) { currentMasterkeyFileData, vaultAccount, provider in
 			guard let currentMasterkeyFileData else {
 				throw LocalizedCloudProviderError.itemNotFound(cloudPath: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"))
 			}
@@ -949,7 +949,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	}
 
 	public func resetPassphrase(masterkey: Masterkey, newPassphrase: String, forVaultUID vaultUID: String) async throws {
-		let masterkeyFileData = try await changeMasterkeyFile(forVaultUID: vaultUID, keepsBackup: false) { currentMasterkeyFileData, vaultAccount, provider in
+		let masterkeyFileData = try await changeMasterkeyFile(forVaultUID: vaultUID) { currentMasterkeyFileData, vaultAccount, provider in
 			try await verifyVaultConfig(of: vaultAccount, with: masterkey, provider: provider)
 			if case let .masterkeyFile(version, versionMac) = currentMasterkeyFileData.map(VaultDBManager.parseCachedKey), let version = UInt32(exactly: version), !masterkey.isValidVersionMac(versionMac, for: version) {
 				throw RecoveryKeyLoaderError.keyNotVerified
@@ -967,7 +967,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	 - Parameter createNewData: Checks the current contents, which are `nil` if there is no masterkey file, and returns the new ones.
 	 - Returns: The contents that are in the cloud now.
 	 */
-	private func changeMasterkeyFile(forVaultUID vaultUID: String, keepsBackup: Bool, createNewData: (_ currentData: Data?, VaultAccount, CloudProvider) async throws -> Data) async throws -> Data {
+	private func changeMasterkeyFile(forVaultUID vaultUID: String, createNewData: (_ currentData: Data?, VaultAccount, CloudProvider) async throws -> Data) async throws -> Data {
 		let vaultAccount = try vaultAccountManager.getAccount(with: vaultUID)
 		let masterkeyPath = vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator")
 		let tmpDirURL = try AppTemporaryDirectory.makeScratchFolder()
@@ -987,7 +987,7 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 				return refusedData
 			}
 			let newData = try await createNewData(currentFile?.data, vaultAccount, provider)
-			if keepsBackup, let currentFile {
+			if let currentFile {
 				try await uploadMasterkeyFileBackup(currentFile.data, vaultPath: vaultAccount.vaultPath, provider: provider, tmpDirURL: tmpDirURL)
 			}
 			do {

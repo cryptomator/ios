@@ -1905,13 +1905,16 @@ class VaultManagerTests: XCTestCase {
 	}
 
 	private func assertPassphraseIsReset(file: StaticString = #filePath, line: UInt = #line) async throws {
-		let mode = vaultFileInCloud("masterkey.cryptomator").map { CloudUploadMode.replaceVersion(VaultManagerTests.version(of: $0)) } ?? .createOnly
+		let replacedData = vaultFileInCloud("masterkey.cryptomator")
+		let mode = replacedData.map { CloudUploadMode.replaceVersion(VaultManagerTests.version(of: $0)) } ?? .createOnly
+		let replacedBackupName = replacedData.map(backupName)
 		try await manager.verifyRecoveryKey(masterkey, forVaultUID: vaultUID)
 		try await manager.resetPassphrase(masterkey: masterkey, newPassphrase: "NewPassword", forVaultUID: vaultUID)
 
 		let uploads = cloudProviderMock.uploadFileFromToModeReceivedInvocations
-		XCTAssertEqual(["masterkey.cryptomator"], uploads.map(\.cloudPath.lastPathComponent), file: file, line: line)
-		XCTAssertEqual([mode], uploads.map(\.mode), file: file, line: line)
+		XCTAssertEqual([replacedBackupName, "masterkey.cryptomator"].compactMap(\.self), uploads.map(\.cloudPath.lastPathComponent), file: file, line: line)
+		XCTAssertEqual(mode, uploads.last?.mode, file: file, line: line)
+		XCTAssertEqual(replacedData, replacedBackupName.flatMap(vaultFileInCloud), file: file, line: line)
 		try assertLocalCopiesMatchCloud(password: "NewPassword", file: file, line: line)
 		assertLocalFilesInRemovedScratchFolders(file: file, line: line)
 	}
