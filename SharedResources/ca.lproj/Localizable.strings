@@ -98,6 +98,7 @@
 "fileProvider.error.defaultLock.title" = "Desbloqueig requerit";
 "fileProvider.error.defaultLock.message" = "Per accedir i mostrar el contingut de la vostra volta, abans l'heu de desbloquejar.";
 "fileProvider.error.unlockButton" = "Desbloqueja";
+"fileProvider.error.uploadFailed" = "No s'ha pogut pujar aquest element.";
 "fileProvider.clearFileFromCache.title" = "Elimina el fitxer de la memòria cau";
 "fileProvider.clearFileFromCache.message" = "Això només elimina el fitxer local del vostre dispositiu i no el fitxer al núvol.";
 "fileProvider.fileImporting.error.missingPremium" = "Desbloquegeu la versió completa a l'aplicació Cryptomator per obtenir accés d'escriptura a les vostres caixes fortes.";
@@ -177,6 +178,7 @@
 "purchase.restorePurchase.validTrialFound.alert.message" = "Podeu utilitzar la versió completa de Cryptomator durant un temps limitat. La vostra prova caducà el %@. Després d'això, les vostres caixes fortes encara seran accessibles en mode de només lectura.";
 "purchase.restorePurchase.fullVersionFound.alert.title" = "S'ha restaurat amb èxit";
 "purchase.restorePurchase.fullVersionNotFound.alert.title" = "Sense versió completa";
+"purchase.restorePurchase.noPurchaseFound.alert.message" = "No hem trobat cap compra de la versió completa associada al vostre compte d'Apple. Motius habituals:\n\n• Heu comprat l'aplicació independent \"Cryptomator: Full Version\". La compra no es pot transferir, així que continueu utilitzant aquella aplicació.\n• Heu fet la compra amb un altre compte d'Apple. Comproveu-ho a Configuració > [your name] > Contingut i compres.\n• Una compra compartida mitjançant En família pot trigar una estona a estar disponible. Torneu-ho a provar més tard.\n• Heu comprat Cryptomator 1.x. Envieu-nos el rebut de l'App Store i us ajudarem a obtenir l'actualització gratuïta.";
 "purchase.restorePurchase.eligibleForUpgrade.alert.title" = "Apte per l'actualització";
 "purchase.restorePurchase.eligibleForUpgrade.alert.message" = "Sembla que esteu intentant actualitzar des d'una versió anterior de Cryptomator. En aquest cas, seleccioneu l'opció \"Oferta d'actualització\".";
 "purchase.retry.button" = "Reintenta";
@@ -273,6 +275,8 @@
 "urlSession.error.unexpectedResponse" = "Hi ha hagut una resposta de xarxa inesperada.";
 
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Ja heu afegit aquesta caixa forta.";
+
+"vaultConfigFile.error.keyMismatch" = "El fitxer de configuració de la caixa forta \"vault.cryptomator\" no coincideix amb la clau de la caixa forta. Restaureu-ne una versió anterior des del vostre emmagatzematge al núvol o des d'una còpia de seguretat.";
 
 "vaultDetail.button.changeVaultPassword" = "Canvia la contrasenya";
 "vaultDetail.button.lock" = "Bloca ara";
