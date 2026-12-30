@@ -11,6 +11,10 @@ import Foundation
 
 @MainActor
 final class PremiumManagerTypeMock: PremiumManagerType {
+	// MARK: - restoreResult
+
+	var restoreResult = RestoreTransactionsResult.noRestorablePurchases
+
 	// MARK: - refreshStatus
 
 	var refreshStatusCallsCount = 0
@@ -18,47 +22,69 @@ final class PremiumManagerTypeMock: PremiumManagerType {
 		refreshStatusCallsCount > 0
 	}
 
+	/// One scan per call, in call order; the last one repeats.
+	var refreshStatusScans: [EntitlementScan] = [EntitlementScan(states: [:])]
 	var refreshStatusClosure: (() async -> Void)?
 
-	func refreshStatus() async {
+	@discardableResult
+	func refreshStatus() async -> EntitlementScan {
+		let callIndex = refreshStatusCallsCount
 		refreshStatusCallsCount += 1
 		await refreshStatusClosure?()
+		return refreshStatusScans[min(callIndex, refreshStatusScans.count - 1)]
 	}
 
-	// MARK: - restoreFromAppStore
+	// MARK: - syncWithAppStore
 
-	var restoreFromAppStoreThrowableError: Error?
-	var restoreFromAppStoreCallsCount = 0
-	var restoreFromAppStoreCalled: Bool {
-		restoreFromAppStoreCallsCount > 0
+	var syncWithAppStoreThrowableError: Error?
+	var syncWithAppStoreCallsCount = 0
+	var syncWithAppStoreCalled: Bool {
+		syncWithAppStoreCallsCount > 0
 	}
 
-	var restoreFromAppStoreReturnValue: RestoreTransactionsResult!
+	var syncWithAppStoreClosure: (() async -> Void)?
 
-	func restoreFromAppStore() async throws -> RestoreTransactionsResult {
-		if let error = restoreFromAppStoreThrowableError {
+	func syncWithAppStore() async throws {
+		if let error = syncWithAppStoreThrowableError {
 			throw error
 		}
-		restoreFromAppStoreCallsCount += 1
-		return restoreFromAppStoreReturnValue
+		syncWithAppStoreCallsCount += 1
+		await syncWithAppStoreClosure?()
 	}
 
-	// MARK: - trialExpirationDate
+	// MARK: - grant
 
-	var trialExpirationDateForCallsCount = 0
-	var trialExpirationDateForCalled: Bool {
-		trialExpirationDateForCallsCount > 0
+	var grantPurchasedAtCallsCount = 0
+	var grantPurchasedAtCalled: Bool {
+		grantPurchasedAtCallsCount > 0
 	}
 
-	var trialExpirationDateForReceivedPurchaseDate: Date?
-	var trialExpirationDateForReceivedInvocations: [Date] = []
-	var trialExpirationDateForReturnValue: Date?
-	var trialExpirationDateForClosure: ((Date) -> Date?)?
+	var grantPurchasedAtReceivedArguments: (productIdentifier: ProductIdentifier, purchaseDate: Date)?
+	var grantPurchasedAtReceivedInvocations: [(productIdentifier: ProductIdentifier, purchaseDate: Date)] = []
+	var grantPurchasedAtClosure: ((ProductIdentifier, Date) -> Void)?
 
-	func trialExpirationDate(for purchaseDate: Date) -> Date? {
-		trialExpirationDateForCallsCount += 1
-		trialExpirationDateForReceivedPurchaseDate = purchaseDate
-		trialExpirationDateForReceivedInvocations.append(purchaseDate)
-		return trialExpirationDateForClosure.map({ $0(purchaseDate) }) ?? trialExpirationDateForReturnValue
+	func grant(_ productIdentifier: ProductIdentifier, purchasedAt purchaseDate: Date) {
+		grantPurchasedAtCallsCount += 1
+		grantPurchasedAtReceivedArguments = (productIdentifier: productIdentifier, purchaseDate: purchaseDate)
+		grantPurchasedAtReceivedInvocations.append((productIdentifier: productIdentifier, purchaseDate: purchaseDate))
+		grantPurchasedAtClosure?(productIdentifier, purchaseDate)
+	}
+
+	// MARK: - purchaseResult
+
+	var purchaseResultForCallsCount = 0
+	var purchaseResultForCalled: Bool {
+		purchaseResultForCallsCount > 0
+	}
+
+	var purchaseResultForReceivedProductIdentifier: ProductIdentifier?
+	var purchaseResultForReceivedInvocations: [ProductIdentifier] = []
+	var purchaseResultForReturnValue = PurchaseTransaction.unknown
+
+	func purchaseResult(for productIdentifier: ProductIdentifier) -> PurchaseTransaction {
+		purchaseResultForCallsCount += 1
+		purchaseResultForReceivedProductIdentifier = productIdentifier
+		purchaseResultForReceivedInvocations.append(productIdentifier)
+		return purchaseResultForReturnValue
 	}
 }

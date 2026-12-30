@@ -16,6 +16,7 @@ protocol PaymentQueuing {
 	func add(_ observer: SKPaymentTransactionObserver)
 	func remove(_ observer: SKPaymentTransactionObserver)
 	func add(_ payment: SKPayment)
+	func restoreCompletedTransactions()
 	func finishTransaction(_ transaction: SKPaymentTransaction)
 }
 
@@ -59,6 +60,8 @@ class StoreObserver: NSObject, IAPManager {
 	weak var fallbackDelegate: StoreObserverDelegate?
 
 	private var runningPayments = [String: OneShotSignal<PurchaseTransaction>]()
+	private var runningRestore: Task<RestoreTransactionsResult, Error>?
+	private var runningPaymentQueueRestore: PaymentQueueRestore?
 	private let premiumManager: PremiumManagerType
 	private let queue: PaymentQueuing
 
@@ -77,31 +80,83 @@ class StoreObserver: NSObject, IAPManager {
 	}
 
 	func restore() async throws -> RestoreTransactionsResult {
-		return try await premiumManager.restoreFromAppStore()
+		if let runningRestore {
+			return try await runningRestore.value
+		}
+		let restore = Task {
+			defer {
+				runningRestore = nil
+			}
+			return try await performRestore()
+		}
+		runningRestore = restore
+		return try await restore.value
 	}
 
-	fileprivate func handlePurchased(_ transaction: SKPaymentTransaction, runningPayment: OneShotSignal<PurchaseTransaction>?) {
+	private func performRestore() async throws -> RestoreTransactionsResult {
+		var syncError: Error?
+		do {
+			try await premiumManager.syncWithAppStore()
+		} catch StoreKitError.userCancelled {
+			throw StoreKitError.userCancelled
+		} catch {
+			syncError = error
+		}
+		let scanAfterSync = await premiumManager.refreshStatus()
+		if scanAfterSync.showsFullVersion {
+			return premiumManager.restoreResult
+		}
+		var paymentQueueError: Error?
+		do {
+			try await restoreFromPaymentQueue(after: scanAfterSync)
+		} catch {
+			paymentQueueError = error
+		}
+		let lastScan = await premiumManager.refreshStatus()
+		DDLogError("Restore used the payment queue. Scan after sync: \(scanAfterSync.summary). Last scan: \(lastScan.summary). Sync error: \(syncError). Payment queue error: \(paymentQueueError)")
+		let result = premiumManager.restoreResult
+		guard result == .noRestorablePurchases else {
+			return result
+		}
+		// A cancelled sign-in shows no message, so an error of the payment queue must not hide an earlier one.
+		if let syncError {
+			throw syncError
+		}
+		if scanAfterSync.hasUnverifiedProduct || lastScan.hasUnverifiedProduct {
+			throw PremiumManagerError.unverifiedEntitlements
+		}
+		if let paymentQueueError {
+			throw paymentQueueError
+		}
+		return result
+	}
+
+	/// Apple deprecated `restoreCompletedTransactions()` in iOS 18 in favor of `AppStore.sync()`. But it can still deliver a purchase that StoreKit 2 leaves out or can't verify after the sync.
+	private func restoreFromPaymentQueue(after scan: EntitlementScan) async throws {
+		let restore = PaymentQueueRestore(scan: scan)
+		runningPaymentQueueRestore = restore
+		queue.restoreCompletedTransactions()
+		try await restore.finished.value
+	}
+
+	fileprivate func handlePurchased(_ purchase: Purchase, scan: EntitlementScan) {
+		let transaction = purchase.transaction
 		DDLogInfo("Purchased \(transaction.payment.productIdentifier)")
 
-		let maybeProductIdentifier = ProductIdentifier(rawValue: transaction.payment.productIdentifier)
 		let transactionType: PurchaseTransaction
-		switch maybeProductIdentifier {
-		case .fullVersion, .paidUpgrade, .freeUpgrade:
-			transactionType = .fullVersion
-		case .yearlySubscription:
-			transactionType = .yearlySubscription
-		case .thirtyDayTrial:
-			if let expirationDate = trialExpirationDate(transaction) {
-				transactionType = .freeTrial(expiresOn: expirationDate)
-			} else {
-				transactionType = .unknown
-				DDLogError("Purchased a free trial without a transaction date - this should never happen!")
+		if let productIdentifier = ProductIdentifier(rawValue: transaction.payment.productIdentifier) {
+			transactionType = premiumManager.purchaseResult(for: productIdentifier)
+			if purchase.runningPayment != nil, !scan.state(of: productIdentifier).isEntitled {
+				DDLogError("Purchased \(productIdentifier.rawValue), but the scan doesn't show it as entitled. Scan: \(scan.summary)")
 			}
-		case .none:
+		} else {
 			transactionType = .unknown
 		}
 		queue.finishTransaction(transaction)
-		guard let runningPayment else {
+		guard let runningPayment = purchase.runningPayment else {
+			guard !purchase.arrivedDuringRestore else {
+				return
+			}
 			switch transactionType {
 			case .fullVersion, .freeTrial:
 				fallbackDelegate?.purchaseDidSucceed(transaction: transactionType)
@@ -146,19 +201,39 @@ class StoreObserver: NSObject, IAPManager {
 
 	// MARK: - Store Logic
 
-	private func trialExpirationDate(_ transaction: SKPaymentTransaction) -> Date? {
-		guard let transactionDate = getOriginalTrialTransactionDate(transaction) else {
-			return nil
+	private func grant(_ transaction: SKPaymentTransaction) {
+		guard let productIdentifier = ProductIdentifier(rawValue: transaction.payment.productIdentifier) else {
+			return
 		}
-		return premiumManager.trialExpirationDate(for: transactionDate)
+		guard productIdentifier == .thirtyDayTrial else {
+			premiumManager.grant(productIdentifier, purchasedAt: transaction.transactionDate ?? Date())
+			return
+		}
+		guard let transactionDate = getOriginalTrialTransactionDate(transaction) else {
+			DDLogError("Purchased a free trial without a transaction date - this should never happen!")
+			return
+		}
+		premiumManager.grant(productIdentifier, purchasedAt: transactionDate)
 	}
 
-	/**
-	 Returns the original transaction date for the trial.
+	/// The payment queue can replay the whole purchase history, so a subscription that the scan shows as ended isn't granted again. On iOS 27.3, it delivered restored purchases as new ones, dated at the time of the restore, so a trial needs its original date.
+	private func canGrant(_ transaction: SKPaymentTransaction, deliveredBy restore: PaymentQueueRestore) -> Bool {
+		switch ProductIdentifier(rawValue: transaction.payment.productIdentifier) {
+		case .yearlySubscription:
+			switch restore.scan.state(of: .yearlySubscription) {
+			case .expired, .revoked:
+				return false
+			case .entitled, .unverified, .notListed:
+				return true
+			}
+		case .thirtyDayTrial:
+			return transaction.original?.transactionDate != nil
+		case .fullVersion, .paidUpgrade, .freeUpgrade, .none:
+			return true
+		}
+	}
 
-	 When the trial is restored, it is ensured that it does not extend the trial period by using the original transaction date.
-	 If the transaction is executed for the first time, i. e. it does not have an original transaction date, the current transaction date will be used.
-	 */
+	/// The date of a restored transaction would extend the trial, so the original date comes first. A transaction without an original counts as a first purchase.
 	private func getOriginalTrialTransactionDate(_ transaction: SKPaymentTransaction) -> Date? {
 		if let original = transaction.original {
 			return original.transactionDate
@@ -182,6 +257,20 @@ extension StoreObserver: SKPaymentTransactionObserver {
 		}
 	}
 
+	nonisolated func paymentQueue(_: SKPaymentQueue, restoreCompletedTransactionsFailedWithError error: Error) {
+		DDLogInfo("Restoring completed transactions failed with error: \(error)")
+		DispatchQueue.main.async {
+			self.handlePaymentQueueRestoreEnded(with: error)
+		}
+	}
+
+	nonisolated func paymentQueueRestoreCompletedTransactionsFinished(_: SKPaymentQueue) {
+		DDLogInfo("Restoring completed transactions finished")
+		DispatchQueue.main.async {
+			self.handlePaymentQueueRestoreEnded(with: nil)
+		}
+	}
+
 	nonisolated func paymentQueue(_: SKPaymentQueue, didRevokeEntitlementsForProductIdentifiers productIdentifiers: [String]) {
 		DDLogInfo("Revoke entitlements for product identifiers: \(productIdentifiers)")
 		Task { @MainActor in
@@ -190,36 +279,87 @@ extension StoreObserver: SKPaymentTransactionObserver {
 	}
 
 	private func handleUpdatedTransactions(_ transactions: [SKPaymentTransaction]) {
-		var purchasedTransactions = [(transaction: SKPaymentTransaction, runningPayment: OneShotSignal<PurchaseTransaction>?)]()
+		var purchases = [Purchase]()
 		var restoredTransactions = [SKPaymentTransaction]()
 		for transaction in transactions {
 			switch transaction.transactionState {
 			case .purchasing:
 				break
 			case .purchased:
-				purchasedTransactions.append((transaction, runningPayments.removeValue(forKey: transaction.payment.productIdentifier)))
+				let runningPayment = runningPayments.removeValue(forKey: transaction.payment.productIdentifier)
+				if runningPayment == nil, let runningPaymentQueueRestore {
+					handleDelivered(transaction, by: runningPaymentQueueRestore)
+				} else {
+					grant(transaction)
+					purchases.append(Purchase(transaction: transaction, runningPayment: runningPayment, arrivedDuringRestore: runningRestore != nil))
+				}
 			case .failed:
 				handleFailed(transaction)
 			case .restored:
-				restoredTransactions.append(transaction)
+				if let runningPaymentQueueRestore {
+					handleDelivered(transaction, by: runningPaymentQueueRestore)
+				} else {
+					grant(transaction)
+					restoredTransactions.append(transaction)
+				}
 			case .deferred:
 				handleDeferred(transaction)
 			@unknown default:
 				fatalError("Unknown payment transaction case")
 			}
 		}
-		guard !purchasedTransactions.isEmpty || !restoredTransactions.isEmpty else {
+		handleAfterRefresh(purchases, restoredTransactions: restoredTransactions)
+	}
+
+	private func handleAfterRefresh(_ purchases: [Purchase], restoredTransactions: [SKPaymentTransaction]) {
+		guard !purchases.isEmpty || !restoredTransactions.isEmpty else {
 			return
 		}
-		// Callers read the premium status right after a purchase completes, so it is written before the transactions are handled
-		Task { [purchasedTransactions, restoredTransactions] in
-			await premiumManager.refreshStatus()
-			for (transaction, runningPayment) in purchasedTransactions {
-				handlePurchased(transaction, runningPayment: runningPayment)
+		// The result of a purchase comes from the stored access, so a refund that the scan shows has to be applied first
+		Task {
+			let scan = await premiumManager.refreshStatus()
+			for purchase in purchases {
+				handlePurchased(purchase, scan: scan)
 			}
 			if !restoredTransactions.isEmpty {
 				handleRestored(restoredTransactions)
 			}
 		}
 	}
+
+	/// Needs no refresh of its own, because the restore refreshes once everything is delivered.
+	private func handleDelivered(_ transaction: SKPaymentTransaction, by restore: PaymentQueueRestore) {
+		guard canGrant(transaction, deliveredBy: restore) else {
+			DDLogInfo("Restored \(transaction.payment.productIdentifier) isn't granted, because it has ended or lacks its original date")
+			queue.finishTransaction(transaction)
+			return
+		}
+		grant(transaction)
+		handleRestored([transaction])
+	}
+
+	private func handlePaymentQueueRestoreEnded(with error: Error?) {
+		guard let restore = runningPaymentQueueRestore else {
+			DDLogError("Missing running restore of the payment queue to end")
+			return
+		}
+		runningPaymentQueueRestore = nil
+		if let error {
+			restore.finished.reject(error)
+		} else {
+			restore.finished.fulfill(())
+		}
+	}
+}
+
+private struct Purchase {
+	let transaction: SKPaymentTransaction
+	let runningPayment: OneShotSignal<PurchaseTransaction>?
+	let arrivedDuringRestore: Bool
+}
+
+private struct PaymentQueueRestore {
+	let finished = OneShotSignal<Void>()
+	/// Shows whether the subscription had ended before the payment queue delivers it.
+	let scan: EntitlementScan
 }

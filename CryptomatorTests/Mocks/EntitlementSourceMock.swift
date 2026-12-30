@@ -23,7 +23,7 @@ final class EntitlementSourceMock: EntitlementSource {
 
 	var currentEntitlementsFinishedCount = 0
 	/// One scan per call, in call order; the last one repeats.
-	var currentEntitlementsScans: [EntitlementScan] = [EntitlementScan(entitlements: [], isComplete: true)]
+	var currentEntitlementsScans: [EntitlementScan] = [EntitlementScan(states: [:])]
 	/// Keyed by the zero-based call index; the call waits for its gate before it returns.
 	var currentEntitlementsGates: [Int: OneShotSignal<Void>] = [:]
 	/// Receives the zero-based call index when a call starts.
@@ -58,9 +58,9 @@ final class EntitlementSourceMock: EntitlementSource {
 	// MARK: - transactionUpdates
 
 	var transactionUpdatesCallsCount = 0
-	let (transactionUpdatesStream, transactionUpdatesContinuation) = AsyncStream<Void>.makeStream()
+	let (transactionUpdatesStream, transactionUpdatesContinuation) = AsyncStream<VerifiedPurchase?>.makeStream()
 
-	func transactionUpdates() -> AsyncStream<Void> {
+	func transactionUpdates() -> AsyncStream<VerifiedPurchase?> {
 		transactionUpdatesCallsCount += 1
 		return transactionUpdatesStream
 	}
