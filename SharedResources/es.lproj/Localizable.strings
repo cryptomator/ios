@@ -102,6 +102,7 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "La contraseña guardada para %@ es incorrecta. Intente de nuevo e ingrese su contraseña para volver a habilitar %@.";
 "fileProvider.error.defaultLock.title" = "Desbloqueo requerido";
 "fileProvider.error.defaultLock.message" = "Para acceder y mostrar el contenido de su bóveda hay que desbloquearla.";
+"fileProvider.error.fileServer.button" = "Detalles";
 "fileProvider.error.unlockButton" = "Desbloquear";
 "fileProvider.clearFileFromCache.title" = "Borrar archivo de la caché";
 "fileProvider.clearFileFromCache.message" = "Esto solo elimina el archivo local de su dispositivo y no lo elimina de la nube.";
@@ -238,6 +239,10 @@
 "settings.unlockFullVersion.trialExpirationDate" = "Fecha de caducidad de la prueba: %@";
 "settings.upgradeToLifetime" = "Actualice a una suscripción vitalicia";
 "settings.hub.trustedHosts" = "Hosts de Hub de confianza";
+"sftpAuthentication.newServer.alert.title" = "¿Confiar en este servidor?";
+"sftpAuthentication.newServer.alert.trust" = "Confiar";
+"sftpAuthentication.publicKey.copy" = "Copiar";
+"sftpAuthentication.publicKey.share" = "Compartir…";
 
 "sharePoint.enterURL.title" = "Introduzca la URL de SharePoint";
 "sharePoint.enterURL.placeholder" = "URL del sitio SharePoint";
@@ -247,6 +252,7 @@
 "sharePoint.selectDrive.title" = "Seleccionar biblioteca de documentos";
 "sharePoint.selectDrive.header.title" = "Seleccione la biblioteca de documentos de SharePoint con la que desea trabajar.";
 "sharePoint.selectDrive.emptyList.footer" = "No hay bibliotecas de documentos disponibles";
+"smbAuthentication.share" = "Compartir";
 
 "shareVault.title" = "Compartir bóveda";
 "shareVault.normal.header.title" = "Una manera segura de trabajar en equipos";
