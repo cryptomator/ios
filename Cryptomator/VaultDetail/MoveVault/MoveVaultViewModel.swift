@@ -34,7 +34,6 @@ class MoveVaultViewModel: ChooseFolderViewModel, MoveVaultViewModelProtocol {
 	     currentFolderChoosingCloudPath: CloudPath,
 	     vaultInfo: VaultInfo,
 	     domain: NSFileProviderDomain,
-	     cloudProviderManager _: CloudProviderManager = CloudProviderDBManager.shared,
 	     vaultManager: VaultManager = VaultDBManager.shared) {
 		self.vaultInfo = vaultInfo
 		self.domain = domain

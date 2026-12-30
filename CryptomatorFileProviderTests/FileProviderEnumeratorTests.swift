@@ -60,7 +60,7 @@ class FileProviderEnumeratorTestCase: XCTestCase {
 		return FileProviderEnumerator(enumeratedItemIdentifier: itemIdentifier, notificator: notificator ?? notificatorMock, domain: domain, dbPath: dbPath, localURLProvider: localURLProviderMock, adapterProvider: adapterProvidingMock, taskRegistrator: taskRegistratorMock)
 	}
 
-	func assertChangeObserverUpdated(deletedItems: [NSFileProviderItemIdentifier], updatedItems: [FileProviderItem], currentSyncAnchor _: NSFileProviderSyncAnchor) {
+	func assertChangeObserverUpdated(deletedItems: [NSFileProviderItemIdentifier], updatedItems: [FileProviderItem], currentSyncAnchor: NSFileProviderSyncAnchor) {
 		let permissionProviderMock = PermissionProviderMock()
 		withDependencies {
 			$0.permissionProvider = permissionProviderMock
@@ -70,6 +70,7 @@ class FileProviderEnumeratorTestCase: XCTestCase {
 			XCTAssertEqual([deletedItems], changeObserverMock.didDeleteItemsWithIdentifiersReceivedInvocations)
 			let receivedUpdatedItems = changeObserverMock.didUpdateReceivedInvocations as? [[FileProviderItem]]
 			XCTAssertEqual([updatedItems], receivedUpdatedItems)
+			XCTAssertEqual([currentSyncAnchor], changeObserverMock.finishEnumeratingChangesUpToMoreComingReceivedInvocations.map(\.anchor))
 			XCTAssertFalse(changeObserverMock.finishEnumeratingWithErrorCalled)
 		}
 	}

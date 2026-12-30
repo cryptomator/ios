@@ -133,7 +133,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 	func testDeleteOfHiddenItemCountsAsDone() async throws {
 		let folderIdentifier = try cacheItem(type: .folder)
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
-		hideDescendants(of: 2)
+		hideItemsBelowPendingDeletions()
 		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
 		try await adapter.deleteItem(withIdentifier: folderIdentifier)
 
@@ -494,7 +494,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		_ = try cacheItem(type: .folder)
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Subfolder", type: .folder, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 4, name: "Grandchild", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
-		hideDescendants(of: 2)
+		hideItemsBelowPendingDeletions()
 		let adapter = createFullyMockedAdapter(scheduler: PendingWorkflowSchedulerMock())
 		try await adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2))
 		let grandchildIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 4)
@@ -744,7 +744,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 	}
 
 	/// Mirrors `DeletionTaskDBManager.hasPendingDeletion(onItemOrAncestorOf:)`, so that a record hides every item below it.
-	private func hideDescendants(of _: Int64) {
+	private func hideItemsBelowPendingDeletions() {
 		let metadataManagerMock = metadataManagerMock!
 		let deletionTaskManagerMock = deletionTaskManagerMock!
 		deletionTaskManagerMock.hasPendingDeletionOnItemOrAncestorOfClosure = { [unowned metadataManagerMock, unowned deletionTaskManagerMock] id in

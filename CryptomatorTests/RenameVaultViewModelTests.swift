@@ -180,7 +180,7 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 		})
 	}
 
-	private func createViewModel(vaultAccount: VaultAccount, cloudProviderType: CloudProviderType, viewControllerTitle _: String? = nil) -> RenameVaultViewModel {
+	private func createViewModel(vaultAccount: VaultAccount, cloudProviderType: CloudProviderType) -> RenameVaultViewModel {
 		let cloudProviderAccount = CloudProviderAccount(accountUID: UUID().uuidString, cloudProviderType: cloudProviderType)
 		let vaultListPosition = VaultListPosition(id: 1, position: 1, vaultUID: vaultAccount.vaultUID)
 		let vaultInfo = VaultInfo(vaultAccount: vaultAccount, cloudProviderAccount: cloudProviderAccount, vaultListPosition: vaultListPosition)

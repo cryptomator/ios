@@ -269,7 +269,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			guard let localURL = localURLProvider.urlForItem(withPersistentIdentifier: itemIdentifier, itemName: placeholderMetadata.name) else {
 				throw NSFileProviderError(.noSuchItem)
 			}
-			try copyItem(from: fileURL, to: localURL, itemMetadata: placeholderMetadata)
+			try copyItem(from: fileURL, to: localURL)
 			try cacheCopiedFile(at: localURL, for: placeholderMetadata)
 			// An imported item has only this file, so its save never waits.
 			guard let uploadTaskRecord = try registerFileInUploadQueueWithoutRecordingFailure(with: localURL, itemMetadata: placeholderMetadata) else {
@@ -288,7 +288,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		startUpload(localItemImportResult.uploadWorkflow, taskRecord: localItemImportResult.uploadTaskRecord, itemIdentifier: localItemImportResult.item.itemIdentifier)
 	}
 
-	func copyItem(from sourceURL: URL, to targetURL: URL, itemMetadata _: ItemMetadata) throws {
+	func copyItem(from sourceURL: URL, to targetURL: URL) throws {
 		var fileManagerError: NSError?
 		var fileCoordinatorError: NSError?
 		makeFileCoordinator().coordinate(readingItemAt: sourceURL, options: .withoutChanges, error: &fileCoordinatorError) { _ in
@@ -1287,7 +1287,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 
 		let sourceCloudPath = try itemMetadataManager.getCloudPath(for: itemMetadata.id!)
-		let targetCloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID, type: itemMetadata.type)
+		let targetCloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID)
 		if itemMetadata.type == .folder, targetCloudPath.deletingLastPathComponent().contains(sourceCloudPath) {
 			throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.moveIntoOwnSubfolder"), NSLocalizedFailureReasonErrorKey: ""])
 		}
@@ -1803,7 +1803,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		// NFC, so that the collision check matches cloud-fetched entries in the DB.
 		let name = localURL.nfcFileName
-		let cloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID, type: .file)
+		let cloudPath = try getCloudPathForPlaceholderItem(withName: name, in: parentID)
 		try checkLocalItemCollision(for: cloudPath)
 		let placeholderMetadata = ItemMetadata(name: name, type: .file, size: size, parentID: parentID, lastModifiedDate: lastModifiedDate, statusCode: .isUploading, isPlaceholderItem: true)
 		try itemMetadataManager.cacheMetadata(placeholderMetadata)
@@ -1822,7 +1822,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		// Normalize to NFC so the collision check matches cloud-fetched (NFC) entries in the DB.
 		// iOS file URLs use NFD, and SQLite compares bytes — without this, non-ASCII names bypass the collision check.
 		let normalizedName = name.nfcNormalized()
-		let cloudPath = try getCloudPathForPlaceholderItem(withName: normalizedName, in: parentID, type: .folder)
+		let cloudPath = try getCloudPathForPlaceholderItem(withName: normalizedName, in: parentID)
 		try checkLocalItemCollision(for: cloudPath)
 		let placeholderMetadata = ItemMetadata(name: normalizedName, type: .folder, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
 		try itemMetadataManager.cacheMetadata(placeholderMetadata)
@@ -1834,7 +1834,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`, which no pending deletion hides and which is not lost.
 	 */
-	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64, type _: CloudItemType) throws -> CloudPath {
+	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64) throws -> CloudPath {
 		guard let parentItemMetadata = try itemMetadataManager.getVisibleCachedMetadata(for: parentID), parentItemMetadata.type == .folder, try !itemMetadataManager.isLost(itemWithID: parentID) else {
 			throw FileProviderAdapterError.parentFolderNotFound
 		}
