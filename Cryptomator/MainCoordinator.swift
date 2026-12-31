@@ -100,6 +100,8 @@ class MainCoordinator: NSObject, Coordinator {
 	 If the details are being replaced, this has to run afterwards. Otherwise, the closed screens don't get `viewWillDisappear`, which empties the password form.
 	 */
 	private func releaseVaultDetail(of coordinator: VaultDetailCoordinator) {
+		// On iOS 17.5, the split view replaces the details only with the next layout, unlike on iOS 27.3.
+		rootViewController.view.layoutIfNeeded()
 		coordinator.navigationController.popToRootViewController(animated: false)
 		coordinator.closeSheets()
 		childDidFinish(coordinator)

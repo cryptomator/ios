@@ -209,20 +209,17 @@ class MainCoordinatorTests: XCTestCase {
 	}
 
 	func testShowingOtherVaultEmptiesNewPassword() async throws {
-		let details = try await showDetails(of: vault)
-		details.changeVaultPassword()
-		try await waitForTransition(of: details.navigationController)
-		details.verifiedCurrentPassword("PW")
-		try await waitForTransition(of: details.navigationController)
-		let newPassword = try XCTUnwrap(details.navigationController.topViewController as? ChangePasswordViewController)
-		let textField = try XCTUnwrap(newPassword.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? TextFieldCell).textField
-		textField.insertText("NewPassword")
-		// The form takes over the text in the next turn of the run loop.
-		await withCheckedContinuation { continuation in
-			RunLoop.main.perform { continuation.resume() }
-		}
+		let textField = try await typeNewPassword()
 
 		_ = try await showDetails(of: otherVault)
+
+		XCTAssertEqual("", textField.text)
+	}
+
+	func testRemovingVaultEmptiesNewPassword() async throws {
+		let textField = try await typeNewPassword()
+
+		coordinator.removedVault(vault)
 
 		XCTAssertEqual("", textField.text)
 	}
@@ -386,6 +383,22 @@ class MainCoordinatorTests: XCTestCase {
 		let details = try XCTUnwrap(coordinator.childCoordinators.last as? VaultDetailCoordinator)
 		try await waitForTransition(of: details.navigationController)
 		return details
+	}
+
+	private func typeNewPassword() async throws -> UITextField {
+		let details = try await showDetails(of: vault)
+		details.changeVaultPassword()
+		try await waitForTransition(of: details.navigationController)
+		details.verifiedCurrentPassword("PW")
+		try await waitForTransition(of: details.navigationController)
+		let newPassword = try XCTUnwrap(details.navigationController.topViewController as? ChangePasswordViewController)
+		let textField = try XCTUnwrap(newPassword.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? TextFieldCell).textField
+		textField.insertText("NewPassword")
+		// The form takes over the text in the next turn of the run loop.
+		await withCheckedContinuation { continuation in
+			RunLoop.main.perform { continuation.resume() }
+		}
+		return textField
 	}
 
 	private func waitForTransition(of navigationController: UINavigationController) async throws {
