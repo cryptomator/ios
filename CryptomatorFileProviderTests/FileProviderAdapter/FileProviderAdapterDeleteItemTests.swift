@@ -554,7 +554,7 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		provider.deleteFileResponse = { _ in }
 		let adapter = createAdapter(provider: provider)
 
-		adapter.startProvidingItem(at: url) { _ in }
+		adapter.startProvidingItem(at: url, kind: .byIdentifier) { _ in }
 		await fulfillment(of: [downloadStarted], timeout: 120.0)
 		try await adapter.deleteItem(withIdentifier: itemIdentifier)
 		downloadRelease.fulfill(())

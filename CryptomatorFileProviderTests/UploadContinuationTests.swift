@@ -279,4 +279,26 @@ class UploadContinuationTests: UploadTimeKeeperTestCase {
 		XCTAssertEqual(0, activityProvider.requestCount)
 		try assertPaused(file, with: .needsOpenApp, in: vault)
 	}
+
+	func testUnlockUploadsAnEditBesideAMappedFileThatNeedsTheApp() async throws {
+		let vault = try makeVault()
+		vault.provider.configure { $0.held = [] }
+		let mappedFile = try makeFile("Mapped", in: vault, baseDate: Date(timeIntervalSince1970: 100))
+		let mapping = try WritableMapping(of: mappedFile.url)
+		defer { mapping.unmap() }
+		mapping.write("Edited")
+		try seedRecord(of: mappedFile, error: UploadPauseError.needsOpenApp, in: vault)
+		mapping.write("Again!")
+		// The unlock goes through the items in the order of their IDs.
+		let editedFile = try makeFile("Saved", in: vault, baseDate: Date(timeIntervalSince1970: 100))
+		try editedFile.url.saveEdit()
+		XCTAssertEqual([mappedFile.id, editedFile.id], try vault.uploadTaskManager.getIDsOfItemsWithUnreportedEdits())
+
+		let adapter = try vault.makeAdapter()
+		adapter.recoverStuckUploads()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([editedFile.name], vault.provider.configure { $0.uploads.map(\.cloudPath.lastPathComponent) })
+		try assertPaused(mappedFile, with: .needsOpenApp, in: vault)
+	}
 }

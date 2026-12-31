@@ -524,7 +524,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 
 		/// Clones nothing. The tests of the real manager cover files under several names.
 		func prepareFile(for _: Int64, at _: URL) throws -> FilePreparation {
-			return FilePreparation(wasCloned: false, registeredUpload: nil)
+			return FilePreparation()
 		}
 
 		func isLatestLocalVersion(for identifier: Int64, at url: URL) throws -> Bool {
@@ -551,17 +551,31 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			cachedLocalFileInfo[identifier] = LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: identifier, localLastModifiedDate: Date(), localURL: localURL)
 		}
 
-		func forgetReplacedVersion(for identifier: Int64, at url: URL) throws {
+		/// Judges nothing. The tests of the real manager cover what it judges.
+		func recordStartOfAccess(toFileOf identifier: Int64, at url: URL) throws {
+			try recordFailedAccess(toFileOf: identifier, at: url)
+		}
+
+		func recordAccess(_ kind: FileAccessKind, toFileOf identifier: Int64, at url: URL, hasReplacedAnotherVersion: Bool, saveDelayLimit: TimeInterval) throws {
 			if cachedLocalFileInfo[identifier]?.describesFile(at: url) == true {
-				cachedLocalFileInfo[identifier]?.replacedAnotherVersion = false
+				try cachedLocalFileInfo[identifier]?.recordAccess(kind, at: url, hasReplacedAnotherVersion: hasReplacedAnotherVersion, saveDelayLimit: saveDelayLimit)
 			}
 		}
 
-		func rememberReplacedVersion(for identifier: Int64, at url: URL) throws {
-			if cachedLocalFileInfo[identifier]?.describesFile(at: url) == true {
-				cachedLocalFileInfo[identifier]?.replacedAnotherVersion = true
+		func recordFailedAccess(toFileOf identifier: Int64, at url: URL) throws {
+			if let cachedFile = cachedLocalFileInfo[identifier], cachedFile.describesFile(at: url) {
+				cachedLocalFileInfo[identifier]?.protection = cachedFile.protection.assumingUnrecordedAccess()
 			}
 		}
+
+		func recordReportedSave(of identifier: Int64, at url: URL, savedAt: Date) throws {
+			if cachedLocalFileInfo[identifier]?.describesFile(at: url) == true {
+				cachedLocalFileInfo[identifier]?.judgeSave(at: savedAt)
+			}
+		}
+
+		/// Judges nothing. The tests of the real manager cover what it judges.
+		func judgeUnreportedEdits(ofItemWithID _: Int64) throws {}
 
 		func removeCachedFile(for identifier: Int64) throws {
 			if let error = removeCachedFileThrowableError {
@@ -943,7 +957,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			}
 			try CachedFileDBManager.publish(downloadedFileURL, at: taskRecord.localURL)
 			try cachedFileManager?.cacheLocalFileInfo(for: taskRecord.correspondingItem, localURL: taskRecord.localURL, lastModifiedDate: lastModifiedDate)
-			return try FinishedDownload(itemMetadata: itemMetadataManager.setStatusCode(to: .isUploaded, forItemWithID: taskRecord.correspondingItem), outcome: .published)
+			return try FinishedDownload(itemMetadata: itemMetadataManager.setStatusCode(to: .isUploaded, forItemWithID: taskRecord.correspondingItem), outcome: .published(replacedAnotherVersion: false))
 		}
 
 		func removeTaskRecord(_ task: DownloadTaskRecord) throws {

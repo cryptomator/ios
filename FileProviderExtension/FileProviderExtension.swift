@@ -18,6 +18,8 @@ class FileProviderExtension: NSFileProviderExtension {
 	var dbPath: URL?
 	var notificator: FileProviderNotificatorType?
 	var localURLProvider: LocalURLProviderType?
+	private let fileLookupRegister = FileLookupRegister()
+
 	override init() {
 		super.init()
 		LoggerSetup.oneTimeSetup()
@@ -60,21 +62,26 @@ class FileProviderExtension: NSFileProviderExtension {
 	override func urlForItem(withPersistentIdentifier identifier: NSFileProviderItemIdentifier) -> URL? {
 		// resolve the given identifier to a file on disk
 		DDLogDebug("FPExt: urlForItem(withPersistentIdentifier: \(identifier)) called")
-		guard let item = try? item(for: identifier) else {
+		guard let item = try? item(for: identifier), let url = localURLProvider?.urlForItem(withPersistentIdentifier: identifier, itemName: item.filename) else {
 			return nil
 		}
-		return localURLProvider?.urlForItem(withPersistentIdentifier: identifier, itemName: item.filename)
+		fileLookupRegister.recordLookup(byIdentifierOf: identifier, at: url)
+		return url
 	}
 
 	override func persistentIdentifierForItem(at url: URL) -> NSFileProviderItemIdentifier? {
 		let itemIdentifier = localURLProvider?.persistentIdentifierForItem(at: url)
 		DDLogDebug("FPExt: persistentIdentifierForItem(at:) called -> return: \(itemIdentifier.logDescription)")
+		if let itemIdentifier {
+			fileLookupRegister.recordLookup(byPathOf: itemIdentifier, at: url)
+		}
 		return itemIdentifier
 	}
 
 	override func providePlaceholder(at url: URL, completionHandler: @escaping (Error?) -> Void) {
-		DDLogDebug("FPExt: providePlaceholder(at:) called")
-		let itemIdentifier = persistentIdentifierForItem(at: url)
+		// The extension's own `persistentIdentifierForItem(at:)` would record a lookup by path.
+		let itemIdentifier = localURLProvider?.persistentIdentifierForItem(at: url)
+		DDLogDebug("FPExt: providePlaceholder(at:) called for \(itemIdentifier.logDescription)")
 		let completionHandler = loggingFailure(for: itemIdentifier, completionHandler)
 		guard let identifier = itemIdentifier else {
 			completionHandler(NSFileProviderError(.noSuchItem))
@@ -93,7 +100,8 @@ class FileProviderExtension: NSFileProviderExtension {
 
 	override func startProvidingItem(at url: URL, completionHandler: @escaping ((_ error: Error?) -> Void)) {
 		let itemIdentifier = localURLProvider?.persistentIdentifierForItem(at: url)
-		DDLogDebug("FPExt: startProvidingItem(at:) called for \(itemIdentifier.logDescription)")
+		let kind = itemIdentifier.map { fileLookupRegister.consumeLookup(of: $0, at: url) } ?? .byIdentifier
+		DDLogDebug("FPExt: startProvidingItem(at:) called (\(kind)) for \(itemIdentifier.logDescription)")
 		let completionHandler = loggingFailure(for: itemIdentifier, completionHandler)
 		let adapter: FileProviderAdapterType
 		do {
@@ -102,7 +110,7 @@ class FileProviderExtension: NSFileProviderExtension {
 			completionHandler(error)
 			return
 		}
-		adapter.startProvidingItem(at: url, completionHandler: completionHandler)
+		adapter.startProvidingItem(at: url, kind: kind, completionHandler: completionHandler)
 	}
 
 	override func itemChanged(at url: URL) {
@@ -136,6 +144,7 @@ class FileProviderExtension: NSFileProviderExtension {
 		return FileProviderEnumeratorSnapshotMock()
 		#else
 		DDLogDebug("FPExt: enumerator(for: \(containerItemIdentifier)) called")
+		fileLookupRegister.recordEnumerator(for: containerItemIdentifier)
 		guard let domain = domain, let dbPath = dbPath, let notificator = notificator, let localURLProvider = localURLProvider, let manager = NSFileProviderManager(for: domain) else {
 			// no domain ==> no installed vault
 			DDLogError("enumerator(for: \(containerItemIdentifier)) failed as the extension is not initialized")

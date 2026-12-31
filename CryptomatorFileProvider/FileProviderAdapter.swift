@@ -27,7 +27,7 @@ public protocol FileProviderAdapterType: AnyObject, Sendable {
 	func renameItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toName itemName: String, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void)
 	func reparentItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier, newName: String?, completionHandler: @escaping @Sendable (NSFileProviderItem?, Error?) -> Void)
 	func deleteItem(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: @escaping @Sendable (Error?) -> Void)
-	func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void)
+	func startProvidingItem(at url: URL, kind: FileAccessKind, completionHandler: @escaping @Sendable (_ error: Error?) -> Void)
 	func setFavoriteRank(_ favoriteRank: NSNumber?, forItemIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: (NSFileProviderItem?, Error?) -> Void)
 	func setTagData(_ tagData: Data?, forItemIdentifier itemIdentifier: NSFileProviderItemIdentifier, completionHandler: (NSFileProviderItem?, Error?) -> Void)
 	func retryUpload(for itemIdentifier: NSFileProviderItemIdentifier)
@@ -81,9 +81,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private let deferredListings: DeferredListings
 	/// The edits that this adapter registered without a report, by item ID and file name.
 	private let recoveredEdits = OSAllocatedUnfairLock(initialState: [Int64: [String: RecoveredEdit]]())
-	/// The last access that reset a file's `replacedAnotherVersion`, by item ID and file name.
-	private let endedProtections = OSAllocatedUnfairLock(initialState: [Int64: [String: EndedProtection]]())
-	/// The longest time between the access that the system makes right before a save and the report of that save. Without a report, the time of the save counts.
+	/// The longest time between a save and the access that the app makes right before it. Measured with Preview on iOS 27.3: the save follows within 0.3 seconds.
 	private let saveDelayLimit: TimeInterval
 	@Dependency(\.permissionProvider) private var permissionProvider
 	private var workflows = [UUID: (identifier: NSFileProviderItemIdentifier?, isDownload: Bool, task: Task<Void, Never>)]()
@@ -187,7 +185,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 - Parameter pageToken: (Optional) The page token that was previously returned when this function was called with the same identifier.
 	 - Precondition: The `ItemMetadata` associated with the `identifier` exists in the database.
 	 - Precondition: The `itemType` of the `ItemMetadata` is either file or folder.
-	 - Precondition: An authenticated `VaultDecorator` exists for the `vaultUID`.
+	 - Precondition: An authenticated `VaultDecorator` exists for the vault.
 	 - Returns: Depending on the type of item associated with the passed identifier, the following is returned:
 	   - If the `identifier` is the `workingSet`: `FileProviderItemList` with the items of the working set.
 	   - If the `identifier` belongs to a folder: `FileProviderItemList` with children of the folder and if it was not a complete enumeration, i.e. there are more items in the folder, also a `nextPageToken`.
@@ -202,7 +200,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			throw CloudProviderError.itemNotFound
 		}
 		let enumerationTask = try itemEnumerationTaskManager.createTask(for: cachedItemMetadata, pageToken: pageToken)
-		return try await run(workflowFactory.createWorkflow(for: enumerationTask, beforeEditRegistration: { self.restoreProtectionsForUnreportedSaves() }), for: identifier)
+		return try await run(workflowFactory.createWorkflow(for: enumerationTask), for: identifier)
 	}
 
 	private func enumerateWorkingSet() throws -> FileProviderItemList {
@@ -253,7 +251,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 - Precondition: A file exists at the `fileURL`
 	 - Precondition: There is not yet a local copy of the file located at the `fileURL`, i.e. the file is not yet in our document storage directory.
 	 - Postcondition: The file was successfully copied to our document storage.
-	 - Postcondition: A new `UploadTask` was created for the passed `item`.
+	 - Postcondition: A new `UploadTask` was created for the imported item.
 	 - Postcondition: A `LocalCachedFileInfo` with the url of the copied file exists in the database and has as `correspondingItem` the `id` of the newly created `ItemMetadata` entry.
 	 */
 	func localItemImport(fileURL: URL, parentIdentifier: NSFileProviderItemIdentifier) throws -> LocalItemImportResult {
@@ -637,6 +635,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 Registers the edit even while the item's deletion is pending, because an editor can still save through a URL it got before. `uploadFile(taskRecord:itemIdentifier:)` then records the upload as failed, so that a refused deletion shows the edit with Retry.
 	 */
 	public nonisolated func itemChanged(at url: URL) {
+		// First, because a wait for the database must not make the save look later than it was.
+		let savedAt = url.getSaveDate() ?? Date()
 		guard let itemIdentifier = localURLProvider.persistentIdentifierForItem(at: url) else {
 			DDLogError("itemChanged - no persistentIdentifier for item")
 			return
@@ -654,8 +654,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			}
 			// From now on, this report's save is the last one of the file.
 			recoveredEdits.withLock { [id = itemMetadata.id!] in _ = $0[id]?.removeValue(forKey: url.lastPathComponent) }
-			restoreProtection(ofVersionReplacedAt: url, forItemWithID: itemMetadata.id!, savedAt: Date())
-			restoreProtectionsForUnreportedSaves(ofItemWithID: itemMetadata.id!)
+			recordReportedSave(of: itemMetadata.id!, at: url, savedAt: savedAt)
 			guard let registeredTaskRecord = try registerFileInUploadQueue(with: url, itemMetadata: itemMetadata) else {
 				DDLogInfo("itemChanged - the save of identifier: \(itemIdentifier) waits for the upload of an earlier one under another name")
 				try restartFailedUpload(ofItemWithID: itemMetadata.id!)
@@ -675,38 +674,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		continueUploadsAfterSave()
 	}
 
-	/**
-	 The system also accesses a file right before an app writes a save. If the app still had an older document open, that access is the only one since the file replaced the older version, so it says nothing about what the save is based on. Opening the file anew makes several accesses at once, long before a save.
-
-	 Measured with Preview on iOS 27.3: the save follows its access within 0.3 seconds.
-	 */
-	private nonisolated func restoreProtection(ofVersionReplacedAt url: URL, forItemWithID id: Int64, savedAt saveDate: Date) {
-		guard let endedProtection = endedProtections.withLock({ $0[id]?.removeValue(forKey: url.lastPathComponent) }), saveDate.timeIntervalSince(endedProtection.accessDate) < saveDelayLimit else {
-			return
-		}
+	/// If this fails, the registration judges the save like one that was never reported.
+	private nonisolated func recordReportedSave(of id: Int64, at url: URL, savedAt: Date) {
 		do {
-			try cachedFileManager.rememberReplacedVersion(for: id, at: url)
+			try cachedFileManager.recordReportedSave(of: id, at: url, savedAt: savedAt)
 		} catch {
-			DDLogError("Remembering the replaced version of item \(id) failed with \(error)")
-		}
-	}
-
-	/// Call it before anything that can register an edit without its report, because the registration fixes what the edit is based on.
-	private nonisolated func restoreProtectionsForUnreportedSaves(ofItemWithID id: Int64) {
-		let fileURLs = endedProtections.withLock { $0[id]?.values.map(\.fileURL) ?? [] }
-		for fileURL in fileURLs {
-			// Without an edit, the access stays known for a save that is still to come. A file that can't be read may hold one.
-			guard let cachedFile = try? cachedFileManager.getLocalCachedFileInfo(for: id, at: fileURL), (try? cachedFile.holdsUnreportedEdit(at: fileURL)) ?? true, let saveDate = fileURL.getStatusChangeDate() else {
-				continue
-			}
-			restoreProtection(ofVersionReplacedAt: fileURL, forItemWithID: id, savedAt: saveDate)
-		}
-	}
-
-	/// Covers every item, because a listing can register the edits of any item below a folder.
-	private nonisolated func restoreProtectionsForUnreportedSaves() {
-		for id in endedProtections.withLock({ Array($0.keys) }) {
-			restoreProtectionsForUnreportedSaves(ofItemWithID: id)
+			DDLogError("Recording the time of a save of item \(id) failed with \(error)")
 		}
 	}
 
@@ -741,7 +714,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let upload: RegisteredUpload
 		do {
 			let itemID = try getCachedMetadata(for: itemIdentifier).id!
-			restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 			guard let restartedUpload = try uploadTaskManager.restartUpload(forItemWithID: itemID) else {
 				DDLogInfo("retryUpload - nothing to upload for identifier: \(itemIdentifier)")
 				return
@@ -839,19 +811,24 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	/// Finds the saves that were made while the vault was locked. Schedules nothing, because each becomes an active upload that `recoverActiveUploads()` picks up.
+	/// Finds the saves that were made while the vault was locked. Schedules nothing, because their items then have an active upload that `recoverActiveUploads()` picks up. If an item's upload needs the open app, its saves are only judged.
 	private nonisolated func registerUnreportedEdits() {
 		let itemIDs: [Int64]
+		let idsNeedingOpenApp: Set<Int64>
 		do {
-			// A file that an app has mapped for writing counts as edited until it was sent, so every unlock would start its upload again. Leaving it out loses no edit, because the upload reads the file only once it starts.
-			let idsNeedingOpenApp = try Set(uploadTaskManager.getPausedUploadTaskRecords(with: [.needsOpenApp]).map(\.correspondingItem))
-			itemIDs = try uploadTaskManager.getIDsOfItemsWithUnreportedEdits().filter { !idsNeedingOpenApp.contains($0) }
+			idsNeedingOpenApp = try Set(uploadTaskManager.getPausedUploadTaskRecords(with: [.needsOpenApp]).map(\.correspondingItem))
+			itemIDs = try uploadTaskManager.getIDsOfItemsWithUnreportedEdits()
 		} catch {
 			DDLogError("registerUnreportedEdits - failed to get the items with unreported edits with \(error)")
 			return
 		}
 		for itemID in itemIDs {
 			do {
+				// A file that an app has mapped for writing counts as edited until it was sent, so every unlock would start its upload again. Leaving it out loses no edit, because the upload reads the file only once it starts.
+				guard !idsNeedingOpenApp.contains(itemID) else {
+					try cachedFileManager.judgeUnreportedEdits(ofItemWithID: itemID)
+					continue
+				}
 				guard try uploadTaskManager.restartUpload(forItemWithID: itemID) != nil else {
 					continue
 				}
@@ -948,7 +925,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				try uploadTaskManager.removeTaskRecord(for: itemID)
 				return nil
 			}
-			restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 			// Refuses while the file that the record stands for exists.
 			if let waitingUpload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) {
 				DDLogInfo("rescheduleUpload - scheduling an edit of item \(itemID) that waited behind the upload")
@@ -1073,7 +1049,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	private func handleFinishedUpload(of item: FileProviderItem) {
 		signalUpdateUnlessDeletionIsPending(for: item)
 		let itemID = item.metadata.id!
-		restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 		do {
 			guard let upload = try uploadTaskManager.registerWaitingEdit(forItemWithID: itemID) else {
 				return
@@ -1567,16 +1542,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 A folder succeeds without anything being created there.
 	 */
-	public nonisolated func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
+	public nonisolated func startProvidingItem(at url: URL, kind: FileAccessKind, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
 		submit {
-			let identifier: NSFileProviderItemIdentifier
-			let wasCloned: Bool
+			guard let identifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
+				completionHandler(NSFileProviderError(.noSuchItem))
+				return
+			}
+			let preparationReplacedAnotherVersion: Bool
 			let download: Download?
 			do {
-				guard let persistentIdentifier = self.localURLProvider.persistentIdentifierForItem(at: url) else {
-					throw NSFileProviderError(.noSuchItem)
-				}
-				identifier = persistentIdentifier
 				let itemMetadata = try self.getCachedMetadata(for: identifier)
 				if itemMetadata.type == .folder {
 					if identifier != .rootContainer {
@@ -1586,33 +1560,54 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 					completionHandler(nil)
 					return
 				}
-				wasCloned = try self.prepareFile(with: identifier, at: url)
+				try self.cachedFileManager.recordStartOfAccess(toFileOf: self.convertFileProviderItemIdentifierToInt64(identifier), at: url)
+				preparationReplacedAnotherVersion = try self.prepareFile(with: identifier, at: url)
 				// Created before the run starts, so the download captures the cloud path and registers its dependencies ahead of anything submitted after it.
 				download = FileManager.default.fileExists(atPath: url.path) ? nil : try self.createDownload(of: itemMetadata, with: identifier, to: url)
 			} catch {
+				self.recordFailedAccess(toFileOf: identifier, at: url)
 				completionHandler(error)
 				return
 			}
 			self.start(for: identifier, isDownload: download != nil) {
 				do {
+					var replacedAnotherVersion = preparationReplacedAnotherVersion
 					if let download = download {
-						try await self.runDownload(download, for: identifier)
-						_ = try self.prepareFile(with: identifier, at: url)
-					} else {
-						try await self.startProvidingItemWithLocalFile(identifier: identifier, url: url, wasCloned: wasCloned)
+						replacedAnotherVersion = try await self.runDownload(download, for: identifier) || replacedAnotherVersion
+					} else if try await !self.localFileIsCurrent(with: identifier, at: url) {
+						replacedAnotherVersion = try await self.downloadFile(with: identifier, to: url) || replacedAnotherVersion
 					}
+					replacedAnotherVersion = try self.prepareFile(with: identifier, at: url) || replacedAnotherVersion
 					guard FileManager.default.fileExists(atPath: url.path) else {
 						throw NSFileProviderError(.noSuchItem)
 					}
 					try self.postProcessStartProvidingItem(at: url)
+					self.recordAccess(kind, toFileOf: identifier, at: url, hasReplacedAnotherVersion: replacedAnotherVersion)
 					completionHandler(nil)
-				} catch is CancellationError {
-					completionHandler(CocoaError(.userCancelled))
 				} catch {
+					self.recordFailedAccess(toFileOf: identifier, at: url)
 					self.requestRelistOfParent(ofItemWith: identifier, ifRefusedWith: error)
-					completionHandler(error)
+					completionHandler(error is CancellationError ? CocoaError(.userCancelled) : error)
 				}
 			}
+		}
+	}
+
+	private func recordAccess(_ kind: FileAccessKind, toFileOf identifier: NSFileProviderItemIdentifier, at url: URL, hasReplacedAnotherVersion: Bool) {
+		do {
+			try cachedFileManager.recordAccess(kind, toFileOf: convertFileProviderItemIdentifierToInt64(identifier), at: url, hasReplacedAnotherVersion: hasReplacedAnotherVersion, saveDelayLimit: saveDelayLimit)
+		} catch {
+			// The app gets the file all the same, so its save has to be protected like one after a failed access.
+			DDLogError("startProvidingItem - recording the access to identifier: \(identifier) failed with \(error)")
+			recordFailedAccess(toFileOf: identifier, at: url)
+		}
+	}
+
+	private func recordFailedAccess(toFileOf identifier: NSFileProviderItemIdentifier, at url: URL) {
+		do {
+			try cachedFileManager.recordFailedAccess(toFileOf: convertFileProviderItemIdentifierToInt64(identifier), at: url)
+		} catch {
+			DDLogError("startProvidingItem - recording the failed access to identifier: \(identifier) failed with \(error)")
 		}
 	}
 
@@ -1629,44 +1624,15 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 
 	 An open calls it before it looks at the file, and once more before it completes, because another app can save the file under another name in between.
 
-	 - Returns: Whether the file at the URL is a new clone.
+	 - Returns: Whether the file at the URL is a new clone that took the place of another version.
 	 */
 	private func prepareFile(with identifier: NSFileProviderItemIdentifier, at url: URL) throws -> Bool {
 		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
-		restoreProtectionsForUnreportedSaves(ofItemWithID: itemID)
 		let preparation = try cachedFileManager.prepareFile(for: itemID, at: url)
 		if let registeredUpload = preparation.registeredUpload {
 			uploadRecoveredEdit(registeredUpload, itemIdentifier: identifier)
 		}
-		return preparation.wasCloned
-	}
-
-	/// - Parameter wasCloned: Whether this access already replaced the file. An app can then still hold the version that was there before.
-	func startProvidingItemWithLocalFile(identifier: NSFileProviderItemIdentifier, url: URL, wasCloned: Bool) async throws {
-		let itemID = try convertFileProviderItemIdentifierToInt64(identifier)
-		endedProtections.withLock { $0[itemID]?[url.lastPathComponent] = nil }
-		let wasProtected = protectsReplacedVersion(at: url, forItemWithID: itemID)
-		let isCurrent = try await localFileIsCurrent(with: identifier, at: url)
-		if !isCurrent {
-			try await downloadFile(with: identifier, to: url)
-		}
-		let wasClonedAgain = try prepareFile(with: identifier, at: url)
-		if isCurrent, !wasCloned, !wasClonedAgain {
-			do {
-				try cachedFileManager.forgetReplacedVersion(for: itemID, at: url)
-			} catch {
-				// The next save can then only cost an unneeded copy.
-				DDLogError("startProvidingItem - forgetting the replaced version of identifier: \(identifier) failed with \(error)")
-			}
-		}
-		// A download of the same contents ends the protection as well.
-		if wasProtected, !protectsReplacedVersion(at: url, forItemWithID: itemID) {
-			endedProtections.withLock { $0[itemID, default: [:]][url.lastPathComponent] = EndedProtection(fileURL: url, accessDate: .now) }
-		}
-	}
-
-	private func protectsReplacedVersion(at url: URL, forItemWithID id: Int64) -> Bool {
-		return (try? cachedFileManager.getLocalCachedFileInfo(for: id, at: url))?.replacedAnotherVersion ?? false
+		return preparation.replacedAnotherVersion
 	}
 
 	/**
@@ -1713,11 +1679,18 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 	}
 
-	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL) async throws {
-		try await runDownload(createDownload(of: getCachedMetadata(for: identifier), with: identifier, to: localURL), for: identifier)
+	/// - Returns: Whether the downloaded file took the place of another version.
+	@discardableResult
+	func downloadFile(with identifier: NSFileProviderItemIdentifier, to localURL: URL) async throws -> Bool {
+		return try await runDownload(createDownload(of: getCachedMetadata(for: identifier), with: identifier, to: localURL), for: identifier)
 	}
 
-	private typealias Download = (workflow: Workflow<FileProviderItem>, taskRecord: DownloadTaskRecord)
+	private struct Download {
+		let workflow: Workflow<FileProviderItem>
+		let taskRecord: DownloadTaskRecord
+		/// Tells only what this download did, because another access can download the file at the same time.
+		let replacedAnotherVersion: OSAllocatedUnfairLock<Bool>
+	}
 
 	private func createDownload(of itemMetadata: ItemMetadata, with identifier: NSFileProviderItemIdentifier, to localURL: URL) throws -> Download {
 		// Until an upload confirms it, what the cloud holds at a placeholder's path can be another item's.
@@ -1725,12 +1698,22 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		let task = try downloadTaskManager.createTask(for: itemMetadata, localURL: localURL, onURLSessionTaskCreation: makeTaskRegistrationHook(for: identifier, taskName: "URLSessionTask"))
-		let itemID = task.taskRecord.correspondingItem
-		let workflow = workflowFactory.createWorkflow(for: task, beforeEditRegistration: { self.restoreProtectionsForUnreportedSaves(ofItemWithID: itemID) }, onEditKept: { self.uploadRecoveredEdit($0, itemIdentifier: identifier) })
-		return (workflow, task.taskRecord)
+		let replacedAnotherVersion = OSAllocatedUnfairLock(initialState: false)
+		let workflow = workflowFactory.createWorkflow(for: task, onFinish: { outcome in
+			switch outcome {
+			case let .published(hasReplacedAnotherVersion):
+				replacedAnotherVersion.withLock { $0 = hasReplacedAnotherVersion }
+			case let .keptEdit(registeredUpload):
+				if let registeredUpload = registeredUpload {
+					self.uploadRecoveredEdit(registeredUpload, itemIdentifier: identifier)
+				}
+			}
+		})
+		return Download(workflow: workflow, taskRecord: task.taskRecord, replacedAnotherVersion: replacedAnotherVersion)
 	}
 
-	private func runDownload(_ download: Download, for identifier: NSFileProviderItemIdentifier) async throws {
+	/// - Returns: Whether the downloaded file took the place of another version.
+	private func runDownload(_ download: Download, for identifier: NSFileProviderItemIdentifier) async throws -> Bool {
 		// Removed here rather than by the executor, because a download cancelled while it waits for its dependencies never reaches its executor.
 		defer {
 			do {
@@ -1741,6 +1724,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		}
 		let item = try await run(download.workflow, for: identifier)
 		signalUpdateUnlessDeletionIsPending(for: item)
+		return download.replacedAnotherVersion.withLock { $0 }
 	}
 
 	/**
@@ -1750,7 +1734,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	 */
 	func postProcessStartProvidingItem(at url: URL) throws {
 		let shouldBeImmutable = !fullVersionChecker.isFullVersion
-		// Setting the attribute moves the file's status change date even if the value stays the same. That date tells whether a registered save is reported late, and which of several edits was saved first.
+		// Setting the attribute moves the file's status change date even if the value stays the same. That date tells whether a save came right after an access, whether a registered save is reported late, and which of several edits was saved first.
 		if try FileManager.default.attributesOfItem(atPath: url.path)[.immutable] as? Bool != shouldBeImmutable {
 			try FileManager.default.setAttributes([.immutable: shouldBeImmutable], ofItemAtPath: url.path)
 		}
@@ -1830,8 +1814,6 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/**
-	 Gets the cloud path based on the item name and parent id.
-
 	 - Precondition: The passed `parentID` must belong to an item with the type `.folder`, which no pending deletion hides and which is not lost.
 	 */
 	func getCloudPathForPlaceholderItem(withName name: String, in parentID: Int64) throws -> CloudPath {
@@ -2199,9 +2181,4 @@ private enum RecoveredEdit {
 		}
 		return (fileNumber, modificationDate)
 	}
-}
-
-private struct EndedProtection {
-	let fileURL: URL
-	let accessDate: Date
 }

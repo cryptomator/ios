@@ -454,7 +454,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 
 		await withCheckedContinuation { continuation in
 			DispatchQueue.global().async {
-				adapter.startProvidingItem(at: url) { error in
+				adapter.startProvidingItem(at: url, kind: .byIdentifier) { error in
 					XCTAssertNil(error)
 					downloadCompleted.fulfill()
 				}

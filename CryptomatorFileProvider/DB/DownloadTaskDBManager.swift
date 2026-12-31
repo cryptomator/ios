@@ -12,7 +12,8 @@ import GRDB
 
 struct FinishedDownload {
 	enum Outcome {
-		case published
+		/// `replacedAnotherVersion` tells whether the file took the place of another version, which an app can still hold. `false` for the same contents as before, even if the file's row stays protected.
+		case published(replacedAnotherVersion: Bool)
 		/// The item has an edit that is not in the cloud, maybe in a file under another name, so the downloaded file was not published. `registeredUpload` is the edit's record when this download registered it, and nothing has scheduled its upload yet.
 		case keptEdit(registeredUpload: UploadTaskRecord?)
 	}
@@ -76,7 +77,7 @@ final class DownloadTaskDBManager: DownloadTaskManager {
 			if let keptEdit = try keepRegisteredEdit(of: uploadTaskRecord, itemMetadata, db) {
 				return keptEdit
 			}
-			try CachedFileDBManager.cacheDownloadedFileInfo(of: taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
+			let replacedAnotherVersion = try CachedFileDBManager.cacheDownloadedFileInfo(of: taskRecord, downloadedFileURL: downloadedFileURL, lastModifiedDate: lastModifiedDate, contentHash: contentHash, in: db)
 			if let uploadTaskRecord = uploadTaskRecord, itemMetadata.isPlaceholderItem {
 				// Keeps the record, because it tells which cloud file can be the placeholder's own.
 				itemMetadata.statusCode = uploadTaskRecord.itemStatus
@@ -88,7 +89,7 @@ final class DownloadTaskDBManager: DownloadTaskManager {
 			try itemMetadata.update(db)
 			// Last, so that a failure rolls the rows back.
 			try CachedFileDBManager.publish(downloadedFileURL, at: taskRecord.localURL)
-			return FinishedDownload(itemMetadata: itemMetadata, outcome: .published)
+			return FinishedDownload(itemMetadata: itemMetadata, outcome: .published(replacedAnotherVersion: replacedAnotherVersion))
 		}
 	}
 

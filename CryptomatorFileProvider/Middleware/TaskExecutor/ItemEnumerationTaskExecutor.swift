@@ -40,7 +40,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 	private let onListingDeferred: (@Sendable (Set<Int64>) -> Void)?
 	private let onFoldersChanged: (@Sendable (Set<Int64>) -> Void)?
-	private let beforeEditRegistration: EditRegistrationPreparation?
 	private static let batchSize = 500
 	/// Bounds the size of the page tokens, which repeat the waiting items. The page that reaches it may go beyond it.
 	private static let maxWaitingItemCount = 1000
@@ -57,8 +56,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     folderScans: FolderScans = .shared,
 	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
 	     onListingDeferred: (@Sendable (Set<Int64>) -> Void)? = nil,
-	     onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil,
-	     beforeEditRegistration: EditRegistrationPreparation? = nil) {
+	     onFoldersChanged: (@Sendable (Set<Int64>) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
@@ -72,7 +70,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.onItemsRemoved = onItemsRemoved
 		self.onListingDeferred = onListingDeferred
 		self.onFoldersChanged = onFoldersChanged
-		self.beforeEditRegistration = beforeEditRegistration
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
@@ -369,7 +366,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 			let removedFileIDSet = Set(removedFileIDs)
 			for vanishedItem in vanishedItems where !removedFileIDSet.contains(vanishedItem.id!) {
 				do {
-					beforeEditRegistration?()
 					let removal = try cachedFileManager.removeVanishedItem(withID: vanishedItem.id!)
 					removedItemIDs.append(contentsOf: removal.removedIDs)
 					changedFolderIDs.formUnion(removal.changedFolderIDs)

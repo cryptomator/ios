@@ -18,6 +18,9 @@ class CachedFileManagerTests: CacheTestCase {
 	var manager: CachedFileDBManager!
 	var metadataManager: ItemMetadataDBManager!
 
+	private let saveDelayLimit: TimeInterval = 600
+	private let protections: [ReplacedVersionProtection] = [.full, .weak(saveDeadline: Date(timeIntervalSince1970: 1)), .ended(saveDeadline: Date(timeIntervalSince1970: 1)), .none]
+
 	override func setUpWithError() throws {
 		try super.setUpWithError()
 		manager = CachedFileDBManager(database: inMemoryDB, fileManagerHelper: .init(fileCoordinatorPurposeIdentifier: "CachedFileManagerTests"), storageFolder: StorageFolder(url: tmpDirURL))
@@ -674,7 +677,7 @@ class CachedFileManagerTests: CacheTestCase {
 		let composedURL = tmpDirURL.appendingPathComponent("Erh\u{F6}hung")
 		let decomposedURL = tmpDirURL.appendingPathComponent("Erho\u{308}hung")
 		let date = Date(timeIntervalSince1970: 1)
-		let cachedFile = LocalCachedFileInfo(lastModifiedDate: date, correspondingItem: id, localLastModifiedDate: date, localURL: decomposedURL, contentHash: "HASH", downloadedContentHash: "DOWNLOADED", replacedAnotherVersion: true, generationIdentifier: Data([1]))
+		let cachedFile = LocalCachedFileInfo(lastModifiedDate: date, correspondingItem: id, localLastModifiedDate: date, localURL: decomposedURL, contentHash: "HASH", downloadedContentHash: "DOWNLOADED", replacedAnotherVersion: true, protectSavesBefore: date, generationIdentifier: Data([1]))
 		try inMemoryDB.write { try OtherLocalFile(cachedFile: cachedFile, copiedGeneration: Data([2])).save($0) }
 
 		let otherLocalFile = try XCTUnwrap(inMemoryDB.read { try OtherLocalFile.fetchOne($0, key: composedURL.localFileKey(forItemWithID: id)) })
@@ -685,8 +688,125 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertEqual("HASH", otherLocalFile.cachedFile.contentHash)
 		XCTAssertEqual("DOWNLOADED", otherLocalFile.cachedFile.downloadedContentHash)
 		XCTAssert(otherLocalFile.cachedFile.replacedAnotherVersion)
+		XCTAssertEqual(date, otherLocalFile.cachedFile.protectSavesBefore)
 		XCTAssertEqual(Data([1]), otherLocalFile.cachedFile.generationIdentifier)
 		XCTAssertEqual(Data([2]), otherLocalFile.copiedGeneration)
+	}
+
+	func testProtectionIsStoredForMainAndOtherFiles() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		let otherURL = tmpDirURL.appendingPathComponent("Old")
+		let saveDeadline = Date(timeIntervalSince1970: 1)
+		let cases: [(ReplacedVersionProtection, replacedAnotherVersion: Bool)] = [
+			(.full, true),
+			(.weak(saveDeadline: saveDeadline), true),
+			(.ended(saveDeadline: saveDeadline), false),
+			(.none, false)
+		]
+		for (protection, replacedAnotherVersion) in cases {
+			try inMemoryDB.write { db in
+				var cachedFile = try XCTUnwrap(LocalCachedFileInfo.fetchOne(db, key: id))
+				cachedFile.protection = protection
+				try cachedFile.update(db)
+				cachedFile.localURL = otherURL
+				try OtherLocalFile(cachedFile: cachedFile).save(db)
+			}
+
+			for url in [url, otherURL] {
+				let cachedFile = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url))
+				XCTAssertEqual(url, cachedFile.localURL)
+				XCTAssertEqual(protection, cachedFile.protection)
+				XCTAssertEqual(replacedAnotherVersion, cachedFile.replacedAnotherVersion, "\(protection)")
+			}
+		}
+	}
+
+	private struct JudgmentTestCase {
+		let protection: ReplacedVersionProtection
+		var savedAt = Date()
+		let expectedProtection: ReplacedVersionProtection
+	}
+
+	func testReportedSaveIsJudgedByTheTimeOfTheSave() throws {
+		let saveDeadline = Date(timeIntervalSince1970: 100)
+		let (earlier, later) = (saveDeadline.addingTimeInterval(-1), saveDeadline.addingTimeInterval(1))
+		let cases = [
+			JudgmentTestCase(protection: .full, savedAt: later, expectedProtection: .full),
+			JudgmentTestCase(protection: .weak(saveDeadline: saveDeadline), savedAt: earlier, expectedProtection: .full),
+			JudgmentTestCase(protection: .weak(saveDeadline: saveDeadline), savedAt: later, expectedProtection: .none),
+			JudgmentTestCase(protection: .ended(saveDeadline: saveDeadline), savedAt: earlier, expectedProtection: .full),
+			JudgmentTestCase(protection: .ended(saveDeadline: saveDeadline), savedAt: later, expectedProtection: .none),
+			JudgmentTestCase(protection: .none, savedAt: earlier, expectedProtection: .none)
+		]
+		let (id, mainURL) = try cacheMainFile("Latest")
+		let otherURL = tmpDirURL.appendingPathComponent("Old")
+		try Data("Older".utf8).write(to: otherURL)
+		try cacheOtherFile(at: otherURL, ofItemWithID: id)
+		for testCase in cases {
+			for (url, unsavedURL) in [(mainURL, otherURL), (otherURL, mainURL)] {
+				let message = "\(testCase), \(url.lastPathComponent)"
+				for url in [url, unsavedURL] {
+					try inMemoryDB.setProtection(testCase.protection, ofFileAt: url, ofItemWithID: id)
+				}
+
+				try manager.recordReportedSave(of: id, at: url, savedAt: testCase.savedAt)
+
+				XCTAssertEqual(testCase.expectedProtection, try manager.getLocalCachedFileInfo(for: id, at: url)?.protection, message)
+				XCTAssertEqual(testCase.protection, try manager.getLocalCachedFileInfo(for: id, at: unsavedURL)?.protection, message)
+			}
+		}
+	}
+
+	/// The database keeps only the milliseconds of a deadline.
+	func testSaveRightBeforeTheDeadlineIsProtected() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		let saveDeadline = Date(timeIntervalSince1970: 100.0004)
+		try inMemoryDB.setProtection(.ended(saveDeadline: saveDeadline), ofFileAt: url, ofItemWithID: id)
+
+		try manager.recordReportedSave(of: id, at: url, savedAt: saveDeadline.addingTimeInterval(-0.0001))
+
+		XCTAssertEqual(.full, try manager.getLocalCachedFileInfo(for: id, at: url)?.protection)
+	}
+
+	func testUnreportedEditsAreJudgedByTheTimesOfTheirFiles() throws {
+		let expiredDeadline = Date(timeIntervalSince1970: 1)
+		let pendingDeadline = Date.distantFuture
+		let cases = [
+			JudgmentTestCase(protection: .weak(saveDeadline: pendingDeadline), expectedProtection: .full),
+			JudgmentTestCase(protection: .weak(saveDeadline: expiredDeadline), expectedProtection: .none),
+			JudgmentTestCase(protection: .ended(saveDeadline: pendingDeadline), expectedProtection: .full),
+			JudgmentTestCase(protection: .ended(saveDeadline: expiredDeadline), expectedProtection: .none)
+		]
+		for (index, testCase) in cases.enumerated() {
+			let (editedID, editedURL) = try cacheFile(named: "Edited \(index)", sizeInBytes: 16)
+			let (uneditedID, uneditedURL) = try cacheFile(named: "Unedited \(index)", sizeInBytes: 16)
+			for (id, url) in [(editedID, editedURL), (uneditedID, uneditedURL)] {
+				try inMemoryDB.setProtection(testCase.protection, ofFileAt: url, ofItemWithID: id)
+			}
+			try editedURL.saveEdit()
+
+			try judgeUnreportedEdits(ofItemsWithIDs: [editedID, uneditedID])
+
+			XCTAssertEqual(testCase.expectedProtection, try manager.getLocalCachedFileInfo(for: editedID)?.protection, "\(testCase)")
+			XCTAssertEqual(testCase.protection, try manager.getLocalCachedFileInfo(for: uneditedID)?.protection, "A save that is still to come has to be judged by its own time")
+		}
+	}
+
+	/// Until the app unmaps the file, its status change date stays the same.
+	func testUnreportedEditThroughAMappingIsProtectedWhateverTheDeadline() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		try inMemoryDB.setProtection(.ended(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: url, ofItemWithID: id)
+		let mapping = try WritableMapping(of: url)
+		defer { mapping.unmap() }
+		mapping.write("Edit")
+
+		try judgeUnreportedEdits(ofItemsWithIDs: [id])
+
+		XCTAssertEqual(.full, try manager.getLocalCachedFileInfo(for: id)?.protection)
+	}
+
+	private func judgeUnreportedEdits(ofItemsWithIDs ids: [Int64]) throws {
+		try inMemoryDB.write { try CachedFileDBManager.judgeUnreportedEdits(ofItemsWithIDs: ids, in: $0) }
 	}
 
 	private func setGenerationIdentifier(_ generationIdentifier: Data?, for id: Int64) throws -> LocalCachedFileInfo {
@@ -889,9 +1009,11 @@ class CachedFileManagerTests: CacheTestCase {
 		let description: String
 		var mainDate: Date? = Date(timeIntervalSince1970: 10)
 		var mainHash: String?
-		var mainReplacedAnotherVersion = false
+		var mainProtection = ReplacedVersionProtection.none
 		let displace: (Int64, URL) throws -> Void
 		let replacedAnotherVersion: Bool
+		/// Only for a clone that replaced no other version.
+		var expectedProtection = ReplacedVersionProtection.none
 		var isHashKept = true
 	}
 
@@ -900,19 +1022,30 @@ class CachedFileManagerTests: CacheTestCase {
 		func evict(_ date: Date?) -> (Int64, URL) throws -> Void {
 			return { id, _ in try self.inMemoryDB.write { try EvictedVersion(correspondingItem: id, name: "Old", lastModifiedDate: date).insert($0) } }
 		}
+		func displaceSameVersion(protectedBy protection: ReplacedVersionProtection) -> (Int64, URL) throws -> Void {
+			return { id, url in
+				try self.cacheOtherFile("Older", at: url, ofItemWithID: id)
+				try self.inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+			}
+		}
+		let mainDeadline = Date(timeIntervalSince1970: 100)
 		let cases = [
 			DisplacementTestCase(description: "nothing", mainHash: "HASH", displace: { _, _ in }, replacedAnotherVersion: false),
-			DisplacementTestCase(description: "mark of the main file", mainHash: "HASH", mainReplacedAnotherVersion: true, displace: { _, _ in }, replacedAnotherVersion: true),
+			DisplacementTestCase(description: "mark of the main file", mainHash: "HASH", mainProtection: .full, displace: { _, _ in }, replacedAnotherVersion: false, expectedProtection: .full),
+			DisplacementTestCase(description: "deadline of the protected main file", mainHash: "HASH", mainProtection: .weak(saveDeadline: mainDeadline), displace: { _, _ in }, replacedAnotherVersion: false, expectedProtection: .full),
+			DisplacementTestCase(description: "deadline of the main file after an access by path", mainHash: "HASH", mainProtection: .ended(saveDeadline: mainDeadline), displace: { _, _ in }, replacedAnotherVersion: false),
 			DisplacementTestCase(description: "older file", mainHash: "HASH", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0) }, replacedAnotherVersion: true),
 			DisplacementTestCase(description: "older file that is gone", mainHash: "HASH", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0); try FileManager.default.removeItem(at: $1) }, replacedAnotherVersion: true),
-			DisplacementTestCase(description: "file of the same version", mainHash: "OLDER", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0) }, replacedAnotherVersion: false),
 			DisplacementTestCase(description: "file of the same date", displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0, lastModifiedDate: self.cloudDate, contentHash: nil) }, replacedAnotherVersion: false),
 			DisplacementTestCase(description: "file without a date", mainDate: nil, displace: { try self.cacheOtherFile("Older", at: $1, ofItemWithID: $0, contentHash: nil) }, replacedAnotherVersion: true),
 			DisplacementTestCase(description: "file without a row", mainHash: "HASH", displace: { try Data("Older".utf8).write(to: $1); try self.setModificationDate(Date(timeIntervalSince1970: 1), of: $1) }, replacedAnotherVersion: true),
 			DisplacementTestCase(description: "evicted version", mainHash: "HASH", displace: evict(Date(timeIntervalSince1970: 5)), replacedAnotherVersion: true),
 			DisplacementTestCase(description: "evicted version of the same date", mainHash: "HASH", displace: evict(cloudDate), replacedAnotherVersion: false, isHashKept: false),
+			DisplacementTestCase(description: "evicted version of the same date, protected main file", mainHash: "HASH", mainProtection: .weak(saveDeadline: mainDeadline), displace: evict(cloudDate), replacedAnotherVersion: false, expectedProtection: .full, isHashKept: false),
 			DisplacementTestCase(description: "evicted version without a date", mainDate: nil, mainHash: "HASH", displace: evict(nil), replacedAnotherVersion: true)
-		]
+		] + protections.map { protection in
+			DisplacementTestCase(description: "file of the same version, \(protection)", mainHash: "OLDER", mainProtection: .weak(saveDeadline: mainDeadline), displace: displaceSameVersion(protectedBy: protection), replacedAnotherVersion: false, expectedProtection: protection)
+		}
 		for testCase in cases {
 			let (id, mainURL) = try cacheMainFile("Latest")
 			let url = tmpDirURL.appendingPathComponent("Old")
@@ -920,15 +1053,17 @@ class CachedFileManagerTests: CacheTestCase {
 				var mainFile = try XCTUnwrap(LocalCachedFileInfo.fetchOne(db, key: id))
 				mainFile.lastModifiedDate = testCase.mainDate
 				mainFile.contentHash = testCase.mainHash
-				mainFile.replacedAnotherVersion = testCase.mainReplacedAnotherVersion
+				mainFile.protection = testCase.mainProtection
 				try mainFile.update(db)
 			}
 			try testCase.displace(id, url)
 
-			XCTAssert(try manager.prepareFile(for: id, at: url).wasCloned, testCase.description)
+			let preparation = try manager.prepareFile(for: id, at: url)
 
+			XCTAssert(preparation.wasCloned, testCase.description)
+			XCTAssertEqual(testCase.replacedAnotherVersion, preparation.replacedAnotherVersion, testCase.description)
 			let cachedFile = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url), testCase.description)
-			XCTAssertEqual(testCase.replacedAnotherVersion, cachedFile.replacedAnotherVersion, testCase.description)
+			XCTAssertEqual(testCase.replacedAnotherVersion ? .full : testCase.expectedProtection, cachedFile.protection, testCase.description)
 			XCTAssertEqual(testCase.isHashKept ? testCase.mainHash : nil, cachedFile.contentHash, testCase.description)
 			XCTAssertEqual(0, try inMemoryDB.read { try EvictedVersion.fetchCount($0) }, testCase.description)
 			try removeEverything()
@@ -945,11 +1080,14 @@ class CachedFileManagerTests: CacheTestCase {
 		try FileManager.default.linkItem(at: mainURL, to: url)
 		let generationIdentifier = try mainURL.generationIdentifier()
 		try inMemoryDB.write { try CachedFileDBManager.trackWaitingEdit(at: url, ofItemWithID: id, $0) }
+		try inMemoryDB.setProtection(.weak(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: mainURL, ofItemWithID: id)
 
+		try manager.recordStartOfAccess(toFileOf: id, at: url)
 		let preparation = try manager.prepareFile(for: id, at: url)
 
 		XCTAssertFalse(preparation.wasCloned)
 		XCTAssertEqual(url, try manager.getLocalCachedFileInfo(for: id)?.localURL)
+		XCTAssertEqual(.full, try manager.getLocalCachedFileInfo(for: id)?.protection, "The extension can end during the access")
 		XCTAssertEqual(0, try inMemoryDB.read { try OtherLocalFile.fetchCount($0) }, "Described the file twice")
 		XCTAssertEqual(generationIdentifier, try url.generationIdentifier(), "Replaced the file by a clone of itself")
 	}
@@ -1065,22 +1203,188 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertEqual([], logger.messages.filter { $0.contains("unreported edit of item \(id)") }, "Tried to read the file")
 	}
 
-	func testReplacedVersionIsForgottenForTheOpenedFileOnly() throws {
-		let (id, mainURL) = try cacheMainFile("Latest", replacedAnotherVersion: true)
-		let url = tmpDirURL.appendingPathComponent("Old")
-		_ = try manager.prepareFile(for: id, at: url)
+	func testAccessCountsForTheOpenedFileOnly() throws {
+		let (id, urls) = try cacheFilesThatAnAppOnlyMapped()
+		for isMapped in [false, true] {
+			let mappings = try isMapped ? urls.map { try WritableMapping(of: $0) } : []
+			defer { mappings.forEach { $0.unmap() } }
+			for protection in protections {
+				for kind in [FileAccessKind.byIdentifier, .byPath] {
+					for (url, unopenedURL) in [(urls[0], urls[1]), (urls[1], urls[0])] {
+						let message = "\(protection), \(kind), \(url.lastPathComponent), mapped: \(isMapped)"
+						for url in urls {
+							try inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+						}
 
-		try manager.forgetReplacedVersion(for: id, at: url)
+						try manager.recordAccess(kind, toFileOf: id, at: url, hasReplacedAnotherVersion: false, saveDelayLimit: saveDelayLimit)
 
-		XCTAssertEqual(false, try manager.getLocalCachedFileInfo(for: id, at: url)?.replacedAnotherVersion)
-		XCTAssertEqual(true, try manager.getLocalCachedFileInfo(for: id, at: mainURL)?.replacedAnotherVersion)
+						try assertProtection(protection.after(kind, saveDeadline: Date().addingTimeInterval(saveDelayLimit)), ofFileAt: url, ofItemWithID: id, message)
+						try assertProtection(protection, ofFileAt: unopenedURL, ofItemWithID: id, message)
+					}
+				}
+			}
+		}
 	}
 
-	private func cacheMainFile(_ content: String, replacedAnotherVersion: Bool = false) throws -> (Int64, URL) {
+	/// The app behind such an access by identifier can still hold the replaced version.
+	func testAccessThatReplacedAnotherVersionCountsOnlyByPathOrAfterAnotherOne() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		for protection in protections {
+			for kind in [FileAccessKind.byIdentifier, .byPath] {
+				try inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+
+				try manager.recordAccess(kind, toFileOf: id, at: url, hasReplacedAnotherVersion: true, saveDelayLimit: saveDelayLimit)
+
+				let isLeftOut = protection == .full && kind == .byIdentifier
+				try assertProtection(isLeftOut ? .full : protection.after(kind, saveDeadline: Date().addingTimeInterval(saveDelayLimit)), ofFileAt: url, ofItemWithID: id, "\(protection), \(kind)")
+			}
+		}
+	}
+
+	/// The edit was saved before this access, so it has to be judged by the earlier ones.
+	func testAccessToAnEditedOrMissingFileDoesNotCount() throws {
+		for isMissing in [false, true] {
+			let (id, url) = try cacheMainFile("Latest")
+			if isMissing {
+				try FileManager.default.removeItem(at: url)
+			} else {
+				try url.saveEdit()
+			}
+			for protection in protections {
+				for kind in [FileAccessKind.byIdentifier, .byPath] {
+					try inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+
+					try manager.recordAccess(kind, toFileOf: id, at: url, hasReplacedAnotherVersion: false, saveDelayLimit: saveDelayLimit)
+
+					try assertProtection(protection, ofFileAt: url, ofItemWithID: id, "\(protection), \(kind), missing: \(isMissing)")
+				}
+			}
+			try removeEverything()
+		}
+	}
+
+	func testAccessToAFileThatCannotBeReadCountsOnlyAsAFailedOne() throws {
+		let (id, urls) = try cacheFilesThatAnAppOnlyMapped()
+		let url = urls[0]
+		try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+		defer {
+			try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+		}
+		for protection in protections {
+			let message = "\(protection)"
+			try inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+
+			if protection == .none {
+				XCTAssertNoThrow(try manager.recordAccess(.byPath, toFileOf: id, at: url, hasReplacedAnotherVersion: false, saveDelayLimit: saveDelayLimit), "Reading a big file would delay the open")
+			} else {
+				XCTAssertThrowsError(try manager.recordAccess(.byPath, toFileOf: id, at: url, hasReplacedAnotherVersion: false, saveDelayLimit: saveDelayLimit), message)
+			}
+			try assertProtection(protection, ofFileAt: url, ofItemWithID: id, message)
+
+			try manager.recordFailedAccess(toFileOf: id, at: url)
+			try assertProtection(protection.assumingUnrecordedAccess(), ofFileAt: url, ofItemWithID: id, message)
+		}
+	}
+
+	func testSaveRightAfterAnAccessIsProtectedAlthoughTheEarlierDeadlineExpired() throws {
+		let accesses: [(String, (Int64, URL) throws -> Void)] = [
+			("by path", { try self.manager.recordAccess(.byPath, toFileOf: $0, at: $1, hasReplacedAnotherVersion: false, saveDelayLimit: self.saveDelayLimit) }),
+			("failed", { try self.manager.recordFailedAccess(toFileOf: $0, at: $1) })
+		]
+		for (description, access) in accesses {
+			let (id, url) = try cacheMainFile("Latest")
+			try inMemoryDB.setProtection(.weak(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: url, ofItemWithID: id)
+
+			try access(id, url)
+			try url.saveEdit()
+			try judgeUnreportedEdits(ofItemsWithIDs: [id])
+
+			XCTAssertEqual(.full, try manager.getLocalCachedFileInfo(for: id)?.protection, description)
+			try removeEverything()
+		}
+	}
+
+	/// Otherwise the wait would use up the time that the app has for its save.
+	func testDeadlineOfAnAccessStartsAfterTheWaitForTheDatabase() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		try inMemoryDB.setProtection(.full, ofFileAt: url, ofItemWithID: id)
+		let releaseDate = OSAllocatedUnfairLock(initialState: Date.distantFuture)
+		inMemoryDB.asyncWriteWithoutTransaction { _ in
+			Thread.sleep(forTimeInterval: 0.1)
+			releaseDate.withLock { $0 = Date() }
+		}
+
+		try manager.recordAccess(.byIdentifier, toFileOf: id, at: url, hasReplacedAnotherVersion: false, saveDelayLimit: saveDelayLimit)
+
+		let saveDeadline = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id)?.protectSavesBefore)
+		// The database rounds the deadline to a millisecond.
+		XCTAssertGreaterThan(saveDeadline, releaseDate.withLock { $0 }.addingTimeInterval(saveDelayLimit - 0.001))
+	}
+
+	/// The extension can end during an access, and nothing records it then.
+	func testFileIsProtectedFromTheStartOfAnAccess() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		let otherURL = tmpDirURL.appendingPathComponent("Old")
+		try cacheOtherFile("Older", at: otherURL, ofItemWithID: id)
+		for protection in protections {
+			for url in [url, otherURL] {
+				try inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+			}
+
+			try manager.recordStartOfAccess(toFileOf: id, at: url)
+
+			try assertProtection(protection.assumingUnrecordedAccess(), ofFileAt: url, ofItemWithID: id, "\(protection)")
+			try assertProtection(protection, ofFileAt: otherURL, ofItemWithID: id, "\(protection), not opened")
+		}
+	}
+
+	func testEditFromBeforeAnAccessIsJudgedByTheEarlierOnes() throws {
+		let (id, url) = try cacheMainFile("Latest")
+		try inMemoryDB.setProtection(.weak(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: url, ofItemWithID: id)
+		try url.saveEdit()
+
+		try manager.recordStartOfAccess(toFileOf: id, at: url)
+
+		XCTAssertEqual(ReplacedVersionProtection.none, try manager.getLocalCachedFileInfo(for: id)?.protection)
+	}
+
+	func testUnrecordedAccessesConcernEveryFileOfTheVault() throws {
+		let files = try protections.enumerated().map { index, protection in
+			let (id, mainURL) = try cacheFile(named: "New \(index)", sizeInBytes: 16)
+			let otherURL = tmpDirURL.appendingPathComponent("Old \(index)")
+			try cacheOtherFile("Older", at: otherURL, ofItemWithID: id)
+			for url in [mainURL, otherURL] {
+				try inMemoryDB.setProtection(protection, ofFileAt: url, ofItemWithID: id)
+			}
+			return (id, [mainURL, otherURL], protection)
+		}
+
+		try inMemoryDB.write { try LocalCachedFileInfo.assumeUnrecordedAccesses(in: $0) }
+
+		for (id, urls, protection) in files {
+			for url in urls {
+				try assertProtection(protection.assumingUnrecordedAccess(), ofFileAt: url, ofItemWithID: id, "\(protection), \(url.lastPathComponent)")
+			}
+		}
+	}
+
+	/// Tolerates that a stalled test runner sets the deadline up to 300 seconds earlier.
+	private func assertProtection(_ expectedProtection: ReplacedVersionProtection, ofFileAt url: URL, ofItemWithID id: Int64, _ message: String, file: StaticString = #filePath, line: UInt = #line) throws {
+		let cachedFile = try XCTUnwrap(manager.getLocalCachedFileInfo(for: id, at: url), message, file: file, line: line)
+		var expectedFile = cachedFile
+		expectedFile.protection = expectedProtection
+		XCTAssertEqual(expectedFile.replacedAnotherVersion, cachedFile.replacedAnotherVersion, message, file: file, line: line)
+		XCTAssertEqual(expectedFile.protectSavesBefore == nil, cachedFile.protectSavesBefore == nil, message, file: file, line: line)
+		if let expectedDeadline = expectedFile.protectSavesBefore, let saveDeadline = cachedFile.protectSavesBefore {
+			XCTAssertEqual(expectedDeadline.timeIntervalSince(saveDeadline), 0, accuracy: 300, message, file: file, line: line)
+		}
+	}
+
+	private func cacheMainFile(_ content: String) throws -> (Int64, URL) {
 		let id = try cacheItem(named: "New", type: .file, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		let url = tmpDirURL.appendingPathComponent("New")
 		try Data(content.utf8).write(to: url)
-		try cacheMainFile(at: url, ofItemWithID: id, contentHash: "HASH", replacedAnotherVersion: replacedAnotherVersion)
+		try cacheMainFile(at: url, ofItemWithID: id, contentHash: "HASH")
 		return (id, url)
 	}
 
@@ -1876,6 +2180,7 @@ class CachedFileManagerTests: CacheTestCase {
 	func testVanishedFileWithAnEditStaysUnchanged() throws {
 		let (id, url) = try cacheFile(named: "Edited", sizeInBytes: 16)
 		try url.saveEdit()
+		try inMemoryDB.setProtection(.ended(saveDeadline: XCTUnwrap(url.getStatusChangeDate()).addingTimeInterval(10)), ofFileAt: url, ofItemWithID: id)
 		let itemMetadata = try metadataManager.getCachedMetadata(for: id)
 
 		let removal = try manager.removeVanishedItem(withID: id)
@@ -1884,6 +2189,7 @@ class CachedFileManagerTests: CacheTestCase {
 		XCTAssertEqual([], removal.changedFolderIDs)
 		XCTAssertEqual(itemMetadata, try metadataManager.getCachedMetadata(for: id))
 		XCTAssertEqual(0, try inMemoryDB.read { try UploadTaskRecord.fetchCount($0) })
+		XCTAssertEqual(.full, try manager.getLocalCachedFileInfo(for: id)?.protection, "Without a record, only the row can keep what the time of the save tells")
 	}
 
 	/// An earlier version turned a file into the folder.
@@ -2032,15 +2338,15 @@ class CacheTestCase: XCTestCase {
 	}
 
 	/// Describes the file as it is now, so it counts as unedited.
-	func cacheMainFile(at url: URL, ofItemWithID id: Int64, cachingDate: Date = Date(), contentHash: String? = nil, replacedAnotherVersion: Bool = false) throws {
+	func cacheMainFile(at url: URL, ofItemWithID id: Int64, cachingDate: Date = Date(), contentHash: String? = nil) throws {
 		try inMemoryDB.write { db in
-			try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: id, localLastModifiedDate: cachingDate, localURL: url, contentHash: contentHash, replacedAnotherVersion: replacedAnotherVersion, generationIdentifier: url.generationIdentifier()).save(db)
+			try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: id, localLastModifiedDate: cachingDate, localURL: url, contentHash: contentHash, generationIdentifier: url.generationIdentifier()).save(db)
 		}
 	}
 
 	/// Gives the file a row of its own next to the item's main file.
-	func cacheOtherFile(at url: URL, ofItemWithID id: Int64, lastModifiedDate: Date? = nil, contentHash: String? = nil, downloadedContentHash: String? = nil, replacedAnotherVersion: Bool = false, copiedGeneration: Data? = nil) throws {
-		let cachedFile = try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: url, contentHash: contentHash, downloadedContentHash: downloadedContentHash, replacedAnotherVersion: replacedAnotherVersion, generationIdentifier: url.generationIdentifier())
+	func cacheOtherFile(at url: URL, ofItemWithID id: Int64, lastModifiedDate: Date? = nil, contentHash: String? = nil, downloadedContentHash: String? = nil, copiedGeneration: Data? = nil) throws {
+		let cachedFile = try LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: url, contentHash: contentHash, downloadedContentHash: downloadedContentHash, generationIdentifier: url.generationIdentifier())
 		try inMemoryDB.write { try OtherLocalFile(cachedFile: cachedFile, copiedGeneration: copiedGeneration).insert($0) }
 	}
 
@@ -2064,6 +2370,13 @@ extension URL {
 		let modificationDate = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
 		try Data(content.utf8).write(to: self, options: options)
 		try FileManager.default.setAttributes([.modificationDate: modificationDate], ofItemAtPath: path)
+	}
+
+	/// Changes the file's attributes without a save.
+	func moveStatusChangeDate() throws {
+		let statusChangeDate = try XCTUnwrap(getStatusChangeDate())
+		try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+		XCTAssertGreaterThan(try XCTUnwrap(getStatusChangeDate()), statusChangeDate)
 	}
 }
 
