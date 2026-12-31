@@ -106,6 +106,7 @@
 "cloudProviderAccount.error.accountNotFound" = "Tento účet sa nepodarilo nájsť.";
 "cloudProviderAccount.error.credentialMissing" = "V tomto zariadení chýbajú prihlasovacie údaje pre tento účet. Upravte účet a zadajte ich znova.";
 "cloudProviderAccount.error.loginHoldsOtherVaults" = "Tieto prihlasovacie údaje neobsahujú trezory tohto účtu. Skontrolujte server a prihlasovacie údaje.";
+"cloudProviderAccount.error.vaultsUnreadable" = "Trezory tohto účtu nebolo možné pomocou týchto prihlasovacích údajov načítať. Skontrolujte, či má k nim účet prístup, alebo to skúste znova neskôr.";
 
 "cloudProviderType.localFileSystem" = "Iný súborový prehliadač";
 "cloudProviderType.sharePoint.secondary" = "vrátane Microsoft Teams";
@@ -437,6 +438,7 @@
 "vaultDetail.renameVault.progress" = "Premenovanie…";
 "vaultDetail.signIn.credentialMissing.footer" = "Na tomto zariadení chýbajú prihlasovacie údaje pre tento %@ účet, napríklad po nastavení nového iPhonu. Upravte účet, aby ste k tomuto trezoru znova získali prístup.";
 "vaultDetail.signIn.editAccount.footer" = "%@ odmietol prístup k tomuto trezoru. Skontrolujte prihlasovacie údaje účtu pre prístup k tomuto trezoru v aplikácii Súbory.";
+"vaultDetail.signIn.loginMissing.footer" = "Na tomto zariadení chýbajú prihlasovacie údaje pre tento účet %@ – napríklad po nastavení nového iPhonu. Ak chcete získať prístup k tomuto trezoru, prihláste sa znova pomocou toho istého účtu.";
 "vaultDetail.signIn.reauthenticate.footer" = "Vaša relácia %@ vypršala. Prihláste sa znova s ​​rovnakým účtom, aby ste získali prístup k tomuto trezoru v aplikácii Súbory.";
 "vaultDetail.unlocked.footer" = "Váš trezor je aktuálne odomknutý v súborovej aplikácii.";
 "vaultDetail.unlockVault.footer" = "Vložte heslo pre \"%1$@\" pre jeho uloženie v iOS keychain a pre povolenie %2$@.";
