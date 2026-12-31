@@ -1,5 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-  <dict/>
+  <dict>
+    <key>accountList.signOut.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Door uit te loggen worden alle bijbehorende kluizen uit de kluislijst verwijderd. %ld bestand dat nog niet is  geüpload wordt verwijderd.</string>
+        <key>other</key>
+        <string>Door uit te loggen worden alle bijbehorende kluizen uit de kluislijst verwijderd. %ld bestanden die nog niet zijn geüpload worden verwijderd.</string>
+      </dict>
+    </dict>
+    <key>vaultList.remove.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Dit verwijdert de kluis uit de kluislijst. %ld bestand dat nog niet is geüpload wordt verwijderd.</string>
+        <key>other</key>
+        <string>Dit verwijdert de kluis uit de kluislijst. %ld bestanden die nog niet zijn geüpload worden verwijderd.</string>
+      </dict>
+    </dict>
+    <key>vaultList.cell.uploadsLeft</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>%ld upload over</string>
+        <key>other</key>
+        <string>%ld uploads over</string>
+      </dict>
+    </dict>
+  </dict>
 </plist>
