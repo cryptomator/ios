@@ -52,6 +52,7 @@
 "addVault.createNewVault.password.enterPassword.header" = "Digite uma nova senha.";
 "addVault.createNewVault.password.confirmPassword.header" = "Confirme a nova senha.";
 "addVault.createNewVault.password.confirmPassword.alert.title" = "Confirmar senha?";
+"addVault.createNewVault.password.confirmPassword.alert.message" = "IMPORTANTE: Se esquecer sua senha, você pode recuperar seus dados com sua chave de recuperação.";
 "addVault.createNewVault.password.error.emptyPassword" = "A senha não pode estar vazia.";
 "addVault.createNewVault.password.error.nonMatchingPasswords" = "As senhas são diferentes.";
 "addVault.createNewVault.password.error.tooShortPassword" = "A senha deve conter pelo menos 8 caracteres.";
@@ -69,6 +70,8 @@
 "biometryType.faceID" = "Face ID";
 "biometryType.touchID" = "Touch ID";
 
+"cacheController.error.clearingFailed" = "Não foi possível limpar completamente o cache. Tente novamente.";
+
 "changePassword.header.currentPassword.title" = "Digite a senha atual.";
 "changePassword.header.newPassword.title" = "Digite uma nova senha.";
 "changePassword.header.newPasswordConfirmation.title" = "Confirme a nova senha.";
@@ -84,12 +87,18 @@
 "chooseFolder.createNewFolder.cells.name" = "Nome da pasta";
 "chooseFolder.createNewFolder.error.emptyFolderName" = "O nome da pasta não pode estar vazio.";
 "chooseFolder.createNewFolder.progress" = "Criando a pasta…";
+"chooseFolder.enterPath.button" = "Digite o caminho da pasta…";
+"chooseFolder.enterPath.footer" = "Você não tem acesso ao nível acima deste compartilhamento.";
+"chooseFolder.enterPath.alert.title" = "Digite o caminho da pasta";
+"chooseFolder.enterPath.alert.placeholder" = "Pasta/Subpasta";
+"chooseFolder.enterPath.alert.open" = "Abrir";
 
 "cloudProvider.error.deletionIncomplete" = "Não foi possível apagar completamente \"%@\".";
 "cloudProvider.error.invalidPath" = "\"%@\" não é um caminho válido.";
 "cloudProvider.error.itemNotFound" = "\"%@\" não encontrado.";
 "cloudProvider.error.itemAlreadyExists" = "\"%@\" já existe.";
 "cloudProvider.error.itemTypeMismatch" = "\"%@\" tem um tipo de item inesperado.";
+"cloudProvider.error.moveCompletedWithSourceRemaining" = "\"%@\" foi movido, mas ainda há resquícios dele em seu local anterior.";
 "cloudProvider.error.parentFolderDoesNotExist" = "A pasta principal \"%@\" não existe.";
 "cloudProvider.error.pageTokenInvalid" = "Não foi possível continuar a busca no conteúdo do diretório.";
 "cloudProvider.error.quotaInsufficient" = "Seu espaço de armazenamento é insuficiente.";
@@ -99,6 +108,7 @@
 "cloudProvider.error.unauthorized.reauth.button" = "Iniciar sessão";
 "cloudProvider.error.unauthorized.reauth.accountMismatch" = "Você iniciou sessão com uma conta diferente. Tente novamente e entre com a conta original %@.";
 "cloudProvider.error.noInternetConnection" = "Requer conexão com a internet para esta operação.";
+"cloudProviderAccount.error.credentialMissing" = "Faltam credenciais para essa conta neste dispositivo. Edite a conta para inseri-la novamente.";
 
 "cloudProviderType.localFileSystem" = "Outro provedor de arquivos";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -231,13 +241,22 @@
 
 "recoveryKey.title" = "Chave de recuperação";
 "recoveryKey.footer.notResettable" = "Mantenha-a num lugar muito seguro (p. ex.: num gerenciador de senhas ou impressa em papel).";
+"recoveryKey.password.footer" = "Digite a senha para mostrar a chave de recuperação de \"%@\".";
+"recoveryKey.evaluatePolicy.reason" = "Mostrar sua chave de recuperação";
 "recoveryKey.button.show" = "Mostrar";
+"recoveryKey.button.save" = "Salvar no gerenciador de senhas";
 "recoveryKey.button.copy" = "Copiar";
+"recoveryKey.button.copied" = "Copiado";
 "recoveryKey.button.print" = "Imprimir";
+"recoveryKey.saveFailed.alert.title" = "A chave de recuperação não foi salva";
+"recoveryKey.saveReminder.alert.title" = "A chave de recuperação foi salva?";
 "recoveryKey.saveReminder.alert.continue" = "Continuar";
+"recoveryKey.printout.heading" = "Chave de Recuperação do Cryptomator\n\"%@\"";
 
 "relinkVault.detectedVault.relink" = "Vincular esta pasta";
 "relinkVault.progress" = "Vinculando…";
+
+"resetPassword.header.recoveryKey.title" = "Digite a chave de recuperação.";
 
 "settings.title" = "Configurações";
 "settings.aboutCryptomator" = "Sobre o Cryptomator";
@@ -260,8 +279,17 @@
 "settings.hub.trustedHosts" = "Hosts do Hub confiáveis";
 "sftpAuthentication.newServer.alert.title" = "Confiar nesse servidor?";
 "sftpAuthentication.newServer.alert.trust" = "Confio";
+"sftpAuthentication.passphrase" = "Frase-senha (opcional)";
+"sftpAuthentication.privateKey" = "Chave privada";
+"sftpAuthentication.privateKey.added" = "Chave privada adicionada";
+"sftpAuthentication.privateKey.chooseFile" = "Escolher arquivo…";
+"sftpAuthentication.privateKey.create" = "Criar nova chave";
+"sftpAuthentication.privateKey.remove" = "Remover chave";
+"sftpAuthentication.publicKey" = "Chave pública";
 "sftpAuthentication.publicKey.copy" = "Copiar";
 "sftpAuthentication.publicKey.share" = "Compartilhar…";
+"sftpAuthentication.serverKeyChanged.alert.trust" = "Confiar na nova chave";
+"sftpAuthentication.startFolder" = "Pasta inicial (opcional)";
 
 "sharePoint.enterURL.title" = "Digite a URL do SharePoint";
 "sharePoint.enterURL.placeholder" = "URL do site SharePoint";
@@ -272,7 +300,10 @@
 "sharePoint.selectDrive.header.title" = "Selecione a biblioteca de documentos do SharePoint que deseja trabalhar.";
 "sharePoint.selectDrive.emptyList.footer" = "Nenhuma biblioteca de documentos disponível";
 "smbAuthentication.share" = "Compartilhar";
+"smbAuthentication.selectShare.title" = "Selecionar compartilhamento";
 "smbAuthentication.selectShare.other" = "Outros…";
+"smbAuthentication.selectShare.other.alert.title" = "Digite o nome de compartilhamento";
+"smbAuthentication.selectShare.emptyList.footer" = "O servidor não lista nenhum compartilhamento.";
 
 "shareVault.title" = "Compartilhar cofre";
 "shareVault.normal.header.title" = "O caminho seguro para trabalhar em equipes";
@@ -311,10 +342,16 @@
 "s3Authentication.endpointName" = "Nome do Endpoint";
 "s3Authentication.otherChoice" = "Outros…";
 "s3Authentication.example" = "p. ex.: %@";
+"s3Authentication.forcePathStyle" = "Forçar acesso ao estilo do caminho";
 "s3Authentication.error.invalidCredentials" = "Credenciais inválidas.";
 "s3Authentication.error.invalidEndpoint" = "O endpoint fornecido é diferente do formato de uma URL.";
+"s3Authentication.error.invalidServerAddress" = "O endereço do servidor é inválido.";
+"s3Authentication.error.invalidAccountID" = "O ID da conta é inválido.";
+"s3Authentication.error.invalidRegion" = "A região é inválida.";
+"s3Authentication.error.invalidEndpointName" = "O nome do endpoint é inválido.";
 
 "serverAuthentication.server" = "Endereço do Servidor";
+"serverAuthentication.error.invalidServerAddress" = "O endereço do servidor é inválido.";
 
 "trialStatus.active" = "Ativo";
 "trialStatus.expired" = "Expirado";
@@ -354,6 +391,7 @@
 "vaultAccountManager.error.vaultAccountAlreadyExists" = "Você já adicionou este cofre.";
 
 "vaultDetail.button.changeVaultPassword" = "Mudar a senha";
+"vaultDetail.button.checkServerKey" = "Verificar chave do servidor";
 "vaultDetail.button.editAccount" = "Editar conta";
 "vaultDetail.button.lock" = "Bloquear agora";
 "vaultDetail.button.moveVault" = "Mover";
@@ -391,12 +429,18 @@
 "vaultList.emptyList.message" = "Clique aqui para adicionar um cofre";
 "vaultList.remove.alert.title" = "Remover cofre?";
 "vaultList.remove.alert.message" = "Isso apenas removerá o cofre da lista. Nenhum dado criptografado será excluído e depois você poderá adicioná-lo novamente.";
+"vaultList.cell.accountAccessDenied" = "Acesso à conta negado";
+"vaultList.cell.serverKeyChanged" = "Chave do servidor alterada";
+"vaultList.cell.credentialMissing" = "Faltam credenciais";
+"vaultList.cell.signInRequired" = "Login necessário";
 "vaultList.cell.vaultFolderNotFound" = "Pasta do cofre não encontrada";
 
 "vaultProviderFactory.error.unsupportedVaultConfig" = "A configuração do cofre é incompatível. Certifique-se de que você está executando a versão mais recente do Cryptomator.";
 "vaultProviderFactory.error.unsupportedVaultVersion" = "A versão %ld do cofre é incompatível. Este cofre foi criado com uma versão anterior ou mais recente do Cryptomator.";
 
 "webDAVAuthentication.contract" = "Contrato";
+"webDAVAuthentication.error.invalidServerAddress" = "O endereço do servidor é inválido.";
+"webDAVAuthentication.error.invalidSpaceID" = "O space ID é inválido.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Se a autenticação em duas etapas estiver ativada, crie uma senha para o aplicativo e use-a ao invés da senha da sua conta.";
 "webDAVAuthentication.hint.disroot" = "Use seu nome de usuário do Desroot ou seu endereço de e-mail se você usar seu próprio domínio. Se a autenticação em duas etapas estiver ativada, crie uma senha para o aplicativo e use-a ao invés da senha da sua conta.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Se a autenticação de dois fatores estiver ativada, adicione dois pontos e o código único atual à sua senha, por exemplo, senha:123456. O código é válido por 30 minutos.";
@@ -409,6 +453,7 @@
 "webDAVAuthentication.httpConnection.continue" = "Manter HTTP";
 "webDAVAuthentication.server" = "Endereço do Servidor";
 "webDAVAuthentication.spaceID" = "Space ID";
+"webDAVAuthentication.wrongPath.alert.title" = "Não é uma pasta WebDAV";
 "webDAVAuthentication.wrongPath.alert.message" = "Esse endereço pertence a um servidor %@, mas não é a pasta WebDAV do servidor. Deseja conectar-se à pasta WebDAV do servidor?";
 "webDAVAuthentication.wrongPath.alert.retry" = "Usar %@";
 
