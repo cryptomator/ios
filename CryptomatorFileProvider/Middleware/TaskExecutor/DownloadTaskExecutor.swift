@@ -14,11 +14,7 @@ import FileProvider
 import Foundation
 import os
 
-/// Called right before a workflow looks for edits, which it can register without their report. The registration fixes what an edit is based on, so anything that changes this has to happen in the handler.
-typealias EditRegistrationPreparation = @MainActor () -> Void
-
-/// Receives the record of an edit that the download registered. Nothing has scheduled its upload yet.
-typealias KeptEditHandler = @MainActor (_ registeredUpload: UploadTaskRecord) -> Void
+typealias FinishedDownloadHandler = @MainActor (FinishedDownload.Outcome) -> Void
 
 class DownloadTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<FileProviderItem>?
@@ -40,8 +36,7 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let limiter: ConcurrencyLimiter
-	private let beforeEditRegistration: EditRegistrationPreparation
-	private let onEditKept: KeptEditHandler
+	private let onFinish: FinishedDownloadHandler
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
@@ -50,16 +45,14 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	     cachedFileManager: CachedFileManager,
 	     uploadTaskManager: UploadTaskManager,
 	     limiter: ConcurrencyLimiter,
-	     beforeEditRegistration: @escaping EditRegistrationPreparation,
-	     onEditKept: @escaping KeptEditHandler) {
+	     onFinish: @escaping FinishedDownloadHandler) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
 		self.downloadTaskManager = downloadTaskManager
 		self.cachedFileManager = cachedFileManager
 		self.uploadTaskManager = uploadTaskManager
 		self.limiter = limiter
-		self.beforeEditRegistration = beforeEditRegistration
-		self.onEditKept = onEditKept
+		self.onFinish = onFinish
 	}
 
 	func execute(task: CloudTask) async throws -> FileProviderItem {
@@ -99,18 +92,15 @@ class DownloadTaskExecutor: WorkflowMiddleware {
 	}
 
 	/**
-	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless the item has an edit that is not in the cloud. The item's files then stay as they are, and `onEditKept` received the edit's record if this download registered it.
+	 - Postcondition: The file at the record's `localURL` is the downloaded one, unless the item has an edit that is not in the cloud. The item's files then stay as they are. `onFinish` received which of the two happened.
 	 - Returns: A `FileProviderItem` for the item's current row with its cached file info and the error of its upload, if there is one.
 	 */
 	private func downloadPostProcessing(for taskRecord: DownloadTaskRecord, lastModifiedDate: Date?, contentHash: String?, downloadDestination: URL) throws -> FileProviderItem {
-		beforeEditRegistration()
 		guard let finishedDownload = try downloadTaskManager.finishDownload(taskRecord, downloadedFileURL: downloadDestination, lastModifiedDate: lastModifiedDate, contentHash: contentHash) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
-		// The downloaded file isn't handed over, because the cloud's version can change until the edit's upload, which downloads it itself.
-		if case let .keptEdit(registeredUpload?) = finishedDownload.outcome {
-			onEditKept(registeredUpload)
-		}
+		// If an edit was kept, the handler doesn't get the downloaded file, because the cloud's version can change until the edit's upload, which downloads it itself.
+		onFinish(finishedDownload.outcome)
 		return FileProviderItem.item(from: finishedDownload.itemMetadata, domainIdentifier: domainIdentifier, uploadTaskManager: uploadTaskManager, cachedFileManager: cachedFileManager)
 	}
 }

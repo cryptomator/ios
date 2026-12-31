@@ -300,9 +300,9 @@ extension FileProviderAdapterType {
 		}
 	}
 
-	func startProvidingItem(at url: URL) async throws {
+	func startProvidingItem(at url: URL, kind: FileAccessKind = .byIdentifier) async throws {
 		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-			startProvidingItem(at: url) { error in
+			startProvidingItem(at: url, kind: kind) { error in
 				if let error = error {
 					continuation.resume(throwing: error)
 				} else {

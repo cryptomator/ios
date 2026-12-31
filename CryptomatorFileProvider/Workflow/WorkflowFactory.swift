@@ -102,9 +102,9 @@ struct WorkflowFactory {
 		return Workflow(middleware: middleware, task: uploadTask)
 	}
 
-	/// - Parameter onEditKept: Required, because an edit that the download registered has no upload until the handler schedules it.
-	func createWorkflow(for downloadTask: DownloadTask, beforeEditRegistration: @escaping EditRegistrationPreparation, onEditKept: @escaping KeptEditHandler) -> Workflow<FileProviderItem> {
-		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: downloadTask), downloadTaskManager: downloadTaskManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, limiter: downloadLimiter, beforeEditRegistration: beforeEditRegistration, onEditKept: onEditKept)
+	/// - Parameter onFinish: Required, because an edit that the download registered has no upload until the handler schedules it.
+	func createWorkflow(for downloadTask: DownloadTask, onFinish: @escaping FinishedDownloadHandler) -> Workflow<FileProviderItem> {
+		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: downloadTask), downloadTaskManager: downloadTaskManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, limiter: downloadLimiter, onFinish: onFinish)
 		let errorMapper = ErrorMapper<FileProviderItem>(signInRequired: markSignInRequired, serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
@@ -127,8 +127,8 @@ struct WorkflowFactory {
 		return Workflow(middleware: middleware, task: reparentTask)
 	}
 
-	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask, beforeEditRegistration: @escaping EditRegistrationPreparation) -> Workflow<FileProviderItemList> {
-		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred, onFoldersChanged: onFoldersChanged, beforeEditRegistration: beforeEditRegistration)
+	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask) -> Workflow<FileProviderItemList> {
+		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred, onFoldersChanged: onFoldersChanged)
 		// A per-object policy can refuse a single file while the account works, thus a file's metadata check reports that file as unreadable instead of marking.
 		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil, serverKeyChanged: markServerKeyChanged)
 

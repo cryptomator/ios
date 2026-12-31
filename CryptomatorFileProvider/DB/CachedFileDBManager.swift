@@ -28,10 +28,20 @@ protocol CachedFileManager: Sendable {
 	/// Whether the file at the URL is the item's main file, a clone of that file as it is now, or an edit. Any other file is an older version.
 	func isLatestLocalVersion(for id: Int64, at url: URL) throws -> Bool
 	func cacheLocalFileInfo(for id: Int64, localURL: URL, lastModifiedDate: Date?) throws
-	/// Called when an access is given the file at the URL as it is, because a save that follows is then based on that file. Changes nothing if no entry describes the file, or while the file may hold an edit that was never reported, because that edit can be older than this access.
-	func forgetReplacedVersion(for id: Int64, at url: URL) throws
-	/// Called before a save is registered that can be based on the version that the file at the URL replaced. The upload then keeps the cloud version as a copy.
-	func rememberReplacedVersion(for id: Int64, at url: URL) throws
+	/// Called when an access to the file at the URL begins, before anything else happens to the file. If only accesses by identifier counted so far, a save is then protected even if this access never ends, unless another access counts in the meantime. Judges the item's unreported edits first, because they were saved before.
+	func recordStartOfAccess(toFileOf id: Int64, at url: URL) throws
+	/**
+	 Called when an access is about to be given the file at the URL. Nothing that comes after it may fail.
+
+	 Doesn't count for a file that holds an unreported edit, because that edit has to be judged by its own time. Throws if it has to look at the file and can't read it.
+	 */
+	func recordAccess(_ kind: FileAccessKind, toFileOf id: Int64, at url: URL, hasReplacedAnotherVersion: Bool, saveDelayLimit: TimeInterval) throws
+	/// Called when an access to the file at the URL failed, because the app can save all the same, and another access can have been recorded since this one began. Works for a file that can't be read.
+	func recordFailedAccess(toFileOf id: Int64, at url: URL) throws
+	/// Stores whether a reported save of the file at the URL has to keep the cloud version as a copy. Changes nothing if an earlier save was already judged. Works in maintenance mode, and outlasts a registration that fails.
+	func recordReportedSave(of id: Int64, at url: URL, savedAt: Date) throws
+	/// Stores whether the unreported edits of the item's files have to keep the cloud version as a copy. Call it for edits that nothing registers for now, because they can lose the time of the save.
+	func judgeUnreportedEdits(ofItemWithID id: Int64) throws
 	/**
 	 Gives each file in the items' folders that no entry describes an entry of its own, so that an edit gets uploaded and an older version is found by a clean-up. Leaves out items that never reached the cloud, because their only file is the import itself.
 
@@ -104,10 +114,12 @@ extension CachedFileManager {
 }
 
 struct FilePreparation {
-	/// Whether the URL got a clone of the main file. An app can still hold the version that was there before.
-	let wasCloned: Bool
+	/// Whether the URL got a clone of the main file.
+	var wasCloned = false
+	/// Whether that clone took the place of another version, which an app can still hold. `false` for a clone of the version that was there before or that the item had under its former name, even if the clone's row stays protected.
+	var replacedAnotherVersion = false
 	/// The record of an edit under another name. Nothing has scheduled its upload yet.
-	let registeredUpload: UploadTaskRecord?
+	var registeredUpload: UploadTaskRecord?
 }
 
 struct VanishedItemRemoval {
@@ -207,14 +219,16 @@ final class CachedFileDBManager: CachedFileManager {
 				try Self.trackWaitingEdit(at: url, ofItemWithID: id, db)
 			}
 			let registeredUpload = try UploadTaskDBManager.registerWaitingEdit(forItemWithID: id, besides: url, in: db)?.taskRecord
-			return try FilePreparation(wasCloned: Self.cloneMainFile(ofItemWithID: id, to: url, db), registeredUpload: registeredUpload)
+			var preparation = try Self.cloneMainFile(ofItemWithID: id, to: url, db)
+			preparation.registeredUpload = registeredUpload
+			return preparation
 		}
 	}
 
-	/// Returns `false` if there is no main file to clone, or if the file at the URL has to stay or already is the latest version.
-	private static func cloneMainFile(ofItemWithID id: Int64, to url: URL, _ db: Database) throws -> Bool {
+	/// Clones nothing if there is no main file, or if the file at the URL has to stay or already is the latest version.
+	private static func cloneMainFile(ofItemWithID id: Int64, to url: URL, _ db: Database) throws -> FilePreparation {
 		guard var mainFile = try LocalCachedFileInfo.fetchOne(db, key: id), !mainFile.describesFile(at: url), FileManager.default.fileExists(atPath: mainFile.localURL.path) else {
-			return false
+			return FilePreparation()
 		}
 		// Before the copy, so that a save in between makes the clone outdated.
 		let mainGeneration = try mainFile.localURL.generationIdentifier()
@@ -225,12 +239,14 @@ final class CachedFileDBManager: CachedFileManager {
 			if let mainGeneration = mainGeneration, try url.generationIdentifier() == mainGeneration {
 				// On a volume that ignores case, both spellings lead to the same file.
 				mainFile.localURL = url
+				// The start of the access didn't find the entry under this spelling.
+				mainFile.protection = mainFile.protection.assumingUnrecordedAccess()
 				try mainFile.update(db)
 				try OtherLocalFile.deleteOne(db, key: key)
-				return false
+				return FilePreparation()
 			}
 			guard try !holdsEdit(at: url, describedBy: otherFile, ofItemWithID: id, db), otherFile?.isClone(of: mainGeneration) != true else {
-				return false
+				return FilePreparation()
 			}
 		}
 		var clonedFile = mainFile
@@ -242,12 +258,16 @@ final class CachedFileDBManager: CachedFileManager {
 		}
 		clonedFile.localURL = url
 		clonedFile.localLastModifiedDate = Date()
+		let replacedAnotherVersion: Bool
+		var keptProtection = mainFile.protectionUnderNewName
 		if let otherFile = otherFile {
 			// Compares only the entries. `OtherLocalFile.holdsSameCloudVersion(as:)` also goes by `copiedGeneration`, but the main file can have changed since an existing clone was made.
-			clonedFile.replacedAnotherVersion = mainFile.replacedAnotherVersion || otherFile.cachedFile.replacedAnotherVersion || !otherFile.cachedFile.holdsSameCloudVersion(as: clonedFile)
+			replacedAnotherVersion = !otherFile.cachedFile.holdsSameCloudVersion(as: clonedFile)
+			// The accesses to the main file say nothing about the apps that hold the file under this name.
+			keptProtection = otherFile.cachedFile.protection
 		} else if let evictedVersion = try EvictedVersion.fetchOne(db, key: key) {
 			let isSameVersion = evictedVersion.lastModifiedDate.isSameCloudVersion(as: clonedFile.lastModifiedDate)
-			clonedFile.replacedAnotherVersion = mainFile.replacedAnotherVersion || !isSameVersion
+			replacedAnotherVersion = !isSameVersion
 			if isSameVersion {
 				// The hash can belong to later contents than the date, see `cacheDownloadedFileInfo`. With it, an edit of the evicted version would replace them.
 				clonedFile.downloadedContentHash = clonedFile.contentHash ?? clonedFile.downloadedContentHash
@@ -255,10 +275,11 @@ final class CachedFileDBManager: CachedFileManager {
 			}
 		} else {
 			// Nothing tells which version a file without an entry held.
-			clonedFile.replacedAnotherVersion = mainFile.replacedAnotherVersion || fileExists
+			replacedAnotherVersion = fileExists
 		}
+		clonedFile.protection = replacedAnotherVersion ? .full : keptProtection
 		try publishClone(of: mainFile.localURL, as: clonedFile, copiedGeneration: mainGeneration, db)
-		return true
+		return FilePreparation(wasCloned: true, replacedAnotherVersion: replacedAnotherVersion)
 	}
 
 	private static func publishClone(of sourceURL: URL, as clonedFile: LocalCachedFileInfo, copiedGeneration: Data?, _ db: Database) throws {
@@ -336,7 +357,7 @@ final class CachedFileDBManager: CachedFileManager {
 		try cachedFile.save(db)
 	}
 
-	/// Marks the file's row, because nothing else tells that the edit waits. The row can already hold the identifier of the save, and the file would then look unedited.
+	/// Marks the file's row, because nothing else tells that the edit waits. The row can already hold the identifier of the save, and the file would then look unedited. The row keeps its `protection`, which has to be judged before, because the file can lose the time of the save while it waits.
 	static func trackWaitingEdit(at localURL: URL, ofItemWithID id: Int64, _ db: Database) throws {
 		if var otherFile = try OtherLocalFile.fetchOne(db, key: localURL.localFileKey(forItemWithID: id)) {
 			guard try otherFile.cachedFile.unreportedEditDate(ofFileAt: localURL) == nil else {
@@ -372,38 +393,38 @@ final class CachedFileDBManager: CachedFileManager {
 	}
 
 	/// Makes the downloaded file the item's cached file. Call it before the file is published, because it looks at the file that the download replaces. The published file keeps the generation identifier that it has at `downloadedFileURL`.
-	static func cacheDownloadedFileInfo(of taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?, contentHash: String?, in db: Database) throws {
+	///
+	/// - Returns: Whether the file takes the place of another version, which an app can still hold.
+	static func cacheDownloadedFileInfo(of taskRecord: DownloadTaskRecord, downloadedFileURL: URL, lastModifiedDate: Date?, contentHash: String?, in db: Database) throws -> Bool {
 		let generationIdentifier = try downloadedFileURL.generationIdentifier()
 		let id = taskRecord.correspondingItem
 		let localFileKey = taskRecord.localURL.localFileKey(forItemWithID: id)
 		let mainFile = try LocalCachedFileInfo.fetchOne(db, key: id)
-		var contentHash = contentHash
-		var downloadedContentHash: String?
 		let replacedAnotherVersion: Bool
-		if let mainFile = mainFile, mainFile.describesFile(at: taskRecord.localURL) {
-			// The entry's own mark doesn't count, because this download is itself another access that is given the file.
-			replacedAnotherVersion = !mainFile.holdsContents(withHash: contentHash)
-		} else if let otherFile = try OtherLocalFile.fetchOne(db, key: localFileKey) {
-			// The mark of a clone counts, because the same access can have made the clone. If the cloud reports no dates, that access then downloads as well, even the same contents.
-			let isMarkedClone = otherFile.copiedGeneration != nil && otherFile.cachedFile.replacedAnotherVersion
-			replacedAnotherVersion = isMarkedClone || !otherFile.cachedFile.holdsContents(withHash: contentHash)
+		var keptProtection = mainFile?.protectionUnderNewName ?? .none
+		var isVersionUnknown = false
+		if let previousFile = try fetchCachedFile(for: id, at: taskRecord.localURL, in: db) {
+			isVersionUnknown = previousFile.holdsUnknownVersion(withHash: contentHash, lastModifiedDate: lastModifiedDate)
+			replacedAnotherVersion = !isVersionUnknown && !previousFile.holdsContents(withHash: contentHash)
+			// A download of the same contents changes nothing for an app that still holds an older version.
+			keptProtection = previousFile.protection
 		} else if FileManager.default.fileExists(atPath: taskRecord.localURL.path) {
 			// Nothing tells which version the file held.
 			replacedAnotherVersion = true
 		} else if let evictedVersion = try EvictedVersion.fetchOne(db, key: localFileKey) {
-			replacedAnotherVersion = !evictedVersion.lastModifiedDate.isSameCloudVersion(as: lastModifiedDate)
-			if !replacedAnotherVersion {
-				// A provider can read the date before a change and the contents after it. With the hash of those contents, an edit of the evicted version would replace them.
-				downloadedContentHash = contentHash
-				contentHash = nil
-			}
+			// A provider can read the date before a change and the contents after it. With the hash of those contents, an edit of the evicted version would replace them.
+			isVersionUnknown = evictedVersion.lastModifiedDate.isSameCloudVersion(as: lastModifiedDate)
+			replacedAnotherVersion = !isVersionUnknown
 		} else if let mainFile = mainFile {
 			replacedAnotherVersion = !mainFile.holdsContents(withHash: contentHash)
 		} else {
 			replacedAnotherVersion = false
 		}
-		try makeMain(LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: taskRecord.localURL, contentHash: contentHash, downloadedContentHash: downloadedContentHash, replacedAnotherVersion: replacedAnotherVersion, generationIdentifier: generationIdentifier), in: db)
+		var cachedFile = LocalCachedFileInfo(lastModifiedDate: lastModifiedDate, correspondingItem: id, localLastModifiedDate: Date(), localURL: taskRecord.localURL, contentHash: isVersionUnknown ? nil : contentHash, downloadedContentHash: isVersionUnknown ? contentHash : nil, generationIdentifier: generationIdentifier)
+		cachedFile.protection = replacedAnotherVersion ? .full : keptProtection
+		try makeMain(cachedFile, in: db)
 		try EvictedVersion.deleteOne(db, key: localFileKey)
+		return replacedAnotherVersion
 	}
 
 	/// Whether the item's file at `url` holds an edit, although no row of `cachedFiles` or `otherLocalFiles` describes it. Any other file is an older version or was left by a save that never finished, and may be replaced or removed.
@@ -434,27 +455,61 @@ final class CachedFileDBManager: CachedFileManager {
 		return try ItemMetadata.fetchOne(db, key: id)?.name.nfcNormalized() != url.nfcFileName
 	}
 
-	func forgetReplacedVersion(for id: Int64, at url: URL) throws {
+	func recordStartOfAccess(toFileOf id: Int64, at url: URL) throws {
 		try database.write { db in
-			if var mainFile = try LocalCachedFileInfo.fetchOne(db, key: id), mainFile.describesFile(at: url) {
-				if try mainFile.forgetReplacedVersion() {
-					try mainFile.update(db)
+			try Self.judgeUnreportedEdits(ofItemsWithIDs: [id], in: db)
+			try Self.assumeUnrecordedAccess(toFileOf: id, at: url, db)
+		}
+	}
+
+	func recordAccess(_ kind: FileAccessKind, toFileOf id: Int64, at url: URL, hasReplacedAnotherVersion: Bool, saveDelayLimit: TimeInterval) throws {
+		try database.write { db in
+			try Self.updateCachedFile(for: id, at: url, db) { try $0.recordAccess(kind, at: url, hasReplacedAnotherVersion: hasReplacedAnotherVersion, saveDelayLimit: saveDelayLimit) }
+		}
+	}
+
+	func recordFailedAccess(toFileOf id: Int64, at url: URL) throws {
+		try database.write { db in
+			try Self.assumeUnrecordedAccess(toFileOf: id, at: url, db)
+		}
+	}
+
+	private static func assumeUnrecordedAccess(toFileOf id: Int64, at url: URL, _ db: Database) throws {
+		try updateCachedFile(for: id, at: url, db) { $0.protection = $0.protection.assumingUnrecordedAccess() }
+	}
+
+	func recordReportedSave(of id: Int64, at url: URL, savedAt: Date) throws {
+		try database.write { db in
+			try Self.updateCachedFile(for: id, at: url, db) { $0.judgeSave(at: savedAt) }
+		}
+	}
+
+	func judgeUnreportedEdits(ofItemWithID id: Int64) throws {
+		try database.write { db in
+			try Self.judgeUnreportedEdits(ofItemsWithIDs: [id], in: db)
+		}
+	}
+
+	/// Leaves out a file that can't be read. Call it before anything that registers an edit or lets it wait, because the file can lose the time of the save.
+	static func judgeUnreportedEdits(ofItemsWithIDs ids: [Int64], in db: Database) throws {
+		try forEachChunk(of: ids) { ids in
+			for entry in try fetchEntries(ofItemsWithIDs: ids, db) where entry.protectSavesBefore != nil {
+				// Before the look for the edit, because a save in between would make the edit that it finds count as later than it was.
+				let savedAt = entry.localURL.getSaveDate()
+				guard UploadTaskDBManager.unreportedEditDate(of: entry) != nil else {
+					continue
 				}
-			} else if var otherFile = try OtherLocalFile.fetchOne(db, key: url.localFileKey(forItemWithID: id)), try otherFile.cachedFile.forgetReplacedVersion() {
-				try otherFile.update(db)
+				try updateCachedFile(for: entry.correspondingItem, at: entry.localURL, db) { $0.judgeSave(at: savedAt) }
 			}
 		}
 	}
 
-	func rememberReplacedVersion(for id: Int64, at url: URL) throws {
-		try database.write { db in
-			if var mainFile = try LocalCachedFileInfo.fetchOne(db, key: id), mainFile.describesFile(at: url) {
-				mainFile.replacedAnotherVersion = true
-				try mainFile.update(db)
-			} else if var otherFile = try OtherLocalFile.fetchOne(db, key: url.localFileKey(forItemWithID: id)) {
-				otherFile.cachedFile.replacedAnotherVersion = true
-				try otherFile.update(db)
-			}
+	/// Writes nothing if there is no such entry or `modify` leaves it as it is.
+	private static func updateCachedFile(for id: Int64, at url: URL, _ db: Database, _ modify: (inout LocalCachedFileInfo) throws -> Void) throws {
+		if var mainFile = try LocalCachedFileInfo.fetchOne(db, key: id), mainFile.describesFile(at: url) {
+			_ = try mainFile.updateChanges(db, modify: modify)
+		} else if var otherFile = try OtherLocalFile.fetchOne(db, key: url.localFileKey(forItemWithID: id)) {
+			_ = try otherFile.updateChanges(db) { try modify(&$0.cachedFile) }
 		}
 	}
 
@@ -579,6 +634,7 @@ final class CachedFileDBManager: CachedFileManager {
 		try trackFilesOnDisk(ofSubtreeWithRootID: id)
 		return try database.write { db in
 			let subtree = try VanishedSubtree(rootID: id, db)
+			try Self.judgeUnreportedEdits(ofItemsWithIDs: Array(subtree.keptIDs), in: db)
 			if subtree.holdsLocalContentOnlyInFolders {
 				// As a lost folder it would look empty, and deleting it would discard an edit that nobody saw.
 				return try VanishedItemRemoval(changedFolderIDs: Self.unmarkFolders(of: subtree, db))
@@ -851,6 +907,11 @@ private extension LocalCachedFileInfo {
 		return self.contentHash != nil && self.contentHash == contentHash
 	}
 
+	/// Whether the file holds the contents and date of a download, although nothing tells which cloud version they are.
+	func holdsUnknownVersion(withHash contentHash: String?, lastModifiedDate: Date?) -> Bool {
+		return self.contentHash == nil && contentHash != nil && downloadedContentHash == contentHash && isCurrentVersion(lastModifiedDateInCloud: lastModifiedDate)
+	}
+
 	/// Also `true` for another spelling of the entry's name on a volume that ignores case.
 	func leadsToFile(of other: LocalCachedFileInfo) throws -> Bool {
 		if describesFile(at: other.localURL) {
@@ -866,15 +927,6 @@ private extension LocalCachedFileInfo {
 			return nil
 		}
 		return currentGeneration
-	}
-
-	/// Returns `false` and changes nothing if there is no such version or the file may hold an edit.
-	mutating func forgetReplacedVersion() throws -> Bool {
-		guard replacedAnotherVersion, try !mayHoldUnreportedEdit(at: localURL) else {
-			return false
-		}
-		replacedAnotherVersion = false
-		return true
 	}
 }
 

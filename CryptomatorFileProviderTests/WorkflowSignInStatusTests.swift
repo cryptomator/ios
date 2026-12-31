@@ -51,7 +51,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		try metadataManagerMock.cacheMetadata(folderMetadata)
 		let taskRecord = ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil)
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder")), beforeEditRegistration: {})))
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: folderMetadata, cloudPath: CloudPath("/Folder")))))
 		assertMarked()
 	}
 
@@ -64,7 +64,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		try metadataManagerMock.cacheMetadata(fileMetadata)
 		let taskRecord = ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil)
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File")), beforeEditRegistration: {}))) { error in
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: taskRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File"))))) { error in
 			XCTAssertEqual(CocoaError(.fileReadNoPermission), error as? CocoaError)
 		}
 		assertNotMarked()
@@ -78,7 +78,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		let itemMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let taskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: tmpDirectory.appendingPathComponent("File", isDirectory: false))
 
-		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), beforeEditRegistration: {}, onEditKept: { _ in })))
+		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), onFinish: { _ in })))
 		assertMarked()
 	}
 
@@ -148,14 +148,14 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ReparentTask(taskRecord: moveRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File"))))
 		XCTAssertEqual(1, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "move")
-		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil), itemMetadata: itemMetadata, cloudPath: CloudPath("/Folder")), beforeEditRegistration: {}))
+		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil), itemMetadata: itemMetadata, cloudPath: CloudPath("/Folder"))))
 		XCTAssertEqual(2, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "listing")
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: FolderCreationTask(itemMetadata: ItemMetadata(id: 4, name: "New Folder", type: .folder, size: nil, parentID: itemMetadata.parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true), cloudPath: CloudPath("/New Folder"))))
 		XCTAssertEqual(3, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "creation")
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: deletionTaskManagerMock.createTask(for: itemMetadata, cloudPath: CloudPath("/Folder"))))
 		XCTAssertEqual(4, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "deletion")
 		let downloadRecord = DownloadTaskRecord(correspondingItem: 3, localURL: tmpDirectory.appendingPathComponent("File", isDirectory: false))
-		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: downloadRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), beforeEditRegistration: {}, onEditKept: { _ in }))
+		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: downloadRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), onFinish: { _ in }))
 		XCTAssertEqual(5, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "download")
 		XCTAssertEqual([], relistedFolderIDs.withLock { $0 })
 	}

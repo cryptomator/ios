@@ -107,7 +107,6 @@ class PurchaseButton: CapsuleButton {
 		}.store(in: &subscribers)
 	}
 
-	/// Expand the buttons hit area to its superview bounds
 	override func point(inside point: CGPoint, with _: UIEvent?) -> Bool {
 		superview?.bounds.contains(point) ?? bounds.contains(point)
 	}

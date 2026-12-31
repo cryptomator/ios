@@ -136,15 +136,19 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		guard claim.itemMetadata.name == uploadTask.itemMetadata.name, claim.itemMetadata.parentID == uploadTask.itemMetadata.parentID else {
 			throw heldBackError(for: claim.taskRecord, reason: "the item has another name or parent now")
 		}
-		guard let localURL = try cachedFileManager.getLocalCachedFileInfo(for: claim.itemMetadata)?.localURL else {
+		guard let cachedFile = try cachedFileManager.getLocalCachedFileInfo(for: claim.itemMetadata) else {
 			throw NSFileProviderError(.noSuchItem)
 		}
 		return try await withScratchFolder { scratchFolder in
-			let snapshot = try await Self.makeSnapshot(ofFileAt: localURL, in: scratchFolder)
-			if claim.itemMetadata.isPlaceholderItem {
-				return try await self.uploadNewFile(snapshot, of: claim, for: uploadTask, progress: progress)
+			let snapshot = try await Self.makeSnapshot(ofFileAt: cachedFile.localURL, in: scratchFolder)
+			var finishedTransfer = if claim.itemMetadata.isPlaceholderItem {
+				try await self.uploadNewFile(snapshot, of: claim, for: uploadTask, progress: progress)
+			} else {
+				try await self.uploadEdit(snapshot, of: claim, for: uploadTask, progress: progress)
 			}
-			return try await self.uploadEdit(snapshot, of: claim, for: uploadTask, progress: progress)
+			// The record of an edit ends the protection, so an attempt for a protected file sends none.
+			finishedTransfer?.canBeBaseOfLaterEdits = cachedFile.protection == .none
+			return finishedTransfer
 		}
 	}
 

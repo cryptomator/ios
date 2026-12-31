@@ -25,6 +25,8 @@ struct FinishedTransfer {
 	let contentHash: String
 	/// The name of the local file that was sent. The item's cached file can be one under another name by now, and this upload tells nothing about that one.
 	let fileName: String
+	/// `false` if the attempt sent a protected file without an edit. Its contents can be the very version that a later edit must not replace.
+	var canBeBaseOfLaterEdits = true
 
 	/// `nil` if the sizes differ, because the cloud's metadata may describe another version then.
 	var uploadedCloudDate: Date? {
@@ -53,13 +55,13 @@ protocol UploadTaskManager: Sendable {
 	/**
 	 Registers the item's edit that was saved first, whatever the name of its file.
 
-	 Returns `nil` and changes nothing when no edit waits, or while the item has a record whose cached file still exists. Leaves out a placeholder without a record as well, because its import was interrupted.
+	 Returns `nil` and registers nothing when no edit waits, or while the item has a record whose cached file still exists. The item's unreported edits are judged all the same. Leaves out a placeholder without a record as well, because its import was interrupted.
 	 */
 	func registerWaitingEdit(forItemWithID id: Int64) throws -> RegisteredUpload?
 	/**
 	 Starts a new attempt for a retry or for a save that was never registered. Which file it sends comes from the database, because a save can register another one after the caller looked. With a record, that is the cached file, unless it is gone and an edit under another name waits. Without a record, it is the edit that was saved first, or else the cached file.
 
-	 Returns `nil` and changes nothing when nothing is left to upload. That is the case when the item is gone or no file, or when it has neither an unregistered save nor a cached file's entry. It is also the case when the item has neither a record nor an unregistered save, and was uploaded in the meantime or only waits for its move.
+	 Returns `nil` and registers nothing when nothing is left to upload. That is the case when the item is gone or no file, or when it has neither an unregistered save nor a cached file's entry. It is also the case when the item has neither a record nor an unregistered save, and was uploaded in the meantime or only waits for its move.
 	 */
 	func restartUpload(forItemWithID id: Int64) throws -> RegisteredUpload?
 	/// Like `restartUpload(forItemWithID:)`, but returns `nil` as well when the record is gone or belongs to another attempt.
@@ -73,7 +75,7 @@ protocol UploadTaskManager: Sendable {
 	/**
 	 Stores what the cloud reports about the uploaded file and releases the attempt.
 
-	 When the sizes differ, the cloud's metadata may describe another version, so the cached file stays but counts as outdated. When another attempt replaced the record, that record, the cached file and the status it implies stay. That attempt's edit then counts as based on the uploaded version, but on an unknown date if the sizes differ. If that attempt sends a file of another name, its base stays, because its edit doesn't build on the uploaded one.
+	 When the sizes differ, the cloud's metadata may describe another version, so the cached file stays but counts as outdated. When another attempt replaced the record, that record, the cached file and the status it implies stay. That attempt's edit then counts as based on the uploaded version, but on an unknown date if the sizes differ. If that attempt sends a file of another name, its base stays, because its edit doesn't build on the uploaded one. It also stays if `transfer.canBeBaseOfLaterEdits` is `false`.
 
 	 A placeholder doesn't claim the file if another item holds its name by now. It gets a name collision instead if the record still belongs to this attempt. A placeholder doesn't claim the file either if another attempt replaced the record and met a name collision in the meantime.
 
@@ -87,7 +89,7 @@ protocol UploadTaskManager: Sendable {
 
 	 A pause is stored only while the attempt has no error, because otherwise it comes late, from an upload that was already cancelled. Any other failure also replaces a stored pause.
 
-	 - Parameter finishedTransfer: The upload when only its bookkeeping failed. The item's edit then counts as based on the uploaded version, also when another attempt with the same file replaced the record, because the next upload has to be allowed to replace that file. Nothing of it is stored for a placeholder that `finishUpload(of:transfer:)` wouldn't let claim the file.
+	 - Parameter finishedTransfer: The upload when only its bookkeeping failed. Unless its `canBeBaseOfLaterEdits` is `false`, the item's edit then counts as based on the uploaded version, because the next upload has to be allowed to replace that file. That also applies when another attempt with the same file replaced the record. Nothing of it is stored for a placeholder that `finishUpload(of:transfer:)` wouldn't let claim the file.
 	 - Returns: The item's current row, or `nil` when the item is gone.
 	 */
 	func recordFailure(of taskRecord: UploadTaskRecord, error: NSError, finishedTransfer: FinishedTransfer?) throws -> ItemMetadata?
@@ -172,6 +174,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 	}
 
 	static func registerUpload(forItemWithID id: Int64, localURL: URL, lastModifiedDate: Date?, in db: Database) throws -> RegisteredUpload? {
+		try CachedFileDBManager.judgeUnreportedEdits(ofItemsWithIDs: [id], in: db)
 		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
 			throw DBManagerError.missingItemMetadata
 		}
@@ -215,6 +218,8 @@ final class UploadTaskDBManager: UploadTaskManager {
 
 	/// - Parameter url: A file whose edit is left to its report. If that edit was saved first, the others have to wait for it. That takes an entry for the file.
 	static func registerWaitingEdit(forItemWithID id: Int64, besides url: URL? = nil, in db: Database) throws -> RegisteredUpload? {
+		// First, because an edit that has to wait can lose the time of its save.
+		try CachedFileDBManager.judgeUnreportedEdits(ofItemsWithIDs: [id], in: db)
 		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id), itemMetadata.type == .file, let edit = try fetchWaitingEdit(of: itemMetadata, id, besides: url, db) else {
 			return nil
 		}
@@ -265,7 +270,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 	}
 
 	/// A file that can't be read must not hide the edits of others.
-	private static func unreportedEditDate(of cachedFile: LocalCachedFileInfo) -> Date? {
+	static func unreportedEditDate(of cachedFile: LocalCachedFileInfo) -> Date? {
 		do {
 			return try cachedFile.unreportedEditDate(ofFileAt: cachedFile.localURL)
 		} catch {
@@ -312,6 +317,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 			cachedFile.localLastModifiedDate = editDate
 			cachedFile.generationIdentifier = generationIdentifier
 			cachedFile.markAsMappedEditIfNeeded()
+			cachedFile.protection = .none
 			// The hashes belong to the version that the edit is based on, which the record knows.
 			cachedFile.contentHash = nil
 			cachedFile.downloadedContentHash = nil
@@ -338,7 +344,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 	}
 
 	/**
-	 An attempt that sends the same file as the item's record takes over what that one's edit is based on. Otherwise, it takes the version that the saved file's own row describes, unless the edit can be based on another one. Without a date and a hash, the upload downloads the cloud's version and keeps it as a copy, unless it equals the edit.
+	 An attempt that sends the same file as the item's record takes over what that one's edit is based on. Otherwise, it takes the version that the saved file's own row describes, unless the row's `protection` tells that the edit can be based on the version before. Without a date and a hash, the upload downloads the cloud's version and keeps it as a copy, unless it equals the edit.
 
 	 A placeholder has no version in the cloud, so a cloud version in a row can only be another item's.
 
@@ -407,7 +413,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 					// Leaves `localLastModifiedDate` and `generationIdentifier` alone, because updating them would hide a save that was not reported yet.
 					cachedFile.lastModifiedDate = transfer.uploadedCloudDate
 					cachedFile.contentHash = transfer.contentHash
-					cachedFile.replacedAnotherVersion = false
+					// Leaves `protection` alone as well. The record of an edit ended it, so what is left belongs to a save that came since then or is still to come.
 					try cachedFile.update(db)
 					// Without the attempt's record, nothing tells which contents the file had when they were sent.
 					if currentTaskRecord != nil {
@@ -423,7 +429,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 	/**
 	 A clone that was made before the upload finished names no cloud version. A later edit of it would then keep the uploaded version as a copy.
 
-	 Its clones are copies of what was sent only if the sent file hasn't changed since its registration. A clone keeps its `replacedAnotherVersion`, because an app can still hold the version that the clone replaced.
+	 Its clones are copies of what was sent only if the sent file hasn't changed since its registration. A clone keeps its `protection`, because an app can still hold the version that the clone replaced.
 	 */
 	private static func passCloudVersion(of sentFile: LocalCachedFileInfo, toItsClonesIn db: Database) throws {
 		guard let generationIdentifier = sentFile.generationIdentifier, try sentFile.localURL.generationIdentifier() == generationIdentifier else {
@@ -486,6 +492,7 @@ final class UploadTaskDBManager: UploadTaskManager {
 
 	@discardableResult
 	static func recordFailure(forItemWithID id: Int64, savedFileURL: URL?, error: NSError, in db: Database) throws -> ItemMetadata? {
+		try CachedFileDBManager.judgeUnreportedEdits(ofItemsWithIDs: [id], in: db)
 		guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id) else {
 			return nil
 		}
@@ -507,8 +514,13 @@ final class UploadTaskDBManager: UploadTaskManager {
 		let taskRecord = try makeTaskRecord(forItemWithID: id, isPlaceholderItem: itemMetadata.isPlaceholderItem, savedFileURL: editedFileURL ?? cachedFile?.localURL, attemptID: UUID(), db)
 		try recordFailure(error, on: taskRecord, of: itemMetadata, db)
 		// Retry sends the file that the entry describes.
-		if let editedFileURL = editedFileURL, cachedFile?.describesFile(at: editedFileURL) != true {
-			try CachedFileDBManager.makeMain(CachedFileDBManager.makeEditedFileInfo(for: id, localURL: editedFileURL, lastModifiedDate: nil), in: db)
+		if let editedFileURL = editedFileURL {
+			if var cachedFile = cachedFile, cachedFile.describesFile(at: editedFileURL) {
+				// From now on, the record knows what the edit is based on.
+				_ = try cachedFile.updateChanges(db) { $0.protection = .none }
+			} else {
+				try CachedFileDBManager.makeMain(CachedFileDBManager.makeEditedFileInfo(for: id, localURL: editedFileURL, lastModifiedDate: nil), in: db)
+			}
 		}
 		if earlierEdit != nil, let existingFileURL = existingFileURL {
 			// Only now, because the file can have been the main one before.
@@ -725,15 +737,18 @@ private extension ItemMetadata {
 
 extension UploadTaskRecord {
 	mutating func setBase(to transfer: FinishedTransfer) {
+		guard transfer.canBeBaseOfLaterEdits else {
+			return
+		}
 		baseCloudDate = transfer.uploadedCloudDate
 		baseContentHash = transfer.contentHash
 	}
 }
 
 private extension UploadTaskRecord {
-	/// Leaves the base unknown if an app can still hold another version than the file's row describes.
+	/// Leaves the base unknown if the edit can be based on the version that the file replaced. That also goes for an edit that wasn't judged.
 	mutating func setBase(to cachedFile: LocalCachedFileInfo) {
-		guard !cachedFile.replacedAnotherVersion else {
+		guard cachedFile.protection == .none else {
 			return
 		}
 		baseCloudDate = cachedFile.lastModifiedDate

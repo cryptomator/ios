@@ -221,20 +221,20 @@ final class FileProviderAdapterTypeMock: FileProviderAdapterType, @unchecked Sen
 
 	// MARK: - startProvidingItem
 
-	var startProvidingItemAtCompletionHandlerCallsCount = 0
-	var startProvidingItemAtCompletionHandlerCalled: Bool {
-		startProvidingItemAtCompletionHandlerCallsCount > 0
+	var startProvidingItemAtKindCompletionHandlerCallsCount = 0
+	var startProvidingItemAtKindCompletionHandlerCalled: Bool {
+		startProvidingItemAtKindCompletionHandlerCallsCount > 0
 	}
 
-	var startProvidingItemAtCompletionHandlerReceivedArguments: (url: URL, completionHandler: @Sendable (_ error: Error?) -> Void)?
-	var startProvidingItemAtCompletionHandlerReceivedInvocations: [(url: URL, completionHandler: @Sendable (_ error: Error?) -> Void)] = []
-	var startProvidingItemAtCompletionHandlerClosure: ((URL, @escaping @Sendable (_ error: Error?) -> Void) -> Void)?
+	var startProvidingItemAtKindCompletionHandlerReceivedArguments: (url: URL, kind: FileAccessKind, completionHandler: @Sendable (_ error: Error?) -> Void)?
+	var startProvidingItemAtKindCompletionHandlerReceivedInvocations: [(url: URL, kind: FileAccessKind, completionHandler: @Sendable (_ error: Error?) -> Void)] = []
+	var startProvidingItemAtKindCompletionHandlerClosure: ((URL, FileAccessKind, @escaping @Sendable (_ error: Error?) -> Void) -> Void)?
 
-	func startProvidingItem(at url: URL, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
-		startProvidingItemAtCompletionHandlerCallsCount += 1
-		startProvidingItemAtCompletionHandlerReceivedArguments = (url: url, completionHandler: completionHandler)
-		startProvidingItemAtCompletionHandlerReceivedInvocations.append((url: url, completionHandler: completionHandler))
-		startProvidingItemAtCompletionHandlerClosure?(url, completionHandler)
+	func startProvidingItem(at url: URL, kind: FileAccessKind, completionHandler: @escaping @Sendable (_ error: Error?) -> Void) {
+		startProvidingItemAtKindCompletionHandlerCallsCount += 1
+		startProvidingItemAtKindCompletionHandlerReceivedArguments = (url: url, kind: kind, completionHandler: completionHandler)
+		startProvidingItemAtKindCompletionHandlerReceivedInvocations.append((url: url, kind: kind, completionHandler: completionHandler))
+		startProvidingItemAtKindCompletionHandlerClosure?(url, kind, completionHandler)
 	}
 
 	// MARK: - setFavoriteRank

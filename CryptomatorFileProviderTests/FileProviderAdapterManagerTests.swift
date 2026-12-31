@@ -155,8 +155,13 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	func testUnlockVaultOfUnlockedVaultKeepsCachedAdapter() throws {
 		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
 		adapterCacheMock.getItemIdentifierReturnValue = AdapterCacheItem(adapter: FileProviderAdapterTypeMock(), maintenanceManager: MaintenanceManagerMock(), workingSetObserver: workingSetObservationMock)
+		let (database, localURL) = try seedUploadedFile()
+		let fileID = try getItemID(ofFileAt: localURL)
+		let protection = ReplacedVersionProtection.weak(saveDeadline: Date(timeIntervalSince1970: 1))
+		try database.setProtection(protection, ofFileAt: localURL, ofItemWithID: fileID)
 		try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)
 		XCTAssertEqual(1, vaultManagerMock.manualUnlockVaultWithUIDKekCallsCount, "The password must still be checked")
+		XCTAssertEqual(protection, try database.read { try LocalCachedFileInfo.fetchOne($0, key: fileID)?.protection }, "The vault was never locked, so every access was recorded")
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertEqual(vaultUID, vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDReceivedArguments?.vaultUID)
 		XCTAssertEqual([domain.identifier], permissionProviderMock.invalidateCachedPermissionsAtReceivedInvocations, "A Hub unlock of an unlocked vault can still change its subscription state")
@@ -266,15 +271,25 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	}
 
 	func testUnlockWithLockedDatabaseFailsAndLeavesLockInactive() throws {
-		vaultManagerMock.manualUnlockVaultWithUIDKekReturnValue = createUnresolvingVaultProvider()
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = createUnresolvingVaultProvider()
 		vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
 		let otherPool = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
-		try otherPool.write { _ in
-			XCTAssertThrowsError(try fileProviderAdapterManager.unlockVault(with: domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock)) { error in
-				let databaseError = (error as? VaultDatabaseError)?.underlyingError as? DatabaseError
-				XCTAssertEqual(.SQLITE_BUSY, databaseError?.resultCode, "\(error)")
+		let unlocks: [(String, () throws -> Void)] = [
+			("manual", { try self.fileProviderAdapterManager.unlockVault(with: self.domain.identifier, kek: [UInt8](repeating: 0x55, count: 32), dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock) }),
+			("automatic", { _ = try self.fileProviderAdapterManager.getAdapter(forDomain: self.domain, dbPath: self.dbPath, delegate: self.localURLProviderMock, notificator: self.fileProviderNotificatorMock, taskRegistrator: self.taskRegistratorMock) })
+		]
+		for (description, unlock) in unlocks {
+			try otherPool.write { _ in
+				XCTAssertThrowsError(try unlock(), description) { error in
+					let databaseError = (error as? VaultDatabaseError)?.underlyingError as? DatabaseError
+					XCTAssertEqual(.SQLITE_BUSY, databaseError?.resultCode, "\(description): \(error)")
+				}
 			}
 		}
+		XCTAssertFalse(vaultManagerMock.manualUnlockVaultWithUIDKekCalled, "Must not cache the masterkey before the files are protected")
+		XCTAssert(vaultManagerMock.createVaultProviderWithUIDMasterkeyCalled, "The automatic unlock has to fail at its own write")
 		XCTAssertFalse(adapterCacheMock.cacheItemIdentifierCalled)
 		XCTAssertFalse(try XCTUnwrap(fileProviderAdapterManager.moveLeftoverLock(forVaultUID: vaultUID)).hasActiveProvider)
 	}
@@ -826,6 +841,69 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			adapter.itemChanged(at: localURL)
 			await awaitDelayedUploads(of: adapter)
 			XCTAssertEqual(expectedUploads + ["replace /File Later edit"], cloud.uploads, "Took a later save for the registered one", file: file, line: line)
+		}
+	}
+
+	/// The access before a save into a locked vault can't be recorded.
+	func testOnlyAManualUnlockProtectsASaveLongAfterTheLastAccessByIdentifier() async throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		for (isAutomatic, expectedUploads) in [(false, ["create /File (B977B) Cloud", "replace /File Edit"]), (true, ["replace /File Edit"])] {
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = cloud.provider
+			let (database, localURL) = try seedUnreportedEdit()
+			try database.setProtection(.weak(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: localURL, ofItemWithID: getItemID(ofFileAt: localURL))
+			let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+
+			let adapter: FileProviderAdapter
+			if isAutomatic {
+				adapter = try XCTUnwrap(manager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock, notificator: fileProviderNotificatorMock, taskRegistrator: taskRegistratorMock) as? FileProviderAdapter)
+			} else {
+				adapter = try createUnlock(of: manager, providing: cloud)()
+			}
+			await awaitDelayedUploads(of: adapter)
+
+			XCTAssertEqual(expectedUploads, cloud.uploads, "Automatic: \(isAutomatic)")
+			try assertSettled(database)
+		}
+	}
+
+	/// The access before the save can be the one that needs the unlock. A manual unlock can also fail after it cached the masterkey.
+	func testSaveAfterAFailedUnlockIsProtectedOnceAnAutomaticOneSucceeds() async throws {
+		vaultKeepUnlockedHelperMock.shouldAutoUnlockVaultWithVaultUIDReturnValue = true
+		masterkeyCacheManagerMock.getMasterkeyForVaultUIDReturnValue = try Masterkey.createFromRaw(rawKey: [UInt8](repeating: 0x55, count: 32) + [UInt8](repeating: 0x77, count: 32))
+		for isAutomatic in [false, true] {
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			let (database, localURL) = try seedUnreportedEdit()
+			try database.setProtection(.weak(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: localURL, ofItemWithID: getItemID(ofFileAt: localURL))
+			let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+			let getAdapter = { [domain, dbPath, localURLProviderMock, fileProviderNotificatorMock, taskRegistratorMock] in
+				try manager.getAdapter(forDomain: domain, dbPath: dbPath, delegate: localURLProviderMock!, notificator: fileProviderNotificatorMock!, taskRegistrator: taskRegistratorMock!)
+			}
+
+			// Without the vault's provider, the bound vault can't be unlocked.
+			vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = MoveLeftoverLockBinding(accountUID: "S3Account", vaultPath: CloudPath("/Vault"))
+			vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = CustomCloudProviderMock()
+			if isAutomatic {
+				XCTAssertThrowsError(try getAdapter())
+			} else {
+				let fileID = try getItemID(ofFileAt: localURL)
+				vaultManagerMock.manualUnlockVaultWithUIDKekClosure = { _, _ in
+					XCTAssertEqual(.full, try database.read { try LocalCachedFileInfo.fetchOne($0, key: fileID)?.protection }, "The extension can end once this has cached the masterkey")
+					return cloud.provider
+				}
+				XCTAssertThrowsError(try createUnlock(of: manager, providing: cloud)())
+				vaultManagerMock.manualUnlockVaultWithUIDKekClosure = nil
+			}
+			vaultManagerMock.moveLeftoverLockBindingForVaultUIDReturnValue = nil
+			vaultManagerMock.createVaultProviderWithUIDMasterkeyReturnValue = cloud.provider
+			let adapter = try XCTUnwrap(getAdapter() as? FileProviderAdapter)
+			await awaitDelayedUploads(of: adapter)
+
+			XCTAssertEqual(["create /File (B977B) Cloud", "replace /File Edit"], cloud.uploads, "Automatic: \(isAutomatic)")
+			try assertSettled(database)
 		}
 	}
 

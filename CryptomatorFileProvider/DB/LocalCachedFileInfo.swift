@@ -27,16 +27,20 @@ struct LocalCachedFileInfo: Decodable, FetchableRecord, TableRecord {
 	/// The hash of the file as it was provided, used only while `contentHash` is `nil`. The hash can belong to a later cloud version than `lastModifiedDate`, or to an edit that isn't in the cloud yet. It only tells whether the file changed, never which cloud version it holds.
 	var downloadedContentHash: String?
 	/**
-	 Whether the file may have taken the place of another version that an app can still hold, as a download or as a clone. `false` again once another access was given the file, or once an edit of it was uploaded.
+	 Whether the file may have taken the place of another version that an app can still hold, as a download or as a clone. An access by path, the judgment of a save and the registration of an edit can change it.
 
 	 The system provides the file before an app writes a save, so the download or clone that this triggers can replace the version that the save is based on.
+
+	 Only together with `protectSavesBefore` does it tell whether a save is protected, so both are set through `protection` or `assumeUnrecordedAccesses(in:)`.
 	 */
-	var replacedAnotherVersion = false
+	private(set) var replacedAnotherVersion = false
+	/// The save deadline of `protection`. `nil` if the protection has none.
+	private(set) var protectSavesBefore: Date?
 	/// The file's `URL.generationIdentifier()` when the app last recorded its contents, or one of the marks `unknownGeneration`, `unfinishedSave` and `mappedEdit`. `nil` for an entry from an earlier app version, or if the file had none at that moment and wasn't recorded for an upload.
 	var generationIdentifier: Data?
 
 	enum Columns: String, ColumnExpression {
-		case lastModifiedDate, correspondingItem, localLastModifiedDate, localURL, contentHash, downloadedContentHash, replacedAnotherVersion, generationIdentifier
+		case lastModifiedDate, correspondingItem, localLastModifiedDate, localURL, contentHash, downloadedContentHash, replacedAnotherVersion, protectSavesBefore, generationIdentifier
 	}
 }
 
@@ -49,11 +53,78 @@ extension LocalCachedFileInfo: PersistableRecord {
 		container[Columns.contentHash] = contentHash
 		container[Columns.downloadedContentHash] = downloadedContentHash
 		container[Columns.replacedAnotherVersion] = replacedAnotherVersion
+		container[Columns.protectSavesBefore] = protectSavesBefore
 		container[Columns.generationIdentifier] = generationIdentifier
 	}
 }
 
 extension LocalCachedFileInfo {
+	var protection: ReplacedVersionProtection {
+		get {
+			switch (replacedAnotherVersion, protectSavesBefore) {
+			case (true, nil):
+				return .full
+			case let (true, saveDeadline?):
+				return .weak(saveDeadline: saveDeadline)
+			case let (false, saveDeadline?):
+				return .ended(saveDeadline: saveDeadline)
+			case (false, nil):
+				return .none
+			}
+		}
+		set {
+			switch newValue {
+			case .full:
+				replacedAnotherVersion = true
+				protectSavesBefore = nil
+			case let .weak(saveDeadline):
+				replacedAnotherVersion = true
+				protectSavesBefore = saveDeadline
+			case let .ended(saveDeadline):
+				replacedAnotherVersion = false
+				protectSavesBefore = saveDeadline
+			case .none:
+				replacedAnotherVersion = false
+				protectSavesBefore = nil
+			}
+		}
+	}
+
+	/// The protection of a file that gets the same contents under a new name. An app can have opened the item under this file's name before a rename. The deadline stays behind, because it belongs to the accesses under this name.
+	var protectionUnderNewName: ReplacedVersionProtection {
+		return replacedAnotherVersion ? .full : .none
+	}
+
+	/// Does for every file of the vault what `ReplacedVersionProtection.assumingUnrecordedAccess()` does for one. Looks at no file, so that one that can't be read is covered as well.
+	static func assumeUnrecordedAccesses(in db: Database) throws {
+		let isWeak = Columns.replacedAnotherVersion && Columns.protectSavesBefore != nil
+		let removesDeadline = Columns.protectSavesBefore.set(to: nil)
+		_ = try LocalCachedFileInfo.filter(isWeak).updateAll(db, removesDeadline)
+		_ = try OtherLocalFile.filter(isWeak).updateAll(db, removesDeadline)
+	}
+
+	/// A file that an app has mapped for writing counts as unedited. The app can only have mapped it after the replacement, because a replacement puts a new file in the place of the old one.
+	///
+	/// - Parameter hasReplacedAnotherVersion: Whether the access itself replaced the version that is protected.
+	mutating func recordAccess(_ kind: FileAccessKind, at url: URL, hasReplacedAnotherVersion: Bool, saveDelayLimit: TimeInterval) throws {
+		// An access by identifier that itself replaced the other version doesn't count, because the app behind it can still hold that version. If another access by identifier counted in the meantime, this one renews its deadline.
+		guard protection != .none, kind == .byPath || !hasReplacedAnotherVersion || protection != .full else {
+			return
+		}
+		switch try state(ofFileAt: url) {
+		case .missing, .edited:
+			return
+		case .unedited, .mapped:
+			// After the look at the file, which can take a while.
+			protection = protection.after(kind, saveDeadline: Date().addingTimeInterval(saveDelayLimit))
+		}
+	}
+
+	mutating func judgeSave(at savedAt: Date?) {
+		// The database rounds the deadline to a millisecond, which must not leave a save unprotected.
+		protection = protection.judged(savedAt: savedAt?.addingTimeInterval(-0.001))
+	}
+
 	/// Call it when the file's upload is recorded. Without the mark, only the date would tell a later save apart.
 	mutating func markAsMappedEditIfNeeded() {
 		if generationIdentifier == nil {

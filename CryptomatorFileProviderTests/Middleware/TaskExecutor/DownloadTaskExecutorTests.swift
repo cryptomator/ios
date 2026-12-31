@@ -252,11 +252,18 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 			FinishedDownload(itemMetadata: itemMetadata, outcome: .keptEdit(registeredUpload: nil))
 		}
 
-		let item = try await createTaskExecutor(provider: cloudProviderMock, onEditKept: { _ in
-			XCTFail("Handed over an edit that already has an upload")
+		let outcomes = OSAllocatedUnfairLock(initialState: [FinishedDownload.Outcome]())
+
+		let item = try await createTaskExecutor(provider: cloudProviderMock, onFinish: { outcome in
+			outcomes.withLock { $0.append(outcome) }
 		}).execute(task: createTask(for: itemMetadata, localURL: tmpDirectory.appendingPathComponent("localItem.txt", isDirectory: false)))
 
 		XCTAssertEqual(uploadError, item.uploadingError as NSError?, "Files offers no Retry without the error")
+		let reportedOutcomes = outcomes.withLock { $0 }
+		XCTAssertEqual(1, reportedOutcomes.count)
+		guard case .keptEdit(registeredUpload: nil) = reportedOutcomes.first else {
+			return XCTFail("Reported \(reportedOutcomes)")
+		}
 	}
 
 	private func cacheItemMetadata() -> ItemMetadata {
@@ -269,8 +276,8 @@ class DownloadTaskExecutorTests: CloudTaskExecutorTestCase {
 		return DownloadTask(taskRecord: DownloadTaskRecord(correspondingItem: 2, localURL: localURL), itemMetadata: itemMetadata, cloudPath: CloudPath("/File 1"), onURLSessionTaskCreation: nil)
 	}
 
-	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1), onEditKept: @escaping KeptEditHandler = { _ in }) -> DownloadTaskExecutor {
-		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, downloadTaskManager: downloadTaskManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: limiter, beforeEditRegistration: {}, onEditKept: onEditKept)
+	private func createTaskExecutor(provider: CloudProvider, limiter: ConcurrencyLimiter = ConcurrencyLimiter(label: "Test Downloads", maxConcurrentOperations: 1), onFinish: @escaping FinishedDownloadHandler = { _ in }) -> DownloadTaskExecutor {
+		return DownloadTaskExecutor(domainIdentifier: .test, provider: provider, downloadTaskManager: downloadTaskManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: limiter, onFinish: onFinish)
 	}
 }
 

@@ -276,6 +276,7 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				table.add(column: "contentHash", .text)
 				table.add(column: "downloadedContentHash", .text)
 				table.add(column: "replacedAnotherVersion", .boolean).notNull().defaults(to: false)
+				table.add(column: "protectSavesBefore", .date)
 				table.add(column: "generationIdentifier", .blob)
 			}
 			try db.create(table: "otherLocalFiles") { table in
@@ -287,6 +288,7 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 				table.column("contentHash", .text)
 				table.column("downloadedContentHash", .text)
 				table.column("replacedAnotherVersion", .boolean).notNull().defaults(to: false)
+				table.column("protectSavesBefore", .date)
 				table.column("generationIdentifier", .blob)
 				table.column("copiedGeneration", .blob)
 				table.primaryKey(["correspondingItem", "name"])

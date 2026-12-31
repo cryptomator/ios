@@ -100,8 +100,19 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			} else {
 				DDLogDebug("Try to automatically unlock vault \(vaultUID)")
 				// First, because a running operation has removed the cached masterkey, and a missing masterkey throws the ordinary unlock error.
-				try refuseUnlockDuringOperation(dbPath: dbPath)
-				let autoUnlockItem = try autoUnlockVault(withVaultUID: vaultUID, domainIdentifier: domain.identifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
+				let database = try openDatabaseForUnlock(dbPath: dbPath)
+				let autoUnlockItem: AdapterCacheItem
+				do {
+					autoUnlockItem = try autoUnlockVault(withVaultUID: vaultUID, domainIdentifier: domain.identifier, dbPath: dbPath, delegate: delegate, notificator: notificator, taskRegistrator: taskRegistrator)
+				} catch {
+					// The access that needs the adapter can be the one before a save, and a later automatic unlock can succeed.
+					do {
+						try protectFilesAfterUnrecordedAccesses(in: database)
+					} catch {
+						DDLogError("Protecting the files of vault \(vaultUID) after a failed unlock failed with \(error)")
+					}
+					throw error
+				}
 				adapterCache.cacheItem(autoUnlockItem, identifier: domain.identifier)
 				activateMoveLeftoverLock(of: autoUnlockItem)
 				adapter = autoUnlockItem.adapter
@@ -133,7 +144,13 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		}
 		try queue.sync {
 			// Before the provider is created, because that caches keys and binds the vault's path.
-			try refuseUnlockDuringOperation(dbPath: dbPath)
+			let database = try openDatabaseForUnlock(dbPath: dbPath)
+			if adapterCache.getItem(identifier: domainIdentifier) == nil {
+				// Apps can save into a locked vault, but nothing records their accesses. This also has to happen before the keys are cached. If this unlock fails after that, an automatic one can succeed, and that one protects nothing.
+				try VaultDatabaseError.wrapDatabaseError(during: "Protecting the files before an unlock") {
+					try protectFilesAfterUnrecordedAccesses(in: database)
+				}
+			}
 			let provider = try createProvider()
 			try unlockVaultPostProcessing(provider: provider,
 			                              domainIdentifier: domainIdentifier,
@@ -144,8 +161,10 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		}
 	}
 
-	/// An unreadable maintenance mode also refuses the unlock, because opening the database again can succeed a moment later, and the vault would be unlocked at its old path.
-	private func refuseUnlockDuringOperation(dbPath: URL) throws {
+	/// Refuses the unlock while an operation is running. An unreadable maintenance mode also refuses it, because opening the database again can succeed a moment later, and the vault would be unlocked at its old path.
+	///
+	/// - Returns: `nil` if there is no database yet.
+	private func openDatabaseForUnlock(dbPath: URL) throws -> DatabaseWriter? {
 		let databaseExists = try VaultDatabaseError.wrap {
 			do {
 				return try dbPath.checkResourceIsReachable()
@@ -154,12 +173,17 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			}
 		}
 		guard databaseExists else {
-			return
+			return nil
 		}
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
 		guard try !MaintenanceDBManager(database: database).isMaintenanceModeEnabled() else {
 			throw MaintenanceModeError.operationRunning
 		}
+		return database
+	}
+
+	private func protectFilesAfterUnrecordedAccesses(in database: DatabaseWriter?) throws {
+		try database?.write { try LocalCachedFileInfo.assumeUnrecordedAccesses(in: $0) }
 	}
 
 	// swiftlint:disable:next function_parameter_count
@@ -318,7 +342,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: storageFolder)
 		let uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
 		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: storageFolder)
-		// These make the first writes, so an already migrated database that is locked fails only here.
+		// On an automatic unlock, these make the first writes, so an already migrated database that is locked fails only here.
 		let (reparentTaskManager, itemEnumerationTaskManager, downloadTaskManager) = try VaultDatabaseError.wrap {
 			try (ReparentTaskDBManager(database: database),
 			     ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),

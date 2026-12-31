@@ -131,7 +131,7 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 	}
 
 	func prepareFile(for _: Int64, at _: URL) throws -> FilePreparation {
-		return FilePreparation(wasCloned: false, registeredUpload: nil)
+		return FilePreparation()
 	}
 
 	func isLatestLocalVersion(for id: Int64, at url: URL) throws -> Bool {
@@ -148,13 +148,19 @@ final class CachedFileManagerMock: CachedFileManager, @unchecked Sendable {
 		return []
 	}
 
-	// MARK: - forgetReplacedVersion
+	// MARK: - Recording Accesses
 
-	func forgetReplacedVersion(for _: Int64, at _: URL) throws {}
+	func recordStartOfAccess(toFileOf _: Int64, at _: URL) throws {}
 
-	// MARK: - rememberReplacedVersion
+	func recordAccess(_: FileAccessKind, toFileOf _: Int64, at _: URL, hasReplacedAnotherVersion _: Bool, saveDelayLimit _: TimeInterval) throws {}
 
-	func rememberReplacedVersion(for _: Int64, at _: URL) throws {}
+	func recordFailedAccess(toFileOf _: Int64, at _: URL) throws {}
+
+	// MARK: - Judging Saves
+
+	func recordReportedSave(of _: Int64, at _: URL, savedAt _: Date) throws {}
+
+	func judgeUnreportedEdits(ofItemWithID _: Int64) throws {}
 
 	// MARK: - removeContents
 

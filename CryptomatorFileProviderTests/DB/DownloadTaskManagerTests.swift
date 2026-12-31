@@ -171,24 +171,30 @@ class DownloadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual(Date(timeIntervalSince1970: 1), try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.lastModifiedDate, file: file, line: line)
 	}
 
-	func testReplacingDownloadRemembersTheReplacedVersion() throws {
-		let cases = [
-			("OLDER", false, true),
-			(nil, false, true),
-			("OLDER", true, true),
-			(downloadedContentHash, true, false)
-		]
-		for (contentHash, wasMarked, isMarked) in cases {
-			let item = try cacheItem()
-			try write("Old", to: item.localURL)
-			try cachedFileManager.cacheLocalFileInfo(for: item.id, localURL: item.localURL, lastModifiedDate: nil)
-			try inMemoryDB.write { db in
-				_ = try LocalCachedFileInfo.filter(key: item.id).updateAll(db, LocalCachedFileInfo.Columns.contentHash.set(to: contentHash), LocalCachedFileInfo.Columns.downloadedContentHash.set(to: downloadedContentHash), LocalCachedFileInfo.Columns.replacedAnotherVersion.set(to: wasMarked))
+	/// The same contents are downloaded again if the server reports no dates or another access downloaded them first. An app can still hold the version before them.
+	func testDownloadOfTheSameContentsKeepsTheProtectionAndAnyOtherProtectsTheReplacedVersion() throws {
+		let saveDeadline = Date(timeIntervalSince1970: 100)
+		for protection in [ReplacedVersionProtection.full, .weak(saveDeadline: saveDeadline), .ended(saveDeadline: saveDeadline), .none] {
+			for (contentHash, replacedAnotherVersion) in [(downloadedContentHash, false), ("OLDER", true), (nil, true)] {
+				for isMainFile in [true, false] {
+					let message = "\(protection), \(String(describing: contentHash)), main file: \(isMainFile)"
+					let item = try cacheItem()
+					try write("Old", to: item.localURL)
+					if isMainFile {
+						try cacheMainFile(at: item.localURL, ofItemWithID: item.id, contentHash: contentHash)
+					} else {
+						try cacheMainFile(named: "Other Name", of: item)
+						try cacheOtherFile(at: item.localURL, ofItemWithID: item.id, lastModifiedDate: cloudDate, contentHash: contentHash)
+					}
+					try inMemoryDB.setProtection(protection, ofFileAt: item.localURL, ofItemWithID: item.id)
+
+					let finishedDownload = try finishDownload(of: item)
+
+					try assertPublished(finishedDownload, of: item)
+					XCTAssertEqual(replacedAnotherVersion, finishedDownload.replacedAnotherVersion, message)
+					XCTAssertEqual(replacedAnotherVersion ? .full : protection, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.protection, message)
+				}
 			}
-
-			try assertPublished(finishDownload(of: item), of: item)
-
-			XCTAssertEqual(isMarked, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "\(String(describing: contentHash)), \(wasMarked)")
 		}
 	}
 
@@ -318,26 +324,6 @@ class DownloadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual(true, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "A save of the old version would replace the downloaded one")
 	}
 
-	/// The same access clones the file and downloads it right after, if the server reports no dates. An app can still hold the version before the clone.
-	func testDownloadWithTheSameContentsKeepsTheMarkOfAClone() throws {
-		let cases = [
-			(downloadedContentHash, Data("Main".utf8), true, true),
-			(downloadedContentHash, Data("Main".utf8), false, false),
-			(downloadedContentHash, nil, true, false),
-			("OLDER", Data("Main".utf8), false, true)
-		]
-		for (contentHash, copiedGeneration, wasMarked, isMarked) in cases {
-			let item = try cacheItem()
-			try cacheMainFile(named: "Other Name", of: item)
-			try write("Old", to: item.localURL)
-			try cacheOtherFile(at: item.localURL, ofItemWithID: item.id, lastModifiedDate: cloudDate, contentHash: contentHash, replacedAnotherVersion: wasMarked, copiedGeneration: copiedGeneration)
-
-			try assertPublished(finishDownload(of: item), of: item)
-
-			XCTAssertEqual(isMarked, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, "\(contentHash), clone: \(copiedGeneration != nil), \(wasMarked)")
-		}
-	}
-
 	func testEvictedVersionCountsOnlyUntilTheFileIsCachedAgain() throws {
 		let item = try cacheItem()
 		func cacheAndEvict(lastModifiedDate: Date) throws {
@@ -383,15 +369,34 @@ class DownloadTaskManagerTests: CacheTestCase {
 				}
 				try evict(item.id)
 
-				_ = try finishDownload(of: item, lastModifiedDate: downloadedDate)
+				let finishedDownload = try finishDownload(of: item, lastModifiedDate: downloadedDate)
 
 				let message = "\(description): \(String(describing: evictedDate)), \(String(describing: downloadedDate)), \(wasMarked)"
 				let cachedFile = try XCTUnwrap(cachedFileManager.getLocalCachedFileInfo(for: item.id))
+				XCTAssertEqual(isMarked, finishedDownload.replacedAnotherVersion, message)
 				XCTAssertEqual(isMarked, cachedFile.replacedAnotherVersion, message)
 				XCTAssertEqual(downloadedDate, cachedFile.lastModifiedDate, message)
 				XCTAssertEqual(isMarked ? downloadedContentHash : nil, cachedFile.contentHash, "\(message): only the date tells that it is the evicted version")
 				XCTAssertNil(try inMemoryDB.read { try EvictedVersion.fetchOne($0, key: item.localURL.localFileKey(forItemWithID: item.id)) }, "\(description): a later download would compare with this version again")
 			}
+		}
+	}
+
+	/// Two accesses can download the evicted version at the same time. The second one then replaces nothing, unless the date tells that the first contents weren't the evicted version.
+	func testSecondDownloadAfterAnEvictionComparesTheDateAsWell() throws {
+		for (secondDate, replacedAnotherVersion) in [(cloudDate, false), (cloudDate.addingTimeInterval(10), true)] {
+			let item = try cacheItem()
+			try write("Old", to: item.localURL)
+			try cacheMainFile(at: item.localURL, ofItemWithID: item.id, contentHash: downloadedContentHash)
+			try cachedFileManager.removeCachedFile(for: item.id)
+			_ = try finishDownload(of: item)
+
+			let finishedDownload = try finishDownload(of: item, lastModifiedDate: secondDate)
+
+			XCTAssertEqual(replacedAnotherVersion, finishedDownload.replacedAnotherVersion, "\(secondDate)")
+			let cachedFile = try XCTUnwrap(cachedFileManager.getLocalCachedFileInfo(for: item.id))
+			XCTAssertEqual(replacedAnotherVersion ? .full : ReplacedVersionProtection.none, cachedFile.protection, "\(secondDate)")
+			XCTAssertEqual(replacedAnotherVersion ? downloadedContentHash : nil, cachedFile.contentHash, "\(secondDate)")
 		}
 	}
 
@@ -414,17 +419,21 @@ class DownloadTaskManagerTests: CacheTestCase {
 
 	/// After a rename, the first download under the new name takes the place of the version that an editor can still hold.
 	func testFirstDownloadUnderANewNameRemembersTheReplacedVersion() throws {
-		for (contentHash, isMarked) in [("OLDER", true), (nil, true), (downloadedContentHash, false)] {
+		for (contentHash, wasProtected) in [("OLDER", false), (nil, false), (downloadedContentHash, false), (downloadedContentHash, true)] {
+			let isMarked = contentHash != downloadedContentHash || wasProtected
 			let item = try cacheItem()
 			let oldURL = item.localURL.deletingLastPathComponent().appendingPathComponent("Old Name")
 			try write("Old", to: oldURL)
 			try inMemoryDB.write { db in
 				try LocalCachedFileInfo(lastModifiedDate: cloudDate, correspondingItem: item.id, localLastModifiedDate: Date(), localURL: oldURL, contentHash: contentHash).insert(db)
 			}
+			if wasProtected {
+				try inMemoryDB.setProtection(.weak(saveDeadline: Date(timeIntervalSince1970: 1)), ofFileAt: oldURL, ofItemWithID: item.id)
+			}
 
 			try assertPublished(finishDownload(of: item), of: item)
 
-			XCTAssertEqual(isMarked, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.replacedAnotherVersion, String(describing: contentHash))
+			XCTAssertEqual(isMarked ? .full : ReplacedVersionProtection.none, try cachedFileManager.getLocalCachedFileInfo(for: item.id)?.protection, "\(String(describing: contentHash)), protected: \(wasProtected)")
 		}
 	}
 
@@ -617,5 +626,15 @@ class DownloadTaskManagerTests: CacheTestCase {
 		try inMemoryDB.read({ db in
 			try DownloadTaskRecord.find(db, key: id)
 		})
+	}
+}
+
+private extension FinishedDownload {
+	/// `nil` if the download gave way to an edit.
+	var replacedAnotherVersion: Bool? {
+		guard case let .published(replacedAnotherVersion) = outcome else {
+			return nil
+		}
+		return replacedAnotherVersion
 	}
 }

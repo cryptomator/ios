@@ -181,6 +181,7 @@ class DatabaseHelperTests: XCTestCase {
 			XCTAssertEqual(localURL, cachedFile.localURL)
 			XCTAssertEqual(cachingDate, cachedFile.localLastModifiedDate)
 			XCTAssertNil(cachedFile.generationIdentifier)
+			XCTAssertEqual(ReplacedVersionProtection.none, cachedFile.protection)
 			cachedFile.downloadedContentHash = "HASH"
 			try cachedFile.update(db)
 			XCTAssertEqual("HASH", try LocalCachedFileInfo.fetchOne(db, key: itemID)?.downloadedContentHash)

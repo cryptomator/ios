@@ -31,7 +31,7 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 	/// Mirrors `makeTaskRecord` of `UploadTaskDBManager`.
 	private func makeFirstTaskRecord(forItemWithID id: Int64, savedFileURL: URL?) -> UploadTaskRecord {
 		var taskRecord = UploadTaskRecord(correspondingItem: id)
-		if metadataManager?.cachedMetadata[id]?.isPlaceholderItem != true, let savedFileURL = savedFileURL, let cachedFile = cachedFileManager?.cachedLocalFileInfo[id], !cachedFile.replacedAnotherVersion, cachedFile.describesFile(at: savedFileURL) {
+		if metadataManager?.cachedMetadata[id]?.isPlaceholderItem != true, let savedFileURL = savedFileURL, let cachedFile = cachedFileManager?.cachedLocalFileInfo[id], cachedFile.protection == .none, cachedFile.describesFile(at: savedFileURL) {
 			taskRecord.baseCloudDate = cachedFile.lastModifiedDate
 			taskRecord.baseContentHash = cachedFile.contentHash
 		}
@@ -152,7 +152,6 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 			taskRecords[id] = nil
 			cachedFileManager?.cachedLocalFileInfo[id]?.lastModifiedDate = transfer.uploadedCloudDate
 			cachedFileManager?.cachedLocalFileInfo[id]?.contentHash = transfer.contentHash
-			cachedFileManager?.cachedLocalFileInfo[id]?.replacedAnotherVersion = false
 		}
 		let itemMetadata = try metadataManager.setStatusCode(to: taskRecords[id]?.itemStatus ?? .isUploaded, forItemWithID: id, clearingPlaceholderFlag: true)
 		itemMetadata.size = transfer.cloudItemMetadata.size
@@ -208,8 +207,12 @@ final class UploadTaskManagerMock: UploadTaskManager, @unchecked Sendable {
 			metadataManager.store(itemMetadata)
 		}
 		taskRecords[id] = failedTaskRecord
-		if let savedFileURL = savedFileURL, FileManager.default.fileExists(atPath: savedFileURL.path), cachedFileManager?.cachedLocalFileInfo[id]?.describesFile(at: savedFileURL) != true {
-			try cachedFileManager?.cacheLocalFileInfo(for: id, localURL: savedFileURL, lastModifiedDate: nil)
+		if let savedFileURL = savedFileURL, FileManager.default.fileExists(atPath: savedFileURL.path) {
+			if cachedFileManager?.cachedLocalFileInfo[id]?.describesFile(at: savedFileURL) == true {
+				cachedFileManager?.cachedLocalFileInfo[id]?.protection = .none
+			} else {
+				try cachedFileManager?.cacheLocalFileInfo(for: id, localURL: savedFileURL, lastModifiedDate: nil)
+			}
 		}
 		return itemMetadata
 	}

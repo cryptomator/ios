@@ -133,7 +133,7 @@ class FileProviderAdapterStopProvidingItemTests: FileProviderAdapterTestCase {
 	private func startProvidingItem(at url: URL, with adapter: FileProviderAdapter) -> (completed: XCTestExpectation, error: OSAllocatedUnfairLock<Error?>) {
 		let completed = XCTestExpectation(description: "startProvidingItem completed")
 		let receivedError = OSAllocatedUnfairLock<Error?>(initialState: nil)
-		adapter.startProvidingItem(at: url) { error in
+		adapter.startProvidingItem(at: url, kind: .byIdentifier) { error in
 			receivedError.withLock { $0 = error }
 			completed.fulfill()
 		}

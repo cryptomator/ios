@@ -990,7 +990,7 @@ class UploadTaskManagerTests: CacheTestCase {
 		for (description, registerSave) in registrations {
 			let id = try cacheFile()
 			try cacheVersion(ofFileWithID: id)
-			try markCachedVersionAsReplacement()
+			try inMemoryDB.setProtection(.full, ofFileAt: localURL, ofItemWithID: id)
 
 			try registerSave(id)
 
@@ -1000,6 +1000,132 @@ class UploadTaskManagerTests: CacheTestCase {
 			_ = try manager.finishUpload(of: taskRecord, transfer: transfer())
 			try assertBasedOnCachedVersion(register(id).taskRecord, "\(description): the next save would copy this one")
 			try removeItem(id)
+		}
+	}
+
+	private struct ProtectionTestCase {
+		let description: String
+		/// Returns the state for a save that was made at the given date.
+		let makeProtection: (Date) -> ReplacedVersionProtection
+		let isBaseKnown: Bool
+	}
+
+	private let protectionTestCases = [
+		ProtectionTestCase(description: "full", makeProtection: { _ in .full }, isBaseKnown: false),
+		ProtectionTestCase(description: "weak, saved before the deadline", makeProtection: { .weak(saveDeadline: $0.addingTimeInterval(10)) }, isBaseKnown: false),
+		ProtectionTestCase(description: "weak, saved after the deadline", makeProtection: { .weak(saveDeadline: $0.addingTimeInterval(-10)) }, isBaseKnown: true),
+		ProtectionTestCase(description: "ended, saved before the deadline", makeProtection: { .ended(saveDeadline: $0.addingTimeInterval(10)) }, isBaseKnown: false),
+		ProtectionTestCase(description: "ended, saved after the deadline", makeProtection: { .ended(saveDeadline: $0.addingTimeInterval(-10)) }, isBaseKnown: true),
+		ProtectionTestCase(description: "none", makeProtection: { _ in .none }, isBaseKnown: true)
+	]
+
+	func testBaseOfAFoundSaveDependsOnTheProtectionAtItsTime() throws {
+		let otherURL = tmpDirURL.appendingPathComponent("Old Name")
+		let registrations: [(String, (Int64, URL) throws -> Void)] = [
+			("save", { _ = try self.register($0, localURL: $1) }),
+			("waiting edit", { id, _ in _ = try self.manager.registerWaitingEdit(forItemWithID: id) }),
+			("restart", { id, _ in _ = try self.manager.restartUpload(forItemWithID: id) }),
+			("failed registration", { _ = try self.manager.recordFailure(forItemWithID: $0, savedFileURL: $1, error: self.uploadError) }),
+			("failure without a file", { id, _ in _ = try self.manager.recordFailure(forItemWithID: id, savedFileURL: nil, error: self.uploadError) })
+		]
+		for (description, registerSave) in registrations {
+			for testCase in protectionTestCases {
+				for (url, contentHash) in try [(XCTUnwrap(localURL), uploadedContentHash), (otherURL, "OLDER")] {
+					let message = "\(description), \(testCase.description), \(url.lastPathComponent)"
+					let id = try cacheFileUnderTwoNames(otherURL)
+					try url.saveEdit()
+					try inMemoryDB.setProtection(testCase.makeProtection(XCTUnwrap(url.getStatusChangeDate())), ofFileAt: url, ofItemWithID: id)
+
+					try registerSave(id, url)
+
+					let expectedHash = testCase.isBaseKnown ? contentHash : nil
+					XCTAssertEqual(expectedHash, try manager.getTaskRecord(for: id)?.baseContentHash, message)
+					XCTAssertEqual(url, try cachedFileManager.getLocalCachedFileInfo(for: id)?.localURL, message)
+					XCTAssertEqual(expectedHash, try manager.restartUpload(forItemWithID: id)?.taskRecord.baseContentHash, "\(message): a restart without an edit changed the base")
+					XCTAssertEqual(ReplacedVersionProtection.none, try cachedFileManager.getLocalCachedFileInfo(for: id)?.protection, message)
+					try removeItem(id)
+					try Data("Content".utf8).write(to: localURL)
+				}
+			}
+		}
+	}
+
+	/// The file can hold an edit that couldn't be read when the edits were judged.
+	func testBaseOfAnUploadWhoseFileWasNeverJudgedIsUnknown() throws {
+		let saveDeadline = Date(timeIntervalSince1970: 1)
+		for protection in [ReplacedVersionProtection.weak(saveDeadline: saveDeadline), .ended(saveDeadline: saveDeadline)] {
+			let id = try cacheFile(statusCode: .uploadError)
+			try cacheVersion(ofFileWithID: id)
+			try inMemoryDB.setProtection(protection, ofFileAt: localURL, ofItemWithID: id)
+
+			let taskRecord = try XCTUnwrap(manager.restartUpload(forItemWithID: id)).taskRecord
+
+			XCTAssertNil(taskRecord.baseCloudDate, "\(protection)")
+			XCTAssertNil(taskRecord.baseContentHash, "\(protection)")
+			try removeItem(id)
+		}
+	}
+
+	/// The upload sent the version that the file replaced the older one with.
+	func testSaveDuringAnUploadWithoutAnEditIsStillJudged() throws {
+		for (saveDelay, expectedHash) in [(-10, nil), (10, uploadedContentHash)] as [(TimeInterval, String?)] {
+			for isJudgedBeforeTheEnd in [false, true] {
+				let message = "Saved \(saveDelay) s after the deadline, judged before the end: \(isJudgedBeforeTheEnd)"
+				let id = try cacheFile(statusCode: .uploadError)
+				try cacheVersion(ofFileWithID: id)
+				let taskRecord = try XCTUnwrap(manager.restartUpload(forItemWithID: id)).taskRecord
+				try localURL.saveEdit()
+				try inMemoryDB.setProtection(.ended(saveDeadline: XCTUnwrap(localURL.getStatusChangeDate()).addingTimeInterval(-saveDelay)), ofFileAt: localURL, ofItemWithID: id)
+				if isJudgedBeforeTheEnd {
+					XCTAssertNil(try manager.registerWaitingEdit(forItemWithID: id), "The edit has to wait for the upload")
+				}
+
+				_ = try manager.finishUpload(of: taskRecord, transfer: transfer())
+
+				XCTAssertEqual(expectedHash, try XCTUnwrap(manager.registerWaitingEdit(forItemWithID: id)).taskRecord.baseContentHash, message)
+				try removeItem(id)
+				try Data("Content".utf8).write(to: localURL)
+			}
+		}
+	}
+
+	/// An app can still hold the version that the uploaded file replaced.
+	func testProtectionOutlastsAnUploadWithoutAnEdit() throws {
+		let id = try cacheFile(statusCode: .uploadError)
+		try cacheVersion(ofFileWithID: id)
+		try inMemoryDB.setProtection(.full, ofFileAt: localURL, ofItemWithID: id)
+		let taskRecord = try XCTUnwrap(manager.restartUpload(forItemWithID: id)).taskRecord
+
+		_ = try manager.finishUpload(of: taskRecord, transfer: transfer())
+
+		try localURL.saveEdit()
+		XCTAssertNil(try XCTUnwrap(manager.registerWaitingEdit(forItemWithID: id)).taskRecord.baseContentHash)
+	}
+
+	/// The contents can be the version that the file replaced an older one with, while the later edit is based on the older one.
+	func testContentsThatHoldNoEditAreNoBaseOfALaterEdit() throws {
+		let ends: [(String, (UploadTaskRecord, FinishedTransfer) throws -> Void)] = [
+			("finished", { _ = try self.manager.finishUpload(of: $0, transfer: $1) }),
+			("failed", { _ = try self.manager.recordFailure(of: $0, error: self.uploadError, finishedTransfer: $1) })
+		]
+		for (description, end) in ends {
+			for canBeBaseOfLaterEdits in [false, true] {
+				let id = try cacheFile(statusCode: .uploadError)
+				try cacheVersion(ofFileWithID: id)
+				try inMemoryDB.setProtection(.full, ofFileAt: localURL, ofItemWithID: id)
+				let earlierTaskRecord = try XCTUnwrap(manager.restartUpload(forItemWithID: id)).taskRecord
+				_ = try register(id)
+				var finishedTransfer = transfer()
+				finishedTransfer.canBeBaseOfLaterEdits = canBeBaseOfLaterEdits
+
+				try end(earlierTaskRecord, finishedTransfer)
+
+				let taskRecord = try XCTUnwrap(manager.getTaskRecord(for: id))
+				XCTAssertFalse(taskRecord.isSameAttempt(as: earlierTaskRecord))
+				XCTAssertEqual(canBeBaseOfLaterEdits ? uploadedContentHash : nil, taskRecord.baseContentHash, description)
+				XCTAssertEqual(canBeBaseOfLaterEdits ? cloudDate : nil, taskRecord.baseCloudDate, description)
+				try removeItem(id)
+			}
 		}
 	}
 
@@ -1207,6 +1333,72 @@ class UploadTaskManagerTests: CacheTestCase {
 				XCTAssertEqual(otherURL, try cachedFileManager.getLocalCachedFileInfo(for: id)?.localURL, message)
 				try removeItem(id)
 			}
+		}
+	}
+
+	func testFoundEditsUnderSeveralNamesAreJudgedBeforeOneOfThemWaits() throws {
+		let localURL = try XCTUnwrap(localURL)
+		let otherURL = tmpDirURL.appendingPathComponent("Old Name")
+		let hashes = [localURL: uploadedContentHash, otherURL: "OLDER"]
+		for (firstURL, secondURL) in [(localURL, otherURL), (otherURL, localURL)] {
+			for isFirstProtected in [true, false] {
+				let message = "Saved first: \(firstURL.lastPathComponent), protected: \(isFirstProtected)"
+				let id = try cacheFileUnderTwoNames(otherURL)
+				for (url, isProtected) in [(firstURL, isFirstProtected), (secondURL, !isFirstProtected)] {
+					try url.saveEdit()
+					try inMemoryDB.setProtection(.ended(saveDeadline: XCTUnwrap(url.getStatusChangeDate()).addingTimeInterval(isProtected ? 0.01 : -0.01)), ofFileAt: url, ofItemWithID: id)
+					Thread.sleep(forTimeInterval: 0.05)
+				}
+
+				let firstRecord = try XCTUnwrap(manager.registerWaitingEdit(forItemWithID: id), message).taskRecord
+				try secondURL.moveStatusChangeDate()
+				_ = try manager.finishUpload(of: firstRecord, transfer: transfer(of: firstURL))
+				let secondRecord = try XCTUnwrap(manager.registerWaitingEdit(forItemWithID: id), message).taskRecord
+
+				XCTAssertEqual(secondURL, try cachedFileManager.getLocalCachedFileInfo(for: id)?.localURL, message)
+				XCTAssertEqual(isFirstProtected ? nil : hashes[firstURL], firstRecord.baseContentHash, message)
+				XCTAssertEqual(isFirstProtected ? hashes[secondURL] : nil, secondRecord.baseContentHash, message)
+				try removeItem(id)
+				try Data("Content".utf8).write(to: localURL)
+			}
+		}
+	}
+
+	private struct WaitingEditTestCase {
+		let description: String
+		var hasRecord = true
+		let write: (Int64) throws -> Void
+	}
+
+	func testEditIsJudgedByTheFirstWriteThatLeavesItWaiting() throws {
+		let otherURL = tmpDirURL.appendingPathComponent("Old Name")
+		let cases = [
+			WaitingEditTestCase(description: "save", write: { XCTAssertNil(try self.manager.registerUpload(forItemWithID: $0, localURL: otherURL, lastModifiedDate: nil)) }),
+			WaitingEditTestCase(description: "finished upload", write: { XCTAssertNil(try self.manager.registerWaitingEdit(forItemWithID: $0)) }),
+			WaitingEditTestCase(description: "failed registration", write: { _ = try self.manager.recordFailure(forItemWithID: $0, savedFileURL: otherURL, error: self.uploadError) }),
+			WaitingEditTestCase(description: "open", write: { _ = try self.cachedFileManager.prepareFile(for: $0, at: otherURL) }),
+			WaitingEditTestCase(description: "open without a record", hasRecord: false, write: { _ = try self.cachedFileManager.prepareFile(for: $0, at: otherURL) })
+		]
+		for testCase in cases {
+			let description = testCase.description
+			let id = try cacheFileUnderTwoNames(otherURL)
+			let firstRecord = try testCase.hasRecord ? register(id).taskRecord : nil
+			try otherURL.saveEdit("Second")
+			try inMemoryDB.setProtection(.ended(saveDeadline: XCTUnwrap(otherURL.getStatusChangeDate()).addingTimeInterval(0.01)), ofFileAt: otherURL, ofItemWithID: id)
+
+			try testCase.write(id)
+
+			XCTAssertEqual(firstRecord?.attemptID, try manager.getTaskRecord(for: id)?.attemptID, description)
+			XCTAssertEqual(.full, try getOtherFile(at: otherURL, ofItemWithID: id)?.cachedFile.protection, description)
+			Thread.sleep(forTimeInterval: 0.05)
+			try otherURL.moveStatusChangeDate()
+			if let firstRecord = firstRecord {
+				_ = try manager.finishUpload(of: firstRecord, transfer: transfer())
+			}
+			let upload = try XCTUnwrap(manager.registerWaitingEdit(forItemWithID: id), description)
+			XCTAssertEqual(otherURL, try cachedFileManager.getLocalCachedFileInfo(for: id)?.localURL, description)
+			XCTAssertNil(upload.taskRecord.baseContentHash, description)
+			try removeItem(id)
 		}
 	}
 
@@ -1453,28 +1645,27 @@ class UploadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual(localURL, try cachedFileManager.getLocalCachedFileInfo(for: id)?.localURL, "Retry would look for the missing file")
 	}
 
-	func testLaterAccessForgetsTheReplacedVersionUnlessAnEditWaits() throws {
+	func testAppThatReadTheFileTwiceBasesItsSaveOnItUnlessAnEditWaits() throws {
 		let id = try cacheFile()
+		func readTwice(_ url: URL) throws {
+			for _ in 1 ... 2 {
+				try cachedFileManager.recordAccess(.byPath, toFileOf: id, at: url, hasReplacedAnotherVersion: false, saveDelayLimit: 600)
+			}
+		}
 		try cacheVersion(ofFileWithID: id)
-		try markCachedVersionAsReplacement()
+		try inMemoryDB.setProtection(.full, ofFileAt: localURL, ofItemWithID: id)
 		try localURL.saveEdit()
 
-		try cachedFileManager.forgetReplacedVersion(for: id, at: localURL)
-		XCTAssertEqual(true, try cachedFileManager.getLocalCachedFileInfo(for: id)?.replacedAnotherVersion, "The edit was written before this access")
+		try readTwice(localURL)
+		XCTAssertEqual(.full, try cachedFileManager.getLocalCachedFileInfo(for: id)?.protection, "The edit was written before this access")
 
 		try cacheVersion(ofFileWithID: id)
-		try markCachedVersionAsReplacement()
-		try cachedFileManager.forgetReplacedVersion(for: id, at: tmpDirURL.appendingPathComponent("Old Name"))
-		XCTAssertEqual(true, try cachedFileManager.getLocalCachedFileInfo(for: id)?.replacedAnotherVersion, "The access was given another file")
+		try inMemoryDB.setProtection(.full, ofFileAt: localURL, ofItemWithID: id)
+		try readTwice(tmpDirURL.appendingPathComponent("Old Name"))
+		XCTAssertEqual(.full, try cachedFileManager.getLocalCachedFileInfo(for: id)?.protection, "The access was given another file")
 
-		try cachedFileManager.forgetReplacedVersion(for: id, at: localURL)
+		try readTwice(localURL)
 		try assertBasedOnCachedVersion(register(id).taskRecord)
-	}
-
-	private func markCachedVersionAsReplacement() throws {
-		try inMemoryDB.write { db in
-			_ = try LocalCachedFileInfo.updateAll(db, LocalCachedFileInfo.Columns.replacedAnotherVersion.set(to: true))
-		}
 	}
 
 	func testSaveDuringAnUploadIsBasedOnTheUploadedVersion() throws {
@@ -1613,6 +1804,20 @@ extension Database {
 }
 
 extension DatabaseWriter {
+	/// Puts the protection straight into the row of the item's file, for a state that would take several accesses.
+	func setProtection(_ protection: ReplacedVersionProtection, ofFileAt url: URL, ofItemWithID id: Int64) throws {
+		try write { db in
+			if var mainFile = try LocalCachedFileInfo.fetchOne(db, key: id), mainFile.describesFile(at: url) {
+				mainFile.protection = protection
+				try mainFile.update(db)
+			} else {
+				var otherFile = try XCTUnwrap(OtherLocalFile.fetchOne(db, key: url.localFileKey(forItemWithID: id)))
+				otherFile.cachedFile.protection = protection
+				try otherFile.update(db)
+			}
+		}
+	}
+
 	/// Writes every column of the row, for a test that needs a state no single production write leaves.
 	func update(_ itemMetadata: ItemMetadata) throws {
 		try write { db in
