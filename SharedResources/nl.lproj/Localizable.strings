@@ -410,6 +410,8 @@
 "s3Authentication.hint.storj" = "Maak S3-inloggegevens aan in de Storj-console om de toegangssleutel en geheime sleutel te verkrijgen.";
 "s3Authentication.hint.vultr" = "U vindt de eindpuntnaam in de hostnaam van uw objectopslag, vóór .vultrobjects.com.";
 
+"server.error.general" = "De server gaf een foutmelding. Probeer het opnieuw.";
+
 "serverAuthentication.server" = "Server Adres";
 
 "trialStatus.active" = "Actief";
