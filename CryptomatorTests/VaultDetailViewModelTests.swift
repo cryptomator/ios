@@ -317,6 +317,32 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
+	// MARK: - Missing Login
+
+	func testMissingLoginOffersSignInAgainWithItsFooterUntilTheAccountRecovers() async throws {
+		let fileProviderConnectorMock = FileProviderConnectorMock()
+		fileProviderConnectorMock.proxy = VaultLockingMock()
+		try await withDependencies {
+			$0.database = database
+			$0.fileProviderConnector = fileProviderConnectorMock
+		} operation: {
+			var isSignedIn = false
+			signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
+			let viewModel = createViewModel(missingLoginCheck: MissingLoginCheck(hasStoredLogin: { _ in isSignedIn }))
+			XCTAssert(try infoFooterText(viewModel).contains("(…)"))
+
+			try await viewModel.refreshVaultStatus()
+			XCTAssertEqual(["signInAgain"], actions(viewModel, in: 0))
+			XCTAssertEqual(String(format: LocalizedString.getValue("vaultDetail.signIn.loginMissing.footer"), CloudProviderType.dropbox.localizedString()), try footerTitle(viewModel, in: 0))
+			XCTAssertFalse(try infoFooterText(viewModel).contains("(…)"))
+
+			isSignedIn = true
+			NotificationCenter.default.post(name: .accountAccessDidRecover, object: vaultInfo.delegateAccountUID)
+			XCTAssertFalse(allActions(viewModel).contains("signInAgain"))
+			XCTAssert(try infoFooterText(viewModel).contains("(…)"))
+		}
+	}
+
 	func testRemovedVaultIsPublished() async throws {
 		var viewModel: VaultDetailViewModel!
 		try withTestDatabase {
@@ -472,12 +498,12 @@ class VaultDetailViewModelTests: XCTestCase {
 		}
 	}
 
-	private func createViewModel(passwordManager: VaultPasswordManager? = nil, context: LAContext = LAContextMock()) -> VaultDetailViewModel {
+	private func createViewModel(passwordManager: VaultPasswordManager? = nil, context: LAContext = LAContextMock(), missingLoginCheck: MissingLoginCheck = .noneMissing) -> VaultDetailViewModel {
 		let passwordManagerMock = VaultPasswordManagerMock()
 		passwordManagerMock.hasPasswordForVaultUIDReturnValue = false
 		let vaultKeepUnlockedSettingsMock = VaultKeepUnlockedSettingsMock()
 		vaultKeepUnlockedSettingsMock.getKeepUnlockedDurationForVaultUIDReturnValue = .auto
-		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManager ?? passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, signInStatusManager: signInStatusManagerMock, context: context)
+		return VaultDetailViewModel(vaultInfo: vaultInfo, vaultManager: vaultManagerMock, passwordManager: passwordManager ?? passwordManagerMock, dbManager: DatabaseManager(), vaultKeepUnlockedSettings: vaultKeepUnlockedSettingsMock, signInStatusManager: signInStatusManagerMock, context: context, missingLoginCheck: missingLoginCheck)
 	}
 
 	/// The case names of the button actions in a section, without associated values.

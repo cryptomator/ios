@@ -23,6 +23,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let dbManager: DatabaseManager
 	private let cloudAuthenticator: CloudAuthenticator
 	private let signInStatusManager: CloudAccountSignInStatusManager
+	private let missingLoginCheck: MissingLoginCheck
 	private let vaultAccountManager: VaultAccountManager
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private var observation: DatabaseCancellable?
@@ -33,7 +34,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	private let s3CredentialManager: S3CredentialManagerType
 	private let sftpCredentialManager: any ServerCredentialManaging<SFTPCredential>
 	private let smbCredentialManager: any ServerCredentialManaging<SMBCredential>
-	private let webDAVCredentialManager: WebDAVCredentialManaging
+	private let webDAVCredentialManager: any ServerCredentialManaging<WebDAVCredential>
 	private let microsoftGraphAccountManager: MicrosoftGraphAccountManager
 	private let microsoftGraphUsername: @MainActor (_ credentialID: String) throws -> String
 	/// What `refreshItems` last read for each account UID, without the content that was fetched online since. `nil` until the first read succeeds.
@@ -46,19 +47,21 @@ class AccountListViewModel: AccountListViewModelProtocol {
 	     dbManager: DatabaseManager = DatabaseManager.shared,
 	     cloudAuthenticator: CloudAuthenticator = CloudAuthenticator(accountManager: CloudProviderAccountDBManager.shared),
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
+	     missingLoginCheck: MissingLoginCheck = MissingLoginCheck(),
 	     vaultAccountManager: VaultAccountManager = VaultAccountDBManager.shared,
 	     cachedLoginInfo: @escaping (CloudProviderType, String) throws -> OAuthLoginInfo? = OAuthLogins.cachedLoginInfo(for:accountUID:),
 	     fetchLoginInfo: @escaping (CloudProviderType, String) async throws -> OAuthLoginInfo = OAuthLogins.fetchLoginInfo(for:accountUID:),
 	     s3CredentialManager: S3CredentialManagerType = S3CredentialManager.shared,
 	     sftpCredentialManager: any ServerCredentialManaging<SFTPCredential> = ServerCredentialManager<SFTPCredential>.shared,
 	     smbCredentialManager: any ServerCredentialManaging<SMBCredential> = ServerCredentialManager<SMBCredential>.shared,
-	     webDAVCredentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
+	     webDAVCredentialManager: any ServerCredentialManaging<WebDAVCredential> = ServerCredentialManager<WebDAVCredential>.shared,
 	     microsoftGraphAccountManager: MicrosoftGraphAccountManager = MicrosoftGraphAccountDBManager.shared,
 	     microsoftGraphUsername: @escaping @MainActor (_ credentialID: String) throws -> String = { try MicrosoftGraphLogins.username(for: $0, setup: CloudAccessSetups.microsoftGraph()) }) {
 		self.cloudProviderType = cloudProviderType
 		self.dbManager = dbManager
 		self.cloudAuthenticator = cloudAuthenticator
 		self.signInStatusManager = signInStatusManager
+		self.missingLoginCheck = missingLoginCheck
 		self.vaultAccountManager = vaultAccountManager
 		self.cachedLoginInfo = cachedLoginInfo
 		self.fetchLoginInfo = fetchLoginInfo
@@ -182,7 +185,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		if signInStatusManager.isServerKeyChanged(forAccountUID: accountInfo.accountUID) {
 			return accountCellContent.withWarningText(LocalizedString.getValue("vaultList.cell.serverKeyChanged"), isServerKeyChanged: true)
 		}
-		guard signInStatusManager.isSignInRequired(forAccountUID: accountInfo.accountUID) else {
+		guard missingLoginCheck.isLoginMissing(for: accountInfo.cloudProviderAccount) || signInStatusManager.isSignInRequired(forAccountUID: accountInfo.accountUID) else {
 			return accountCellContent
 		}
 		return accountCellContent.withWarningText(accountInfo.cloudProviderType.signInRequiredWarningText)
@@ -196,7 +199,12 @@ class AccountListViewModel: AccountListViewModelProtocol {
 			throw AccountListError.unsupportedCloudProviderType
 		case .microsoftGraph:
 			let account = try microsoftGraphAccountManager.getAccount(for: accountInfo.accountUID)
-			return try createAccountCellContentPlaceholder(for: account)
+			do {
+				return try createAccountCellContentPlaceholder(for: account)
+			} catch {
+				DDLogError("Reading the Microsoft login of account \(account.accountUID) failed with error: \(error)")
+				return AccountCellContent(mainLabelText: "(…)", detailLabelText: placeholderDetailLabelText(for: account))
+			}
 		case .s3:
 			return try createAccountCellContent(for: accountInfo, getCredential: s3CredentialManager.getCredential) {
 				try createAccountCellContent(for: $0, displayName: s3CredentialManager.getDisplayName(for: $0))
@@ -206,7 +214,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		case .smb:
 			return try createAccountCellContent(for: accountInfo, getCredential: smbCredentialManager.getCredential) { createAccountCellContent(for: $0) }
 		case .webDAV:
-			return try createAccountCellContent(for: accountInfo, getCredential: webDAVCredentialManager.getCredentialFromKeychain) { createAccountCellContent(for: $0) }
+			return try createAccountCellContent(for: accountInfo, getCredential: webDAVCredentialManager.getCredential) { createAccountCellContent(for: $0) }
 		}
 	}
 
@@ -240,7 +248,18 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		}
 	}
 
+	/// Throws if the username of a stored login can't be read, so that a failed online refresh keeps the row.
 	func createAccountCellContentPlaceholder(for account: MicrosoftGraphAccount) throws -> AccountCellContent {
+		let detailLabelText = placeholderDetailLabelText(for: account)
+		do {
+			return try AccountCellContent(mainLabelText: microsoftGraphUsername(account.credentialID), detailLabelText: detailLabelText)
+		} catch CloudProviderAccountError.credentialMissing {
+			DDLogError("The Microsoft login of account \(account.accountUID) is missing")
+			return AccountCellContent(mainLabelText: "(…)", detailLabelText: detailLabelText)
+		}
+	}
+
+	private func placeholderDetailLabelText(for account: MicrosoftGraphAccount) -> String? {
 		var detailLabelTextComponents: [String] = []
 		if let siteURL = account.siteURL?.absoluteString.replacingOccurrences(of: "https://", with: "") {
 			detailLabelTextComponents.append(siteURL)
@@ -248,13 +267,7 @@ class AccountListViewModel: AccountListViewModelProtocol {
 		if account.driveID != nil {
 			detailLabelTextComponents.append("(…)")
 		}
-		let detailLabelText = detailLabelTextComponents.isEmpty ? nil : detailLabelTextComponents.joined(separator: " • ")
-		do {
-			return try AccountCellContent(mainLabelText: microsoftGraphUsername(account.credentialID), detailLabelText: detailLabelText)
-		} catch CloudProviderAccountError.credentialMissing {
-			DDLogError("The Microsoft login of account \(account.accountUID) is missing")
-			return AccountCellContent(mainLabelText: "(…)", detailLabelText: detailLabelText, warningText: cloudProviderType.signInRequiredWarningText)
-		}
+		return detailLabelTextComponents.isEmpty ? nil : detailLabelTextComponents.joined(separator: " • ")
 	}
 
 	func createAccountCellContent(for account: MicrosoftGraphAccount) async throws -> AccountCellContent {

@@ -152,10 +152,9 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	private var allowHTTPConnection: Bool
 
 	private let mode: CredentialEditorMode
-	private let credentialManager: WebDAVCredentialManaging
+	private let credentialSaver: ServerCredentialSaver<WebDAVCredential>
 	private let validationHelper: TLSCertificateValidationHelping
 	let identifier: String
-	private let cloudProviderUpdating: CloudProviderUpdating
 
 	/// Editing an account always edits its full URL, even for a preset.
 	private var composesURL: Bool {
@@ -163,9 +162,10 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	}
 
 	convenience init(type: WebDAVType = .custom,
-	                 credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
+	                 credentialManager: any ServerCredentialManaging<WebDAVCredential> = ServerCredentialManager<WebDAVCredential>.shared,
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
-	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
+	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared,
+	                 vaultManager: VaultManager = VaultDBManager.shared) {
 		self.init(type: type,
 		          mode: .adding,
 		          url: "https://",
@@ -176,18 +176,19 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		          identifier: UUID().uuidString,
 		          credentialManager: credentialManager,
 		          validationHelper: validationHelper,
-		          cloudProviderUpdating: cloudProviderUpdating)
+		          cloudProviderUpdating: cloudProviderUpdating,
+		          vaultManager: vaultManager)
 	}
 
 	/// Stores the entered credential under the UID of an account whose credential is missing, so its vaults stay.
 	convenience init(repairingAccountWithUID accountUID: String,
 	                 type: WebDAVType = .custom,
-	                 credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
+	                 credentialManager: any ServerCredentialManaging<WebDAVCredential> = ServerCredentialManager<WebDAVCredential>.shared,
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
 	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared,
 	                 vaultManager: VaultManager = VaultDBManager.shared) {
 		self.init(type: type,
-		          mode: .repairing(vaultManager: vaultManager),
+		          mode: .repairing,
 		          url: "https://",
 		          username: "",
 		          password: "",
@@ -196,14 +197,16 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		          identifier: accountUID,
 		          credentialManager: credentialManager,
 		          validationHelper: validationHelper,
-		          cloudProviderUpdating: cloudProviderUpdating)
+		          cloudProviderUpdating: cloudProviderUpdating,
+		          vaultManager: vaultManager)
 	}
 
 	convenience init(credential: WebDAVCredential,
 	                 type: WebDAVType = .custom,
-	                 credentialManager: WebDAVCredentialManaging = WebDAVCredentialManager.shared,
+	                 credentialManager: any ServerCredentialManaging<WebDAVCredential> = ServerCredentialManager<WebDAVCredential>.shared,
 	                 validationHelper: TLSCertificateValidationHelping = TLSCertificateValidationHelper(),
-	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared) {
+	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared,
+	                 vaultManager: VaultManager = VaultDBManager.shared) {
 		let components = URLComponents(url: credential.baseURL, resolvingAgainstBaseURL: false)
 		let allowHttpConnection = components?.scheme?.lowercased() == "http"
 		self.init(type: type,
@@ -216,7 +219,8 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		          identifier: credential.identifier,
 		          credentialManager: credentialManager,
 		          validationHelper: validationHelper,
-		          cloudProviderUpdating: cloudProviderUpdating)
+		          cloudProviderUpdating: cloudProviderUpdating,
+		          vaultManager: vaultManager)
 	}
 
 	private init(type: WebDAVType,
@@ -227,9 +231,10 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	             allowedCertificate: Data?,
 	             allowHTTPConnection: Bool,
 	             identifier: String,
-	             credentialManager: WebDAVCredentialManaging,
+	             credentialManager: any ServerCredentialManaging<WebDAVCredential>,
 	             validationHelper: TLSCertificateValidationHelping,
-	             cloudProviderUpdating: CloudProviderUpdating) {
+	             cloudProviderUpdating: CloudProviderUpdating,
+	             vaultManager: VaultManager) {
 		self.type = type
 		self.mode = mode
 		self.url = url
@@ -238,9 +243,8 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		self.allowedCertificate = allowedCertificate
 		self.allowHTTPConnection = allowHTTPConnection
 		self.identifier = identifier
-		self.credentialManager = credentialManager
+		self.credentialSaver = ServerCredentialSaver(mode: mode, credentialManager: credentialManager, vaultManager: vaultManager, cloudProviderUpdating: cloudProviderUpdating)
 		self.validationHelper = validationHelper
-		self.cloudProviderUpdating = cloudProviderUpdating
 	}
 
 	func saveAccount() {
@@ -254,9 +258,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		state = .authenticating
 		Task {
 			do {
-				let savedCredential = try await addAccount(credential: credential)
-				state = .authenticated(savedCredential)
-				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
+				state = try await .authenticated(verifyAndSave(credential))
 			} catch let WebDAVAuthenticationError.untrustedCertificate(certificate, url) {
 				state = .untrustedCertificate(certificate: certificate, url: url)
 			} catch WebDAVError.httpError(statusCode: 405) where detectsWrongPath {
@@ -340,37 +342,16 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		return WebDAVCredential(baseURL: baseURL, username: username, password: password, allowedCertificate: allowedCertificate, identifier: identifier)
 	}
 
-	private func addAccount(credential: WebDAVCredential) async throws -> WebDAVCredential {
-		do {
-			if credential.baseURL.scheme?.lowercased() != "http" {
-				try await checkTLSCertificate(for: credential.baseURL, allowedCertificate: credential.allowedCertificate)
-			}
-			try await verifyCredential(credential)
-			if case let .repairing(vaultManager) = mode {
-				try await checkRepairTarget(credential: credential, vaultManager: vaultManager)
-			}
-			try credentialManager.saveCredentialToKeychain(credential)
-			return credential
-		} catch let WebDAVAuthenticatorKeychainError.credentialDuplicate(identifier) {
-			guard case .adding = mode else {
-				throw WebDAVAuthenticationError.credentialBelongsToAnotherAccount
-			}
-			let updatedCredential = WebDAVCredential(baseURL: credential.baseURL,
-			                                         username: credential.username,
-			                                         password: credential.password,
-			                                         allowedCertificate: credential.allowedCertificate,
-			                                         identifier: identifier)
-			try credentialManager.saveCredentialToKeychain(updatedCredential)
-			return updatedCredential
+	private func verifyAndSave(_ credential: WebDAVCredential) async throws -> WebDAVCredential {
+		if credential.baseURL.scheme?.lowercased() != "http" {
+			try await checkTLSCertificate(for: credential.baseURL, allowedCertificate: credential.allowedCertificate)
 		}
-	}
-
-	private func checkRepairTarget(credential: WebDAVCredential, vaultManager: VaultManager) async throws {
-		guard try credentialManager.identifierOfOtherAccount(withSameLoginAs: credential) == nil else {
+		try await verifyCredential(credential)
+		do {
+			return try await credentialSaver.save(credential) { try WebDAVCloudProvider(credential: credential) }
+		} catch ServerAuthenticationError.credentialBelongsToAnotherAccount {
 			throw WebDAVAuthenticationError.credentialBelongsToAnotherAccount
 		}
-		let provider = try WebDAVCloudProvider(credential: credential)
-		try await vaultManager.checkLoginHoldsAccountVaults(accountUID: credential.identifier, provider: provider)
 	}
 
 	private func wrongPathState(for failedCredential: WebDAVCredential) async -> State {

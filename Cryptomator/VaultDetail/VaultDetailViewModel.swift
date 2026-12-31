@@ -105,6 +105,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	private let vaultInfo: VaultInfo
 	private let vaultManager: VaultManager
 	private let signInStatusManager: CloudAccountSignInStatusManager
+	private let missingLoginCheck: MissingLoginCheck
 	@Dependency(\.fileProviderConnector) private var fileProviderConnector
 	private let context: LAContext
 	private let vaultKeepUnlockedSettings: VaultKeepUnlockedSettings
@@ -127,6 +128,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	private var cells = [VaultDetailSection: [BindableTableViewCellViewModel]]()
 	private var displayedRelinkNeed: VaultRelinkNeed?
 	private var displayedCredentialMissing: Bool
+	private var displayedLoginMissing: Bool
 	private var displayedServerKeyChanged: Bool
 	/// The progress bar makes its row higher, which takes a reload.
 	private var displayedUploadProgress = false
@@ -219,7 +221,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 
 	private lazy var sectionFooter: [VaultDetailSection: HeaderFooterViewModel] = [.moveLeftoverSection: moveLeftoverFooterViewModel,
 	                                                                               .uploadSection: uploadFooterViewModel,
-	                                                                               .vaultInfoSection: VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: displayedCredentialMissing),
+	                                                                               .vaultInfoSection: makeInfoFooterViewModel(),
 	                                                                               .changeVaultPasswordSection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.changePassword.footer")),
 	                                                                               .recoveryKeySection: BaseHeaderFooterViewModel(title: LocalizedString.getValue("vaultDetail.recoveryKey.footer")),
 	                                                                               .lockingSection: unlockSectionFooterViewModel,
@@ -246,10 +248,11 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		self.init(vaultInfo: vaultInfo, vaultManager: VaultDBManager.shared, passwordManager: VaultPasswordKeychainManager(), dbManager: DatabaseManager.shared, vaultKeepUnlockedSettings: VaultKeepUnlockedManager.shared)
 	}
 
-	init(vaultInfo: VaultInfo, vaultManager: VaultManager, passwordManager: VaultPasswordManager, dbManager: DatabaseManager, vaultKeepUnlockedSettings: VaultKeepUnlockedSettings, moveLeftoverLockManager: MoveLeftoverLockManager = MoveLeftoverLockDBManager(), moveLeftoverCheckTimeout: Duration = .seconds(60), signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(), context: LAContext = LAContext(), uploadKeeper: UploadKeeper = .shared) {
+	init(vaultInfo: VaultInfo, vaultManager: VaultManager, passwordManager: VaultPasswordManager, dbManager: DatabaseManager, vaultKeepUnlockedSettings: VaultKeepUnlockedSettings, moveLeftoverLockManager: MoveLeftoverLockManager = MoveLeftoverLockDBManager(), moveLeftoverCheckTimeout: Duration = .seconds(60), signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(), context: LAContext = LAContext(), uploadKeeper: UploadKeeper = .shared, missingLoginCheck: MissingLoginCheck = MissingLoginCheck()) {
 		self.vaultInfo = vaultInfo
 		self.vaultManager = vaultManager
 		self.signInStatusManager = signInStatusManager
+		self.missingLoginCheck = missingLoginCheck
 		self.passwordManager = passwordManager
 		self.moveLeftoverLockManager = moveLeftoverLockManager
 		self.moveLeftoverCheckTimeout = moveLeftoverCheckTimeout
@@ -259,6 +262,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		self.uploadKeeper = uploadKeeper
 		self.moveLeftoverSectionShowsUnlocked = vaultInfo.vaultIsUnlocked.value
 		self.displayedCredentialMissing = vaultInfo.credentialMissing.value
+		self.displayedLoginMissing = vaultInfo.loginMissing.value
 		self.displayedServerKeyChanged = vaultInfo.serverKeyChanged.value
 		self.observation = dbManager.observeVaultAccount(withVaultUID: vaultInfo.vaultUID, onError: { error in
 			DDLogError("Observe Vault Account error: \(error)")
@@ -280,22 +284,6 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 			}
 			self.refreshRelinkNeed()
 			self.updateSections()
-		}.store(in: &subscribers)
-		// The recovery key sheet dismisses without the screen appearing again, thus a refused login shows up here through its notification.
-		NotificationCenter.default.publisher(for: .accountAccessWasDenied).merge(with: NotificationCenter.default.publisher(for: .accountAccessDidRecover)).sink { [weak self] notification in
-			guard let self, notification.object as? String == self.vaultInfo.delegateAccountUID else {
-				return
-			}
-			self.refreshSignInRequired()
-			self.refreshCredentialMissing()
-			self.updateSections()
-		}.store(in: &subscribers)
-		// The sign-in sheet, the account editors and the server key alert dismiss without the screen appearing again, thus the lock state comes from the recovery.
-		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
-			guard let self, notification.object as? String == self.vaultUID, notification.userInfo?[AccountAccessRecovery.vaultLockSucceededKey] as? Bool == true else {
-				return
-			}
-			self.vaultInfo.vaultIsUnlocked.value = false
 		}.store(in: &subscribers)
 		setupBinding()
 	}
@@ -490,8 +478,7 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	private func refreshSignInRequired() {
-		vaultInfo.signInRequired.value = signInStatusManager.isSignInRequired(forAccountUID: vaultInfo.delegateAccountUID)
-		vaultInfo.serverKeyChanged.value = signInStatusManager.isServerKeyChanged(forAccountUID: vaultInfo.delegateAccountUID)
+		vaultInfo.refreshSignInRequired(signInStatusManager: signInStatusManager, missingLoginCheck: missingLoginCheck)
 	}
 
 	private func refreshCredentialMissing() {
@@ -506,11 +493,12 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		let updatedSections = makeSections()
 		let relinkNeed = vaultInfo.relinkNeed.value
 		let credentialMissing = vaultInfo.credentialMissing.value
+		let loginMissing = vaultInfo.loginMissing.value
 		let serverKeyChanged = vaultInfo.serverKeyChanged.value
 		let showsUploadProgress = pendingUploads?.isUploading ?? false
 		let biometryTypeName = context.enrolledBiometricsAuthenticationName()
 		let updatedCells = makeCells(biometryTypeName: biometryTypeName)
-		guard updatedSections != sections || relinkNeed != displayedRelinkNeed || credentialMissing != displayedCredentialMissing || serverKeyChanged != displayedServerKeyChanged || showsUploadProgress != displayedUploadProgress || updatedCells.mapValues(\.count) != cells.mapValues(\.count) else {
+		guard updatedSections != sections || relinkNeed != displayedRelinkNeed || credentialMissing != displayedCredentialMissing || loginMissing != displayedLoginMissing || serverKeyChanged != displayedServerKeyChanged || showsUploadProgress != displayedUploadProgress || updatedCells.mapValues(\.count) != cells.mapValues(\.count) else {
 			return
 		}
 		sections = updatedSections
@@ -518,14 +506,19 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		displayedRelinkNeed = relinkNeed
 		displayedServerKeyChanged = serverKeyChanged
 		displayedUploadProgress = showsUploadProgress
-		if credentialMissing != displayedCredentialMissing {
+		if credentialMissing != displayedCredentialMissing || loginMissing != displayedLoginMissing {
 			displayedCredentialMissing = credentialMissing
-			sectionFooter[.vaultInfoSection] = VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: credentialMissing)
+			displayedLoginMissing = loginMissing
+			sectionFooter[.vaultInfoSection] = makeInfoFooterViewModel()
 		}
 		if biometryTypeName != unlockSectionFooterViewModel.biometryTypeName {
 			unlockSectionFooterViewModel.biometryTypeName = biometryTypeName
 		}
 		sectionsDidChangeSubject.send()
+	}
+
+	private func makeInfoFooterViewModel() -> VaultDetailInfoFooterViewModel {
+		return VaultDetailInfoFooterViewModel(vault: vaultInfo, credentialMissing: displayedCredentialMissing || displayedLoginMissing)
 	}
 
 	private func makeSections() -> [VaultDetailSection] {
@@ -568,6 +561,9 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 		if displayedServerKeyChanged {
 			return LocalizedString.getValue("vaultDetail.serverKeyChanged.footer")
 		}
+		if displayedLoginMissing {
+			return String(format: LocalizedString.getValue("vaultDetail.signIn.loginMissing.footer"), providerName)
+		}
 		switch vaultInfo.cloudProviderType.accountRecoveryMode {
 		case .editExisting:
 			return String(format: LocalizedString.getValue("vaultDetail.signIn.editAccount.footer"), providerName)
@@ -604,10 +600,30 @@ class VaultDetailViewModel: VaultDetailViewModelProtocol {
 	}
 
 	private func setupBinding() {
+		bindAccountAccess()
 		bindMoveLeftoverSection()
 		bindUploadSection()
 		bindUnlockSectionFooterViewModel()
 		bindLockButton()
+	}
+
+	private func bindAccountAccess() {
+		// The recovery key sheet dismisses without the screen appearing again, thus a refused login shows up here through its notification.
+		NotificationCenter.default.publisher(for: .accountAccessWasDenied).merge(with: NotificationCenter.default.publisher(for: .accountAccessDidRecover)).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultInfo.delegateAccountUID else {
+				return
+			}
+			self.refreshSignInRequired()
+			self.refreshCredentialMissing()
+			self.updateSections()
+		}.store(in: &subscribers)
+		// The sign-in sheet, the account editors and the server key alert dismiss without the screen appearing again, thus the lock state comes from the recovery.
+		NotificationCenter.default.publisher(for: .accountAccessRecoveryVaultLockDidSettle).sink { [weak self] notification in
+			guard let self, notification.object as? String == self.vaultUID, notification.userInfo?[AccountAccessRecovery.vaultLockSucceededKey] as? Bool == true else {
+				return
+			}
+			self.vaultInfo.vaultIsUnlocked.value = false
+		}.store(in: &subscribers)
 	}
 
 	/// `$value` publishes before the value is stored, so the section reads the published value rather than `vaultIsUnlocked.value`.

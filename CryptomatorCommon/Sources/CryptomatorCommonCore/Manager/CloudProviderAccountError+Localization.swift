@@ -17,6 +17,8 @@ extension CloudProviderAccountError: LocalizedError {
 			return LocalizedString.getValue("cloudProviderAccount.error.credentialMissing")
 		case .loginHoldsOtherVaults:
 			return LocalizedString.getValue("cloudProviderAccount.error.loginHoldsOtherVaults")
+		case .vaultsUnreadable:
+			return LocalizedString.getValue("cloudProviderAccount.error.vaultsUnreadable")
 		}
 	}
 }

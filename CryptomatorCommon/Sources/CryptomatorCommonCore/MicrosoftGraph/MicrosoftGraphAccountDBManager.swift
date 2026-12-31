@@ -51,7 +51,8 @@ public enum MicrosoftGraphAccountError: Error {
 public protocol MicrosoftGraphAccountManager {
 	func getAccount(for accountUID: String) throws -> MicrosoftGraphAccount
 	func getAccount(credentialID: String, driveID: String?, type: MicrosoftGraphType) throws -> MicrosoftGraphAccount
-	func multipleAccountsExist(for credentialID: String) throws -> Bool
+	/// - Returns: The other accounts with the same `credentialID`, or none if `accountUID` is no Microsoft account.
+	func getAccountUIDs(sharingLoginWith accountUID: String) throws -> [String]
 	func saveNewAccount(_ account: MicrosoftGraphAccount) throws
 }
 
@@ -85,11 +86,16 @@ public final class MicrosoftGraphAccountDBManager: MicrosoftGraphAccountManager,
 		return account
 	}
 
-	public func multipleAccountsExist(for credentialID: String) throws -> Bool {
-		let count = try database.read { db in
-			try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(MicrosoftGraphAccount.databaseTableName) WHERE \(MicrosoftGraphAccount.credentialIDKey) = ?", arguments: [credentialID]) ?? 0
+	public func getAccountUIDs(sharingLoginWith accountUID: String) throws -> [String] {
+		return try database.read { db in
+			guard let account = try MicrosoftGraphAccount.fetchOne(db, key: accountUID) else {
+				return []
+			}
+			return try MicrosoftGraphAccount
+				.filter(Column(MicrosoftGraphAccount.credentialIDKey) == account.credentialID && Column(MicrosoftGraphAccount.accountUIDKey) != accountUID)
+				.select(Column(MicrosoftGraphAccount.accountUIDKey), as: String.self)
+				.fetchAll(db)
 		}
-		return count > 1
 	}
 
 	public func saveNewAccount(_ account: MicrosoftGraphAccount) throws {

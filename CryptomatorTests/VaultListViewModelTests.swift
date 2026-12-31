@@ -273,6 +273,7 @@ class VaultListViewModelTests: XCTestCase {
 		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { _ in false }
 		NotificationCenter.default.post(name: .accountAccessDidRecover, object: "1")
 		XCTAssert(vaultListViewModel.getVaults().allSatisfy { !$0.signInRequired.value })
+		XCTAssertEqual(["1", "1", "1", "1", "2"], signInStatusManagerMock.isSignInRequiredForAccountUIDReceivedInvocations.sorted(), "Only the vaults of the recovered account are checked again")
 	}
 
 	func testAccountAccessWasDeniedWarnsOnEveryVaultOfTheAccount() throws {
@@ -321,11 +322,95 @@ class VaultListViewModelTests: XCTestCase {
 		XCTAssert(vault1.vaultIsUnlocked.value)
 	}
 
-	private func createVaultListViewModel(dbManager: DatabaseManager) -> VaultListViewModel {
+	func testMissingLoginRequiresSignInUntilTheAccountRecovers() throws {
+		var isSignedIn = false
+		let vaultListViewModel = createVaultListViewModel(dbManager: DatabaseManagerMock(), missingLoginCheck: MissingLoginCheck(hasStoredLogin: { _ in isSignedIn }))
+		try vaultListViewModel.refreshItems()
+
+		NotificationCenter.default.post(name: .accountAccessWasDenied, object: "1")
+		XCTAssert(vaultListViewModel.getVaults().allSatisfy { $0.loginMissing.value && $0.signInRequired.value })
+
+		isSignedIn = true
+		NotificationCenter.default.post(name: .accountAccessDidRecover, object: "1")
+		XCTAssert(vaultListViewModel.getVaults().allSatisfy { !$0.loginMissing.value && !$0.signInRequired.value })
+	}
+
+	// MARK: - Published Rows
+
+	func testRowsKeptAfterARemovalAreTheOnesRefreshedLater() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		var publishedRows = [[TableViewCellViewModel]]()
+		let subscriber = vaultListViewModel.startListenForChanges().sink { publishedRows.append((try? $0.get()) ?? []) }
+		defer { subscriber.cancel() }
+		dbManagerMock.onChange?([])
+		XCTAssertEqual([[], ["vault2", "vault1"]], publishedRows.map(vaultUIDs))
+		try vaultCacheMock.cache(CachedVault(vaultUID: "vault2", masterkeyFileData: Data(), vaultConfigToken: nil, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil))
+
+		try vaultListViewModel.removeRow(at: 0, acceptedLoss: .count(0))
+		dbManagerMock.vaults.removeAll { $0.vaultUID == "vault2" }
+		dbManagerMock.onChange?([])
+
+		XCTAssertEqual(2, publishedRows.count, "The table removes the row itself")
+		let visibleRow = try XCTUnwrap(publishedRows.last?.last as? VaultCellViewModel)
+		XCTAssertIdentical(visibleRow, vaultListViewModel.vaultCellViewModels.first)
+		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = true
+		NotificationCenter.default.post(name: .accountAccessWasDenied, object: "1")
+		XCTAssert(visibleRow.vault.signInRequired.value)
+	}
+
+	func testFailedRemovalKeepsTheRow() throws {
+		let vaultListViewModel = createVaultListViewModel(dbManager: DatabaseManagerMock())
+		try vaultListViewModel.refreshItems()
+		vaultManagerMock.removeVaultError = MockError.notMocked
+
+		XCTAssertThrowsError(try vaultListViewModel.removeRow(at: 0, acceptedLoss: .count(0)))
+
+		XCTAssertEqual(["vault2", "vault1"], vaultListViewModel.rowUIDs)
+	}
+
+	/// The vault details have already put the new name into the row's `VaultInfo` when the list reads it.
+	func testOnlyAChangedVaultGetsANewRow() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		try vaultListViewModel.refreshItems()
+		let shownRows = vaultListViewModel.vaultCellViewModels
+		let renamedVaultAccount = VaultAccount(vaultUID: "vault1", delegateAccountUID: "1", vaultPath: CloudPath("/renamed"), vaultName: "renamed")
+		shownRows[1].vault.vaultAccount = renamedVaultAccount
+		dbManagerMock.vaults[0].vaultAccount = renamedVaultAccount
+
+		XCTAssert(try vaultListViewModel.refreshItems())
+		XCTAssertIdentical(shownRows[0], vaultListViewModel.vaultCellViewModels[0])
+		XCTAssertNotIdentical(shownRows[1], vaultListViewModel.vaultCellViewModels[1])
+		XCTAssertFalse(try vaultListViewModel.refreshItems())
+	}
+
+	func testAccountMovedToAPresetGetsANewRow() throws {
+		let dbManagerMock = DatabaseManagerMock()
+		dbManagerMock.vaults = [createWebDAVVault(type: .custom)]
+		let vaultListViewModel = createVaultListViewModel(dbManager: dbManagerMock)
+		try vaultListViewModel.refreshItems()
+		dbManagerMock.vaults = [createWebDAVVault(type: .nextcloud)]
+
+		XCTAssert(try vaultListViewModel.refreshItems())
+		XCTAssertEqual(.webDAV(type: .nextcloud), vaultListViewModel.getVaults().first?.cloudProviderType)
+	}
+
+	private func createWebDAVVault(type: WebDAVType) -> VaultInfo {
+		return VaultInfo(vaultAccount: VaultAccount(vaultUID: "vault1", delegateAccountUID: "1", vaultPath: CloudPath("/vault1"), vaultName: "vault1"),
+		                 cloudProviderAccount: CloudProviderAccount(accountUID: "1", cloudProviderType: .webDAV(type: type)),
+		                 vaultListPosition: VaultListPosition(position: 0, vaultUID: "vault1"))
+	}
+
+	private func vaultUIDs(of rows: [TableViewCellViewModel]) -> [String] {
+		return rows.compactMap { ($0 as? VaultCellViewModel)?.vault.vaultUID }
+	}
+
+	private func createVaultListViewModel(dbManager: DatabaseManager, missingLoginCheck: MissingLoginCheck = .noneMissing) -> VaultListViewModel {
 		return withDependencies {
 			$0.fileProviderConnector = FileProviderConnectorMock()
 		} operation: {
-			VaultListViewModel(dbManager: dbManager, vaultManager: vaultManagerMock, signInStatusManager: signInStatusManagerMock)
+			VaultListViewModel(dbManager: dbManager, vaultManager: vaultManagerMock, signInStatusManager: signInStatusManagerMock, missingLoginCheck: missingLoginCheck)
 		}
 	}
 }
@@ -345,8 +430,16 @@ private class DatabaseManagerMock: DatabaseManager {
 	                        cloudProviderAccount: CloudProviderAccount(accountUID: "1", cloudProviderType: .dropbox),
 	                        vaultListPosition: VaultListPosition(position: 0, vaultUID: "vault2"))]
 
+	private(set) var onChange: (@MainActor ([VaultAccount]) -> Void)?
+
+	/// Each read creates new objects, as the database does.
 	override func getAllVaults() throws -> [VaultInfo] {
-		return vaults
+		return vaults.map { VaultInfo(vaultAccount: $0.vaultAccount, cloudProviderAccount: $0.cloudProviderAccount, vaultListPosition: $0.vaultListPosition) }
+	}
+
+	override func observeVaultAccounts(onError _: @escaping @MainActor (Error) -> Void, onChange: @escaping @MainActor ([VaultAccount]) -> Void) -> DatabaseCancellable {
+		self.onChange = onChange
+		return AnyDatabaseCancellable {}
 	}
 
 	override func updateVaultListPositions(_ positions: [VaultListPosition]) throws {
@@ -389,7 +482,12 @@ private final class VaultDBManagerMock: VaultDBManager, @unchecked Sendable {
 	var relinkNeeds = [String: VaultRelinkNeed]()
 	var credentialMissingVaultUIDs = Set<String>()
 
+	var removeVaultError: Error?
+
 	override func removeVault(withUID vaultUID: String) throws -> Task<Void, Never> {
+		if let removeVaultError {
+			throw removeVaultError
+		}
 		let removalTask = try super.removeVault(withUID: vaultUID)
 		removalTasks.append(removalTask)
 		return removalTask

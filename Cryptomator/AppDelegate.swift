@@ -61,20 +61,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 		Task {
 			await AppTemporaryDirectory.runAtStartup()
 		}
+		removeUnusedCredentials(from: ServerCredentialManager<WebDAVCredential>.shared)
+		removeUnusedCredentials(from: ServerCredentialManager<SFTPCredential>.shared)
+		removeUnusedCredentials(from: ServerCredentialManager<SMBCredential>.shared)
+	}
+
+	private func removeUnusedCredentials<Credential>(from credentialManager: ServerCredentialManager<Credential>) {
 		do {
-			try WebDAVCredentialManager.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
+			try credentialManager.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
 		} catch {
-			DDLogError("Clean up unused WebDAV Credentials failed with error: \(error)")
-		}
-		do {
-			try ServerCredentialManager<SFTPCredential>.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
-		} catch {
-			DDLogError("Clean up unused SFTP Credentials failed with error: \(error)")
-		}
-		do {
-			try ServerCredentialManager<SMBCredential>.shared.removeCredentialsWithoutAccount(accountManager: CloudProviderAccountDBManager.shared)
-		} catch {
-			DDLogError("Clean up unused SMB Credentials failed with error: \(error)")
+			DDLogError("Clean up unused \(Credential.self)s failed with error: \(error)")
 		}
 		do {
 			try LocalFileSystemBookmarkManager.removeAccountsWithoutVault(accountManager: CloudProviderAccountDBManager.shared, vaultAccountManager: VaultAccountDBManager.shared)

@@ -104,6 +104,7 @@ public struct ServerCredentialManager<Credential: ServerCredential>: ServerCrede
 
 private let sharedSFTPCredentialManager = ServerCredentialManager<SFTPCredential>(keychain: CryptomatorKeychain.sftp)
 private let sharedSMBCredentialManager = ServerCredentialManager<SMBCredential>(keychain: CryptomatorKeychain.smb)
+private let sharedWebDAVCredentialManager = ServerCredentialManager<WebDAVCredential>(keychain: CryptomatorKeychain.webDAV)
 
 public extension ServerCredentialManager where Credential == SFTPCredential {
 	static var shared: ServerCredentialManager<SFTPCredential> {
@@ -114,5 +115,11 @@ public extension ServerCredentialManager where Credential == SFTPCredential {
 public extension ServerCredentialManager where Credential == SMBCredential {
 	static var shared: ServerCredentialManager<SMBCredential> {
 		sharedSMBCredentialManager
+	}
+}
+
+public extension ServerCredentialManager where Credential == WebDAVCredential {
+	static var shared: ServerCredentialManager<WebDAVCredential> {
+		sharedWebDAVCredentialManager
 	}
 }

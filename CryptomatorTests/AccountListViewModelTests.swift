@@ -20,7 +20,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: accountManager)
-		let accountListViewModel = AccountListViewModelMock(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		let accountListViewModel = AccountListViewModelMock(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock, missingLoginCheck: .noneMissing)
 		try accountListViewModel.refreshItems()
 
 		XCTAssertEqual(0, accountListViewModel.accountInfos[0].listPosition)
@@ -47,7 +47,7 @@ class AccountListViewModelTests: XCTestCase {
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: accountManager)
 		let deauthenticated = XCTestExpectation()
 		cloudAuthenticatorMock.onDeauthenticate = { deauthenticated.fulfill() }
-		let accountListViewModel = AccountListViewModelMock(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		let accountListViewModel = AccountListViewModelMock(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock, missingLoginCheck: .noneMissing)
 		try accountListViewModel.refreshItems()
 
 		XCTAssertEqual(0, accountListViewModel.accountInfos[0].listPosition)
@@ -235,7 +235,7 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testDatabaseChangePublishesFetchedUsernamesBeforeFetchError() async {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, accountUID in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, accountUID in
 			accountUID == "account1" ? OAuthLoginInfo(username: "cached-account1") : nil
 		}, fetchLoginInfo: { _, accountUID in
 			guard accountUID == "account2" else {
@@ -268,7 +268,7 @@ class AccountListViewModelTests: XCTestCase {
 	func testUnchangedAccountsKeepTheirFetchedUsernames() async throws {
 		let dbManagerMock = DatabaseManagerMock()
 		var fetchedAccountUIDs = [String]()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			fetchedAccountUIDs.append(accountUID)
@@ -287,7 +287,7 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testMovedAccountsKeepTheirFetchedUsernames() async throws {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: "fetched-\(accountUID)")
@@ -304,7 +304,7 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testAddedAccountKeepsTheFetchedUsernamesOfTheOthers() async throws {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: "fetched-\(accountUID)")
@@ -323,7 +323,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		var isSignedIn = false
 		var fetchCount = 0
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			fetchCount += 1
@@ -356,7 +356,7 @@ class AccountListViewModelTests: XCTestCase {
 		dbManagerMock.removeAccount("account2")
 		var fetchHasStarted = false
 		var fetchMayEnd = false
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			fetchHasStarted = true
@@ -381,7 +381,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		var fetchHasStarted = false
 		var fetchMayEnd = false
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			fetchHasStarted = true
@@ -404,7 +404,7 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testOAuthUsernamesAreFetchedPerRow() async throws {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, accountUID in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, accountUID in
 			accountUID == "account1" ? OAuthLoginInfo(username: "cached-account1") : nil
 		}, fetchLoginInfo: { _, accountUID in
 			guard accountUID == "account2" else {
@@ -423,7 +423,7 @@ class AccountListViewModelTests: XCTestCase {
 	}
 
 	func testTeamNameIsShownBelowUsernameBeforeAndAfterFetch() async throws {
-		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, accountUID in
+		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: "alice@example.com", teamName: accountUID == "account1" ? "Cached Team" : nil)
 		}, fetchLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: "alice@example.com", teamName: accountUID == "account1" ? "Fetched Team" : nil)
@@ -438,7 +438,7 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testUnreadableCachedUsernameShowsPlaceholder() throws {
 		let dbManagerMock = DatabaseManagerMock()
-		let accountListViewModel = AccountListViewModel(with: .pCloud, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .pCloud, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			throw MockError.notMocked
 		}, fetchLoginInfo: { _, _ in
 			throw MockError.notMocked
@@ -450,7 +450,7 @@ class AccountListViewModelTests: XCTestCase {
 	func testSignInRequiredAccountShowsWarningBeforeAndAfterFetch() async throws {
 		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
 		signInStatusManagerMock.isSignInRequiredForAccountUIDClosure = { $0 == "account2" }
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: "fetched-\(accountUID)")
@@ -467,7 +467,7 @@ class AccountListViewModelTests: XCTestCase {
 		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
 		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = true
 		signInStatusManagerMock.isServerKeyChangedReturnValue = true
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedLoginInfo: { _, _ in nil })
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in nil })
 
 		try accountListViewModel.refreshItems()
 		let warning = LocalizedString.getValue("vaultList.cell.serverKeyChanged")
@@ -515,7 +515,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		let signInStatusManagerMock = CloudAccountSignInStatusManagerMock()
 		signInStatusManagerMock.isSignInRequiredForAccountUIDReturnValue = false
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: dbManagerMock, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManagerMock, missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			nil
 		}, fetchLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: "fetched-\(accountUID)")
@@ -533,7 +533,7 @@ class AccountListViewModelTests: XCTestCase {
 
 	func testStoredUsernameThatIsAlreadyShownChangesNothing() async throws {
 		var cachedUsername: String?
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			cachedUsername.map { OAuthLoginInfo(username: $0) }
 		}, fetchLoginInfo: { _, _ in
 			OAuthLoginInfo(username: "user")
@@ -600,7 +600,7 @@ class AccountListViewModelTests: XCTestCase {
 		var cachedUsername = "old"
 		var fetchHasStarted = false
 		var fetchMayEnd = false
-		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), cachedLoginInfo: { _, _ in
+		let accountListViewModel = AccountListViewModel(with: .box, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: .noneMissing, cachedLoginInfo: { _, _ in
 			OAuthLoginInfo(username: cachedUsername)
 		}, fetchLoginInfo: { _, _ in
 			fetchHasStarted = true
@@ -622,7 +622,7 @@ class AccountListViewModelTests: XCTestCase {
 	}
 
 	private func createBoxAccountListViewModel(dbManager: DatabaseManager = DatabaseManagerMock(), signInStatusManager: CloudAccountSignInStatusManager, onFetch: @escaping (String) async -> Void = { _ in }) -> AccountListViewModel {
-		return AccountListViewModel(with: .box, dbManager: dbManager, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManager, cachedLoginInfo: { _, accountUID in
+		return AccountListViewModel(with: .box, dbManager: dbManager, cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), signInStatusManager: signInStatusManager, missingLoginCheck: .noneMissing, cachedLoginInfo: { _, accountUID in
 			OAuthLoginInfo(username: accountUID)
 		}, fetchLoginInfo: { _, accountUID in
 			await onFetch(accountUID)
@@ -806,7 +806,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: accountManager)
-		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock, missingLoginCheck: .noneMissing)
 		let baseURL = try XCTUnwrap(URL(string: "https://www.example.com"))
 		let webDAVCredential = WebDAVCredential(baseURL: baseURL, username: "Alice", password: "Bob", allowedCertificate: nil)
 		let accountCellContent = accountListViewModel.createAccountCellContent(for: webDAVCredential)
@@ -818,7 +818,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: accountManager)
-		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock, missingLoginCheck: .noneMissing)
 		let baseURL = try XCTUnwrap(URL(string: "https://www.example.com/path"))
 		let webDAVCredential = WebDAVCredential(baseURL: baseURL, username: "Alice", password: "Bob", allowedCertificate: nil)
 		let accountCellContent = accountListViewModel.createAccountCellContent(for: webDAVCredential)
@@ -830,7 +830,7 @@ class AccountListViewModelTests: XCTestCase {
 		let dbManagerMock = DatabaseManagerMock()
 		let accountManager = CloudProviderAccountDBManager()
 		let cloudAuthenticatorMock = CloudAuthenticatorMock(accountManager: accountManager)
-		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock)
+		let accountListViewModel = AccountListViewModel(with: .dropbox, dbManager: dbManagerMock, cloudAuthenticator: cloudAuthenticatorMock, missingLoginCheck: .noneMissing)
 		let baseURL = try XCTUnwrap(URL(string: "www"))
 		let webDAVCredential = WebDAVCredential(baseURL: baseURL, username: "Alice", password: "Bob", allowedCertificate: nil)
 		let accountCellContent = accountListViewModel.createAccountCellContent(for: webDAVCredential)
@@ -859,8 +859,8 @@ class AccountListViewModelTests: XCTestCase {
 	func testWebDAVRowsReflectEachCredentialState() throws {
 		let dbManagerMock = DatabaseManagerMock()
 		dbManagerMock.appendAccount("account3")
-		let credentialManagerMock = WebDAVCredentialManagerMock()
-		credentialManagerMock.getCredentialFromKeychainWithClosure = { accountUID in
+		let credentialManagerMock = ServerCredentialManagerMock<WebDAVCredential>()
+		credentialManagerMock.getCredentialWithClosure = { accountUID in
 			switch accountUID {
 			case "account1":
 				return WebDAVCredential(baseURL: URL(string: "https://example.com")!, username: "user", password: "pass", allowedCertificate: nil, identifier: accountUID)
@@ -953,6 +953,24 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(["Display Name", "Display Name"], accountListViewModel.accounts.map(\.mainLabelText))
 	}
 
+	func testOAuthAccountWithMissingLoginAsksForSignInUntilItRecovers() throws {
+		var signedInAccountUIDs = Set(["account1"])
+		let missingLoginCheck = MissingLoginCheck(hasStoredLogin: { signedInAccountUIDs.contains($0.accountUID) })
+		let accountListViewModel = AccountListViewModel(with: .googleDrive, dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: missingLoginCheck, cachedLoginInfo: { _, accountUID in
+			signedInAccountUIDs.contains(accountUID) ? OAuthLoginInfo(username: "user") : nil
+		})
+
+		try accountListViewModel.refreshItems()
+		XCTAssertEqual(["user", "(…)"], accountListViewModel.accounts.map(\.mainLabelText))
+		XCTAssertEqual([nil, LocalizedString.getValue("vaultList.cell.signInRequired")], accountListViewModel.accounts.map(\.warningText))
+		XCTAssertEqual([false, false], accountListViewModel.accounts.map(\.isMissingCredential), "A row with a missing credential can't be tapped to sign in")
+
+		signedInAccountUIDs.insert("account2")
+		NotificationCenter.default.post(name: .accountAccessDidRecover, object: "account2")
+		XCTAssertEqual(["user", "user"], accountListViewModel.accounts.map(\.mainLabelText))
+		XCTAssertEqual([nil, nil], accountListViewModel.accounts.map(\.warningText))
+	}
+
 	func testMicrosoftGraphAccountWithMissingLoginAsksForSignIn() async throws {
 		let accountListViewModel = createMicrosoftGraphAccountListViewModel(username: { credentialID in
 			guard credentialID == "credential-account1" else {
@@ -987,11 +1005,31 @@ class AccountListViewModelTests: XCTestCase {
 		XCTAssertEqual(expectedDetailLabelTexts, accountListViewModel.accounts.map(\.detailLabelText))
 	}
 
-	func testUnreadableMicrosoftGraphLoginIsNoMissingLogin() {
-		let accountListViewModel = createMicrosoftGraphAccountListViewModel(username: { _ in throw MockError.notMocked })
-		XCTAssertThrowsError(try accountListViewModel.refreshItems()) { error in
-			XCTAssertEqual(.notMocked, error as? MockError)
-		}
+	func testUnreadableMicrosoftGraphLoginHidesNoMissingLogin() throws {
+		let accountListViewModel = createMicrosoftGraphAccountListViewModel(username: { credentialID in
+			throw credentialID == "credential-account1" ? MockError.notMocked : CloudProviderAccountError.credentialMissing
+		})
+
+		try accountListViewModel.refreshItems()
+
+		XCTAssertEqual(["(…)", "(…)"], accountListViewModel.accounts.map(\.mainLabelText))
+		XCTAssertEqual([nil, LocalizedString.getValue("vaultList.cell.signInRequired")], accountListViewModel.accounts.map(\.warningText))
+	}
+
+	func testMicrosoftGraphLoginUnreadableDuringOnlineRefreshKeepsTheRow() async throws {
+		var isReadable = true
+		let accountListViewModel = createMicrosoftGraphAccountListViewModel(username: { _ in
+			guard isReadable else {
+				throw MockError.notMocked
+			}
+			return "user"
+		})
+		try accountListViewModel.refreshItems()
+
+		isReadable = false
+		await XCTAssertThrowsAsyncError(try await accountListViewModel.refreshMicrosoftGraphItems())
+
+		XCTAssertEqual(["user", "user"], accountListViewModel.accounts.map(\.mainLabelText))
 	}
 
 	func testAccountAccessRecoveryRereadsMissingMicrosoftGraphLogin() throws {
@@ -1013,7 +1051,16 @@ class AccountListViewModelTests: XCTestCase {
 	}
 
 	private func createMicrosoftGraphAccountListViewModel(accounts: [MicrosoftGraphAccount] = ["account1", "account2"].map { MicrosoftGraphAccount(accountUID: $0, credentialID: "credential-\($0)", type: .oneDrive) }, username: @escaping @MainActor (String) throws -> String) -> AccountListViewModel {
-		return AccountListViewModel(with: .microsoftGraph(type: accounts[0].type), dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), microsoftGraphAccountManager: MicrosoftGraphAccountManagerMock(accounts: accounts), microsoftGraphUsername: username)
+		let accountManagerMock = MicrosoftGraphAccountManagerMock(accounts: accounts)
+		let missingLoginCheck = MissingLoginCheck(microsoftGraphAccountManager: accountManagerMock, hasMicrosoftGraphLogin: { credentialID in
+			do {
+				_ = try username(credentialID)
+				return true
+			} catch CloudProviderAccountError.credentialMissing {
+				return false
+			}
+		})
+		return AccountListViewModel(with: .microsoftGraph(type: accounts[0].type), dbManager: DatabaseManagerMock(), cloudAuthenticator: CloudAuthenticatorMock(accountManager: CloudProviderAccountDBManager()), missingLoginCheck: missingLoginCheck, microsoftGraphAccountManager: accountManagerMock, microsoftGraphUsername: username)
 	}
 
 	private func assertRowsReflectEachCredentialState(_ accounts: [AccountCellContent], readableMainLabelText: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -1079,11 +1126,17 @@ private class DatabaseManagerMock: DatabaseManager {
 	                             AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: "account2", cloudProviderType: .dropbox),
 	                                         accountListPosition: AccountListPosition(id: 1, position: 1, accountUID: "account2"))]
 
-	override func getAllAccounts(for _: CloudProviderType) throws -> [AccountInfo] {
+	/// `.dropbox` stands for a type that the test didn't set, and becomes the type of the list.
+	override func getAllAccounts(for cloudProviderType: CloudProviderType) throws -> [AccountInfo] {
 		if let readError {
 			throw readError
 		}
-		return accounts
+		return accounts.map {
+			guard $0.cloudProviderType == .dropbox else {
+				return $0
+			}
+			return AccountInfo(cloudProviderAccount: CloudProviderAccount(accountUID: $0.accountUID, cloudProviderType: cloudProviderType), accountListPosition: $0.accountListPosition)
+		}
 	}
 
 	func appendAccount(_ accountUID: String, cloudProviderType: CloudProviderType = .dropbox) {

@@ -89,6 +89,8 @@ public protocol VaultManager: Sendable {
 	func credentialMissing(forVaultUID vaultUID: String) -> Bool
 	/**
 	 Throws `CloudProviderAccountError.loginHoldsOtherVaults` if `provider` finds vault files at the path of one of the account's vaults that don't prove to be that vault. A path holding neither vault file passes, which leaves that vault to a relink.
+
+	 A vault with a file that can't be read passes if another vault of the account matches, because that shows that the login leads to the right server. If no other vault matches, the check throws `CloudProviderAccountError.vaultsUnreadable`. Either way, the login is refused if it finds another vault at one of the paths, and one readable file that doesn't match is enough for that. A missing connection or a changed server key ends the check at once with its own error.
 	 */
 	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws
 }
@@ -845,20 +847,56 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 
 	public func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
+		var foundMatchingVault = false
+		var foundUnreadableVault = false
 		for vaultAccount in try vaultAccountManager.getAllAccounts() where vaultAccount.delegateAccountUID == accountUID {
-			let configTokenData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider)
-			let masterkeyFileData = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
-			guard configTokenData != nil || masterkeyFileData != nil else {
-				DDLogInfo("The login finds no vault at the path of vault \(vaultAccount.vaultUID)")
+			let configToken = try await readFileToCheckLogin("vault.cryptomator", of: vaultAccount, provider: provider)
+			let masterkeyFile = try await readFileToCheckLogin("masterkey.cryptomator", of: vaultAccount, provider: provider)
+			let isReadable = configToken.isReadable && masterkeyFile.isReadable
+			foundUnreadableVault = foundUnreadableVault || !isReadable
+			guard configToken.data != nil || masterkeyFile.data != nil else {
+				if isReadable {
+					DDLogInfo("The login finds no vault at the path of vault \(vaultAccount.vaultUID)")
+				}
 				continue
 			}
 			let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultAccount.vaultUID)
-			let target = try await compare(cachedVault, withConfigTokenData: { configTokenData }, masterkeyFileData: { masterkeyFileData })
-			guard target.match == .match, VaultDBManager.cachedKeyMatches(cachedVault, remoteConfigTokenData: configTokenData, remoteMasterkeyFileData: masterkeyFileData) else {
+			guard try await matches(cachedVault, configToken: configToken, masterkeyFile: masterkeyFile) else {
 				DDLogError("The login finds another vault at the path of vault \(vaultAccount.vaultUID)")
 				throw CloudProviderAccountError.loginHoldsOtherVaults
 			}
+			foundMatchingVault = foundMatchingVault || isReadable
 		}
+		guard foundMatchingVault || !foundUnreadableVault else {
+			throw CloudProviderAccountError.vaultsUnreadable
+		}
+	}
+
+	/// Holds no data for a missing and for an unreadable file.
+	private typealias LoginCheckFile = (data: Data?, isReadable: Bool)
+
+	private func readFileToCheckLogin(_ fileName: String, of vaultAccount: VaultAccount, provider: CloudProvider) async throws -> LoginCheckFile {
+		do {
+			let data = try await VaultDBManager.downloadData(at: vaultAccount.vaultPath.appendingPathComponent(fileName), provider: provider)
+			return (data, true)
+		} catch where !error.isNoInternetConnectionError && !error.isServerKeyChangedError {
+			DDLogError("Reading a file of vault \(vaultAccount.vaultUID) to check a login failed with error: \(error)")
+			return (nil, false)
+		}
+	}
+
+	/// The cached file stands in for an unreadable one, so that the comparison rests on the other file.
+	private func matches(_ cachedVault: CachedVault, configToken: LoginCheckFile, masterkeyFile: LoginCheckFile) async throws -> Bool {
+		let configTokenData = configToken.isReadable ? configToken.data : cachedVault.vaultConfigToken
+		let masterkeyFileData = masterkeyFile.isReadable ? masterkeyFile.data : cachedVault.masterkeyFileData
+		guard VaultDBManager.cachedKeyMatches(cachedVault, remoteConfigTokenData: configTokenData, remoteMasterkeyFileData: masterkeyFileData) else {
+			return false
+		}
+		// `compare` would refuse a moved vault here, because it has no cached config that could stand in for the unreadable one.
+		guard configToken.isReadable else {
+			return true
+		}
+		return try await compare(cachedVault, withConfigTokenData: { configTokenData }, masterkeyFileData: { masterkeyFileData }).match == .match
 	}
 
 	/// The cache refreshes the config before the masterkey file, so a matching config alone doesn't prove that the cached key belongs to the same vault.

@@ -97,7 +97,7 @@ class SFTPAuthenticationViewModel: ObservableObject {
 	                 credentialManager: any ServerCredentialManaging<SFTPCredential> = ServerCredentialManager<SFTPCredential>.shared,
 	                 cloudProviderUpdating: CloudProviderUpdating = AccountAccessRecovery.shared,
 	                 vaultManager: VaultManager = VaultDBManager.shared) {
-		self.init(mode: .repairing(vaultManager: vaultManager), credentialIdentifier: accountUID, vaultManager: vaultManager, verifier: verifier, credentialManager: credentialManager, cloudProviderUpdating: cloudProviderUpdating)
+		self.init(mode: .repairing, credentialIdentifier: accountUID, vaultManager: vaultManager, verifier: verifier, credentialManager: credentialManager, cloudProviderUpdating: cloudProviderUpdating)
 	}
 
 	private init(mode: CredentialEditorMode, credentialIdentifier: String, vaultManager: VaultManager, verifier: SFTPCredentialVerifierType, credentialManager: any ServerCredentialManaging<SFTPCredential>, cloudProviderUpdating: CloudProviderUpdating) {

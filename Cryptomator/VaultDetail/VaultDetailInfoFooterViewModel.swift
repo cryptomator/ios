@@ -78,7 +78,7 @@ class VaultDetailInfoFooterViewModel: BindableAttributedTextHeaderFooterViewMode
 			let credential = try? ServerCredentialManager<SMBCredential>.shared.getCredential(with: vault.delegateAccountUID)
 			return credential?.qualifiedUsername
 		case .webDAV:
-			let credential = try? WebDAVCredentialManager.shared.getCredentialFromKeychain(with: vault.delegateAccountUID)
+			let credential = try? ServerCredentialManager<WebDAVCredential>.shared.getCredential(with: vault.delegateAccountUID)
 			return credential?.username
 		}
 	}

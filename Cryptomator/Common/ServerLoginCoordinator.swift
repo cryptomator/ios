@@ -11,8 +11,8 @@ import CryptomatorCloudAccessSFTP
 import CryptomatorCommonCore
 import UIKit
 
-/// Shows the login form of an SMB or SFTP account in a sheet, to add the account as well as to edit it.
-class ServerLoginCoordinator<Credential: ServerCredential>: NSObject, Coordinator, UIAdaptivePresentationControllerDelegate {
+/// Shows the login form of an S3, SFTP, SMB or WebDAV account in a sheet, to add the account as well as to edit it.
+class ServerLoginCoordinator<Credential: Sendable>: NSObject, Coordinator, UIAdaptivePresentationControllerDelegate {
 	let pendingLogin = OneShotSignal<Credential>()
 	var navigationController: UINavigationController
 	var childCoordinators = [Coordinator]()
@@ -63,6 +63,19 @@ class ServerLoginCoordinator<Credential: ServerCredential>: NSObject, Coordinato
 	}
 }
 
+extension ServerLoginCoordinator: S3Authenticating where Credential == S3Credential {
+	/// - Parameter credential: `nil` if it is missing and has to be entered again.
+	func makeEditForm(for credential: S3Credential?, ofAccountWithUID accountUID: String, displayName: String, type: S3Type) -> UIViewController {
+		return makeForm(with: credential.map { S3AuthenticationViewModel(type: type, displayName: displayName, credential: $0) } ?? S3AuthenticationViewModel(repairingAccountWithUID: accountUID, type: type, displayName: displayName))
+	}
+
+	func makeForm(with viewModel: S3AuthenticationViewModel) -> UIViewController {
+		let viewController = S3AuthenticationViewController(viewModel: viewModel)
+		viewController.coordinator = self
+		return viewController
+	}
+}
+
 extension ServerLoginCoordinator: SFTPAuthenticating where Credential == SFTPCredential {
 	/// - Parameter credential: `nil` if it is missing and has to be entered again.
 	func makeEditForm(for credential: SFTPCredential?, ofAccountWithUID accountUID: String) -> UIViewController {
@@ -84,6 +97,19 @@ extension ServerLoginCoordinator: SMBAuthenticating where Credential == SMBCrede
 
 	func makeForm(with viewModel: SMBAuthenticationViewModel) -> UIViewController {
 		let viewController = SMBAuthenticationViewController(viewModel: viewModel)
+		viewController.coordinator = self
+		return viewController
+	}
+}
+
+extension ServerLoginCoordinator: WebDAVAuthenticating where Credential == WebDAVCredential {
+	/// - Parameter credential: `nil` if it is missing and has to be entered again.
+	func makeEditForm(for credential: WebDAVCredential?, ofAccountWithUID accountUID: String, type: WebDAVType) -> UIViewController {
+		return makeForm(with: credential.map { WebDAVAuthenticationViewModel(credential: $0, type: type) } ?? WebDAVAuthenticationViewModel(repairingAccountWithUID: accountUID, type: type))
+	}
+
+	func makeForm(with viewModel: WebDAVAuthenticationViewModel) -> UIViewController {
+		let viewController = WebDAVAuthenticationViewController(viewModel: viewModel)
 		viewController.coordinator = self
 		return viewController
 	}

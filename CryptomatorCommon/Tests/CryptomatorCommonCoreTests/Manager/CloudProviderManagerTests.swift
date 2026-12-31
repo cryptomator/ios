@@ -19,14 +19,14 @@ class CloudProviderManagerTests: XCTestCase {
 	var s3CredentialManagerMock: S3CredentialManagerTypeMock!
 	var sftpCredentialManagerMock: ServerCredentialManagerMock<SFTPCredential>!
 	var smbCredentialManagerMock: ServerCredentialManagerMock<SMBCredential>!
-	var webDAVCredentialManagerMock: WebDAVCredentialManagerMock!
+	var webDAVCredentialManagerMock: ServerCredentialManagerMock<WebDAVCredential>!
 
 	override func setUpWithError() throws {
 		accountManager = CloudProviderAccountDBManager()
 		s3CredentialManagerMock = S3CredentialManagerTypeMock()
 		sftpCredentialManagerMock = ServerCredentialManagerMock()
 		smbCredentialManagerMock = ServerCredentialManagerMock()
-		webDAVCredentialManagerMock = WebDAVCredentialManagerMock()
+		webDAVCredentialManagerMock = ServerCredentialManagerMock<WebDAVCredential>()
 		manager = CloudProviderDBManager(accountManager: accountManager, s3CredentialManager: s3CredentialManagerMock, sftpCredentialManager: sftpCredentialManagerMock, smbCredentialManager: smbCredentialManagerMock, webDAVCredentialManager: webDAVCredentialManagerMock)
 	}
 
@@ -74,7 +74,7 @@ class CloudProviderManagerTests: XCTestCase {
 		let otherS3Account = try saveAccount(type: .s3(type: .custom))
 		let webDAVCredential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com")), username: "user", password: "pass", allowedCertificate: nil, identifier: webDAVAccount.accountUID)
 		let s3Credential = try S3Credential(accessKey: "access-key", secretKey: "secret-key", url: XCTUnwrap(URL(string: "https://example.com")), bucket: "bucket", region: "region", identifier: s3Account.accountUID)
-		webDAVCredentialManagerMock.getCredentialFromKeychainWithClosure = { $0 == webDAVCredential.identifier ? webDAVCredential : nil }
+		webDAVCredentialManagerMock.getCredentialWithClosure = { $0 == webDAVCredential.identifier ? webDAVCredential : nil }
 		s3CredentialManagerMock.getCredentialWithClosure = { $0 == s3Credential.identifier ? s3Credential : nil }
 
 		XCTAssertFalse(manager.credentialMissing(forAccountUID: webDAVAccount.accountUID))
@@ -86,7 +86,7 @@ class CloudProviderManagerTests: XCTestCase {
 	func testCredentialNotMissingWhenKeychainCantBeRead() throws {
 		let webDAVAccount = try saveAccount(type: .webDAV(type: .custom))
 		let s3Account = try saveAccount(type: .s3(type: .custom))
-		webDAVCredentialManagerMock.getCredentialFromKeychainWithThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
+		webDAVCredentialManagerMock.getCredentialWithThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
 		s3CredentialManagerMock.getCredentialWithThrowableError = CryptomatorKeychainError.unhandledError(status: errSecInteractionNotAllowed)
 
 		XCTAssertFalse(manager.credentialMissing(forAccountUID: webDAVAccount.accountUID))
@@ -130,10 +130,10 @@ class CloudProviderManagerTests: XCTestCase {
 			}
 		}
 
-		webDAVCredentialManagerMock.getCredentialFromKeychainWithThrowableError = keychainError
+		webDAVCredentialManagerMock.getCredentialWithThrowableError = keychainError
 		XCTAssertThrowsError(try manager.getProvider(with: webDAVAccount.accountUID)) { assertIsKeychainError($0) }
 
-		webDAVCredentialManagerMock.getCredentialFromKeychainWithThrowableError = nil
+		webDAVCredentialManagerMock.getCredentialWithThrowableError = nil
 		s3CredentialManagerMock.getCredentialWithThrowableError = keychainError
 		XCTAssertThrowsError(try manager.getProvider(with: s3Account.accountUID)) { assertIsKeychainError($0) }
 	}
