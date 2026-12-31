@@ -145,7 +145,7 @@
 "fileProviderXPCConnector.error.connectionFailed" = "Cryptomator konnte keine Verbindung zur Erweiterung für die App „Dateien“ herstellen. Öffne die Cryptomator-App und versuche es erneut.";
 "fileProviderXPCConnector.error.domainNotFound" = "Der Tresor konnte in der App „Dateien“ nicht gefunden werden. Öffne die Cryptomator-App und versuche es erneut.";
 
-"getFolderIntent.error.missingPath" = "Es wurde kein Pfad angegeben. Bitte geben Sie einen gültigen Pfad an, für den ein Ordner angegeben werden soll.";
+"getFolderIntent.error.missingPath" = "Es wurde kein Pfad angegeben. Bitte gib einen gültigen Pfad zu einem Ordner an.";
 "getFolderIntent.error.noVaultSelected" = "Es wurde kein Tresor ausgewählt.";
 
 "googleDriveAuthenticator.error.driveAccessNotGranted" = "Cryptomator benötigt die Berechtigung, auf deine Dateien in Google Drive zuzugreifen. Bitte melde dich erneut an und setze das Häkchen bei Google Drive.";
@@ -252,7 +252,7 @@
 "purchase.unlockedFullVersion.title" = "Vielen Dank";
 "purchase.error.paymentNotAllowed" = "In-App Käufe sind auf diesem Gerät nicht erlaubt. Bitte prüfe die Bildschirmzeiteinstellungen unter Inhalt & Datenschutzeinschränkungen, um Käufe zu aktivieren.";
 "purchase.error.unknown" = "Dieser Kauf ist im App Store aus unbekanntem Grund derzeit nicht verfügbar. Bitte versuche es später erneut.\n\nWenn der Fehler weiterhin auftritt, starte dein Gerät neu oder melde dich in den iOS-Einstellungen von deinem Apple Account ab und wieder an.";
-"purchase.lifetime.hasSubscription.alert.title" = "Sie haben ein aktives Abonnement";
+"purchase.lifetime.hasSubscription.alert.title" = "Du hast ein aktives Abonnement";
 "purchase.lifetime.hasSubscription.alert.message" = "Nach dem Kauf der lebenslangen Lizenz musst du dein Jahresabonnement kündigen, um zu vermeiden, dass dir beide in Rechnung gestellt werden.";
 "purchase.lifetime.hasSubscription.hint" = "Kündige dein Abonnement nach dem Kauf, um doppelte Gebühren zu vermeiden.";
 "purchase.lifetime.subscriptionCancelGuide.alert.title" = "Lebenslange Lizenz aktiviert";
@@ -449,7 +449,7 @@
 "vaultDetail.moveLeftovers.footer.checkFailed" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat. Die Prüfung konnte nicht abgeschlossen werden. Bitte versuche es erneut, sobald du online bist.";
 "vaultDetail.moveLeftovers.footer.locked" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat. Cryptomator prüft das beim nächsten Entsperren des Tresors erneut.";
 "vaultDetail.moveLeftovers.footer.paused" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat. Cryptomator entfernt diese Dateien, sobald sich der Verschiebevorgang überprüfen lässt.";
-"vaultDetail.moveLeftovers.footer.unresolved" = "Löschen, Umbenennen und Verschieben von Ordnern in diesem Tresor ist angehalten, weil ein früheres Verschieben möglicherweise Dateien in der Cloud hinterlassen hat, die Cryptomator nicht selbstständig entfernen kann. Bitte kontaktieren Sie den Cryptomator Support diesbezüglich.";
+"vaultDetail.moveLeftovers.footer.unresolved" = "Löschen, Umbenennen und Verschieben von Ordnern ist in diesem Tresor vorübergehend deaktiviert, da ein früherer Verschiebevorgang möglicherweise Dateien in der Cloud hinterlassen hat, die Cryptomator nicht selbst entfernen kann. Bitte kontaktiere den Cryptomator-Support.";
 "vaultDetail.moveVault.alert.sourceRemaining" = "Der Tresor wurde verschoben, einige Dateien konnten jedoch nicht aus „%@“ entfernt werden. Du kannst diesen Ordner in deinem Cloud-Speicher löschen.";
 "vaultDetail.moveVault.detectedMasterkey.text" = "Cryptomator hat an diesem Ort einen bestehenden Tresor erkannt.\nUm deinen Tresor zu verschieben, gehe bitte zurück und wähle einen anderen Ordner.";
 "vaultDetail.moveVault.progress" = "Tresor wird verschoben …";
@@ -489,7 +489,7 @@
 "webDAVAuthentication.error.notWebDAVFolder" = "Unter dieser Adresse befindet sich kein WebDAV-Ordner. Prüfe die Adresse oder wähle deinen Anbieter in der Liste der Cloud-Dienste unter „WebDAV-Dienste“ aus.";
 "webDAVAuthentication.hint.appPasswordWith2FA" = "Falls die Zwei-Faktor-Authentifizierung aktiviert ist, erstelle ein App-Passwort und verwende es statt deines Kontopassworts.";
 "webDAVAuthentication.hint.disroot" = "Verwende deinen Disroot-Benutzernamen oder – bei eigener Domain – deine E-Mail-Adresse. Falls die Zwei-Faktor-Authentifizierung aktiviert ist, erstelle ein App-Passwort und verwende es statt deines Kontopassworts.";
-"webDAVAuthentication.hint.fastmail" = "Verwenden Sie die E-Mail-Adresse, mit der Sie sich angemeldet haben. Erstellen Sie ein App-Passwort mit Zugriff auf Dateien (WebDAV) in Ihrem Fastmail-Konto und verwenden Sie es anstelle Ihres Konto-Passworts.";
+"webDAVAuthentication.hint.fastmail" = "Verwende die E-Mail-Adresse, mit der du dich registriert hast. Erstelle in deinem Fastmail-Konto ein App-Passwort mit Zugriff auf „Files (WebDAV)“ und verwende es statt deines Kontopassworts.";
 "webDAVAuthentication.hint.hiDriveIONOS" = "Falls die Zwei-Faktor-Authentifizierung aktiviert ist, hänge einen Doppelpunkt und den aktuellen Zahlencode an dein Passwort an, z. B. passwort:123456. Der Code bleibt 30 Minuten gültig.";
 "webDAVAuthentication.hint.hiDriveStrato" = "Falls die Zwei-Faktor-Authentifizierung aktiviert ist, hänge einen Doppelpunkt und den aktuellen 2FA-Token an dein Passwort an, z. B. passwort:123456. Der Token verfällt nach 60 Minuten ohne Aktivität.";
 "webDAVAuthentication.hint.icedrive" = "Icedrive bietet WebDAV für Neukunden nicht mehr an. Falls du noch WebDAV-Zugriff hast, verwende den WebDAV-Access-Key aus deinem Icedrive-Konto als Passwort.";
