@@ -1,5 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-  <dict/>
+  <dict>
+    <key>accountList.signOut.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Ao sair, todos os cofres associados serão removidos da lista de cofres. O arquivo %ld ainda não foi enviado e será apagado.</string>
+        <key>other</key>
+        <string>Ao sair, todos os cofres associados serão removidos da lista de cofres. Os arquivos %ld ainda não foram enviados e serão apagados.</string>
+      </dict>
+    </dict>
+    <key>vaultList.remove.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Isso removerá o cofre da lista de cofres. O arquivo %ld ainda não foi enviado e será apagado.</string>
+        <key>other</key>
+        <string>Isso removerá o cofre da lista de cofres. Os arquivos %ld ainda não foram enviados e serão apagados.</string>
+      </dict>
+    </dict>
+    <key>vaultList.cell.uploadsLeft</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>%ld envio restante</string>
+        <key>other</key>
+        <string>%ld envios restantes</string>
+      </dict>
+    </dict>
+  </dict>
 </plist>
