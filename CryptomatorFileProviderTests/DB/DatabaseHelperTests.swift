@@ -197,6 +197,40 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
+	/// Up to v5, triggers in the database refuse the maintenance mode while a task is open.
+	func testMigratedDatabaseWithOpenTasksAllowsMaintenanceModeButNoNewTasks() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
+		let insertions = [
+			"INSERT INTO uploadTasks (correspondingItem) VALUES (?)",
+			"INSERT INTO reparentTasks (correspondingItem, sourceCloudPath, targetCloudPath, oldParentId, newParentId) VALUES (?, '/A', '/B', 1, 1)",
+			"INSERT INTO deletionTasks (correspondingItem, cloudPath, parentID, itemType) VALUES (?, '/A', 1, 'file')",
+			"INSERT INTO itemEnumerationTasks (correspondingItem) VALUES (?)",
+			"INSERT INTO downloadTasks (correspondingItem, replaceExisting, localURL) VALUES (?, 0, '/A')"
+		]
+		let otherItemID = try database.write { db in
+			let itemID = try db.insertItemMetadataAtV5(name: "Open", type: .file, statusCode: .isUploading)
+			for insertion in insertions {
+				try db.execute(sql: insertion, arguments: [itemID])
+			}
+			return try db.insertItemMetadataAtV5(name: "Other", type: .file, statusCode: .isUploaded)
+		}
+
+		try DatabaseHelper.migrate(database)
+
+		// The first round inserts the entry and the second one updates it, because v5 has a trigger for each.
+		let maintenanceManager = MaintenanceDBManager(database: database)
+		for operationID in ["A", "B"] {
+			XCTAssertNoThrow(try maintenanceManager.enableMaintenanceMode(operationID: operationID, requiring: .none) {})
+			for insertion in insertions {
+				XCTAssertThrowsError(try database.write { try $0.execute(sql: insertion, arguments: [otherItemID]) }, insertion) { error in
+					XCTAssertEqual("Maintenance Mode", (error as? DatabaseError)?.message)
+				}
+			}
+			try maintenanceManager.disableMaintenanceMode(operationID: operationID)
+		}
+	}
+
 	/// Leaves the migration that adds the column unrecorded, so that it always fails.
 	private func addOperationIDColumn(to database: DatabasePool) throws {
 		try database.write { db in

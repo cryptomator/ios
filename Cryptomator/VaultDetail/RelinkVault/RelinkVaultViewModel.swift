@@ -90,7 +90,7 @@ class RelinkVaultViewModel: RelinkVaultViewModelProtocol {
 
 	private func relinkExclusively(_ relink: @MainActor () async throws -> Void) async throws {
 		let domain = NSFileProviderDomain(vaultUID: vaultInfo.vaultUID, displayName: vaultInfo.vaultName)
-		try await fileProviderConnector.performWithLockedVault(domain: domain, operation: relink)
+		try await fileProviderConnector.performWithLockedVault(domain: domain, movesVault: false, operation: relink)
 		NotificationCenter.default.post(name: .vaultRelinkDidFinish, object: vaultInfo.vaultUID)
 	}
 }

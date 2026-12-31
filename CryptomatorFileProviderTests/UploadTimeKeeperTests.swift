@@ -240,14 +240,19 @@ class UploadTimeKeeperTests: UploadTimeKeeperTestCase {
 		return FileProviderAdapterManager(masterkeyCacheManager: masterkeyCacheManager, vaultKeepUnlockedHelper: vaultKeepUnlockedHelper, vaultKeepUnlockedSettings: VaultKeepUnlockedSettingsMock(), vaultManager: vaultManager, adapterCache: FileProviderAdapterCache(), notificatorManager: notificatorManager, unlockMonitor: UnlockMonitor(), providerIdentifier: "Test", uploadsNeedRunningProcess: { _ in uploadsNeedRunningProcess }, uploadTimeKeeper: timeKeeper)
 	}
 
+	/// Caches the adapter, so that the vault counts as unlocked.
+	private func unlock(_ vault: TestVault, with adapterManager: FileProviderAdapterManager) throws -> FileProviderAdapter {
+		let domain = NSFileProviderDomain(identifier: vault.domainIdentifier, displayName: "Vault", pathRelativeToDocumentStorage: "")
+		return try XCTUnwrap(adapterManager.getAdapter(forDomain: domain, dbPath: vault.folderURL.appendingPathComponent("db.sqlite"), delegate: vault.localURLProvider, notificator: FileProviderNotificatorTypeMock(), taskRegistrator: SessionTaskRegistratorMock()) as? FileProviderAdapter)
+	}
+
 	func testUnlockedVaultGetsTimeOnlyIfItsUploadsNeedTheProcess() async throws {
 		for uploadsNeedRunningProcess in [true, false] {
 			let vault = try makeVault("\(uploadsNeedRunningProcess)")
 			vault.provider.configure { $0.held = [.upload, .createFolder] }
 			let file = try makeFile("File", in: vault)
-			let domain = NSFileProviderDomain(identifier: vault.domainIdentifier, displayName: "Vault", pathRelativeToDocumentStorage: "")
 			let requestCount = activityProvider.requestCount
-			let adapter = try makeAdapterManager(for: vault, uploadsNeedRunningProcess: uploadsNeedRunningProcess).getAdapter(forDomain: domain, dbPath: vault.folderURL.appendingPathComponent("db.sqlite"), delegate: vault.localURLProvider, notificator: FileProviderNotificatorTypeMock(), taskRegistrator: SessionTaskRegistratorMock())
+			let adapter = try unlock(vault, with: makeAdapterManager(for: vault, uploadsNeedRunningProcess: uploadsNeedRunningProcess))
 
 			adapter.createDirectory(withName: "Folder", inParentItemIdentifier: .rootContainer) { _, _ in }
 			await waitUntil("the folder is being created") { vault.provider.runningCount(.createFolder) == 1 }
@@ -265,21 +270,25 @@ class UploadTimeKeeperTests: UploadTimeKeeperTestCase {
 		let vault = try makeVault()
 		vault.provider.configure { $0.cancellation = .onRelease }
 		let adapterManager = try makeAdapterManager(for: vault)
+		let adapter = try unlock(vault, with: adapterManager)
 		let maintenanceManager = MaintenanceDBManager(database: vault.database)
 		func enableMaintenanceMode() throws {
-			try adapterManager.enableMaintenanceModeAndLockVault(with: vault.domainIdentifier, maintenanceManager: maintenanceManager, operationID: "Test", isAbandoned: { false })
+			try adapterManager.enableMaintenanceModeAndLockVault(with: vault.domainIdentifier, maintenanceManager: maintenanceManager, operationID: "Test", movesVault: false, isAbandoned: { false })
 		}
 		let file = try makeFile("File", in: vault)
-		try save(file, in: vault)
+		adapter.itemChanged(at: file.url)
 		await waitUntil("the upload runs") { vault.provider.runningCount(.upload) == 1 }
 		XCTAssertThrowsError(try enableMaintenanceMode()) { XCTAssertEqual(.runningCloudTask, $0 as? MaintenanceModeError) }
 
 		activityProvider.expire()
 
-		XCTAssertThrowsError(try enableMaintenanceMode(), "The upload could still change the vault") { XCTAssertEqual(.runningCloudTask, $0 as? MaintenanceModeError) }
+		let logger = try CapturingLogger.capture {
+			XCTAssertThrowsError(try enableMaintenanceMode(), "The upload could still change the vault") { XCTAssertEqual(.runningCloudTask, $0 as? MaintenanceModeError) }
+		}
+		XCTAssert(logger.messages(with: .error).contains { $0.contains("vault \(vault.domainIdentifier.rawValue), because an upload is still ending") }, "\(logger.messages)")
 		XCTAssertFalse(try maintenanceManager.isMaintenanceModeEnabled())
 		vault.provider.release()
-		await awaitWorkflows(of: vault)
+		await adapter.awaitWorkflows()
 		XCTAssertNoThrow(try enableMaintenanceMode())
 	}
 
@@ -287,20 +296,22 @@ class UploadTimeKeeperTests: UploadTimeKeeperTestCase {
 	func testMaintenanceModeRefusesAnUploadThatIsPausedRightBeforeItsWrite() async throws {
 		let vault = try makeVault()
 		vault.provider.configure { $0.cancellation = .onRelease }
+		let adapterManager = try makeAdapterManager(for: vault)
+		let adapter = try unlock(vault, with: adapterManager)
 		let maintenanceManager = MaintenanceDBManager(database: vault.database)
 		let expiringMaintenanceManager = MaintenanceManagerMock()
-		expiringMaintenanceManager.enableMaintenanceModeOperationIDLockingClosure = { [activityProvider] operationID, locking in
+		expiringMaintenanceManager.enableMaintenanceModeClosure = { [activityProvider] operationID, requirement, locking in
 			MainActor.assumeIsolated { activityProvider!.expire() }
-			try maintenanceManager.enableMaintenanceMode(operationID: operationID, locking: locking)
+			try maintenanceManager.enableMaintenanceMode(operationID: operationID, requiring: requirement, locking: locking)
 		}
-		try save(makeFile("File", in: vault), in: vault)
+		try adapter.itemChanged(at: makeFile("File", in: vault).url)
 		await waitUntil("the upload runs") { vault.provider.runningCount(.upload) == 1 }
 
-		XCTAssertThrowsError(try makeAdapterManager(for: vault).enableMaintenanceModeAndLockVault(with: vault.domainIdentifier, maintenanceManager: expiringMaintenanceManager, operationID: "Test", isAbandoned: { false })) { XCTAssertEqual(.runningCloudTask, $0 as? MaintenanceModeError) }
+		XCTAssertThrowsError(try adapterManager.enableMaintenanceModeAndLockVault(with: vault.domainIdentifier, maintenanceManager: expiringMaintenanceManager, operationID: "Test", movesVault: false, isAbandoned: { false })) { XCTAssertEqual(.runningCloudTask, $0 as? MaintenanceModeError) }
 
 		XCTAssertFalse(try maintenanceManager.isMaintenanceModeEnabled())
 		vault.provider.release()
-		await awaitWorkflows(of: vault)
+		await adapter.awaitWorkflows()
 	}
 
 	/// The second save's upload waits for the first one, which claims the newer attempt once it may start.

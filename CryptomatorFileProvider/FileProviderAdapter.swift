@@ -966,7 +966,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	/**
 	 For a failure that belongs to no attempt. Creates the task record if the upload failed before it existed, because re-enumeration rebuilds the error from the record alone.
 
-	 Without an error code, a task record counts as a running upload, which blocks maintenance mode until the next unlock.
+	 Without an error code, a task record counts as a running upload. It refuses the maintenance mode while the vault is unlocked. Once the vault is locked, it refuses a rename or move of the vault until the next unlock.
 
 	 - Returns: `false` if the failure could not be recorded.
 	 */

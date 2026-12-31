@@ -1199,7 +1199,8 @@ final class CloudStub: Sendable {
 		state.withLock { $0.onRequest = handler }
 	}
 
-	private func receive(_ request: String) async throws {
+	/// A response that a test sets itself has to call this. Otherwise, `requests` and `onRequest(_:)` miss it.
+	func receive(_ request: String) async throws {
 		let handler = state.withLock { state in
 			state.requests.append(request)
 			return state.onRequest

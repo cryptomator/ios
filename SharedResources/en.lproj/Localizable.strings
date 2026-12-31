@@ -215,6 +215,7 @@
 "maintenanceModeError.operationRunning" = "Vault Is Being Changed";
 "maintenanceModeError.operationRunning.reason" = "This vault is being moved or changed. It can be unlocked again when that's done.";
 "maintenanceModeError.runningCloudTask" = "Operation cannot be performed because other background operations for this vault have to finish first. Please try again later.";
+"maintenanceModeError.waitingChanges" = "This vault has changes that haven't been uploaded yet. Unlock it in the Files app, wait until the uploads are done, and try again.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "The necessary permissions to access the resources couldn't be obtained. Please try using a different account.";
 

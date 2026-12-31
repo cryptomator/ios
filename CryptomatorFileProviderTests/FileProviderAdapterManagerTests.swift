@@ -557,7 +557,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	func testAbandonedOperationThatWaitedForAnUnlockLeavesTheVaultUnlocked() throws {
 		let maintenanceManagerMock = MaintenanceManagerMock()
 		let cache = try assertWaitsForRunningAutoUnlock {
-			XCTAssertThrowsError(try self.fileProviderAdapterManager.enableMaintenanceModeAndLockVault(with: self.domain.identifier, maintenanceManager: maintenanceManagerMock, operationID: "A", isAbandoned: {
+			XCTAssertThrowsError(try self.fileProviderAdapterManager.enableMaintenanceModeAndLockVault(with: self.domain.identifier, maintenanceManager: maintenanceManagerMock, operationID: "A", movesVault: false, isAbandoned: {
 				// The operation went away while the unlock ran.
 				self.adapterCacheMock.cacheItemIdentifierCalled
 			})) { error in
@@ -1594,7 +1594,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let folderMetadata = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try ItemMetadataDBManager(database: database).cacheMetadata(folderMetadata)
 		let fileMetadata = try seedFileWithActiveUpload(named: "File", in: XCTUnwrap(folderMetadata.id), database: database)
-		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL))
+		let deletionTaskManager = createDeletionTaskManager(for: database)
 		_ = try deletionTaskManager.createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
 		_ = try deletionTaskManager.createTask(for: fileMetadata, cloudPath: CloudPath("/Folder/File"))
 
@@ -1633,7 +1633,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		let packageFileMetadata = ItemMetadata(name: "TXT.rtf", type: .file, size: nil, parentID: packageID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
 		try itemMetadataManager.cacheMetadata(packageFileMetadata)
 		let packageFileID = try XCTUnwrap(packageFileMetadata.id)
-		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL)).createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
+		_ = try createDeletionTaskManager(for: database).createTask(for: folderMetadata, cloudPath: CloudPath("/Folder"))
 
 		let adapter = try unlockVault(providing: provider)
 		await adapter.awaitWorkflows()
@@ -1736,6 +1736,222 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssert(fileProviderNotificatorMock.requestRelistOfReceivedInvocations.contains([.rootContainer]), "Never listed the restored item's folder again", file: file, line: line)
 	}
 
+	// MARK: Operations on a Locked Vault
+
+	func testRecordsWithoutAnAdapterRefuseOnlyAMoveOfTheVault() throws {
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let itemMetadata = try seedFileWithActiveUpload(named: "File", in: NSFileProviderItemIdentifier.rootContainerDatabaseValue, database: database)
+		let itemMetadataManager = ItemMetadataDBManager(database: database)
+		_ = try ReparentTaskDBManager(database: database).admitMove(itemMetadata, sourceCloudPath: CloudPath("/File"), targetCloudPath: CloudPath("/Moved"), newParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, newName: "Moved")
+		_ = try createDeletionTaskManager(for: database).createTask(for: itemMetadata, cloudPath: CloudPath("/Moved"))
+		_ = try ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager).createTask(for: itemMetadata, pageToken: nil)
+		_ = try DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager).createTask(for: itemMetadata, localURL: tmpURL.appendingPathComponent("Download"), onURLSessionTaskCreation: nil)
+
+		XCTAssertNoThrow(try performOperation(in: fileProviderAdapterManager, movesVault: false))
+		assertRefusesOperation(in: fileProviderAdapterManager, movesVault: true, with: .waitingChanges)
+
+		try database.write { db in
+			_ = try UploadTaskRecord.deleteAll(db)
+			_ = try ReparentTaskRecord.deleteAll(db)
+			_ = try DeletionTaskRecord.deleteAll(db)
+		}
+		XCTAssertNoThrow(try performOperation(in: fileProviderAdapterManager, movesVault: true))
+	}
+
+	func testAnInterruptedFolderCreationRefusesAMoveOfTheVaultUntilTheNextUnlock() async throws {
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		try ItemMetadataDBManager(database: database).cacheMetadata(ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true))
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		XCTAssertNoThrow(try performOperation(in: manager, movesVault: false))
+		assertRefusesOperation(in: manager, movesVault: true, with: .waitingChanges)
+
+		try await createUnlock(of: manager, providing: createCloud(lastModifiedDate: Self.baseDate))().awaitWorkflows()
+		manager.forceLockVault(with: domain.identifier)
+
+		try await waitUntil { (try? performOperation(in: manager, movesVault: true)) != nil }
+	}
+
+	func testAnotherUnlockedVaultRefusesNoOperation() throws {
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		_ = try createUnlock(of: manager, providing: createCloud(lastModifiedDate: Self.baseDate))()
+		let otherDatabase = try DatabaseQueue()
+		try DatabaseHelper.migrate(otherDatabase)
+		let otherMaintenanceManager = MaintenanceDBManager(database: otherDatabase)
+
+		for movesVault in [false, true] {
+			XCTAssertNoThrow(try manager.enableMaintenanceModeAndLockVault(with: NSFileProviderDomainIdentifier("Other"), maintenanceManager: otherMaintenanceManager, operationID: "Test", movesVault: movesVault, isAbandoned: { false }))
+			try otherMaintenanceManager.disableMaintenanceMode(operationID: "Test")
+		}
+		XCTAssertNotNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier))
+	}
+
+	func testWaitingUploadAndDeletionAreLeftToTheNextUnlock() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		_ = try seedFileWithActiveUpload(named: "File", in: NSFileProviderItemIdentifier.rootContainerDatabaseValue, database: database)
+		let deletedMetadata = ItemMetadata(name: "Deleted", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(deletedMetadata)
+		_ = try createDeletionTaskManager(for: database).createTask(for: deletedMetadata, cloudPath: CloudPath("/Deleted"))
+		func fetchRecords() throws -> [Row] {
+			var records = [Row]()
+			try readSynchronously(database) { db in
+				records = try Row.fetchAll(db, sql: "SELECT * FROM uploadTasks") + Row.fetchAll(db, sql: "SELECT * FROM deletionTasks")
+			}
+			return records
+		}
+		let records = try fetchRecords()
+		XCTAssertEqual(2, records.count)
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+
+		try performOperation(in: manager, movesVault: false)
+
+		XCTAssertEqual(records, try fetchRecords())
+		try await awaitDelayedUploads(of: createUnlock(of: manager, providing: cloud)())
+		XCTAssertEqual(["replace /File Content"], cloud.uploads)
+		XCTAssertEqual([], try fetchRecords())
+		try readSynchronously(database) { db in
+			XCTAssertFalse(try ItemMetadata.exists(db, key: XCTUnwrap(deletedMetadata.id)))
+		}
+	}
+
+	func testOperationsAreRefusedUntilTheWorkFromBeforeALockHasEnded() async throws {
+		let work: [(heldRequest: String, start: (FileProviderAdapter, URL) throws -> Void)] = [
+			("list /", { adapter, _ in
+				Task { try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil) }
+			}),
+			("replace /File Edit", { adapter, localURL in
+				try localURL.saveEdit()
+				adapter.itemChanged(at: localURL)
+			}),
+			("delete /File", { adapter, localURL in
+				try adapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: self.domain.identifier, itemID: self.getItemID(ofFileAt: localURL))) { XCTAssertNil($0) }
+			}),
+			("createFolder /Folder", { adapter, _ in
+				adapter.createDirectory(withName: "Folder", inParentItemIdentifier: .rootContainer) { _, error in XCTAssertNil(error) }
+			})
+		]
+		for (heldRequest, start) in work {
+			try setUpNewDatabase()
+			let cloud = createCloud(lastModifiedDate: Self.baseDate)
+			cloud.provider.createFolderResponse = { [unowned cloud] in try await cloud.receive("createFolder \($0.path)") }
+			let (_, localURL) = try seedUploadedFile()
+			let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+			let release = hold(heldRequest, to: cloud)
+			// Weak, because the work itself has to keep the adapter alive.
+			weak var adapter = try unlockVault(of: manager, providing: cloud) { try start($0, localURL) }
+			try await waitUntil { cloud.requests.contains(heldRequest) }
+
+			manager.forceLockVault(with: domain.identifier)
+
+			XCTAssertNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier))
+			for movesVault in [false, true] {
+				assertRefusesOperation(in: manager, movesVault: movesVault, with: .runningCloudTask, heldRequest)
+			}
+			release.fulfill(())
+			try await waitUntil { adapter == nil }
+			for movesVault in [false, true] {
+				XCTAssertNoThrow(try performOperation(in: manager, movesVault: movesVault), heldRequest)
+			}
+		}
+	}
+
+	func testOperationsAreRefusedDuringAListingWhoseRecordTheNextUnlockRemoved() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		let release = hold("list /", to: cloud)
+		weak var adapter = try unlockVault(of: manager, providing: cloud) { adapter in
+			Task { try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil) }
+		}
+		try await waitUntil { cloud.requests.contains("list /") }
+
+		manager.forceLockVault(with: domain.identifier)
+		_ = try createUnlock(of: manager, providing: cloud)()
+
+		try readSynchronously(database) { db in
+			XCTAssertEqual(0, try ItemEnumerationTaskRecord.fetchCount(db))
+		}
+		for movesVault in [false, true] {
+			assertRefusesOperation(in: manager, movesVault: movesVault, with: .runningCloudTask)
+		}
+		XCTAssertNotNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier), "A refused operation locked the vault")
+		release.fulfill(())
+		try await waitUntil { adapter == nil }
+		XCTAssertNoThrow(try performOperation(in: manager, movesVault: true))
+	}
+
+	func testOperationsOnAnUnlockedVaultAreRefusedByAnyOpenTask() throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		_ = try createUnlock(of: manager, providing: cloud)()
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		try database.write { db in
+			try ItemEnumerationTaskRecord(correspondingItem: NSFileProviderItemIdentifier.rootContainerDatabaseValue, pageToken: nil).insert(db)
+		}
+
+		for movesVault in [false, true] {
+			assertRefusesOperation(in: manager, movesVault: movesVault, with: .runningCloudTask)
+		}
+		XCTAssertNotNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier), "A refused operation locked the vault")
+	}
+
+	/// The recovery is already submitted when the unlock fails.
+	func testOperationIsRefusedDuringTheRecoveryOfAFailedUnlock() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		_ = try seedFileWithActiveUpload(named: "File", in: NSFileProviderItemIdentifier.rootContainerDatabaseValue, database: database)
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		let release = hold("replace /File Content", to: cloud)
+		vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDThrowableError = ErrorMock.test
+
+		XCTAssertThrowsError(try createUnlock(of: manager, providing: cloud)()) { XCTAssertEqual(.test, $0 as? ErrorMock) }
+		try await waitUntil { cloud.requests.contains("replace /File Content") }
+
+		XCTAssertNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier))
+		let logger = CapturingLogger.capture {
+			assertRefusesOperation(in: manager, movesVault: false, with: .runningCloudTask)
+		}
+		XCTAssert(logger.messages(with: .error).contains { $0.contains("vault \(domain.identifier.rawValue), because 1 uncached adapter(s)") }, "\(logger.messages)")
+		release.fulfill(())
+		try await waitUntil { (try? performOperation(in: manager, movesVault: false)) != nil }
+	}
+
+	/// For a caller that stores the adapter weakly. Only the cache and the work that `start` starts then keep it alive.
+	private func unlockVault(of manager: FileProviderAdapterManager, providing cloud: CloudStub, start: (FileProviderAdapter) throws -> Void) throws -> FileProviderAdapter {
+		let adapter = try createUnlock(of: manager, providing: cloud)()
+		try start(adapter)
+		return adapter
+	}
+
+	/// Holds the request until the returned signal is fulfilled.
+	private func hold(_ heldRequest: String, to cloud: CloudStub) -> OneShotSignal<Void> {
+		let release = OneShotSignal<Void>()
+		cloud.onRequest { request in
+			if request == heldRequest {
+				try await release.value
+			}
+		}
+		return release
+	}
+
+	private func performOperation(in manager: FileProviderAdapterManager, movesVault: Bool) throws {
+		let maintenanceManager = try MaintenanceDBManager(database: DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier))
+		try manager.enableMaintenanceModeAndLockVault(with: domain.identifier, maintenanceManager: maintenanceManager, operationID: "Test", movesVault: movesVault, isAbandoned: { false })
+		XCTAssert(try maintenanceManager.isMaintenanceModeEnabled())
+		try maintenanceManager.disableMaintenanceMode(operationID: "Test")
+	}
+
+	private func assertRefusesOperation(in manager: FileProviderAdapterManager, movesVault: Bool, with expectedError: MaintenanceModeError, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertThrowsError(try performOperation(in: manager, movesVault: movesVault), "\(message), moves the vault: \(movesVault)", file: file, line: line) { error in
+			XCTAssertEqual(expectedError, error as? MaintenanceModeError, "\(message), moves the vault: \(movesVault)", file: file, line: line)
+		}
+		XCTAssertFalse(try MaintenanceDBManager(database: DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)).isMaintenanceModeEnabled(), message, file: file, line: line)
+	}
+
+	private func createDeletionTaskManager(for database: DatabaseWriter) -> DeletionTaskDBManager {
+		return DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL))
+	}
+
 	/// The date of the cloud version that the seeded edits are based on.
 	private static let baseDate = Date(timeIntervalSince1970: 10)
 
@@ -1797,7 +2013,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		try database.write { db in
 			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: uploadErrorCode.map { _ in Date() }, uploadErrorCode: uploadErrorCode, uploadErrorDomain: uploadErrorCode.map { _ in NSFileProviderErrorDomain }, uploadStartedAt: Date(), baseCloudDate: Self.baseDate).insert(db)
 		}
-		_ = try DeletionTaskDBManager(database: database, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: providerIdentifier), storageFolder: StorageFolder(url: tmpURL)).createTask(for: fileMetadata, cloudPath: CloudPath("/File"))
+		_ = try createDeletionTaskManager(for: database).createTask(for: fileMetadata, cloudPath: CloudPath("/File"))
 		return (database, fileID)
 	}
 

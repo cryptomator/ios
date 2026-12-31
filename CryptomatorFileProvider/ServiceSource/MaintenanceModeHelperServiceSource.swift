@@ -15,7 +15,7 @@ import os
 
 /// @unchecked Sendable: nothing but `enablingOperationIDs` is mutated after init, and its lock guards it
 public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeHelper, @unchecked Sendable {
-	typealias EnableMaintenanceModeAndLockVault = @Sendable (_ maintenanceManager: MaintenanceManager, _ operationID: String, _ isAbandoned: () -> Bool) throws -> Void
+	typealias EnableMaintenanceModeAndLockVault = @Sendable (_ maintenanceManager: MaintenanceManager, _ operationID: String, _ movesVault: Bool, _ isAbandoned: () -> Bool) throws -> Void
 
 	private let databaseHelper: DatabaseHelping
 	private let providerIdentifier: String
@@ -26,10 +26,7 @@ public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeH
 	private let enablingOperationIDs = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: String]())
 
 	public convenience init(databaseHelper: DatabaseHelping, providerIdentifier: String, domain: NSFileProviderDomain) {
-		let domainIdentifier = domain.identifier
-		self.init(databaseHelper: databaseHelper, providerIdentifier: providerIdentifier, domain: domain, moveLeftoverLockLookup: { try FileProviderAdapterManager.shared.moveLeftoverLock(forVaultUID: $0) }, enableMaintenanceModeAndLockVault: { maintenanceManager, operationID, isAbandoned in
-			try FileProviderAdapterManager.shared.enableMaintenanceModeAndLockVault(with: domainIdentifier, maintenanceManager: maintenanceManager, operationID: operationID, isAbandoned: isAbandoned)
-		})
+		self.init(databaseHelper: databaseHelper, providerIdentifier: providerIdentifier, domain: domain, moveLeftoverLockLookup: { try FileProviderAdapterManager.shared.moveLeftoverLock(forVaultUID: $0) }, enableMaintenanceModeAndLockVault: Self.enableMaintenanceModeAndLockVault(with: domain.identifier, through: .shared))
 	}
 
 	init(databaseHelper: DatabaseHelping, providerIdentifier: String, domain: NSFileProviderDomain, moveLeftoverLockLookup: @escaping @Sendable (String) throws -> VaultMoveLeftoverLock?, enableMaintenanceModeAndLockVault: @escaping EnableMaintenanceModeAndLockVault) {
@@ -41,9 +38,15 @@ public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeH
 		super.init(serviceName: .maintenanceModeHelper, exportedInterface: .init(with: MaintenanceModeHelper.self))
 	}
 
+	static func enableMaintenanceModeAndLockVault(with domainIdentifier: NSFileProviderDomainIdentifier, through adapterManager: FileProviderAdapterManager) -> EnableMaintenanceModeAndLockVault {
+		return { maintenanceManager, operationID, movesVault, isAbandoned in
+			try adapterManager.enableMaintenanceModeAndLockVault(with: domainIdentifier, maintenanceManager: maintenanceManager, operationID: operationID, movesVault: movesVault, isAbandoned: isAbandoned)
+		}
+	}
+
 	// MARK: - MaintenanceModeHelper
 
-	public func enableMaintenanceMode(operationID: String, reply: @escaping (NSError?) -> Void) {
+	public func enableMaintenanceMode(operationID: String, movesVault: Bool, reply: @escaping (NSError?) -> Void) {
 		// nonisolated(unsafe): XPC reply block, invoked once from any thread
 		nonisolated(unsafe) let reply = reply
 		let connectionID = NSXPCConnection.current().map { ObjectIdentifier($0) }
@@ -53,7 +56,7 @@ public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeH
 		}
 		Task {
 			do {
-				try await enableMaintenanceMode(operationID: operationID, isAbandoned: {
+				try await enableMaintenanceMode(operationID: operationID, movesVault: movesVault, isAbandoned: {
 					guard let connectionID else {
 						return false
 					}
@@ -61,19 +64,20 @@ public class MaintenanceModeHelperServiceSource: ServiceSource, MaintenanceModeH
 				})
 				reply(nil)
 			} catch {
+				DDLogError("Enabling the maintenance mode of vault \(self.domain.identifier.rawValue) failed with error: \(error)")
 				reply(XPCErrorHelper.bridgeError(error))
 			}
 		}
 	}
 
-	func enableMaintenanceMode(operationID: String, isAbandoned: @escaping @Sendable () -> Bool) async throws {
+	func enableMaintenanceMode(operationID: String, movesVault: Bool, isAbandoned: @escaping @Sendable () -> Bool) async throws {
 		let maintenanceManager = try getMaintenanceManager()
 		if let moveLeftoverLock = try moveLeftoverLockLookup(domain.identifier.rawValue) {
 			try await moveLeftoverLock.drainForMaintenance {
-				try enableMaintenanceModeAndLockVault(maintenanceManager, operationID, isAbandoned)
+				try enableMaintenanceModeAndLockVault(maintenanceManager, operationID, movesVault, isAbandoned)
 			}
 		} else {
-			try enableMaintenanceModeAndLockVault(maintenanceManager, operationID, isAbandoned)
+			try enableMaintenanceModeAndLockVault(maintenanceManager, operationID, movesVault, isAbandoned)
 		}
 		// `connectionDidInvalidate(_:)` may have run before the write and found nothing to disable.
 		if isAbandoned() {

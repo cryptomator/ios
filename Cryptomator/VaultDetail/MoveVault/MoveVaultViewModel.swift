@@ -48,7 +48,7 @@ class MoveVaultViewModel: ChooseFolderViewModel, MoveVaultViewModelProtocol {
 		guard pathIsNotInsideCurrentVaultPath(targetCloudPath) else {
 			throw MoveVaultViewModelError.moveVaultInsideItselfNotAllowed
 		}
-		try await fileProviderConnector.performWithLockedVault(domain: domain) {
+		try await fileProviderConnector.performWithLockedVault(domain: domain, movesVault: true) {
 			try await moveVault(account: vaultInfo.vaultAccount, to: targetCloudPath)
 		}
 	}

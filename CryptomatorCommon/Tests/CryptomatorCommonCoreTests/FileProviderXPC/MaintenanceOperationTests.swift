@@ -37,7 +37,7 @@ final class MaintenanceOperationTests: XCTestCase {
 
 	func testOperationRunsWhileMaintenanceModeIsEnabledAndItsConnectionIsOpen() async throws {
 		var runCount = 0
-		try await connector.performWithLockedVault(domain: domain) {
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) {
 			runCount += 1
 			XCTAssert(helper.isMaintenanceModeEnabled)
 			XCTAssert(isRunning(helper.operationID))
@@ -59,7 +59,7 @@ final class MaintenanceOperationTests: XCTestCase {
 			reply(nil)
 		}
 
-		try await connector.performWithLockedVault(domain: domain) {}
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) {}
 
 		XCTAssertEqual(1, enablingCount)
 	}
@@ -106,7 +106,7 @@ final class MaintenanceOperationTests: XCTestCase {
 		helper.disableMaintenanceModeClosure = { _, reply in reply(NSError(domain: "Test", code: 1)) }
 		var runCount = 0
 
-		try await connector.performWithLockedVault(domain: domain) { runCount += 1 }
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) { runCount += 1 }
 
 		XCTAssertEqual(1, runCount)
 		XCTAssertFalse(isRunning(helper.operationID), "The cleanup would leave the maintenance mode alone until the app restarts")
@@ -122,7 +122,7 @@ final class MaintenanceOperationTests: XCTestCase {
 			try await withDependencies {
 				$0.maintenanceCallTimeout = .milliseconds(100)
 			} operation: {
-				try await connector.performWithLockedVault(domain: domain) {}
+				try await connector.performWithLockedVault(domain: domain, movesVault: false) {}
 			}
 			ended.fulfill()
 		}
@@ -137,8 +137,8 @@ final class MaintenanceOperationTests: XCTestCase {
 		let otherHelper = MaintenanceModeHelperMock()
 		otherConnector.connections.setProxy(otherHelper, for: .maintenanceModeHelper)
 
-		try await connector.performWithLockedVault(domain: domain) {
-			try await otherConnector.performWithLockedVault(domain: otherDomain) {
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) {
+			try await otherConnector.performWithLockedVault(domain: otherDomain, movesVault: false) {
 				XCTAssert(otherHelper.isMaintenanceModeEnabled)
 			}
 			XCTAssertFalse(otherHelper.isMaintenanceModeEnabled)
@@ -152,7 +152,7 @@ final class MaintenanceOperationTests: XCTestCase {
 		helper.operationID = "Abandoned"
 		var runCount = 0
 
-		try await connector.performWithLockedVault(domain: domain) { runCount += 1 }
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) { runCount += 1 }
 
 		XCTAssertEqual(1, runCount)
 	}
@@ -160,7 +160,7 @@ final class MaintenanceOperationTests: XCTestCase {
 	// MARK: - releaseAbandonedMaintenanceMode
 
 	func testReleaseLeavesTheMaintenanceModeOfARunningOperation() async throws {
-		try await connector.performWithLockedVault(domain: domain) {
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) {
 			await connector.releaseAbandonedMaintenanceMode(domainIdentifier: domain.identifier)
 			XCTAssert(helper.isMaintenanceModeEnabled)
 			XCTAssertFalse(helper.disableMaintenanceModeCalled)
@@ -203,7 +203,7 @@ final class MaintenanceOperationTests: XCTestCase {
 		let connector = RealConnectionConnector(service: service)
 		var runCount = 0
 
-		try await connector.performWithLockedVault(domain: domain) {
+		try await connector.performWithLockedVault(domain: domain, movesVault: false) {
 			runCount += 1
 			XCTAssertEqual(service.enabledOperationIDs, service.operationID.map { [$0] })
 			XCTAssert(isRunning(service.operationID))
@@ -221,7 +221,7 @@ final class MaintenanceOperationTests: XCTestCase {
 		let domain = domain
 		Task {
 			do {
-				try await connector.performWithLockedVault(domain: domain) { XCTFail("Ran without knowing whether the vault is locked") }
+				try await connector.performWithLockedVault(domain: domain, movesVault: false) { XCTFail("Ran without knowing whether the vault is locked") }
 				XCTFail("Succeeded without knowing whether the vault is locked")
 			} catch {
 				XCTAssertEqual(NSCocoaErrorDomain, (error as NSError).domain, "\(error)")
@@ -246,7 +246,7 @@ final class MaintenanceOperationTests: XCTestCase {
 
 	private func performFailingOperation(_ operation: @MainActor () async throws -> Void) async -> Error? {
 		do {
-			try await connector.performWithLockedVault(domain: domain, operation: operation)
+			try await connector.performWithLockedVault(domain: domain, movesVault: false, operation: operation)
 			return nil
 		} catch {
 			return error
@@ -308,7 +308,7 @@ private final class MaintenanceService: NSObject, MaintenanceModeHelper, NSXPCLi
 		return true
 	}
 
-	func enableMaintenanceMode(operationID: String, reply: @escaping (NSError?) -> Void) {
+	func enableMaintenanceMode(operationID: String, movesVault _: Bool, reply: @escaping (NSError?) -> Void) {
 		state.withLock {
 			$0.operationID = operationID
 			$0.enabledOperationIDs.append(operationID)

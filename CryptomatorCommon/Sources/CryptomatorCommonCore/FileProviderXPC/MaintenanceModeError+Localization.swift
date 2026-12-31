@@ -15,12 +15,14 @@ extension MaintenanceModeError: LocalizedError {
 			return LocalizedString.getValue("maintenanceModeError.runningCloudTask")
 		case .operationRunning:
 			return LocalizedString.getValue("maintenanceModeError.operationRunning")
+		case .waitingChanges:
+			return LocalizedString.getValue("maintenanceModeError.waitingChanges")
 		}
 	}
 
 	public var failureReason: String? {
 		switch self {
-		case .runningCloudTask:
+		case .runningCloudTask, .waitingChanges:
 			return nil
 		case .operationRunning:
 			return LocalizedString.getValue("maintenanceModeError.operationRunning.reason")
@@ -29,7 +31,7 @@ extension MaintenanceModeError: LocalizedError {
 
 	public var recoverySuggestion: String? {
 		switch self {
-		case .runningCloudTask:
+		case .runningCloudTask, .waitingChanges:
 			return nil
 		case .operationRunning:
 			return LocalizedString.getValue("fileProvider.onboarding.button.openCryptomator")

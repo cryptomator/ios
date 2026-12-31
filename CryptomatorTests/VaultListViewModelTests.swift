@@ -171,7 +171,7 @@ class VaultListViewModelTests: XCTestCase {
 		fileProviderConnectorMock.proxy = VaultLockingMock()
 		fileProviderConnectorMock.connections.setProxy(maintenanceHelperMock, for: .maintenanceModeHelper)
 
-		try await fileProviderConnectorMock.performWithLockedVault(domain: NSFileProviderDomain(vaultUID: "vault1", displayName: "vault1")) {
+		try await fileProviderConnectorMock.performWithLockedVault(domain: NSFileProviderDomain(vaultUID: "vault1", displayName: "vault1"), movesVault: false) {
 			await withDependencies {
 				$0.fileProviderConnector = fileProviderConnectorMock
 			} operation: {

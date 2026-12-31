@@ -537,12 +537,19 @@ class UploadTaskManagerTests: CacheTestCase {
 		let failedID = try cacheFile()
 		let failedRecord = try register(failedID).taskRecord
 		_ = try manager.recordFailure(of: failedRecord, error: uploadError, finishedTransfer: nil)
-		try MaintenanceDBManager(database: inMemoryDB).enableMaintenanceMode()
+		let activeMetadata = try insertItem(named: "Active", type: .file)
+		let activeRecord = try inMemoryDB.insertUploadTaskRecord(for: activeMetadata)
+		try MaintenanceDBManager(database: inMemoryDB).enableMaintenanceMode(operationID: "Test", requiring: .none) {}
 
 		XCTAssertThrowsError(try register(failedID))
 		XCTAssertThrowsError(try manager.restartUpload(forItemWithID: failedID))
 		XCTAssertNil(try manager.claimUpload(forItemWithID: failedRecord.correspondingItem))
+		XCTAssertNil(try manager.claimUpload(forItemWithID: activeRecord.correspondingItem), "The upload would send to a vault that is being changed")
 
+		let storedActiveRecord = try XCTUnwrap(manager.getTaskRecord(for: activeRecord.correspondingItem))
+		XCTAssertEqual(activeRecord.attemptID, storedActiveRecord.attemptID)
+		XCTAssertNil(storedActiveRecord.uploadErrorCode, "The next unlock wouldn't send the upload")
+		XCTAssertEqual(activeMetadata, try getRow(activeRecord.correspondingItem))
 		let storedRecord = try XCTUnwrap(manager.getTaskRecord(for: failedID))
 		XCTAssert(storedRecord.failed(with: .serverUnreachable))
 		XCTAssertEqual(failedRecord.attemptID, storedRecord.attemptID)

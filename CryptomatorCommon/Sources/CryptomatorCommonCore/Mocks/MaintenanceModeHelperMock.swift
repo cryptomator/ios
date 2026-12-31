@@ -17,14 +17,16 @@ final class MaintenanceModeHelperMock: MaintenanceModeHelper {
 	// MARK: - enableMaintenanceMode
 
 	var enableMaintenanceModeReceivedOperationIDs = [String]()
+	var enableMaintenanceModeReceivedMovesVault = [Bool]()
 	var enableMaintenanceModeCalled: Bool {
 		!enableMaintenanceModeReceivedOperationIDs.isEmpty
 	}
 
 	var enableMaintenanceModeClosure: ((String, @escaping (NSError?) -> Void) -> Void)?
 
-	func enableMaintenanceMode(operationID: String, reply: @escaping (NSError?) -> Void) {
+	func enableMaintenanceMode(operationID: String, movesVault: Bool, reply: @escaping (NSError?) -> Void) {
 		enableMaintenanceModeReceivedOperationIDs.append(operationID)
+		enableMaintenanceModeReceivedMovesVault.append(movesVault)
 		if let enableMaintenanceModeClosure {
 			enableMaintenanceModeClosure(operationID, reply)
 			return

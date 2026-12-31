@@ -272,6 +272,8 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			try db.alter(table: "maintenanceMode") { table in
 				table.add(column: "operationID", .text)
 			}
+			try db.execute(sql: "DROP TRIGGER maintenanceMode_prevent_insert_true_on_running_task")
+			try db.execute(sql: "DROP TRIGGER maintenanceMode_prevent_update_to_true_on_running_task")
 			try db.alter(table: "cachedFiles") { table in
 				table.add(column: "contentHash", .text)
 				table.add(column: "downloadedContentHash", .text)

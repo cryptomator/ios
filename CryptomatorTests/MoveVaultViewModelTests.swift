@@ -54,6 +54,7 @@ class MoveVaultViewModelTests: XCTestCase {
 
 			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			XCTAssertEqual([NSFileProviderDomainIdentifier(self.vaultAccount.vaultUID)], Set(self.fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
+			XCTAssertEqual([true], self.maintenanceHelperMock.enableMaintenanceModeReceivedMovesVault)
 
 		})
 	}

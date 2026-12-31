@@ -15,15 +15,15 @@ final class MaintenanceManagerMock: MaintenanceManager, @unchecked Sendable {
 
 	var enableMaintenanceModeThrowableError: Error?
 	var enableMaintenanceModeReceivedOperationIDs = [String]()
-	var enableMaintenanceModeOperationIDLockingClosure: ((String, () throws -> Void) throws -> Void)?
+	var enableMaintenanceModeClosure: ((String, MaintenanceRequirement, () throws -> Void) throws -> Void)?
 
-	func enableMaintenanceMode(operationID: String, locking: () throws -> Void) throws {
+	func enableMaintenanceMode(operationID: String, requiring requirement: MaintenanceRequirement, locking: () throws -> Void) throws {
 		if let error = enableMaintenanceModeThrowableError {
 			throw error
 		}
 		enableMaintenanceModeReceivedOperationIDs.append(operationID)
-		if let closure = enableMaintenanceModeOperationIDLockingClosure {
-			try closure(operationID, locking)
+		if let closure = enableMaintenanceModeClosure {
+			try closure(operationID, requirement, locking)
 		} else {
 			try locking()
 		}
@@ -70,6 +70,6 @@ final class MaintenanceManagerMock: MaintenanceManager, @unchecked Sendable {
 extension MaintenanceManager {
 	/// For tests that only need the vault to be in maintenance.
 	func enableMaintenanceMode() throws {
-		try enableMaintenanceMode(operationID: "Test") {}
+		try enableMaintenanceMode(operationID: "Test", requiring: .noOpenTask) {}
 	}
 }

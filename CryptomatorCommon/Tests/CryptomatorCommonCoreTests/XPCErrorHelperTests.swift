@@ -11,9 +11,11 @@ import XCTest
 
 class XPCErrorHelperTests: XCTestCase {
 	func testBridgedErrorKeepsLocalizedDescriptionAcrossSecureCoding() throws {
-		let error = MaintenanceModeError.runningCloudTask
-		let decodedError = try secureCodingRoundTrip(XPCErrorHelper.bridgeError(error))
-		XCTAssertEqual(error.localizedDescription, decodedError.userInfo[NSLocalizedDescriptionKey] as? String)
+		for error in [MaintenanceModeError.runningCloudTask, .waitingChanges] {
+			let decodedError = try secureCodingRoundTrip(XPCErrorHelper.bridgeError(error))
+			XCTAssertEqual((error as NSError).code, decodedError.code)
+			XCTAssertEqual(error.localizedDescription, decodedError.userInfo[NSLocalizedDescriptionKey] as? String)
+		}
 	}
 
 	func testUnbridgedErrorLosesLocalizedDescriptionAcrossSecureCoding() throws {

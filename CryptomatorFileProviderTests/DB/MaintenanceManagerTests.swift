@@ -7,9 +7,9 @@
 //
 
 import CryptomatorCloudAccessCore
-import CryptomatorCommonCore
 import GRDB
 import XCTest
+@testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
 
 class MaintenanceManagerTests: XCTestCase {
@@ -45,7 +45,7 @@ class MaintenanceManagerTests: XCTestCase {
 	func testPreventEnablingMaintenanceModeTwice() throws {
 		try manager.enableMaintenanceMode()
 
-		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "B") { XCTFail("Locked the vault during another operation") })
+		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "B", requiring: .noOpenTask) { XCTFail("Locked the vault during another operation") })
 
 		try assertState(isEnabled: true, operationID: "Test")
 	}
@@ -63,7 +63,7 @@ class MaintenanceManagerTests: XCTestCase {
 	// MARK: - Operation IDs
 
 	func testOnlyTheMatchingIDDisablesMaintenanceMode() throws {
-		try manager.enableMaintenanceMode(operationID: "A") {}
+		try manager.enableMaintenanceMode(operationID: "A", requiring: .noOpenTask) {}
 
 		try manager.disableMaintenanceMode(operationID: "B")
 		try manager.disableMaintenanceMode(operationID: nil)
@@ -92,7 +92,7 @@ class MaintenanceManagerTests: XCTestCase {
 	}
 
 	func testFailedLockLeavesMaintenanceModeDisabled() throws {
-		XCTAssertThrowsError(try manager.enableMaintenanceMode(operationID: "A") { throw CocoaError(.featureUnsupported) }) { error in
+		XCTAssertThrowsError(try manager.enableMaintenanceMode(operationID: "A", requiring: .noOpenTask) { throw CocoaError(.featureUnsupported) }) { error in
 			XCTAssertEqual(.featureUnsupported, (error as? CocoaError)?.code)
 		}
 		try assertState(isEnabled: false, operationID: nil)
@@ -126,8 +126,40 @@ class MaintenanceManagerTests: XCTestCase {
 		checkThrowsRunningTaskError(try manager.performWhileNoTaskRuns { XCTFail("Ran while a task runs") })
 	}
 
+	/// Unlike an upload, a listing counts only for `noOpenTask`.
+	func testPerformWhileNoTaskRunsIsRefusedWhileAListingRuns() throws {
+		let itemMetadata = ItemMetadata(name: "Test", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		_ = try itemEnumerationTaskManager.createTask(for: itemMetadata, pageToken: nil)
+
+		checkThrowsRunningTaskError(try manager.performWhileNoTaskRuns { XCTFail("Ran while a listing runs") })
+	}
+
+	func testPerformWhileNoTaskRunsKeepsOtherConnectionsFromAddingATask() throws {
+		let databaseURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+		defer {
+			for suffix in ["", "-wal", "-shm"] {
+				try? FileManager.default.removeItem(atPath: databaseURL.path + suffix)
+			}
+		}
+		let database = try DatabasePool(path: databaseURL.path)
+		try DatabaseHelper.migrate(database)
+		let otherDatabase = try DatabasePool(path: databaseURL.path)
+		func addTask() throws {
+			try otherDatabase.write { db in
+				try ItemEnumerationTaskRecord(correspondingItem: NSFileProviderItemIdentifier.rootContainerDatabaseValue, pageToken: nil).insert(db)
+			}
+		}
+
+		try MaintenanceDBManager(database: database).performWhileNoTaskRuns {
+			XCTAssertThrowsError(try addTask()) { XCTAssertEqual(.SQLITE_BUSY, ($0 as? DatabaseError)?.resultCode, "\($0)") }
+		}
+
+		XCTAssertNoThrow(try addTask())
+	}
+
 	func testPerformWhileNoTaskRunsLeavesTheMaintenanceModeOfAnOperation() throws {
-		try manager.enableMaintenanceMode(operationID: "A") {}
+		try manager.enableMaintenanceMode(operationID: "A", requiring: .noOpenTask) {}
 
 		checkThrowsRunningTaskError(try manager.performWhileNoTaskRuns { XCTFail("Ran during an operation") })
 
@@ -193,7 +225,7 @@ class MaintenanceManagerTests: XCTestCase {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
-		try assertOnlyFalseAllowedForInsertOrUpdate()
+		try assertRefusesMaintenanceMode()
 	}
 
 	func testEnablingWhileATaskRunsLeavesTheVaultUnlocked() throws {
@@ -201,7 +233,7 @@ class MaintenanceManagerTests: XCTestCase {
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
 
-		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "A") { XCTFail("Locked the vault while a task runs") })
+		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "A", requiring: .noOpenTask) { XCTFail("Locked the vault while a task runs") })
 	}
 
 	func testAllowMaintenanceModeForFailedUploadTask() throws {
@@ -215,28 +247,95 @@ class MaintenanceManagerTests: XCTestCase {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		_ = try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name), targetCloudPath: CloudPath("/Foo"), newParentID: 1, newName: "Foo")
-		try assertOnlyFalseAllowedForInsertOrUpdate()
+		try assertRefusesMaintenanceMode()
 	}
 
 	func testPreventEnablingMaintenanceModeForRunningDeletionTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		_ = try deletionTaskManager.createTask(for: itemMetadata, cloudPath: CloudPath("/").appendingPathComponent(itemMetadata.name))
-		try assertOnlyFalseAllowedForInsertOrUpdate()
+		try assertRefusesMaintenanceMode()
 	}
 
 	func testPreventEnablingMaintenanceModeForRunningItemEnumerationTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		_ = try itemEnumerationTaskManager.createTask(for: itemMetadata, pageToken: nil)
-		try assertOnlyFalseAllowedForInsertOrUpdate()
+		try assertRefusesMaintenanceMode()
 	}
 
 	func testPreventEnablingMaintenanceModeForRunningDownloadTask() throws {
 		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try itemMetadataManager.cacheMetadata(itemMetadata)
 		_ = try downloadTaskManager.createTask(for: itemMetadata, localURL: XCTUnwrap(URL(string: "/Test")), onURLSessionTaskCreation: nil)
-		try assertOnlyFalseAllowedForInsertOrUpdate()
+		try assertRefusesMaintenanceMode()
+	}
+
+	// MARK: - Requirements of a locked vault
+
+	func testOnlyWaitingChangesRefuseAMoveOfALockedVault() throws {
+		let openTasks: [(String, (ItemMetadata) throws -> Void)] = [
+			("upload", { try self.inMemoryDB.insertUploadTaskRecord(for: $0) }),
+			("failed upload", { try self.inMemoryDB.insertUploadTaskRecord(for: $0, error: NSError(domain: "Test", code: -100)) }),
+			("move", { _ = try self.reparentTaskManager.admitMove($0, sourceCloudPath: CloudPath("/Test"), targetCloudPath: CloudPath("/Foo"), newParentID: 1, newName: "Foo") }),
+			("folder creation", { _ in try self.cachePlaceholderFolder(statusCode: .isUploading) }),
+			("failed folder creation", { _ in try self.cachePlaceholderFolder(statusCode: .uploadError) }),
+			("deletion", { _ = try self.deletionTaskManager.createTask(for: $0, cloudPath: CloudPath("/Test")) }),
+			("listing", { _ = try self.itemEnumerationTaskManager.createTask(for: $0, pageToken: nil) }),
+			("download", { _ = try self.downloadTaskManager.createTask(for: $0, localURL: URL(fileURLWithPath: "/Test"), onURLSessionTaskCreation: nil) })
+		]
+		for (description, createTask) in openTasks {
+			try setUpWithError()
+			let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+			try itemMetadataManager.cacheMetadata(itemMetadata)
+			try createTask(itemMetadata)
+
+			if ["upload", "move", "folder creation", "deletion"].contains(description) {
+				XCTAssertThrowsError(try manager.enableMaintenanceMode(operationID: "A", requiring: .noWaitingChange) { XCTFail("Locked the vault: \(description)") }, description) { error in
+					XCTAssertEqual(.waitingChanges, error as? MaintenanceModeError, description)
+				}
+				try assertState(isEnabled: false, operationID: nil)
+			} else {
+				XCTAssertNoThrow(try manager.enableMaintenanceMode(operationID: "A", requiring: .noWaitingChange) {}, description)
+				try manager.disableMaintenanceMode(operationID: "A")
+			}
+			XCTAssertNoThrow(try manager.enableMaintenanceMode(operationID: "A", requiring: .none) {}, description)
+		}
+	}
+
+	private func cachePlaceholderFolder(statusCode: ItemStatus) throws {
+		try itemMetadataManager.cacheMetadata(ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: statusCode, isPlaceholderItem: true))
+	}
+
+	/// Users send this log to support, so it must hold no name. It must say what refused the operation even if the debug mode is off.
+	func testRefusalIsLoggedWithTheOpenTasks() throws {
+		let itemMetadata = ItemMetadata(name: "Secret", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
+		_ = try itemEnumerationTaskManager.createTask(for: itemMetadata, pageToken: nil)
+		try cachePlaceholderFolder(statusCode: .isUploading)
+
+		let logger = try CapturingLogger.capture {
+			checkThrowsRunningTaskError(try manager.enableMaintenanceMode())
+			XCTAssertThrowsError(try manager.enableMaintenanceMode(operationID: "A", requiring: .noWaitingChange) {})
+		}
+
+		let openTasks = "already enabled: no, open tasks: 1 upload(s), 0 move(s), 0 deletion(s), 1 listing(s), 0 download(s)"
+		let refusals = logger.messages(with: .error).filter { $0.contains(openTasks) }
+		XCTAssertEqual([false, true], refusals.map { $0.hasSuffix(", 1 creation(s)") }, "\(logger.messages)")
+		XCTAssertFalse(logger.messages.contains { $0.contains("Secret") }, "\(logger.messages)")
+	}
+
+	func testEveryRequirementIsRefusedDuringAnotherOperation() throws {
+		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		try inMemoryDB.insertUploadTaskRecord(for: itemMetadata)
+		try manager.enableMaintenanceMode(operationID: "A", requiring: .none) {}
+
+		for requirement in [MaintenanceRequirement.none, .noWaitingChange] {
+			checkThrowsRunningTaskError(try manager.enableMaintenanceMode(operationID: "B", requiring: requirement) { XCTFail("Locked the vault during another operation") })
+			try assertState(isEnabled: true, operationID: "A")
+		}
 	}
 
 	func checkThrowsMaintenanceError<T>(_ expression: @autoclosure () throws -> T) {
@@ -249,32 +348,17 @@ class MaintenanceManagerTests: XCTestCase {
 		}
 	}
 
-	func checkThrowsRunningTaskError<T>(_ expression: @autoclosure () throws -> T) {
-		XCTAssertThrowsError(try expression()) { error in
+	func checkThrowsRunningTaskError<T>(_ expression: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line) {
+		XCTAssertThrowsError(try expression(), file: file, line: line) { error in
 			guard case MaintenanceModeError.runningCloudTask = error else {
-				XCTFail("Threw the wrong error: \(error)")
+				XCTFail("Threw the wrong error: \(error)", file: file, line: line)
 				return
 			}
 		}
 	}
 
-	func assertOnlyFalseAllowedForInsertOrUpdate() throws {
-		// Prevent INSERT true
-		try checkThrowsRunningTaskError(manager.enableMaintenanceMode())
-
-		// Allow INSERT false
-		XCTAssertEqual(0, try countEntries())
-		try inMemoryDB.write { db in
-			try db.execute(sql: "INSERT INTO maintenanceMode (id, flag) VALUES (1, 0)")
-		}
-
-		// Allow UPDATE with false
-		try inMemoryDB.write { db in
-			try db.execute(sql: "UPDATE maintenanceMode SET flag = 0")
-			XCTAssertEqual(1, db.changesCount)
-		}
-
-		// Prevent UPDATE with true
-		try checkThrowsRunningTaskError(manager.enableMaintenanceMode())
+	private func assertRefusesMaintenanceMode(file: StaticString = #filePath, line: UInt = #line) throws {
+		checkThrowsRunningTaskError(try manager.enableMaintenanceMode(), file: file, line: line)
+		try assertState(isEnabled: false, operationID: nil, file: file, line: line)
 	}
 }

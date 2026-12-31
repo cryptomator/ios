@@ -124,6 +124,7 @@ class ErrorExtensionsTests: XCTestCase {
 		XCTAssertTrue(MaintenanceModeError.operationRunning.isOperationRunningError)
 		XCTAssertTrue(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(MaintenanceModeError.operationRunning)).isOperationRunningError)
 		XCTAssertFalse(MaintenanceModeError.runningCloudTask.isOperationRunningError)
+		XCTAssertFalse(try secureCodingRoundTrip(XPCErrorHelper.bridgeError(MaintenanceModeError.waitingChanges)).isOperationRunningError)
 	}
 
 	// MARK: - isInvalidPassphraseError

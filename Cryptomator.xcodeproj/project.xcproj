@@ -945,6 +945,7 @@
         { "path": "DatabaseManagerTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "FileProviderConnectorMock.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "HubAuthenticationCoordinatorTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
+        { "path": "MaintenanceModeErrorLocalizationTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MicrosoftGraphLoginsTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MissingLoginCheckTests.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },
         { "path": "MockError.swift", "target-membership": [ "CryptomatorTests/compile-sources" ] },

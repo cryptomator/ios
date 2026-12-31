@@ -95,6 +95,7 @@ class RenameVaultViewModelTests: SetVaultNameViewModelTests {
 
 			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			XCTAssertEqual([NSFileProviderDomainIdentifier(vaultAccount.vaultUID)], Set(self.fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
+			XCTAssertEqual([true], self.maintenanceHelperMock.enableMaintenanceModeReceivedMovesVault)
 
 		})
 	}

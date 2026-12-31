@@ -72,7 +72,7 @@ class ChangePasswordViewModel: TableViewModel<ChangePasswordSection>, ChangePass
 	func changePassword() async throws {
 		try newPasswordForm.validate()
 		let newPassword = newPasswordForm.password
-		try await fileProviderConnector.performWithLockedVault(domain: domain) {
+		try await fileProviderConnector.performWithLockedVault(domain: domain, movesVault: false) {
 			try await changePassphrase(newPassword: newPassword)
 		}
 	}

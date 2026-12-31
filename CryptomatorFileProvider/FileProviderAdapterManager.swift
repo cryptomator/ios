@@ -28,7 +28,7 @@ extension FileProviderAdapterProviding {
 	}
 }
 
-/// @unchecked Sendable: `queue` serializes all operations on the adapter cache and on `moveLeftoverLocks`, and every other stored property is immutable
+/// @unchecked Sendable: `queue` serializes all operations on the adapter cache, on `moveLeftoverLocks` and on `adapterReferences`, and every other stored property is immutable
 public final class FileProviderAdapterManager: FileProviderAdapterProviding, @unchecked Sendable {
 	public static let shared = FileProviderAdapterManager()
 	public typealias FileProviderAdapterDelegate = LocalURLProviderType
@@ -46,6 +46,15 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	private let uploadTimeKeeper: UploadTimeKeeper
 	/// One lock per vault for the life of the process, so that its mutex spans adapter generations.
 	private var moveLeftoverLocks = [MoveLeftoverLockKey: VaultMoveLeftoverLock]()
+	/**
+	 Every adapter that still exists, also after a lock removed it from the cache.
+
+	 An adapter that is no longer cached but still exists is still working, because all of its work captures it until the work ends. New work has to do the same. The list doesn't show:
+	 - Cleanups of move leftovers, which hold only the provider. `VaultMoveLeftoverLock.drainForMaintenance(_:)` waits for them.
+	 - Uploads that the system finishes after the process ended. Only the vault's database gives a hint of them.
+	 - Adapters in another process of the extension. The app has to ask for its services with the vault's domain, so that it reaches the process that serves the vault.
+	 */
+	private var adapterReferences = [NSFileProviderDomainIdentifier: [AdapterReference]]()
 	@Dependency(\.permissionProvider) private var permissionProvider
 
 	convenience init() {
@@ -248,19 +257,36 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 
 	 - Parameter isAbandoned: Whether the operation is gone. Asked only when it's this call's turn, because the operation can go away and the user can unlock the vault while the call waits.
 	 */
-	func enableMaintenanceModeAndLockVault(with domainIdentifier: NSFileProviderDomainIdentifier, maintenanceManager: MaintenanceManager, operationID: String, isAbandoned: () -> Bool) throws {
+	func enableMaintenanceModeAndLockVault(with domainIdentifier: NSFileProviderDomainIdentifier, maintenanceManager: MaintenanceManager, operationID: String, movesVault: Bool, isAbandoned: () -> Bool) throws {
 		try queue.sync {
 			guard !isAbandoned() else {
 				throw CancellationError()
 			}
-			try maintenanceManager.enableMaintenanceMode(operationID: operationID) {
+			let cachedAdapter = adapterCache.getItem(identifier: domainIdentifier)?.adapter
+			let uncachedAdapterCount = livingAdapters(forDomainIdentifier: domainIdentifier).filter { $0 !== cachedAdapter }.count
+			guard uncachedAdapterCount == 0 else {
+				DDLogError("Refused an operation on vault \(domainIdentifier.rawValue), because \(uncachedAdapterCount) uncached adapter(s) are still alive")
+				throw MaintenanceModeError.runningCloudTask
+			}
+			let requirement: MaintenanceRequirement = if cachedAdapter != nil {
+				.noOpenTask
+			} else {
+				movesVault ? .noWaitingChange : .none
+			}
+			try maintenanceManager.enableMaintenanceMode(operationID: operationID, requiring: requirement) {
 				// Here rather than earlier, because uploads can be paused until the write to the database begins.
 				guard !uploadTimeKeeper.hasEndingUploads(in: domainIdentifier) else {
+					DDLogError("Refused an operation on vault \(domainIdentifier.rawValue), because an upload is still ending")
 					throw MaintenanceModeError.runningCloudTask
 				}
 				try lockVault(with: domainIdentifier)
 			}
 		}
+	}
+
+	/// Must run on `queue`.
+	private func livingAdapters(forDomainIdentifier domainIdentifier: NSFileProviderDomainIdentifier) -> [FileProviderAdapter] {
+		return adapterReferences[domainIdentifier, default: []].compactMap(\.adapter)
 	}
 
 	// swiftlint:disable:next function_parameter_count
@@ -369,6 +395,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                  localURLProvider: delegate,
 		                                  taskRegistrator: taskRegistrator,
 		                                  moveLeftoverLock: moveLeftoverLockActivation?.generation)
+		// Before the recovery, because its work runs on even if the unlock fails afterwards and the adapter is never cached.
+		adapterReferences[domainIdentifier] = (livingAdapters(forDomainIdentifier: domainIdentifier) + [adapter]).map(AdapterReference.init)
 
 		let workingSetObserver = WorkingSetObserver(domainIdentifier: domainIdentifier,
 		                                            database: database,
@@ -439,6 +467,10 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 			unsynchronizedForceLockVault(with: domainIdentifier)
 		}
 	}
+}
+
+private struct AdapterReference {
+	weak var adapter: FileProviderAdapter?
 }
 
 struct AdapterCacheItem {

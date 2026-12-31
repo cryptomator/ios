@@ -34,7 +34,7 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 		let serviceSource = createServiceSource(lock: lock)
 
 		let enabling = Task {
-			try await serviceSource.enableMaintenanceMode(operationID: "A", isAbandoned: { false })
+			try await serviceSource.enableMaintenanceMode(operationID: "A", movesVault: false, isAbandoned: { false })
 		}
 		await assertStaysBlocked { try await enabling.value }
 		XCTAssertFalse(try maintenanceManager.isMaintenanceModeEnabled())
@@ -46,7 +46,7 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 	func testEnabledMaintenanceRefusesMutationsAndSkipsCleanupsUntilDisabled() async throws {
 		let lock = createMoveLeftoverLock()
 		let generation = activateGeneration(of: lock, provider: provider, maintenanceFlag: maintenanceFlag())
-		try await createServiceSource(lock: lock).enableMaintenanceMode(operationID: "A", isAbandoned: { false })
+		try await createServiceSource(lock: lock).enableMaintenanceMode(operationID: "A", movesVault: false, isAbandoned: { false })
 
 		await XCTAssertThrowsAsyncError(try await lock.withFolderMutation(token: generation.token, refusal: .folderDeletionLocked(name: "a")) { _ in })
 		let skippedOutcome = await lock.cleanUp()
@@ -67,13 +67,13 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 	}
 
 	func testEnablingWithoutLockSetsFlag() async throws {
-		try await createServiceSource().enableMaintenanceMode(operationID: "A", isAbandoned: { false })
+		try await createServiceSource().enableMaintenanceMode(operationID: "A", movesVault: false, isAbandoned: { false })
 		XCTAssert(try maintenanceManager.isMaintenanceModeEnabled())
 	}
 
 	func testFailedLockLookupLeavesFlagUnset() async throws {
 		let serviceSource = createServiceSource(lookup: { _ in throw CloudTaskTestError.correctPassthrough })
-		await XCTAssertThrowsAsyncError(try await serviceSource.enableMaintenanceMode(operationID: "A", isAbandoned: { false })) { error in
+		await XCTAssertThrowsAsyncError(try await serviceSource.enableMaintenanceMode(operationID: "A", movesVault: false, isAbandoned: { false })) { error in
 			guard case CloudTaskTestError.correctPassthrough = error else {
 				XCTFail("Threw the wrong error: \(error)")
 				return
@@ -151,14 +151,14 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 	private func assertClientLostAroundTheWriteLeavesMaintenanceModeDisabled(writesBeforeLoss: Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
 		let enablingReached = XCTestExpectation(description: "Enabling reached")
 		let clientIsGone = DispatchSemaphore(value: 0)
-		let serviceSource = createServiceSource(enableMaintenanceModeAndLockVault: { maintenanceManager, operationID, _ in
+		let serviceSource = createServiceSource(enableMaintenanceModeAndLockVault: { maintenanceManager, operationID, _, _ in
 			if writesBeforeLoss {
-				try maintenanceManager.enableMaintenanceMode(operationID: operationID) {}
+				try maintenanceManager.enableMaintenanceMode(operationID: operationID, requiring: .noOpenTask) {}
 			}
 			enablingReached.fulfill()
 			XCTAssertEqual(.success, clientIsGone.wait(timeout: .now() + 120), file: file, line: line)
 			if !writesBeforeLoss {
-				try maintenanceManager.enableMaintenanceMode(operationID: operationID) {}
+				try maintenanceManager.enableMaintenanceMode(operationID: operationID, requiring: .noOpenTask) {}
 			}
 		})
 		let connection = try connect(to: serviceSource)
@@ -236,6 +236,42 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 		XCTAssertFalse(try maintenanceManager.isMaintenanceModeEnabled())
 	}
 
+	func testClientTellsWhetherItMovesTheVault() async throws {
+		for lock in [nil, createActiveLock()] {
+			let receivedMovesVault = OSAllocatedUnfairLock(initialState: [Bool]())
+			let serviceSource = createServiceSource(lookup: { _ in lock }, enableMaintenanceModeAndLockVault: { _, _, movesVault, _ in
+				receivedMovesVault.withLock { $0.append(movesVault) }
+			})
+			let connection = try connect(to: serviceSource)
+
+			for movesVault in [true, false] {
+				try await enableMaintenanceMode(operationID: "A", movesVault: movesVault, over: connection)
+			}
+
+			XCTAssertEqual([true, false], receivedMovesVault.withLock { $0 }, "With a lock: \(lock != nil)")
+			connection.invalidate()
+		}
+	}
+
+	func testWaitingUploadRefusesOnlyAnOperationThatMovesTheVault() async throws {
+		let itemMetadata = ItemMetadata(name: "Test", type: .file, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+		try ItemMetadataDBManager(database: database).cacheMetadata(itemMetadata)
+		try await database.insertUploadTaskRecord(for: itemMetadata)
+		let serviceSource = createServiceSource()
+		let connection = try connect(to: serviceSource)
+		defer {
+			connection.invalidate()
+		}
+
+		let logger = try await CapturingLogger.capture {
+			let error = try await sendEnableMaintenanceMode(operationID: "A", movesVault: true, over: connection).value
+			XCTAssertEqual(XPCErrorHelper.bridgeError(MaintenanceModeError.waitingChanges), error)
+		}
+		XCTAssert(logger.messages(with: .error).contains { $0.contains("maintenance mode of vault \(NSFileProviderDomainIdentifier.test.rawValue) failed") }, "\(logger.messages)")
+
+		try await enableMaintenanceMode(operationID: "A", movesVault: false, over: connection)
+	}
+
 	private func connect(to serviceSource: ServiceSource) throws -> NSXPCConnection {
 		let connection = try NSXPCConnection(listenerEndpoint: serviceSource.makeListenerEndpoint())
 		connection.remoteObjectInterface = NSXPCInterface(with: MaintenanceModeHelper.self)
@@ -244,15 +280,15 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 	}
 
 	@discardableResult
-	private func sendEnableMaintenanceMode(operationID: String, over connection: NSXPCConnection) -> OneShotSignal<NSError?> {
+	private func sendEnableMaintenanceMode(operationID: String, movesVault: Bool = false, over connection: NSXPCConnection) -> OneShotSignal<NSError?> {
 		let reply = OneShotSignal<NSError?>()
 		let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable in reply.reject($0) } as? MaintenanceModeHelper
-		proxy?.enableMaintenanceMode(operationID: operationID) { @Sendable in reply.fulfill($0) }
+		proxy?.enableMaintenanceMode(operationID: operationID, movesVault: movesVault) { @Sendable in reply.fulfill($0) }
 		return reply
 	}
 
-	private func enableMaintenanceMode(operationID: String, over connection: NSXPCConnection) async throws {
-		if let error = try await sendEnableMaintenanceMode(operationID: operationID, over: connection).value {
+	private func enableMaintenanceMode(operationID: String, movesVault: Bool = false, over connection: NSXPCConnection) async throws {
+		if let error = try await sendEnableMaintenanceMode(operationID: operationID, movesVault: movesVault, over: connection).value {
 			throw error
 		}
 	}
@@ -322,9 +358,7 @@ class MaintenanceModeHelperServiceSourceTests: CloudTaskExecutorTestCase {
 		notificatorManagerMock.getFileProviderNotificatorForReturnValue = FileProviderNotificatorTypeMock()
 		let adapterManager = FileProviderAdapterManager(masterkeyCacheManager: masterkeyCacheManagerMock, vaultKeepUnlockedHelper: VaultKeepUnlockedHelperMock(), vaultKeepUnlockedSettings: VaultKeepUnlockedSettingsMock(), vaultManager: VaultManagerMock(), adapterCache: FileProviderAdapterCache(), notificatorManager: notificatorManagerMock, unlockMonitor: UnlockMonitor(), providerIdentifier: "Test", uploadsNeedRunningProcess: { _ in false })
 		let domain = NSFileProviderDomain(identifier: .test, displayName: "Test", pathRelativeToDocumentStorage: "")
-		return ObservedServiceSource(databaseHelper: InMemoryDatabaseHelper(database: database), providerIdentifier: "Test", domain: domain, moveLeftoverLockLookup: lookup, enableMaintenanceModeAndLockVault: enableMaintenanceModeAndLockVault ?? { maintenanceManager, operationID, isAbandoned in
-			try adapterManager.enableMaintenanceModeAndLockVault(with: .test, maintenanceManager: maintenanceManager, operationID: operationID, isAbandoned: isAbandoned)
-		})
+		return ObservedServiceSource(databaseHelper: InMemoryDatabaseHelper(database: database), providerIdentifier: "Test", domain: domain, moveLeftoverLockLookup: lookup, enableMaintenanceModeAndLockVault: enableMaintenanceModeAndLockVault ?? MaintenanceModeHelperServiceSource.enableMaintenanceModeAndLockVault(with: .test, through: adapterManager))
 	}
 }
 
@@ -334,10 +368,10 @@ private final class ObservedServiceSource: MaintenanceModeHelperServiceSource, @
 	let enablingEnded = XCTestExpectation(description: "Enabling ended")
 	private let firstEnablingConnectionID = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
 
-	override func enableMaintenanceMode(operationID: String, reply: @escaping (NSError?) -> Void) {
+	override func enableMaintenanceMode(operationID: String, movesVault: Bool, reply: @escaping (NSError?) -> Void) {
 		let connectionID = NSXPCConnection.current().map { ObjectIdentifier($0) }
 		firstEnablingConnectionID.withLock { $0 = $0 ?? connectionID }
-		super.enableMaintenanceMode(operationID: operationID, reply: reply)
+		super.enableMaintenanceMode(operationID: operationID, movesVault: movesVault, reply: reply)
 	}
 
 	override func connectionDidInvalidate(_ connectionID: ObjectIdentifier) {
@@ -347,11 +381,11 @@ private final class ObservedServiceSource: MaintenanceModeHelperServiceSource, @
 		}
 	}
 
-	override func enableMaintenanceMode(operationID: String, isAbandoned: @escaping @Sendable () -> Bool) async throws {
+	override func enableMaintenanceMode(operationID: String, movesVault: Bool, isAbandoned: @escaping @Sendable () -> Bool) async throws {
 		defer {
 			enablingEnded.fulfill()
 		}
-		try await super.enableMaintenanceMode(operationID: operationID, isAbandoned: isAbandoned)
+		try await super.enableMaintenanceMode(operationID: operationID, movesVault: movesVault, isAbandoned: isAbandoned)
 	}
 }
 

@@ -174,9 +174,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	func getUnfinishedPlaceholdersWithoutUploadTask() throws -> [ItemMetadata] {
 		return try database.read { db in
-			return try ItemMetadata
-				.filter(ItemMetadata.Columns.isPlaceholderItem && ItemMetadata.Columns.statusCode != ItemStatus.uploadError && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-				.filter(sql: "NOT EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)")
+			return try Self.unfinishedPlaceholdersWithoutUploadTask()
 				.fetchAll(db)
 		}
 	}
@@ -404,6 +402,12 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	private static func children(ofFolderWithID parentID: Int64) -> QueryInterfaceRequest<ItemMetadata> {
 		return ItemMetadata.filter(ItemMetadata.Columns.parentID == parentID && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+	}
+
+	static func unfinishedPlaceholdersWithoutUploadTask() -> QueryInterfaceRequest<ItemMetadata> {
+		return ItemMetadata
+			.filter(ItemMetadata.Columns.isPlaceholderItem && ItemMetadata.Columns.statusCode != ItemStatus.uploadError && ItemMetadata.Columns.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue)
+			.filter(sql: "NOT EXISTS (SELECT 1 FROM uploadTasks WHERE uploadTasks.correspondingItem = itemMetadata.id)")
 	}
 
 	private static func visibleChildren(ofFolderWithID parentID: Int64) -> QueryInterfaceRequest<ItemMetadata> {

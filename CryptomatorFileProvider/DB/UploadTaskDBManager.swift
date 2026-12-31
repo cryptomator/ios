@@ -371,18 +371,14 @@ final class UploadTaskDBManager: UploadTaskManager {
 	}
 
 	func claimUpload(forItemWithID id: Int64) throws -> RegisteredUpload? {
-		do {
-			return try database.write { db in
-				guard let itemMetadata = try ItemMetadata.fetchOne(db, key: id), let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id) else {
-					return nil
-				}
-				if currentTaskRecord.uploadErrorCode == nil {
-					return RegisteredUpload(taskRecord: currentTaskRecord, itemMetadata: itemMetadata)
-				}
-				return try Self.startAttempt(currentTaskRecord.attemptID, for: itemMetadata, savedFileURL: nil, db)
+		return try database.write { db in
+			guard try !MaintenanceDBManager.isMaintenanceModeEnabled(in: db), let itemMetadata = try ItemMetadata.fetchOne(db, key: id), let currentTaskRecord = try UploadTaskRecord.fetchOne(db, key: id) else {
+				return nil
 			}
-		} catch let error as DatabaseError where error.message == "Maintenance Mode" {
-			return nil
+			if currentTaskRecord.uploadErrorCode == nil {
+				return RegisteredUpload(taskRecord: currentTaskRecord, itemMetadata: itemMetadata)
+			}
+			return try Self.startAttempt(currentTaskRecord.attemptID, for: itemMetadata, savedFileURL: nil, db)
 		}
 	}
 

@@ -75,8 +75,10 @@ public extension FileProviderConnector {
 	 The connection that enabled the maintenance mode has to stay open until the operation has ended, because the service disables the maintenance mode as soon as that connection goes away.
 
 	 A maintenance mode that can't be disabled afterwards doesn't fail the operation. Closing the connection makes the service disable it, and `releaseAbandonedMaintenanceMode(domainIdentifier:)` covers the rest.
+
+	 - Parameter movesVault: Whether the operation moves or renames the vault folder in the cloud. In a locked vault, an unfinished change then refuses it.
 	 */
-	func performWithLockedVault(domain: NSFileProviderDomain, operation: @MainActor () async throws -> Void) async throws {
+	func performWithLockedVault(domain: NSFileProviderDomain, movesVault: Bool, operation: @MainActor () async throws -> Void) async throws {
 		await releaseAbandonedMaintenanceMode(domainIdentifier: domain.identifier)
 		let xpc: XPC<MaintenanceModeHelper> = try await getXPC(serviceName: .maintenanceModeHelper, domain: domain)
 		defer {
@@ -87,7 +89,7 @@ public extension FileProviderConnector {
 		defer {
 			RunningMaintenanceOperations.operationIDs.remove(operationID)
 		}
-		try await enableMaintenanceMode(operationID: operationID, xpc: xpc, domainIdentifier: domain.identifier)
+		try await enableMaintenanceMode(operationID: operationID, movesVault: movesVault, xpc: xpc, domainIdentifier: domain.identifier)
 		do {
 			try await operation()
 		} catch {
@@ -97,10 +99,10 @@ public extension FileProviderConnector {
 		await disableMaintenanceMode(operationID: operationID, domainIdentifier: domain.identifier)
 	}
 
-	private func enableMaintenanceMode(operationID: String, xpc: XPC<MaintenanceModeHelper>, domainIdentifier: NSFileProviderDomainIdentifier) async throws {
+	private func enableMaintenanceMode(operationID: String, movesVault: Bool, xpc: XPC<MaintenanceModeHelper>, domainIdentifier: NSFileProviderDomainIdentifier) async throws {
 		let reply = OneShotSignal<NSError?>()
 		// `@Sendable`, because the closure would otherwise inherit the main actor, but XPC calls it on a queue of its own.
-		xpc.proxy(onError: { reply.reject($0) }).enableMaintenanceMode(operationID: operationID) { @Sendable error in
+		xpc.proxy(onError: { reply.reject($0) }).enableMaintenanceMode(operationID: operationID, movesVault: movesVault) { @Sendable error in
 			reply.fulfill(error)
 		}
 		let refusal: NSError?

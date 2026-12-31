@@ -59,6 +59,7 @@ class ChangePasswordViewModelTests: XCTestCase {
 
 			XCTAssertFalse(self.maintenanceHelperMock.isMaintenanceModeEnabled)
 			XCTAssertEqual([NSFileProviderDomainIdentifier(self.vault.vaultUID)], Set(self.fileProviderConnectorMock.connections.openedDomainIdentifiers(for: .maintenanceModeHelper)))
+			XCTAssertEqual([false], self.maintenanceHelperMock.enableMaintenanceModeReceivedMovesVault)
 			XCTAssertFalse(self.vaultManagerMock.resetPassphraseMasterkeyNewPassphraseForVaultUIDCalled)
 		})
 	}
