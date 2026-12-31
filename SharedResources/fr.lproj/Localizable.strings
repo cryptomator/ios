@@ -105,6 +105,7 @@
 "cloudProviderAccount.error.accountNotFound" = "Ce compte est introuvable.";
 "cloudProviderAccount.error.credentialMissing" = "Les identifiants pour ce compte sont manquants sur cet appareil. Modifiez le compte pour les saisir à nouveau.";
 "cloudProviderAccount.error.loginHoldsOtherVaults" = "Cette connexion ne contient pas les coffres de ce compte. Vérifiez le serveur et les informations de connexion.";
+"cloudProviderAccount.error.vaultsUnreadable" = "Les coffres de ce compte n'ont pas pu être lus avec cet identifiant. Vérifiez qu'il y a accès ou réessayez plus tard.";
 
 "cloudProviderType.localFileSystem" = "Autre fournisseur de fichiers";
 "cloudProviderType.sharePoint.secondary" = "Microsoft Teams inclus";
@@ -431,6 +432,7 @@
 "vaultDetail.removeVault.footer" = "Cela ne supprimera que le coffre de la liste des coffres et ne supprimera aucun fichier chiffré.";
 "vaultDetail.renameVault.progress" = "Renommage…";
 "vaultDetail.signIn.credentialMissing.footer" = "Les identifiants pour ce compte %@ sont manquants sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Modifiez le compte pour accéder à nouveau à ce coffre.";
+"vaultDetail.signIn.loginMissing.footer" = "L'identifiant pour ce compte %@ est manquant sur cet appareil, par exemple après avoir configuré un nouvel iPhone. Modifiez le compte pour accéder à nouveau à ce coffre.";
 "vaultDetail.unlocked.footer" = "Votre coffre est actuellement déverrouillé dans l'application Fichiers.";
 "vaultDetail.unlockVault.footer" = "Entrez le mot de passe de \"%1$@\" pour le stocker dans le Trousseau iOS et activer %2$@.";
 "vaultDetail.uploads.footer.locked" = "Débloquez ce coffre dans Fichiers, puis retournez dans Cryptomator pour terminer.";
