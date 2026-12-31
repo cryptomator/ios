@@ -21,9 +21,13 @@ class MainCoordinatorTests: XCTestCase {
 	private var vault: VaultInfo!
 	private var otherVault: VaultInfo!
 	private var coordinator: MainCoordinator!
+	private var showOnboardingAtStartup: Bool!
 
 	override func setUp() async throws {
 		try await super.setUp()
+		// The vault list would show the onboarding by itself, and UIKit refuses a second sheet.
+		showOnboardingAtStartup = CryptomatorUserDefaults.shared.showOnboardingAtStartup
+		CryptomatorUserDefaults.shared.showOnboardingAtStartup = false
 		vault = createDropboxVault()
 		otherVault = createDropboxVault(vaultUID: "Vault2")
 		coordinator = MainCoordinator()
@@ -33,6 +37,7 @@ class MainCoordinatorTests: XCTestCase {
 	}
 
 	override func tearDown() async throws {
+		CryptomatorUserDefaults.shared.showOnboardingAtStartup = showOnboardingAtStartup
 		window.isHidden = true
 		window = nil
 		vault = nil
