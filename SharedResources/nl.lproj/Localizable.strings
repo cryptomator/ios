@@ -110,6 +110,7 @@
 "cloudProviderAccount.error.accountNotFound" = "Dit account kon niet worden gevonden.";
 "cloudProviderAccount.error.credentialMissing" = "De inloggegevens voor dit account ontbreken op dit apparaat. Bewerk het account om ze opnieuw in te voeren.";
 "cloudProviderAccount.error.loginHoldsOtherVaults" = "Deze login bevat niet de kluizen van dit account. Controleer de server en inloggegevens.";
+"cloudProviderAccount.error.vaultsUnreadable" = "De kluizen van dit account kunnen niet worden gelezen met deze logingegevens. Controleer of het toegang tot hen heeft, of probeer het later opnieuw.";
 
 "cloudProviderType.localFileSystem" = "Andere File Provider";
 "cloudProviderType.sharePoint.secondary" = "incl. Microsoft Teams";
@@ -310,10 +311,28 @@
 
 "sftp.error.additionalAuthenticationRequired" = "De server vraagt om meer dan je wachtwoord of privé sleutel, bijvoorbeeld om een eenmalige code. Cryptomator ondersteunt dat niet.";
 "sftp.error.basePathNotFound" = "De startmap werd niet gevonden op de server.";
+"sftp.error.hostKeyMismatch" = "De server heeft een andere sleutel gepresenteerd dan voordien. Hij is misschien opnieuw ingesteld, of dit adres behoort tot een ander apparaat in het netwerk waar je op bent. In het ergste geval onderschept iemand de verbinding.";
+"sftp.error.noCommonAlgorithm" = "De server accepteert alleen verouderde versleutelingsmethoden. Werk de server bij of gebruik een Ed25519 sleutel als je bent ingelogd met een RSA-sleutel.";
+"sftp.error.privateKeyUnreadable" = "De privé sleutel kan niet worden gelezen, of de wachtwoordzin is verkeerd of ontbreekt.";
+
+"sftpAuthentication.error.privateKeyRejected" = "De server heeft de login geweigerd. Controleer je gebruikersnaam en zorg ervoor dat de server je openbare sleutel kent.";
 "sftpAuthentication.newServer.alert.title" = "Deze server vertrouwen?";
+"sftpAuthentication.newServer.alert.message" = "Vergelijk deze vingerafdruk met die van je server:\n\n%@";
 "sftpAuthentication.newServer.alert.trust" = "Vertrouwen";
+"sftpAuthentication.passphrase" = "Wachtwoordzin (optioneel)";
+"sftpAuthentication.privateKey" = "Privé sleutel";
+"sftpAuthentication.privateKey.added" = "Privé sleutel toegevoegd";
+"sftpAuthentication.privateKey.chooseFile" = "Kies bestand...";
+"sftpAuthentication.privateKey.create" = "Maak een nieuwe sleutel";
+"sftpAuthentication.privateKey.remove" = "Verwijder sleutel";
+"sftpAuthentication.publicKey" = "Openbare sleutel";
 "sftpAuthentication.publicKey.copy" = "Kopieer";
+"sftpAuthentication.publicKey.footer" = "Voeg deze regel toe aan het bestand ~/.ssh/authorized_keys op je server voordat je inlogt.";
 "sftpAuthentication.publicKey.share" = "Delen...";
+"sftpAuthentication.serverKeyChanged.alert.title" = "Server sleutel gewijzigd";
+"sftpAuthentication.serverKeyChanged.alert.message" = "Vertrouw de nieuwe sleutel alleen als de server opnieuw is ingesteld of als je weet waarom deze is veranderd. Anders is het mogelijk dat iemand de verbinding onderschept.\n\nBekende sleutel:\n%@\n\nNieuwe sleutel:\n%@";
+"sftpAuthentication.serverKeyChanged.alert.trust" = "Vertrouw Nieuwe sleutel";
+"sftpAuthentication.startFolder" = "Startmap (optioneel)";
 
 "sharePoint.enterURL.title" = "Voer SharePoint URL in";
 "sharePoint.enterURL.placeholder" = "SharePoint Site URL";
@@ -323,8 +342,19 @@
 "sharePoint.selectDrive.title" = "Selecteer documentbibliotheek";
 "sharePoint.selectDrive.header.title" = "Selecteer de SharePoint documentbibliotheek waarmee u wilt werken.";
 "sharePoint.selectDrive.emptyList.footer" = "Geen documentbibliotheken beschikbaar";
+
+"smb.error.guestAccessOnly" = "De server heeft je gebruikersnaam genegeerd en laat je alleen als gast inloggen. Controleer de gebruikersnaam en schakel de gasttoegang tot de server uit.";
+"smb.error.shareAccessDenied" = "Uw gebruiker heeft geen toegang tot dit gedeelte. Controleer de machtigingen van de share op de server.";
+"smb.error.shareNotFound" = "Het gedeelde item kon niet gevonden worden op de server. Controleer de naam.";
+"smb.error.unprotectedConnection" = "De verbinding met de server is niet beschermd tegen geknoei, daarom heeft Cryptomator het afgesloten. Controleer de onderteken- en versleutelingsinstellingen van de server.";
+"smb.error.unsupportedProtocolVersion" = "De server ondersteunt alleen SMB 1, wat niet veilig is. Schakel SMB 2 of SMB 3 in op de server.";
+
+"smbAuthentication.error.loginRejected" = "De server heeft de login geweigerd. Controleer je gebruikersnaam en wachtwoord. Als de server een Mac is, schakel dan Windows Bestandsdeling in voor je gebruiker in bij de opties van de Bestandsdeling instellingen.";
 "smbAuthentication.share" = "Delen";
+"smbAuthentication.selectShare.title" = "Selecteer Delen";
 "smbAuthentication.selectShare.other" = "Anders…";
+"smbAuthentication.selectShare.other.alert.title" = "Voer Deelnaam in";
+"smbAuthentication.selectShare.emptyList.footer" = "De server vermeldt geen gedeelde items.";
 
 "shareVault.title" = "Kluis delen";
 "shareVault.normal.header.title" = "De veilige manier om in teams te werken";
@@ -456,6 +486,7 @@
 "vaultDetail.renameVault.progress" = "Naam wijzigen…";
 "vaultDetail.signIn.credentialMissing.footer" = "De inloggegevens voor dit %@ account ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Bewerk het account om weer toegang te krijgen tot deze kluis.";
 "vaultDetail.signIn.editAccount.footer" = "%@ heeft de toegang tot deze kluis geweigerd. Controleer de inloggegevens om deze kluis in de Bestanden app te bekijken.";
+"vaultDetail.signIn.loginMissing.footer" = "De inloggegevens voor dit %@ account ontbreken op dit apparaat, bijvoorbeeld na het instellen van een nieuwe iPhone. Meld je opnieuw aan met hetzelfde account om weer toegang te krijgen tot deze kluis.";
 "vaultDetail.signIn.reauthenticate.footer" = "Je %@ sessie is verlopen. Log opnieuw in met hetzelfde account om toegang te krijgen tot deze kluis in de Bestanden app.";
 "vaultDetail.unlocked.footer" = "Je kluis is momenteel ontgrendeld in de Bestandenapp.";
 "vaultDetail.unlockVault.footer" = "Voer wachtwoord voor \"%1$@\" in om het in de iOS-sleutelhanger op te slaan en %2$@ in te schakelen.";
