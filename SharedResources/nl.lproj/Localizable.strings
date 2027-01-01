@@ -428,6 +428,10 @@
 "server.error.permissionDenied" = "De server heeft de toegang geweigerd. Controleer de rechten van je gebruiker op de server.";
 
 "serverAuthentication.server" = "Server Adres";
+"serverAuthentication.changedVaults.alert.title" = "Deze aanmelding opslaan?";
+"serverAuthentication.changedVaults.alert.message" = "De bestanden van %@ verschillen van de bestanden die voor het laatst op dit apparaat zijn gebruikt. Sla deze login alleen op als ze op een ander apparaat zijn gewijzigd.";
+"serverAuthentication.changedVaults.alert.save" = "Opslaan";
+"serverAuthentication.changedVaults.alert.vaultName" = "\"%@\"";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Een ander account gebruikt deze login al.";
 "serverAuthentication.error.invalidCredentials" = "De server heeft de login geweigerd. Controleer je gebruikersnaam en wachtwoord.";
 "serverAuthentication.error.invalidServerAddress" = "Het serveradres is ongeldig.";
