@@ -1,5 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-  <dict/>
+  <dict>
+    <key>accountList.signOut.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Om du loggar ut tas alla valv som hör till kontot bort från valvlistan. %ld fil har ännu inte laddats upp och kommer att raderas.</string>
+        <key>other</key>
+        <string>Om du loggar ut tas alla valv som hör till kontot bort från valvlistan. %ld filer har ännu inte laddats upp och kommer att raderas.</string>
+      </dict>
+    </dict>
+    <key>vaultList.remove.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Valvet tas bort från valvlistan. %ld fil har ännu inte laddats upp och kommer att raderas.</string>
+        <key>other</key>
+        <string>Valvet tas bort från valvlistan. %ld filer har ännu inte laddats upp och kommer att raderas.</string>
+      </dict>
+    </dict>
+    <key>vaultList.cell.uploadsLeft</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>%ld uppladdning kvar</string>
+        <key>other</key>
+        <string>%ld uppladdningar kvar</string>
+      </dict>
+    </dict>
+  </dict>
 </plist>
