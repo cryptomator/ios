@@ -428,7 +428,10 @@
 "server.error.permissionDenied" = "Servern nekade åtkomst. Kontrollera behörigheterna för ditt användarkonto på servern.";
 
 "serverAuthentication.server" = "Serveradress";
+"serverAuthentication.changedVaults.alert.title" = "Spara den här inloggningen?";
+"serverAuthentication.changedVaults.alert.message" = "Filerna för %@ skiljer sig från dem som senast användes på den här enheten. Spara bara den här inloggningen om filerna ändrades på en annan enhet.";
 "serverAuthentication.changedVaults.alert.save" = "Spara";
+"serverAuthentication.changedVaults.alert.vaultName" = "”%@”";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Ett annat konto använder redan de här inloggningsuppgifterna.";
 "serverAuthentication.error.invalidCredentials" = "Servern nekade inloggningen. Kontrollera användarnamnet och lösenordet.";
 "serverAuthentication.error.invalidServerAddress" = "Serveradressen är ogiltig.";
