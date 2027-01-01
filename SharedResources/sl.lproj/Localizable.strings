@@ -200,6 +200,7 @@
 "s3Authentication.existingBucket" = "Obstoječ bucket";
 "s3Authentication.endpoint" = "Končna točka";
 "s3Authentication.region" = "Regija";
+"serverAuthentication.changedVaults.alert.save" = "Shrani";
 
 "unlockVault.button.unlock" = "Odkleni";
 "unlockVault.password.footer" = "Vnesite geslo za \"%@\".";
