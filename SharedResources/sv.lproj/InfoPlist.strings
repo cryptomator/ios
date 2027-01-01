@@ -1,0 +1,2 @@
+"NSFaceIDUsageDescription" = "Du kan använda Face ID för att låsa upp valvet.";
+"NSLocalNetworkUsageDescription" = "Cryptomator ansluter till servrar i ditt lokala nätverk, till exempel en NAS.";
