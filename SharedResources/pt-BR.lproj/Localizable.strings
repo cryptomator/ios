@@ -351,6 +351,7 @@
 "s3Authentication.error.invalidEndpointName" = "O nome do endpoint é inválido.";
 
 "serverAuthentication.server" = "Endereço do Servidor";
+"serverAuthentication.changedVaults.alert.save" = "Salvar";
 "serverAuthentication.error.invalidServerAddress" = "O endereço do servidor é inválido.";
 
 "trialStatus.active" = "Ativo";
