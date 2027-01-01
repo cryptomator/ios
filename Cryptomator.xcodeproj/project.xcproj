@@ -549,7 +549,6 @@
       "children": [
         { "path": "CryptomatorFileProvider.h" },
         { "path": "CachedFileManagerFactory.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
-        { "path": "CloudPath+GetParent.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "CloudPath+NameCollision.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "DatabaseURLProvider.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
         { "path": "DeleteItemHelper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
@@ -608,6 +607,7 @@
           "children": [
             { "path": "CacheChangeObserver.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "CachedFileDBManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
+            { "path": "CloudPosition.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DatabaseHelper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DBManagerError.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "DeletionTaskDBManager.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
@@ -634,6 +634,7 @@
           "kind": "group",
           "path": "Middleware",
           "children": [
+            { "path": "CloudPositionResolver.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "ErrorMapper.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "LostFolderGuard.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
             { "path": "OnlineItemNameCollisionHandler.swift", "target-membership": [ "CryptomatorFileProvider/compile-sources" ] },
@@ -735,6 +736,7 @@
             { "path": "FileProviderAdapterLostFolderTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterMoveItemTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterRecoverUploadsTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "FileProviderAdapterRefusedMoveTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterSetFavoriteRankTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterSetTagDataTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterStartProvidingItemRestrictedVersionTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
@@ -742,6 +744,7 @@
             { "path": "FileProviderAdapterStopProvidingItemTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterWorkflowRegistryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterTestCase.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
+            { "path": "FileProviderAdapterDatabaseTestCase.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterImportDirectoryTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
             { "path": "FileProviderAdapterResumeOrderingTests.swift", "target-membership": [ "CryptomatorFileProviderTests/compile-sources" ] },
           ],

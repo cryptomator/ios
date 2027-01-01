@@ -18,6 +18,12 @@ protocol ItemMetadataManager: Sendable {
 	func cacheListedMetadata(_ metadataList: [ItemMetadata], caseMatching: CaseMatching, mayReturnLostFolders: Bool) throws -> ListingCacheResult
 	/// Resolves the cloud path by walking the `parentID` chain to root.
 	func getCloudPath(for id: Int64) throws -> CloudPath
+	/// Reads the rows and the pending moves in one transaction. Throws `itemNotFound` for a missing row, and `unresolvableParentChain` for a cycle or a missing parent, unless a pending move starts in that parent.
+	func getCloudPosition(ofItemWithID id: Int64) throws -> CloudPosition
+	/// - Parameter targetPlace: Where a new move takes the item. Its folder counts as a folder above the item, together with every folder above it.
+	func getLockScope(ofItemWithID id: Int64, movingTo targetPlace: ItemPlace?) throws -> LockScope
+	/// Whether the cloud holds another item under the name in the folder. An item whose move is pending counts where the move starts and not where it goes. A placeholder doesn't count, and a pending deletion makes no difference.
+	func isNameHeld(_ name: String, inFolder parentID: Int64, byItemOtherThan id: Int64) throws -> Bool
 	/**
 	 Returns the item metadata that has the same path.
 
@@ -44,7 +50,6 @@ protocol ItemMetadataManager: Sendable {
 	func isLost(itemWithID id: Int64) throws -> Bool
 	/// A missing row counts as gone, because the clean-up removes a vanished folder instead of marking it when nothing below it exists on this device alone.
 	func isAnyGoneFromTheCloud(itemIDs: [Int64]) throws -> Bool
-	func getIDsOfItemAndAncestors(ofItemWithID id: Int64) throws -> [Int64]
 	/// Returns the children whose name equals one of the names, also by case alone, except those whose own deletion is pending.
 	func getCachedMetadata(withParentID parentID: Int64, matching names: [String]) throws -> [ItemMetadata]
 	/// Leaves out an item whose move is pending, because the cloud lists it under its new name only once the move ran, and another item must not take over its row by case meanwhile.
@@ -61,7 +66,8 @@ protocol ItemMetadataManager: Sendable {
 	func setFavoriteRank(to favoriteRank: Int64?, forItemWithID id: Int64) throws
 	func setTagData(to tagData: Data?, forItemWithID id: Int64) throws
 	func setLastEnumeratedAt(_ date: Date, forItemWithID id: Int64) throws
-	func setName(to name: String, forItemWithID id: Int64) throws
+	/// Changes the name that the item has in the cloud. With a pending move, that is the name at the start of the move, and the row keeps the name that the move gives the item.
+	func setCloudName(to name: String, forItemWithID id: Int64) throws
 	func clearMaybeOutdatedFlag(forItemWithID id: Int64) throws
 	/// Leaves the other columns as they are in the database, because a caller's copy of the row can predate a write that finished meanwhile.
 	@discardableResult
@@ -69,6 +75,10 @@ protocol ItemMetadataManager: Sendable {
 }
 
 extension ItemMetadataManager {
+	func getLockScope(ofItemWithID id: Int64) throws -> LockScope {
+		return try getLockScope(ofItemWithID: id, movingTo: nil)
+	}
+
 	@discardableResult
 	func setStatusCode(to statusCode: ItemStatus, forItemWithID id: Int64) throws -> ItemMetadata {
 		return try setStatusCode(to: statusCode, forItemWithID: id, clearingPlaceholderFlag: false)
@@ -92,7 +102,7 @@ enum CaseMatching: Equatable {
 	}
 }
 
-/// A listed item that waits for a placeholder's creation or for the listing's last page is left uncached with a `nil` id.
+/// A listed item that waits for a placeholder's creation or for the listing's last page, or that can be an item whose move is pending, is left uncached with a `nil` id.
 struct ListingCacheResult {
 	/// The placeholders whose creation runs and whose name a listed item shares, also by case alone. Until the creation ends, that item can be the placeholder's own.
 	var deferringPlaceholderIDs = Set<Int64>()
@@ -135,6 +145,84 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		return try database.read { db in
 			try resolveCloudPath(for: id, database: db)
 		}
+	}
+
+	func getCloudPosition(ofItemWithID id: Int64) throws -> CloudPosition {
+		return try database.read { db in
+			guard let itemMetadata = try getCachedMetadata(for: id, database: db) else {
+				throw FileProviderAdapterError.itemNotFound
+			}
+			let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+			var itemIDs = [id]
+			var names = [String]()
+			var isBelowPlaceholder = false
+			var current = itemMetadata
+			while current.id != rootID {
+				let moveRecord = try ReparentTaskRecord.fetchOne(db, key: current.id)
+				if let sourcePlace = moveRecord?.sourcePlace {
+					current.name = sourcePlace.name
+					current.parentID = sourcePlace.parentID
+				}
+				guard !itemIDs.contains(current.parentID) else {
+					throw FileProviderAdapterError.unresolvableParentChain
+				}
+				itemIDs.append(current.parentID)
+				guard let parent = try getCachedMetadata(for: current.parentID, database: db) else {
+					// The row of a pending move's old parent can be gone, because the moved item's row no longer lies below it.
+					guard let moveRecord = moveRecord else {
+						throw FileProviderAdapterError.unresolvableParentChain
+					}
+					return CloudPosition(cloudPath: moveRecord.sourceCloudPath.appendingPathComponents(names.reversed()), itemMetadata: itemMetadata, itemIDs: itemIDs, isBelowPlaceholder: isBelowPlaceholder)
+				}
+				names.append(current.name)
+				isBelowPlaceholder = isBelowPlaceholder || parent.wasNeverCreatedInTheCloud
+				current = parent
+			}
+			return CloudPosition(cloudPath: CloudPath("/").appendingPathComponents(names.reversed()), itemMetadata: itemMetadata, itemIDs: itemIDs, isBelowPlaceholder: isBelowPlaceholder)
+		}
+	}
+
+	func getLockScope(ofItemWithID id: Int64, movingTo targetPlace: ItemPlace?) throws -> LockScope {
+		return try database.read { db in
+			// `UNION` drops what was already found, so a cycle ends.
+			var folderIDs = try Int64.fetchSet(db, sql: """
+			WITH RECURSIVE scope(id) AS (
+				SELECT ?
+				UNION
+				SELECT ?
+				UNION
+				SELECT m.parentID FROM itemMetadata m JOIN scope s ON m.id = s.id
+				UNION
+				SELECT r.oldParentID FROM reparentTasks r JOIN scope s ON r.correspondingItem = s.id
+			)
+			SELECT id FROM scope
+			""", arguments: [id, targetPlace?.parentID ?? id])
+			folderIDs.remove(id)
+			let itemPlaces = try id == NSFileProviderItemIdentifier.rootContainerDatabaseValue ? [] : [
+				getCachedMetadata(for: id, database: db)?.place,
+				ReparentTaskRecord.fetchOne(db, key: id)?.sourcePlace,
+				targetPlace
+			].compactMap { $0 }
+			return LockScope(itemID: id, itemPlaces: Set(itemPlaces), folderIDs: folderIDs)
+		}
+	}
+
+	func isNameHeld(_ name: String, inFolder parentID: Int64, byItemOtherThan id: Int64) throws -> Bool {
+		return try database.read { db in
+			try Self.isNameHeld(name, inFolder: parentID, byItemOtherThan: id, database: db)
+		}
+	}
+
+	static func isNameHeld(_ name: String, inFolder parentID: Int64, byItemOtherThan id: Int64, database: Database) throws -> Bool {
+		let namesakes = try childrenOfFolder(parentID: parentID, matching: [name], includingPendingDeletions: true, database: database)
+		if try namesakes.contains(where: { try $0.id != id && !$0.isPlaceholderItem && $0.name == name && !ReparentTaskRecord.exists(database, key: $0.id!) }) {
+			return true
+		}
+		// The cloud still holds an item under its old name until its move ran.
+		return try ReparentTaskRecord
+			.filter(ReparentTaskRecord.Columns.oldParentID == parentID)
+			.fetchAll(database)
+			.contains { try $0.correspondingItem != id && $0.sourcePlace.name == name && $0.itemMetadata.fetchOne(database)?.isPlaceholderItem == false }
 	}
 
 	func getCachedMetadata(for cloudPath: CloudPath) throws -> ItemMetadata? {
@@ -226,15 +314,6 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 				.filter(!ItemMetadata.Columns.isGoneFromTheCloud)
 				.fetchCount(db)
 			return presentItemCount < Set(itemIDs).count
-		}
-	}
-
-	func getIDsOfItemAndAncestors(ofItemWithID id: Int64) throws -> [Int64] {
-		return try database.read { db in
-			return try Int64.fetchAll(db, sql: """
-			\(ItemMetadata.withAncestors)
-			SELECT DISTINCT id FROM ancestors
-			""", arguments: [id])
 		}
 	}
 
@@ -334,8 +413,19 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		}
 	}
 
-	func setName(to name: String, forItemWithID id: Int64) throws {
-		try updateRow(withID: id) { $0.name = name }
+	func setCloudName(to name: String, forItemWithID id: Int64) throws {
+		try database.write { db in
+			guard let cachedMetadata = try getCachedMetadata(for: id, database: db) else {
+				throw DBManagerError.missingItemMetadata
+			}
+			if var moveRecord = try ReparentTaskRecord.fetchOne(db, key: id) {
+				moveRecord.setSourceName(to: name)
+				try moveRecord.update(db)
+			} else {
+				cachedMetadata.name = name
+				try cachedMetadata.update(db)
+			}
+		}
 	}
 
 	func clearMaybeOutdatedFlag(forItemWithID id: Int64) throws {
@@ -472,8 +562,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		if topID != rootID {
 			throw FileProviderAdapterError.unresolvableParentChain
 		}
-		let names: [String] = rows.dropFirst().map { $0["name"] }
-		return names.reduce(CloudPath("/")) { $0.appendingPathComponent($1) }
+		return CloudPath("/").appendingPathComponents(rows.dropFirst().map { $0["name"] })
 	}
 
 	/**
@@ -489,12 +578,15 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 	 A placeholder row is never claimed, neither by name nor by case, because only its own upload or folder creation can tell that it reached the cloud. While that creation runs, a listed item whose name matches the placeholder's, exactly or by case alone, is left uncached. The creation becomes visible in the cloud before it clears the placeholder flag, so the item can be the placeholder's own, and a row of its own would leave two rows for one cloud item. A placeholder whose creation failed lets the listed item have a row of its own.
 
+	 A row whose move is pending is never claimed either, because the row's item and another item that holds the target name look the same in a listing. A listed item of the row's type and exact name that no other row takes is left uncached. If the move ends as requested, it was the row's own item, and otherwise the folder is listed again. An item of the other type gets a row of its own, because it can't be the moved one.
+
 	 Every exact match resolves before any match by case, so which row a given spelling ends up on never depends on its position in the list.
 	 */
 	private func reconcile(_ itemMetadataList: [ItemMetadata], inFolder parentID: Int64, caseMatching: CaseMatching, mayReturnLostFolders: Bool, database: Database) throws -> ListingCacheResult {
 		assert(itemMetadataList.allSatisfy { $0.parentID == parentID })
 		let cachedChildren = try Self.childrenOfFolder(parentID: parentID, matching: itemMetadataList.map { $0.name }, database: database)
 		let placeholdersBeingCreated = try placeholdersBeingCreated(among: cachedChildren, inFolder: parentID, database: database)
+		let movingItemIDs = try ReparentTaskRecord.filter(ReparentTaskRecord.Columns.newParentID == parentID).select(ReparentTaskRecord.Columns.correspondingItem, as: Int64.self).fetchSet(database)
 		// Canonically equivalent names stay equal when lowercased, so a row that matches exactly is among the case siblings too.
 		var caseSiblings = Dictionary(grouping: cachedChildren, by: CaseInsensitiveName.init)
 		var result = ListingCacheResult()
@@ -514,7 +606,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 
 		var unmatchedMetadata = [ItemMetadata]()
 		for metadata in itemMetadataList {
-			if let sameName = firstClaimableByName(for: metadata, in: caseSiblings[CaseInsensitiveName(metadata), default: []]) {
+			if let sameName = firstClaimableByName(for: metadata, in: caseSiblings[CaseInsensitiveName(metadata), default: []], movingItemIDs: movingItemIDs) {
 				try overwrite(sameName, with: metadata)
 			} else {
 				unmatchedMetadata.append(metadata)
@@ -525,10 +617,10 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		for metadata in unmatchedMetadata {
 			let caseInsensitiveName = CaseInsensitiveName(metadata)
 			let siblings = caseSiblings[caseInsensitiveName, default: []]
-			let outdatedSibling = siblings.first { $0.isMaybeOutdated && !$0.isPlaceholderItem }
+			let outdatedSibling = siblings.first { $0.isMaybeOutdated && !$0.isPlaceholderItem && !movingItemIDs.contains($0.id!) }
 			let deferringPlaceholders = metadata.isPlaceholderItem ? [] : placeholdersBeingCreated.filter { $0.name.lowercased() == caseInsensitiveName.lowercasedName }
 			// Rows inserted earlier in this pass are in the pool, so a canonically equivalent spelling later in the same listing merges instead of duplicating.
-			if let sameName = firstClaimableByName(for: metadata, in: siblings) {
+			if let sameName = firstClaimableByName(for: metadata, in: siblings, movingItemIDs: movingItemIDs) {
 				try overwrite(sameName, with: metadata)
 			} else if !deferringPlaceholders.isEmpty {
 				result.deferringPlaceholderIDs.formUnion(deferringPlaceholders.compactMap { $0.id })
@@ -541,7 +633,7 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 				result.waitingMetadata.append(metadata)
 			} else if let outdatedSibling = outdatedSibling, caseMatching.allowsClaiming(outdatedSibling), siblings.count == 1, unmatchedNames[caseInsensitiveName]?.count == 1 {
 				try overwrite(outdatedSibling, with: metadata)
-			} else {
+			} else if !siblings.contains(where: { movingItemIDs.contains($0.id!) && !$0.isPlaceholderItem && $0.name == metadata.name }) {
 				try metadata.insert(database)
 				caseSiblings[caseInsensitiveName, default: []].append(metadata)
 			}
@@ -563,8 +655,8 @@ final class ItemMetadataDBManager: ItemMetadataManager {
 		return placeholders.filter { !failedUploadItemIDs.contains($0.id!) }
 	}
 
-	private func firstClaimableByName(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata]) -> ItemMetadata? {
-		return cachedChildren.first { !$0.isPlaceholderItem && $0.type == metadata.type && $0.name == metadata.name }
+	private func firstClaimableByName(for metadata: ItemMetadata, in cachedChildren: [ItemMetadata], movingItemIDs: Set<Int64>) -> ItemMetadata? {
+		return cachedChildren.first { !$0.isPlaceholderItem && !movingItemIDs.contains($0.id!) && $0.type == metadata.type && $0.name == metadata.name }
 	}
 }
 
@@ -577,6 +669,12 @@ extension ItemMetadata {
 		favoriteRank = cached.favoriteRank
 		lastEnumeratedAt = cached.lastEnumeratedAt
 		isGoneFromTheCloud = cached.isGoneFromTheCloud
+	}
+}
+
+private extension CloudPath {
+	func appendingPathComponents(_ components: [String]) -> CloudPath {
+		return components.reduce(self) { $0.appendingPathComponent($1) }
 	}
 }
 

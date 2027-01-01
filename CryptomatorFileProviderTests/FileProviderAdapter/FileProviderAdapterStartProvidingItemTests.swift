@@ -38,6 +38,14 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual([itemID], downloadTaskManagerMock.removedTasks.map(\.correspondingItem))
 	}
 
+	func testDownloadWhoseLocksCannotBeReadLeavesNoRecord() async throws {
+		metadataManagerMock.getLockScopeThrowableError = CloudTaskTestError.correctPassthrough
+
+		await XCTAssertThrowsAsyncError(try await adapter.startProvidingItem(at: url))
+		XCTAssertEqual([itemID], downloadTaskManagerMock.removedTasks.map(\.correspondingItem))
+		XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+	}
+
 	func testStartProvidingItemWithUpToDateLocalVersion() async throws {
 		try await simulateExistingLocalFileByDownloadingFile()
 		XCTAssert(FileManager.default.fileExists(atPath: url.path))
@@ -62,10 +70,11 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 	func testStartProvidingItemWithOlderLocalVersionKeepsLocalVersionIfDownloadFails() async throws {
 		try await simulateExistingLocalFileByDownloadingFile()
 		let localContent = try Data(contentsOf: url)
-		simulateFileChangeInTheCloud()
-		downloadTaskManagerMock.stubCloudPath = CloudPath("/Missing File")
+		let provider = CloudProviderErrorMock()
+		provider.fetchItemMetadataResponse = { CloudItemMetadata(name: $0.lastPathComponent, cloudPath: $0, itemType: .file, lastModifiedDate: Date(timeIntervalSince1970: 10), size: 14) }
+		provider.downloadFileResponse = { _, _ in throw CloudProviderError.itemNotFound }
 
-		await XCTAssertThrowsAsyncError(try await adapter.startProvidingItem(at: url))
+		await XCTAssertThrowsAsyncError(try await createAdapter(provider: provider).startProvidingItem(at: url))
 		assertLocalFileKept(at: url, content: localContent)
 	}
 
@@ -166,7 +175,7 @@ class FileProviderAdapterStartProvidingItemTests: FileProviderAdapterTestCase {
 	}
 
 	func testDownloadOfAMissingFileRequestsNoRelist() async {
-		downloadTaskManagerMock.stubCloudPath = CloudPath("/Missing File")
+		cloudProviderMock.files[cloudPath.path] = nil
 		await assertStartProvidingItemFails(with: .noSuchItem, adapter: adapter)
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
 	}

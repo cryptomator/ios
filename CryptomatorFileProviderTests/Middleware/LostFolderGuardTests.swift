@@ -61,7 +61,7 @@ class LostFolderGuardTests: XCTestCase {
 	}
 
 	func testEveryRequestArrivesUnchangedUnlessAFolderIsGone() async throws {
-		let guardedProvider = createGuard()
+		let guardedProvider = try createGuard()
 
 		try await sendEveryRequest(through: guardedProvider)
 
@@ -80,7 +80,7 @@ class LostFolderGuardTests: XCTestCase {
 	}
 
 	func testTaskCreationHooksArriveAtTheProvider() async throws {
-		let guardedProvider = createGuard()
+		let guardedProvider = try createGuard()
 
 		_ = try await guardedProvider.downloadFile(from: source, to: localURL, progress: nil, onTaskCreation: { _ in })
 		_ = try await guardedProvider.uploadFile(from: localURL, to: source, mode: .createOnly, progress: nil, onTaskCreation: { _ in })
@@ -91,7 +91,7 @@ class LostFolderGuardTests: XCTestCase {
 
 	func testNoRequestArrivesOnceAFolderAboveIsGone() async throws {
 		for goneFolderID in try [XCTUnwrap(outerFolderID), XCTUnwrap(folderID)] {
-			let guardedProvider = createGuard()
+			let guardedProvider = try createGuard()
 			_ = try await guardedProvider.fetchItemMetadata(at: source)
 			requests.withLock { $0.removeAll() }
 
@@ -110,7 +110,7 @@ class LostFolderGuardTests: XCTestCase {
 	func testFolderThatWaitingWorkWasCreatedInCountsAfterEveryLocalChange() async throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		let changes: [(String, () throws -> Void)] = [
-			("folder above was renamed", { try self.itemMetadataManager.setName(to: "Renamed", forItemWithID: self.outerFolderID) }),
+			("folder above was renamed", { try self.itemMetadataManager.setCloudName(to: "Renamed", forItemWithID: self.outerFolderID) }),
 			("item was moved out", {
 				let file = try XCTUnwrap(self.itemMetadataManager.getCachedMetadata(for: self.fileID))
 				file.parentID = rootID
@@ -119,7 +119,7 @@ class LostFolderGuardTests: XCTestCase {
 			("row was removed", { try self.itemMetadataManager.removeItemMetadata(with: self.fileID) })
 		]
 		for (description, change) in changes {
-			let guardedProvider = createGuard()
+			let guardedProvider = try createGuard()
 			try change()
 			try setIsGone(true, folderID)
 
@@ -139,7 +139,7 @@ class LostFolderGuardTests: XCTestCase {
 
 	/// The clean-up removes a vanished folder instead of marking it when the only edit in it was moved out.
 	func testRemovedFolderThatWaitingWorkWasCreatedInCounts() async throws {
-		let guardedProvider = createGuard()
+		let guardedProvider = try createGuard()
 		let file = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID))
 		file.parentID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		try database.update(file)
@@ -152,7 +152,7 @@ class LostFolderGuardTests: XCTestCase {
 	}
 
 	func testFinishedTransferIsRefusedOnceItsFolderIsGone() throws {
-		let guardedProvider = createGuard()
+		let guardedProvider = try createGuard()
 		XCTAssertNoThrow(try guardedProvider.refuseFinishedTransfer())
 
 		try setIsGone(true, folderID)
@@ -162,10 +162,10 @@ class LostFolderGuardTests: XCTestCase {
 		}
 	}
 
-	/// A refused move can have put the item back into the lost folder. For a move, the item can be there because of a later one.
+	/// The row already shows the target of a move that waits for the task. A move itself asks only about its own target folder.
 	func testFolderThatTheItemIsInByNowCountsExceptForAMove() async throws {
 		let lostFolderID = try cacheItem(named: "Lost", type: .folder, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
-		let guardedProvider = createGuard()
+		let guardedProvider = try createGuard()
 		let file = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: fileID))
 		file.parentID = lostFolderID
 		try database.update(file)
@@ -187,8 +187,41 @@ class LostFolderGuardTests: XCTestCase {
 		XCTAssertEqual(1, requests.withLock { $0.count })
 	}
 
-	private func createGuard() -> LostFolderGuard {
-		return LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: fileID)
+	func testNoRequestArrivesBelowAFolderThatWasNeverCreated() async throws {
+		try setIsPlaceholder(true, outerFolderID)
+		let guardedProvider = try createGuard()
+
+		let refusals = await countRefusals(of: guardedProvider)
+
+		XCTAssertEqual(10, refusals)
+		XCTAssertEqual([], requests.withLock { $0 })
+	}
+
+	/// An import or a new folder is a placeholder itself until its request succeeded.
+	func testItemThatWasNeverCreatedMayBeCreated() async throws {
+		try setIsPlaceholder(true, fileID)
+
+		try await createGuard().createFolder(at: source)
+
+		XCTAssertEqual(["createFolder /Outer/Folder/File"], requests.withLock { $0 })
+	}
+
+	func testMoveIntoAFolderThatWasNeverCreatedIsRefused() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		for (folderID, placeholderID, isRefused) in try [(XCTUnwrap(folderID), XCTUnwrap(folderID), true), (XCTUnwrap(folderID), XCTUnwrap(outerFolderID), true), (rootID, rootID, false)] {
+			try setIsPlaceholder(true, placeholderID)
+			let guardedProvider = try LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: fileID, targetFolderPosition: itemMetadataManager.getCloudPosition(ofItemWithID: folderID))
+
+			XCTAssertEqual(isRefused, (try? guardedProvider.refuseGonePath()) == nil)
+
+			if placeholderID != rootID {
+				try setIsPlaceholder(false, placeholderID)
+			}
+		}
+	}
+
+	private func createGuard() throws -> LostFolderGuard {
+		return try LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: fileID, position: itemMetadataManager.getCloudPosition(ofItemWithID: fileID))
 	}
 
 	private func requestSenders(for provider: CloudProvider) -> [() async throws -> Void] {
@@ -230,6 +263,12 @@ class LostFolderGuardTests: XCTestCase {
 	private func setIsGone(_ isGone: Bool, _ id: Int64) throws {
 		let itemMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: id))
 		itemMetadata.isGoneFromTheCloud = isGone
+		try database.update(itemMetadata)
+	}
+
+	private func setIsPlaceholder(_ isPlaceholder: Bool, _ id: Int64) throws {
+		let itemMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: id))
+		itemMetadata.isPlaceholderItem = isPlaceholder
 		try database.update(itemMetadata)
 	}
 

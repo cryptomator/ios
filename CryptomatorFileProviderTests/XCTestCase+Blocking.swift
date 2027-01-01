@@ -35,3 +35,17 @@ extension XCTestCase {
 		task.cancel()
 	}
 }
+
+extension XCTestCase {
+	/// Runs where its caller runs, because not every test class is on the main actor.
+	nonisolated(nonsending) func waitUntil(_ description: String = "the condition", file: StaticString = #filePath, line: UInt = #line, _ condition: () throws -> Bool) async rethrows {
+		let deadline = ContinuousClock.now + .seconds(120)
+		while try !condition() {
+			guard ContinuousClock.now < deadline else {
+				XCTFail("Still waiting: \(description)", file: file, line: line)
+				return
+			}
+			try? await Task.sleep(for: .milliseconds(2))
+		}
+	}
+}

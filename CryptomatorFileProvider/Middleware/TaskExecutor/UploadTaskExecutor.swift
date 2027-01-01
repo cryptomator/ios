@@ -132,8 +132,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	/// The claimed row tells whether an earlier upload of the item created the cloud file meanwhile.
 	private func transfer(_ claim: RegisteredUpload, for uploadTask: UploadTask, progress: Progress) async throws -> FinishedTransfer? {
-		// A refused move can put the item back while an upload for its target waits. An ancestor's move doesn't count, because an upload that was scheduled before it goes to the old path, and the move carries the file along.
-		guard claim.itemMetadata.name == uploadTask.itemMetadata.name, claim.itemMetadata.parentID == uploadTask.itemMetadata.parentID else {
+		// The row can already show the target of a move that waits for this upload and then carries the file along.
+		guard try itemMetadataManager.getCloudPosition(ofItemWithID: claim.taskRecord.correspondingItem).itemMetadata.place == uploadTask.itemMetadata.place else {
 			throw heldBackError(for: claim.taskRecord, reason: "the item has another name or parent now")
 		}
 		guard let cachedFile = try cachedFileManager.getLocalCachedFileInfo(for: claim.itemMetadata) else {
@@ -166,7 +166,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	private func uploadEdit(_ snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask, progress: Progress) async throws -> FinishedTransfer? {
 		let mode: CloudUploadMode
-		switch try await compareWithCloud(snapshot, of: claim, at: uploadTask.cloudPath) {
+		switch try await compareWithCloud(snapshot, of: claim, for: uploadTask) {
 		case let .mayReplaceCloudVersion(version):
 			mode = .replacing(version)
 		case .isGoneInTheCloud:
@@ -262,23 +262,24 @@ class UploadTaskExecutor: WorkflowMiddleware {
 
 	 A change after this check is overwritten if the provider reports no version. Otherwise, it depends on the provider how reliably the change is noticed, see `CloudUploadMode.replaceVersion(_:)`.
 	 */
-	private func compareWithCloud(_ snapshot: Snapshot, of claim: RegisteredUpload, at cloudPath: CloudPath) async throws -> CloudComparison {
+	private func compareWithCloud(_ snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask) async throws -> CloudComparison {
 		do {
-			let cloudItemMetadata = try await provider.fetchItemMetadata(at: cloudPath)
+			let cloudItemMetadata = try await provider.fetchItemMetadata(at: uploadTask.cloudPath)
 			guard cloudItemMetadata.itemType == .file else {
 				throw CloudProviderError.itemAlreadyExists
 			}
 			if cloudItemMetadata.lastModifiedDate.isSameCloudVersion(as: claim.taskRecord.baseCloudDate) {
 				return .mayReplaceCloudVersion(cloudItemMetadata.version)
 			}
-			return try await keepCloudVersion(reportedAs: cloudItemMetadata, at: cloudPath, besides: snapshot, of: claim)
+			return try await keepCloudVersion(reportedAs: cloudItemMetadata, besides: snapshot, of: claim, for: uploadTask)
 		} catch CloudProviderError.itemNotFound {
 			// The upload then refuses to replace a file, in case it is there after all.
 			return .isGoneInTheCloud
 		}
 	}
 
-	private func keepCloudVersion(reportedAs cloudItemMetadata: CloudItemMetadata, at cloudPath: CloudPath, besides snapshot: Snapshot, of claim: RegisteredUpload) async throws -> CloudComparison {
+	private func keepCloudVersion(reportedAs cloudItemMetadata: CloudItemMetadata, besides snapshot: Snapshot, of claim: RegisteredUpload, for uploadTask: UploadTask) async throws -> CloudComparison {
+		let cloudPath = uploadTask.cloudPath
 		return try await withScratchFolder { scratchFolder in
 			let cloudVersionURL = scratchFolder.appendingPathComponent("CloudVersion")
 			guard let cloudVersion = try await self.downloadCloudVersion(reportedAs: cloudItemMetadata, at: cloudPath, to: cloudVersionURL, for: claim.taskRecord) else {
@@ -295,7 +296,7 @@ class UploadTaskExecutor: WorkflowMiddleware {
 				return .attemptIsNoLongerCurrent
 			}
 			DDLogInfo("Upload of item \(claim.taskRecord.correspondingItem) kept a newer cloud version as a copy")
-			self.onCloudVersionCopied?(claim.itemMetadata.parentID)
+			self.onCloudVersionCopied?(uploadTask.itemMetadata.parentID)
 			let currentDate = try await self.provider.fetchItemMetadata(at: cloudPath).lastModifiedDate
 			if cloudVersion.metadata.lastModifiedDate != nil, !currentDate.isSameCloudVersion(as: cloudVersion.metadata.lastModifiedDate) {
 				throw self.heldBackError(for: claim.taskRecord, reason: "the cloud version changed again")

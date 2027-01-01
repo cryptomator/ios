@@ -11,7 +11,7 @@ import Foundation
 
 protocol CloudTask {
 	var itemMetadata: ItemMetadata { get }
-	/// Snapshot captured at task construction; survives concurrent local renames of the same row.
+	/// The path that the task was created with. A pending move can still end differently, so an upload, a download, a folder creation and a listing get a new path once they hold their locks, see `CloudPositionResolver`. A move and a deletion look up the path themselves.
 	var cloudPath: CloudPath { get }
 	var onlineCollisionDisposition: OnlineCollisionDisposition { get }
 }

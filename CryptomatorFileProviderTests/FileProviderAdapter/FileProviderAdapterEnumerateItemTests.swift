@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import Dependencies
+import os
 import XCTest
 @testable import CryptomatorFileProvider
 
@@ -24,7 +25,6 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 	func testEnumerateItemsFailedWithNoInternetConnection() async throws {
 		let metadata = ItemMetadata(id: 2, name: "noInternetConnection", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false, favoriteRank: nil, tagData: Data())
 		try metadataManagerMock.cacheMetadata(metadata)
-		itemEnumerationTaskManagerMock.stubCloudPath = CloudPath("/noInternetConnection")
 		await XCTAssertThrowsAsyncError(try await adapter.enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), withPageToken: nil)) { error in
 			XCTAssertEqual(NSFileProviderError(.serverUnreachable) as NSError, error as NSError)
 		}
@@ -41,13 +41,50 @@ class FileProviderAdapterEnumerateItemTests: FileProviderAdapterTestCase {
 		XCTAssert(itemEnumerationTaskManagerMock.createdTasks.isEmpty)
 	}
 
+	func testListingWhoseLocksCannotBeReadLeavesNoRecord() async throws {
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		metadataManagerMock.getLockScopeThrowableError = CloudTaskTestError.correctPassthrough
+
+		await XCTAssertThrowsAsyncError(try await adapter.enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), withPageToken: nil)) { error in
+			XCTAssertEqual(.correctPassthrough, error as? CloudTaskTestError)
+		}
+		XCTAssertEqual([2], itemEnumerationTaskManagerMock.createdTasks.map(\.taskRecord.correspondingItem))
+		XCTAssertEqual([2], itemEnumerationTaskManagerMock.removedTaskRecords.map(\.correspondingItem))
+	}
+
+	func testListingWhoseCloudPositionCannotBeReadLeavesNoRecord() async throws {
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		metadataManagerMock.getCloudPositionThrowableError = CloudTaskTestError.correctPassthrough
+
+		await XCTAssertThrowsAsyncError(try await adapter.enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), withPageToken: nil)) { error in
+			XCTAssertEqual(.correctPassthrough, error as? CloudTaskTestError)
+		}
+		XCTAssertEqual([2], itemEnumerationTaskManagerMock.createdTasks.map(\.taskRecord.correspondingItem))
+		XCTAssertEqual([2], itemEnumerationTaskManagerMock.removedTaskRecords.map(\.correspondingItem))
+	}
+
+	func testFinishedListingLeavesNoRecord() async throws {
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		let provider = CloudProviderErrorMock()
+		let itemEnumerationTaskManagerMock = try XCTUnwrap(itemEnumerationTaskManagerMock)
+		let recordCountDuringRequest = OSAllocatedUnfairLock(initialState: 0)
+		provider.fetchItemListResponse = { _, _ in
+			recordCountDuringRequest.withLock { $0 = itemEnumerationTaskManagerMock.createdTasks.count - itemEnumerationTaskManagerMock.removedTaskRecords.count }
+			return CloudItemList(items: [], nextPageToken: nil)
+		}
+
+		_ = try await createAdapter(provider: provider).enumerateItems(for: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), withPageToken: nil)
+
+		XCTAssertEqual(1, recordCountDuringRequest.withLock { $0 }, "Nothing would show that the vault is busy")
+		XCTAssertEqual([2], itemEnumerationTaskManagerMock.removedTaskRecords.map(\.correspondingItem))
+	}
+
 	func testEnumerateItemsOfflineFallbackToCache() async throws {
 		let metadata = ItemMetadata(id: 2, name: "noInternetConnection", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false, favoriteRank: nil, tagData: Data(), lastEnumeratedAt: Date())
 		try metadataManagerMock.cacheMetadata(metadata)
 
 		let child = ItemMetadata(id: 3, name: "CachedFile", type: .file, size: 14, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(child)
-		itemEnumerationTaskManagerMock.stubCloudPath = CloudPath("/noInternetConnection")
 
 		let permissionProviderMock = PermissionProviderMock()
 		permissionProviderMock.getPermissionsForAtReturnValue = .allowsReading

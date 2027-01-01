@@ -13,7 +13,7 @@ import os
 /**
  The deletions whose workflow runs in this process, across every adapter of a vault.
 
- A deletion record outlives its adapter, so the adapter that a later unlock creates confirms the records it finds. A force lock leaves the old adapter's deletion running, and only this registry tells the new adapter to leave that record to it.
+ A deletion record outlives its adapter, so the adapter that a later unlock creates confirms the records it finds. A force lock leaves the old adapter's deletion running. The lock graph that both adapters share would only make the confirmation wait for it, and this registry tells the new adapter to leave the record to it. It also refuses a second deletion of the same item.
  */
 final class InFlightDeletions: Sendable {
 	static let shared = InFlightDeletions()

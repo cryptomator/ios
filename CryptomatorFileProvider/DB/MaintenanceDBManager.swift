@@ -17,7 +17,7 @@ public enum MaintenanceRequirement: Sendable {
 	case noOpenTask
 	/// For a locked vault whose folder is about to move. Even if nothing runs in it anymore, the system can still finish an upload at the old path. Moving or deleting an item with a long name can upload that name, and creating a folder uploads its directory ID.
 	case noWaitingChange
-	/// For a locked vault whose folder stays where it is. The next unlock resumes or clears what the records stand for.
+	/// For a locked vault whose folder stays where it is. The next unlock settles the moves and resumes or clears what the other records stand for.
 	case none
 }
 

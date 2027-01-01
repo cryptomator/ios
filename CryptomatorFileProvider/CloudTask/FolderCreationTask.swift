@@ -16,4 +16,8 @@ struct FolderCreationTask: CloudTask {
 	func with(cloudPath: CloudPath) -> FolderCreationTask {
 		return FolderCreationTask(itemMetadata: itemMetadata, cloudPath: cloudPath, onlineCollisionDisposition: onlineCollisionDisposition)
 	}
+
+	func resolved(at position: CloudPosition) -> FolderCreationTask {
+		return FolderCreationTask(itemMetadata: position.itemMetadata, cloudPath: position.cloudPath, onlineCollisionDisposition: onlineCollisionDisposition)
+	}
 }

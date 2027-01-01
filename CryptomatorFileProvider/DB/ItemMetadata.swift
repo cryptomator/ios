@@ -8,6 +8,7 @@
 
 import CryptomatorCloudAccessCore
 import CryptomatorCryptoLib
+import FileProvider
 import Foundation
 import GRDB
 
@@ -101,6 +102,11 @@ public class ItemMetadata: Record, Codable {
 		case id, name, type, size, parentID, lastModifiedDate, statusCode, isPlaceholderItem, isMaybeOutdated, favoriteRank, tagData, lastEnumeratedAt, isGoneFromTheCloud
 	}
 
+	/// The root always exists, although its row carries the placeholder flag from the initial migration.
+	var wasNeverCreatedInTheCloud: Bool {
+		return isPlaceholderItem && id != NSFileProviderItemIdentifier.rootContainerDatabaseValue
+	}
+
 	/**
 	 Whether the vault can store the item under a shortened name, whose lookup can fail on its own.
 
@@ -151,6 +157,12 @@ public class ItemMetadata: Record, Codable {
 				SELECT id FROM hidden
 			)
 			""")
+	}
+}
+
+extension ItemMetadata {
+	var place: ItemPlace {
+		return ItemPlace(parentID: parentID, name: name)
 	}
 }
 

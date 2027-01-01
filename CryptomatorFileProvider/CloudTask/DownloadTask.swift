@@ -14,6 +14,10 @@ struct DownloadTask: CloudTask {
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
 	let onURLSessionTaskCreation: URLSessionDownloadTaskCreationHook?
+
+	func resolved(at position: CloudPosition) -> DownloadTask {
+		return DownloadTask(taskRecord: taskRecord, itemMetadata: position.itemMetadata, cloudPath: position.cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
+	}
 }
 
 typealias URLSessionDownloadTaskCreationHook = @concurrent @Sendable (URLSessionDownloadTask) async -> Void

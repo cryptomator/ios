@@ -19,9 +19,8 @@ struct WorkflowFactory {
 	let itemMetadataManager: ItemMetadataManager
 	let reparentTaskManager: ReparentTaskManager
 	let deletionTaskManager: DeletionTaskManager
-	let itemEnumerationTaskManager: ItemEnumerationTaskManager
 	let downloadTaskManager: DownloadTaskManager
-	let dependencyFactory = WorkflowDependencyFactory()
+	let dependencyFactory: WorkflowDependencyFactory
 	private let uploadLimiter: ConcurrencyLimiter
 	private let downloadLimiter: ConcurrencyLimiter
 	/// Many sibling folders, as in a package, would otherwise be requested all at once.
@@ -42,8 +41,8 @@ struct WorkflowFactory {
 	                 itemMetadataManager: ItemMetadataManager,
 	                 reparentTaskManager: ReparentTaskManager,
 	                 deletionTaskManager: DeletionTaskManager,
-	                 itemEnumerationTaskManager: ItemEnumerationTaskManager,
 	                 downloadTaskManager: DownloadTaskManager,
+	                 dependencyFactory: WorkflowDependencyFactory = WorkflowDependencyFactory(),
 	                 maxParallelUploads: Int,
 	                 maxParallelDownloads: Int,
 	                 domainIdentifier: NSFileProviderDomainIdentifier,
@@ -60,8 +59,8 @@ struct WorkflowFactory {
 		self.itemMetadataManager = itemMetadataManager
 		self.reparentTaskManager = reparentTaskManager
 		self.deletionTaskManager = deletionTaskManager
-		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.downloadTaskManager = downloadTaskManager
+		self.dependencyFactory = dependencyFactory
 		self.uploadLimiter = ConcurrencyLimiter(label: "Upload", maxConcurrentOperations: maxParallelUploads)
 		self.downloadLimiter = ConcurrencyLimiter(label: "Download", maxConcurrentOperations: maxParallelDownloads)
 		self.domainIdentifier = domainIdentifier
@@ -74,87 +73,119 @@ struct WorkflowFactory {
 		self.onServerKeyChanged = onServerKeyChanged
 	}
 
-	func createWorkflow(for deletionTask: DeletionTask) -> Workflow<Void> {
-		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, onItemsRemoved: onItemsRemoved)
+	/// For a new move, has to be created before the admission, and released with `notifyDependents()` if the admission fails.
+	func createDependency(forMoveOfItemWithID id: Int64, to targetPlace: ItemPlace) throws -> WorkflowDependency {
+		return try dependencyFactory.createDependencies(for: itemMetadataManager.getLockScope(ofItemWithID: id, movingTo: targetPlace), lockType: .write, changeKind: .move)
+	}
+
+	/// For a new deletion, has to be created before the admission, and released with `notifyDependents()` if the admission fails.
+	func createDependency(forDeletionOfItemWithID id: Int64) throws -> WorkflowDependency {
+		return try createDependency(forItemWithID: id, lockType: .write, changeKind: .deletion)
+	}
+
+	func createWorkflow(for deletionTask: DeletionTask, dependency: WorkflowDependency) -> Workflow<Void> {
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, reparentTaskManager: reparentTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, getIDsOfItemsMovedEarlier: { [dependencyFactory] in
+			dependencyFactory.getIDsOfItems(withMoveRegisteredBefore: dependency.lockNumber)
+		}, onItemsRemoved: onItemsRemoved)
 		let errorMapper = ErrorMapper<Void>(serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
-		let workflowDependency = dependencyFactory.createDependencies(for: deletionTask.cloudPath, lockType: .write)
-		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
+		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: dependency)
 		return Workflow(middleware: middleware, task: deletionTask)
 	}
 
-	func createWorkflow(for uploadTask: UploadTask) -> Workflow<FileProviderItem> {
-		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-		let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: uploadTask), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, scheduledUpload: uploadTask.scheduledUpload, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied, serverKeyChanged: { [signInStatusManager, domainIdentifier, onServerKeyChanged] in
-			if signInStatusManager.markServerKeyChanged(forVaultUID: domainIdentifier.rawValue) {
-				onServerKeyChanged?($0)
-			}
-		})
+	func createWorkflow(for uploadTask: UploadTask) throws -> Workflow<FileProviderItem> {
+		let cloudPositionResolver = CloudPositionResolver<FileProviderItem>(itemMetadataManager: itemMetadataManager) { position in
+			let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
+			let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: uploadTask, at: position), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, scheduledUpload: uploadTask.scheduledUpload, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied, serverKeyChanged: { [signInStatusManager, domainIdentifier, onServerKeyChanged] in
+				if signInStatusManager.markServerKeyChanged(forVaultUID: domainIdentifier.rawValue) {
+					onServerKeyChanged?($0)
+				}
+			})
+			onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+			return Workflow(middleware: onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware(), task: uploadTask.resolved(at: position))
+		}
 		let errorMapper = ErrorMapper<FileProviderItem>()
 
-		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())
-		onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+		errorMapper.setNext(cloudPositionResolver.eraseToAnyWorkflowMiddleware())
 
-		let workflowDependency = dependencyFactory.createDependencies(for: uploadTask.cloudPath, lockType: .write)
+		let workflowDependency = try createDependency(forItemWithID: uploadTask.itemMetadata.id!, lockType: .write)
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 		return Workflow(middleware: middleware, task: uploadTask)
 	}
 
 	/// - Parameter onFinish: Required, because an edit that the download registered has no upload until the handler schedules it.
-	func createWorkflow(for downloadTask: DownloadTask, onFinish: @escaping FinishedDownloadHandler) -> Workflow<FileProviderItem> {
-		let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: downloadTask), downloadTaskManager: downloadTaskManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, limiter: downloadLimiter, onFinish: onFinish)
+	func createWorkflow(for downloadTask: DownloadTask, onFinish: @escaping FinishedDownloadHandler) throws -> Workflow<FileProviderItem> {
+		let cloudPositionResolver = CloudPositionResolver<FileProviderItem>(itemMetadataManager: itemMetadataManager) { position in
+			let taskExecutor = DownloadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: downloadTask, at: position), downloadTaskManager: downloadTaskManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, limiter: downloadLimiter, onFinish: onFinish)
+			return Workflow(middleware: taskExecutor.eraseToAnyWorkflowMiddleware(), task: downloadTask.resolved(at: position))
+		}
 		let errorMapper = ErrorMapper<FileProviderItem>(signInRequired: markSignInRequired, serverKeyChanged: markServerKeyChanged)
 
-		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+		errorMapper.setNext(cloudPositionResolver.eraseToAnyWorkflowMiddleware())
 
-		let workflowDependency = dependencyFactory.createDependencies(for: downloadTask.cloudPath, lockType: .read)
+		let workflowDependency = try createDependency(forItemWithID: downloadTask.itemMetadata.id!, lockType: .read)
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 		return Workflow(middleware: middleware, task: downloadTask)
 	}
 
-	func createWorkflow(for reparentTask: ReparentTask) -> Workflow<FileProviderItem> {
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: reparentTask), reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock)
+	/// - Parameter onDeletionsCancelled: Called before the move releases its locks, if its end cancelled deletions. That can also happen if the move itself fails.
+	func createWorkflow(for reparentTask: ReparentTask, dependency: WorkflowDependency, onDeletionsCancelled: @escaping @Sendable ([DeletionTaskRecord]) -> Void) -> Workflow<FileProviderItem> {
+		let workflow = createWorkflow(forLeftoverMove: reparentTask, onDeletionsCancelled: onDeletionsCancelled)
+		let middleware = wrapIntoDependencyMiddleware(workflow.middleware, workflowDependency: dependency)
+		return Workflow(middleware: middleware, task: reparentTask)
+	}
+
+	/// Takes no locks, so its caller has to hold those of a move of the item.
+	func createWorkflow(forLeftoverMove reparentTask: ReparentTask, onDeletionsCancelled: @escaping @Sendable ([DeletionTaskRecord]) -> Void) -> Workflow<FileProviderItem> {
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, waitingDeletions: dependencyFactory.waitingDeletions, onDeletionsCancelled: onDeletionsCancelled)
 		let errorMapper = ErrorMapper<FileProviderItem>(serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
-		let sourceCloudPath = reparentTask.taskRecord.sourceCloudPath
-		let targetCloudPath = reparentTask.taskRecord.targetCloudPath
-		let workflowDependency = dependencyFactory.createDependencies(paths: [sourceCloudPath, targetCloudPath], lockType: .write)
-		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
-		return Workflow(middleware: middleware, task: reparentTask)
+		return Workflow(middleware: errorMapper.eraseToAnyWorkflowMiddleware(), task: reparentTask)
 	}
 
-	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask) -> Workflow<FileProviderItemList> {
-		let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: itemEnumerationTaskManager, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred, onFoldersChanged: onFoldersChanged)
+	func createWorkflow(for itemEnumerationTask: ItemEnumerationTask) throws -> Workflow<FileProviderItemList> {
+		let cloudPositionResolver = CloudPositionResolver<FileProviderItemList>(itemMetadataManager: itemMetadataManager) { position in
+			let taskExecutor = ItemEnumerationTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, deletionTaskManager: deletionTaskManager, signInStatusManager: signInStatusManager, onItemsRemoved: onItemsRemoved, onListingDeferred: onListingDeferred, onFoldersChanged: onFoldersChanged)
+			return Workflow(middleware: taskExecutor.eraseToAnyWorkflowMiddleware(), task: itemEnumerationTask.resolved(at: position))
+		}
 		// A per-object policy can refuse a single file while the account works, thus a file's metadata check reports that file as unreadable instead of marking.
 		let errorMapper = ErrorMapper<FileProviderItemList>(signInRequired: itemEnumerationTask.itemMetadata.type == .folder ? markSignInRequired : nil, serverKeyChanged: markServerKeyChanged)
 
-		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+		errorMapper.setNext(cloudPositionResolver.eraseToAnyWorkflowMiddleware())
 
-		let workflowDependency = dependencyFactory.createDependencies(for: itemEnumerationTask.cloudPath, lockType: .read)
+		let workflowDependency = try createDependency(forItemWithID: itemEnumerationTask.itemMetadata.id!, lockType: .read)
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 
 		return Workflow(middleware: middleware, task: itemEnumerationTask)
 	}
 
-	func createWorkflow(for folderCreationTask: FolderCreationTask) -> Workflow<FileProviderItem> {
-		let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-		let taskExecutor = FolderCreationTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: folderCreationTask), itemMetadataManager: itemMetadataManager, limiter: folderCreationLimiter)
+	func createWorkflow(for folderCreationTask: FolderCreationTask) throws -> Workflow<FileProviderItem> {
+		let cloudPositionResolver = CloudPositionResolver<FileProviderItem>(itemMetadataManager: itemMetadataManager) { position in
+			let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
+			let taskExecutor = FolderCreationTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: folderCreationTask, at: position), itemMetadataManager: itemMetadataManager, limiter: folderCreationLimiter)
+			onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
+			return Workflow(middleware: onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware(), task: folderCreationTask.resolved(at: position))
+		}
 		let errorMapper = ErrorMapper<FileProviderItem>(serverKeyChanged: markServerKeyChanged)
-		errorMapper.setNext(onlineItemNameCollisionHandler.eraseToAnyWorkflowMiddleware())
-		onlineItemNameCollisionHandler.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
 
-		let workflowDependency = dependencyFactory.createDependencies(for: folderCreationTask.cloudPath, lockType: .write)
+		errorMapper.setNext(cloudPositionResolver.eraseToAnyWorkflowMiddleware())
+
+		let workflowDependency = try createDependency(forItemWithID: folderCreationTask.itemMetadata.id!, lockType: .write)
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 
 		return Workflow(middleware: middleware, task: folderCreationTask)
 	}
 
-	private func makeGuardedProvider(for task: CloudTask) -> LostFolderGuard {
-		return LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: task.itemMetadata.id!)
+	private func createDependency(forItemWithID id: Int64, lockType: LockType, changeKind: ItemChange.Kind? = nil) throws -> WorkflowDependency {
+		return try dependencyFactory.createDependencies(for: itemMetadataManager.getLockScope(ofItemWithID: id), lockType: lockType, changeKind: changeKind)
+	}
+
+	private func makeGuardedProvider(for task: CloudTask, at position: CloudPosition) -> LostFolderGuard {
+		return LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: task.itemMetadata.id!, position: position)
 	}
 
 	private var markSignInRequired: @Sendable () -> Void {

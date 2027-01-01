@@ -9,6 +9,7 @@
 import CryptomatorCloudAccessCore
 import Dependencies
 import Foundation
+import os
 import XCTest
 @testable import CryptomatorCommonCore
 @testable import CryptomatorFileProvider
@@ -55,6 +56,35 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 			let metadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[id])
 			let cloudPath = try metadataManagerMock.getCloudPath(for: id)
 			return UploadTask(taskRecord: taskRecord, itemMetadata: metadata, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation)
+		}
+	}
+
+	/// Lets the submissions already on the main queue run, without waiting for the tasks they start.
+	func drainMainQueue() async {
+		await withCheckedContinuation { continuation in
+			DispatchQueue.main.async {
+				continuation.resume()
+			}
+		}
+	}
+
+	/// Collects what Files gets to know about its moves and deletions, in the order of the answers.
+	final class MoveResults: Sendable {
+		private let results = OSAllocatedUnfairLock(initialState: [String]())
+
+		var all: [String] {
+			return results.withLock { $0 }
+		}
+
+		var handler: @Sendable (NSFileProviderItem?, Error?) -> Void {
+			return { item, error in
+				let result = item?.filename ?? error.map(Self.describe) ?? "nothing"
+				self.results.withLock { $0.append(result) }
+			}
+		}
+
+		static func describe(_ error: Error) -> String {
+			return "\((error as NSError).domain) \((error as NSError).code)"
 		}
 	}
 
@@ -242,11 +272,11 @@ class FileProviderAdapterTestCase: CloudTaskExecutorTestCase {
 	}
 
 	/// Unlike `createFullyMockedAdapter`, its workflows really run against the passed provider and it signals updates.
-	func createAdapter(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration? = nil, notificator: FileProviderItemUpdateDelegate? = nil) -> FileProviderAdapter {
+	func createAdapter(provider: CloudProvider, dependencyFactory: WorkflowDependencyFactory = WorkflowDependencyFactory(), moveLeftoverLock: MoveLeftoverLockGeneration? = nil, notificator: FileProviderItemUpdateDelegate? = nil) -> FileProviderAdapter {
 		return withDependencies {
 			$0.fullVersionChecker = fullVersionCheckerMock
 		} operation: {
-			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: notificator ?? fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: moveLeftoverLock)
+			FileProviderAdapter(domainIdentifier: .test, uploadTaskManager: uploadTaskManagerMock, cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, reparentTaskManager: reparentTaskManagerMock, deletionTaskManager: deletionTaskManagerMock, itemEnumerationTaskManager: itemEnumerationTaskManagerMock, downloadTaskManager: downloadTaskManagerMock, scheduler: WorkflowScheduler(), dependencyFactory: dependencyFactory, maxParallelUploads: 1, maxParallelDownloads: 1, provider: provider, fileCoordinatorPurposeIdentifier: fileCoordinatorPurposeIdentifier, notificator: notificator ?? fileProviderItemUpdateDelegateMock, localURLProvider: localURLProviderMock, taskRegistrator: taskRegistratorMock, moveLeftoverLock: moveLeftoverLock)
 		}
 	}
 }

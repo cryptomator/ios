@@ -135,17 +135,6 @@ class UploadTimeKeeperTestCase: XCTestCase {
 		}
 	}
 
-	func waitUntil(_ description: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () throws -> Bool) async rethrows {
-		let deadline = ContinuousClock.now + .seconds(120)
-		while try !condition() {
-			guard ContinuousClock.now < deadline else {
-				XCTFail("Still waiting: \(description)", file: file, line: line)
-				return
-			}
-			try? await Task.sleep(for: .milliseconds(2))
-		}
-	}
-
 	func awaitSubmissions() async {
 		await withCheckedContinuation { continuation in
 			DispatchQueue.main.async { continuation.resume() }
@@ -174,6 +163,7 @@ class UploadTimeKeeperTestCase: XCTestCase {
 	func assertUploaded(_ file: File, in vault: TestVault, line: UInt = #line) throws {
 		XCTAssertNil(try getRecord(of: file, in: vault), line: line)
 		XCTAssertEqual(.isUploaded, try vault.itemMetadataManager.getCachedMetadata(for: file.id)?.statusCode, line: line)
+		XCTAssert(vault.provider.configure { $0.uploads.map(\.cloudPath.lastPathComponent) }.contains(file.name), "The provider never received \(file.name)", line: line)
 	}
 
 	/// Every upload is scheduled, or its item shows that it isn't uploaded. No record may be abandoned while the process lives.

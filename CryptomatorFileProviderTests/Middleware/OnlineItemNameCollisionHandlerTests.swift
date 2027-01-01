@@ -99,6 +99,31 @@ class OnlineItemNameCollisionHandlerTests: XCTestCase {
 		XCTAssertEqual(Date(timeIntervalSince1970: 3), cachedItemMetadata.lastEnumeratedAt)
 	}
 
+	func testCollisionOfAnItemWithAPendingRenameChangesOnlyWhereTheRenameStarts() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let itemMetadata = ItemMetadata(name: "untitled folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		try itemMetadataManager.cacheMetadata(itemMetadata)
+		let itemID = try XCTUnwrap(itemMetadata.id)
+		let originalCloudPath = CloudPath("/untitled folder")
+		let reparentTaskManager = ReparentTaskDBManager(database: dbPool)
+		_ = try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: originalCloudPath, targetCloudPath: CloudPath("/Notes"), newParentID: rootID, newName: "Notes")
+		var retriedCloudPath: CloudPath?
+		let workflowMock = WorkflowMiddlewareMock<Void> { task in
+			if task.cloudPath == originalCloudPath {
+				throw CloudProviderError.itemAlreadyExists
+			}
+			retriedCloudPath = task.cloudPath
+		}
+		middleware.setNext(AnyWorkflowMiddleware(workflowMock))
+
+		try await middleware.execute(task: FolderCreationTask(itemMetadata: itemMetadata, cloudPath: originalCloudPath))
+
+		XCTAssertEqual(true, retriedCloudPath?.path.hasPrefix("/untitled folder ("))
+		XCTAssertEqual(retriedCloudPath, try itemMetadataManager.getCloudPosition(ofItemWithID: itemID).cloudPath)
+		XCTAssertEqual(CloudPath("/Notes"), try reparentTaskManager.getTaskRecord(for: itemID)?.targetCloudPath)
+		XCTAssertEqual("Notes", try itemMetadataManager.getCachedMetadata(for: itemID)?.name)
+	}
+
 	func testRetryOnlyOnce() async throws {
 		let workflowMock = WorkflowMiddlewareMock<Void> { _ in
 			throw CloudProviderError.itemAlreadyExists

@@ -197,6 +197,21 @@ class DatabaseHelperTests: XCTestCase {
 		}
 	}
 
+	func testMigrationKeepsAPendingMoveWithoutANumber() throws {
+		let database = try DatabaseQueue()
+		try DatabaseHelper.makeMigrator().migrate(database, upTo: "v5")
+		let itemID = try database.write { db in
+			let itemID = try db.insertItemMetadataAtV5(name: "New", type: .file, statusCode: .isUploading)
+			try db.execute(sql: "INSERT INTO reparentTasks (correspondingItem, sourceCloudPath, targetCloudPath, oldParentId, newParentId) VALUES (?, '/Folder/Old', '/New', 7, 1)", arguments: [itemID])
+			return itemID
+		}
+
+		try DatabaseHelper.migrate(database)
+
+		let expectedRecord = ReparentTaskRecord(correspondingItem: itemID, sourceCloudPath: CloudPath("/Folder/Old"), targetCloudPath: CloudPath("/New"), oldParentID: 7, newParentID: 1, admissionOrder: nil)
+		XCTAssertEqual([expectedRecord], try database.read { try ReparentTaskRecord.fetchAll($0) })
+	}
+
 	/// Up to v5, triggers in the database refuse the maintenance mode while a task is open.
 	func testMigratedDatabaseWithOpenTasksAllowsMaintenanceModeButNoNewTasks() throws {
 		let database = try DatabaseQueue()

@@ -7,6 +7,7 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import os
 import XCTest
 @testable import CryptomatorFileProvider
@@ -110,6 +111,101 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(signalledItem.filename, savedRow.name)
 	}
 
+	func testNameHeldByAnItemWithAPendingDeletionIsNotRequested() async throws {
+		_ = try cacheRootAndFolder(named: "Notes")
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Notes"))
+		let createdPaths = OSAllocatedUnfairLock(initialState: [String]())
+		let provider = CloudProviderErrorMock()
+		provider.createFolderResponse = { cloudPath in
+			createdPaths.withLock { $0.append(cloudPath.path) }
+		}
+		let adapter = createAdapter(provider: provider)
+
+		let createdItem = try await adapter.createDirectory(withName: "Notes", inParentItemIdentifier: .rootContainer)
+		await adapter.awaitWorkflows()
+
+		let createdMetadata = try XCTUnwrap(metadataManagerMock.getCachedMetadata(for: XCTUnwrap(createdItem?.metadata.id)))
+		XCTAssert(createdMetadata.name.hasPrefix("Notes ("))
+		XCTAssertEqual(["/\(createdMetadata.name)"], createdPaths.withLock { $0 })
+		XCTAssertEqual(.isUploaded, createdMetadata.statusCode)
+	}
+
+	func testFolderRenamedDuringItsCollidingCreationEndsUnderTheTypedName() async throws {
+		let creation = try await startCollidingCreation()
+		_ = try await creation.adapter.renameItem(withIdentifier: creation.folderItem.itemIdentifier, toName: "Notes")
+		creation.collisionRelease.fulfill(())
+		await creation.adapter.awaitWorkflows()
+
+		let folderMetadata = try XCTUnwrap(metadataManagerMock.getCachedMetadata(for: XCTUnwrap(creation.folderItem.metadata.id)))
+		XCTAssertEqual("Notes", folderMetadata.name)
+		XCTAssertFalse(folderMetadata.isPlaceholderItem)
+		XCTAssertEqual([:], reparentTaskManagerMock.reparentTasks)
+		let sentRequests = creation.requests.withLock { $0 }
+		XCTAssertEqual(3, sentRequests.count)
+		let suffixedPath = try XCTUnwrap(sentRequests.dropFirst().first?.dropFirst("create ".count))
+		XCTAssert(suffixedPath.hasPrefix("/untitled folder ("))
+		XCTAssertEqual(["create /untitled folder", "create \(suffixedPath)", "move \(suffixedPath) to /Notes"], sentRequests)
+	}
+
+	func testFileImportedDuringACollidingCreationLandsInTheNewFolder() async throws {
+		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { [tmpDirectory] identifier in
+			identifier.databaseValue.map { tmpDirectory!.appendingPathComponent("\($0)", isDirectory: true) }
+		}
+		let importedURL = tmpDirectory.appendingPathComponent("File")
+		try Data("Imported".utf8).write(to: importedURL)
+		for isRenamed in [false, true] {
+			let creation = try await startCollidingCreation()
+			if isRenamed {
+				_ = try await creation.adapter.renameItem(withIdentifier: creation.folderItem.itemIdentifier, toName: "Notes")
+			}
+			_ = try await creation.adapter.importDocument(at: importedURL, toParentItemIdentifier: creation.folderItem.itemIdentifier)
+			creation.collisionRelease.fulfill(())
+			await creation.adapter.awaitWorkflows()
+
+			let folderMetadata = try XCTUnwrap(metadataManagerMock.getCachedMetadata(for: XCTUnwrap(creation.folderItem.metadata.id)))
+			XCTAssert(folderMetadata.name.hasPrefix(isRenamed ? "Notes" : "untitled folder ("))
+			XCTAssertEqual("upload /\(folderMetadata.name)/File", creation.requests.withLock { $0 }.last)
+		}
+	}
+
+	private struct CollidingCreation {
+		let adapter: FileProviderAdapter
+		let folderItem: FileProviderItem
+		let requests: OSAllocatedUnfairLock<[String]>
+		/// Holds the request until it is fulfilled.
+		let collisionRelease: OneShotSignal<Void>
+	}
+
+	/// Creates a folder whose name another item has in the cloud.
+	private func startCollidingCreation() async throws -> CollidingCreation {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		try metadataManagerMock.cacheMetadata(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		let requests = OSAllocatedUnfairLock(initialState: [String]())
+		let collisionRelease = OneShotSignal<Void>()
+		let creationStarted = XCTestExpectation(description: "Creation started")
+		let provider = CloudProviderErrorMock()
+		provider.createFolderResponse = { cloudPath in
+			requests.withLock { $0.append("create \(cloudPath.path)") }
+			if cloudPath == CloudPath("/untitled folder") {
+				creationStarted.fulfill()
+				try await collisionRelease.value
+				throw CloudProviderError.itemAlreadyExists
+			}
+		}
+		provider.moveFolderResponse = { source, target in
+			requests.withLock { $0.append("move \(source.path) to \(target.path)") }
+		}
+		provider.uploadFileResponse = { localURL, cloudPath, _ in
+			requests.withLock { $0.append("upload \(cloudPath.path)") }
+			return try CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: Data(contentsOf: localURL).count)
+		}
+		let adapter = createAdapter(provider: provider)
+		let createdItem = try await adapter.createDirectory(withName: "untitled folder", inParentItemIdentifier: .rootContainer)
+		let folderItem = try XCTUnwrap(createdItem)
+		await fulfillment(of: [creationStarted], timeout: 120.0)
+		return CollidingCreation(adapter: adapter, folderItem: folderItem, requests: requests, collisionRelease: collisionRelease)
+	}
+
 	func testCreationSignalsNothingWhileItsFolderIsBeingDeleted() async throws {
 		try await deleteFolderWhileItsCreationIsPending(failingTheCreation: false)
 
@@ -173,7 +269,7 @@ class FileProviderAdapterCreateDirectoryTests: FileProviderAdapterTestCase {
 		}
 
 		override func getCachedMetadata(for identifier: Int64) throws -> ItemMetadata? {
-			return try super.getCachedMetadata(for: identifier).map { ItemMetadata(id: $0.id, name: $0.name, type: $0.type, size: $0.size, parentID: $0.parentID, lastModifiedDate: $0.lastModifiedDate, statusCode: $0.statusCode, isPlaceholderItem: $0.isPlaceholderItem, isCandidateForCacheCleanup: $0.isMaybeOutdated, favoriteRank: $0.favoriteRank, tagData: $0.tagData, lastEnumeratedAt: $0.lastEnumeratedAt, isGoneFromTheCloud: $0.isGoneFromTheCloud) }
+			return try super.getCachedMetadata(for: identifier).map(Self.copy)
 		}
 	}
 

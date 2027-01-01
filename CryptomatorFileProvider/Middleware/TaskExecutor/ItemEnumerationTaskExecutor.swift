@@ -32,7 +32,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	private let uploadTaskManager: UploadTaskManager
 	private let reparentTaskManager: ReparentTaskManager
 	private let deletionTaskManager: DeletionTaskManager
-	private let itemEnumerationTaskManager: ItemEnumerationTaskManager
 	private let provider: CloudProvider
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let signInStatusManager: CloudAccountSignInStatusManager
@@ -51,7 +50,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	     uploadTaskManager: UploadTaskManager,
 	     reparentTaskManager: ReparentTaskManager,
 	     deletionTaskManager: DeletionTaskManager,
-	     itemEnumerationTaskManager: ItemEnumerationTaskManager,
 	     signInStatusManager: CloudAccountSignInStatusManager = CloudAccountSignInStatusDBManager(),
 	     folderScans: FolderScans = .shared,
 	     onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil,
@@ -64,7 +62,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		self.uploadTaskManager = uploadTaskManager
 		self.reparentTaskManager = reparentTaskManager
 		self.deletionTaskManager = deletionTaskManager
-		self.itemEnumerationTaskManager = itemEnumerationTaskManager
 		self.signInStatusManager = signInStatusManager
 		self.folderScans = folderScans
 		self.onItemsRemoved = onItemsRemoved
@@ -75,13 +72,6 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	func execute(task: CloudTask) async throws -> FileProviderItemList {
 		guard let enumerationTask = task as? ItemEnumerationTask else {
 			throw WorkflowMiddlewareError.incompatibleCloudTask
-		}
-		defer {
-			do {
-				try itemEnumerationTaskManager.removeTaskRecord(enumerationTask.taskRecord)
-			} catch {
-				DDLogError("Remove ItemEnumerationTask failed with error: \(error)")
-			}
 		}
 		let itemMetadata = enumerationTask.itemMetadata
 		let cloudPath = enumerationTask.cloudPath
@@ -94,10 +84,9 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		if let itemList = try buildItemListIfLost(itemMetadata, pageToken: pageToken) {
 			return itemList
 		}
-		// The cloud knows nothing about an item whose creation failed or never ran, so its local rows are all there is. The root
-		// is excluded, because its row carries the placeholder flag from the initial migration.
-		if itemMetadata.isPlaceholderItem, itemMetadata.id != NSFileProviderItemIdentifier.rootContainerDatabaseValue {
-			return try buildLocalItemList(for: itemMetadata)
+		// The cloud knows nothing about an item whose creation failed or never ran, so its local rows are all there is.
+		if itemMetadata.wasNeverCreatedInTheCloud {
+			return try buildLocalItemList(ofItemWithID: itemMetadata.id!)
 		}
 		do {
 			return try await fetchItemList(of: itemMetadata, cloudPath: cloudPath, pageToken: pageToken)
@@ -177,7 +166,7 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		metadataList = try filterOutWaitingDeletionTasks(parentID: folderID, for: metadataList)
 		let cacheResult = try itemMetadataManager.cacheListedMetadata(metadataList, caseMatching: caseMatching, mayReturnLostFolders: ownsFolder)
 		scan.waitingItems += cacheResult.waitingMetadata.map(WaitingItem.init)
-		// An item left uncached has no id to show it by. If it waits for a placeholder's creation, that placeholder is appended below and stands in for it. Otherwise it comes with the last page.
+		// An item left uncached has no id to show it by. If it waits for a placeholder's creation or can be an item whose move is pending, that row is appended below and stands in for it. Otherwise it comes with the last page.
 		metadataList.removeAll { $0.id == nil }
 		if !cacheResult.deferringPlaceholderIDs.isEmpty {
 			onListingDeferred?(cacheResult.deferringPlaceholderIDs)
@@ -237,13 +226,14 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		guard pageToken == nil else {
 			throw CloudProviderError.pageTokenInvalid
 		}
-		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: itemMetadata.id!) else {
-			throw CloudProviderError.itemNotFound
-		}
-		return try buildLocalItemList(for: currentMetadata)
+		return try buildLocalItemList(ofItemWithID: itemMetadata.id!)
 	}
 
-	private func buildLocalItemList(for itemMetadata: ItemMetadata) throws -> FileProviderItemList {
+	/// Reads the row, because the task's metadata has the name and the parent that the item has in the cloud.
+	private func buildLocalItemList(ofItemWithID id: Int64) throws -> FileProviderItemList {
+		guard let itemMetadata = try itemMetadataManager.getCachedMetadata(for: id) else {
+			throw CloudProviderError.itemNotFound
+		}
 		if itemMetadata.type == .folder {
 			return try buildCachedItemList(folderMetadata: itemMetadata)
 		}
@@ -264,10 +254,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 	}
 
 	func filterOutWaitingReparentTasks(parentID: Int64, for itemMetadata: [ItemMetadata]) throws -> [ItemMetadata] {
-		let runningReparentTasks = try reparentTaskManager.getTaskRecordsForItemsWhichWere(in: parentID)
-		return itemMetadata.filter { element in
-			!runningReparentTasks.contains { $0.oldParentID == element.parentID && $0.sourceCloudPath.lastPathComponent == element.name }
-		}
+		let sourcePlaces = try Set(reparentTaskManager.getTaskRecordsForItemsWhichWere(in: parentID).map(\.sourcePlace))
+		return itemMetadata.filter { !sourcePlaces.contains($0.place) }
 	}
 
 	/**
@@ -318,8 +306,8 @@ class ItemEnumerationTaskExecutor: WorkflowMiddleware {
 		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: fileMetadata.id!) else {
 			throw CloudProviderError.itemNotFound
 		}
-		// If the item was renamed or moved meanwhile, caching the answer would insert a second row at its old place.
-		guard currentMetadata.name == fileMetadata.name, currentMetadata.parentID == fileMetadata.parentID else {
+		// If a rename or a move of the item is pending, caching the answer would insert a second row at its old place.
+		guard currentMetadata.place == fileMetadata.place else {
 			return try buildItemList(from: [currentMetadata], nextPageToken: nil)
 		}
 		// Neither a folder that took the name nor the file that a failed import collided with is the item's own.
