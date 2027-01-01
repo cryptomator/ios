@@ -1,5 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-  <dict/>
+  <dict>
+    <key>accountList.signOut.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Після виходу всі пов’язані сховища буде вилучено зі списку сховищ. %ld файл ще не вивантажено, і його буде видалено.</string>
+        <key>few</key>
+        <string>Після виходу всі пов’язані сховища буде вилучено зі списку сховищ. %ld файли ще не вивантажено, і їх буде видалено.</string>
+        <key>many</key>
+        <string>Після виходу всі пов’язані сховища буде вилучено зі списку сховищ. %ld файлів ще не вивантажено, і їх буде видалено.</string>
+        <key>other</key>
+        <string>Після виходу всі пов’язані сховища буде вилучено зі списку сховищ. %ld файлів ще не вивантажено, і їх буде видалено.</string>
+      </dict>
+    </dict>
+    <key>vaultList.remove.alert.message.unsentFiles</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Сховище буде вилучено зі списку сховищ. %ld файл ще не вивантажено, і його буде видалено.</string>
+        <key>few</key>
+        <string>Сховище буде вилучено зі списку сховищ. %ld файли ще не вивантажено, і їх буде видалено.</string>
+        <key>many</key>
+        <string>Сховище буде вилучено зі списку сховищ. %ld файлів ще не вивантажено, і їх буде видалено.</string>
+        <key>other</key>
+        <string>Сховище буде вилучено зі списку сховищ. %ld файлів ще не вивантажено, і їх буде видалено.</string>
+      </dict>
+    </dict>
+    <key>vaultList.cell.uploadsLeft</key>
+    <dict>
+      <key>NSStringLocalizedFormatKey</key>
+      <string>%#@count@</string>
+      <key>count</key>
+      <dict>
+        <key>NSStringFormatSpecTypeKey</key>
+        <string>NSStringPluralRuleType</string>
+        <key>NSStringFormatValueTypeKey</key>
+        <string>ld</string>
+        <key>one</key>
+        <string>Залишилося %ld вивантаження</string>
+        <key>few</key>
+        <string>Залишилося %ld вивантаження</string>
+        <key>many</key>
+        <string>Залишилося %ld вивантажень</string>
+        <key>other</key>
+        <string>Залишилося %ld вивантажень</string>
+      </dict>
+    </dict>
+  </dict>
 </plist>
