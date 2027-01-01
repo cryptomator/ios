@@ -41,6 +41,7 @@
 "s3Authentication.accessKey" = "Ключ доступу";
 "s3Authentication.secretKey" = "Сакрэтны ключ";
 "s3Authentication.region" = "Рэгіён";
+"serverAuthentication.changedVaults.alert.save" = "Захаваць";
 
 "unlockVault.button.unlock" = "Адамкнуць";
 
