@@ -189,6 +189,7 @@
 "s3Authentication.endpoint" = "ਐਂਡ-ਪੁਆਇੰਟ";
 "s3Authentication.region" = "ਖੇਤਰ";
 "s3Authentication.error.invalidCredentials" = "ਗਲਤ ਸਨਦਾਂ।";
+"serverAuthentication.changedVaults.alert.save" = "ਸੰਭਾਲੋ";
 
 "trialStatus.active" = "ਸਰਗਰਮ";
 "trialStatus.expired" = "ਮਿਆਦ ਪੁੱਗ ਗਈ";
