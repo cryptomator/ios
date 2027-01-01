@@ -236,6 +236,7 @@
 "s3Authentication.region" = "Region";
 "s3Authentication.error.invalidCredentials" = "Ugyldig brukerinformasjon.";
 "s3Authentication.error.invalidEndpoint" = "Det angitte sluttpunktet samsvarer ikke med formatet til en URL.";
+"serverAuthentication.changedVaults.alert.save" = "Lagre";
 
 "trialStatus.active" = "Aktiv";
 "trialStatus.expired" = "Utløpt";
