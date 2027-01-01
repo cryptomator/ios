@@ -428,6 +428,7 @@
 "server.error.permissionDenied" = "Сервер відмовив у доступі. Перевірте права доступу вашого користувача на сервері.";
 
 "serverAuthentication.server" = "Адреса сервера";
+"serverAuthentication.changedVaults.alert.save" = "Зберегти";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Інший обліковий запис уже використовує ці дані для входу.";
 "serverAuthentication.error.invalidCredentials" = "Сервер відхилив вхід. Перевірте ім’я користувача та пароль.";
 "serverAuthentication.error.invalidServerAddress" = "Адреса сервера недійсна.";
