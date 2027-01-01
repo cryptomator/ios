@@ -34,6 +34,7 @@
 "s3Authentication.existingBucket" = "صندوقچه فعلی";
 "s3Authentication.endpoint" = "نقطه انتهایی";
 "s3Authentication.region" = "منطقه";
+"serverAuthentication.changedVaults.alert.save" = "ذخیره";
 
 "unlockVault.button.unlock" = "بازکردن قفل";
 "vaultDetail.button.moveVault" = "انتقال";
