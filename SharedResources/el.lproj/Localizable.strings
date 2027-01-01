@@ -253,6 +253,7 @@
 "s3Authentication.region" = "Περιοχή";
 "s3Authentication.error.invalidCredentials" = "Μη έγκυρα διαπιστευτήρια.";
 "s3Authentication.error.invalidEndpoint" = "Το παρεχόμενο τελικό σημείο δεν ταιριάζει με τη μορφή μιας διεύθυνσης URL.";
+"serverAuthentication.changedVaults.alert.save" = "Αποθήκευση";
 
 "trialStatus.active" = "Ενεργή";
 "trialStatus.expired" = "Έληξε";
