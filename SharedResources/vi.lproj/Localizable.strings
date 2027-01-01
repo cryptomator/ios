@@ -164,6 +164,7 @@
 "s3Authentication.endpoint" = "Điểm cuối";
 "s3Authentication.region" = "Khu vực";
 "s3Authentication.error.invalidCredentials" = "Thông tin không hợp lệ.";
+"serverAuthentication.changedVaults.alert.save" = "Lưu";
 
 "trialStatus.active" = "Hoạt động";
 "trialStatus.expired" = "Hết hạn";
