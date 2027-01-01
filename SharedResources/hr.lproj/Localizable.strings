@@ -213,6 +213,7 @@
 "s3Authentication.existingBucket" = "Postojeća kanta";
 "s3Authentication.endpoint" = "Krajnja točka";
 "s3Authentication.region" = "Regija";
+"serverAuthentication.changedVaults.alert.save" = "Pohrani";
 
 "trialStatus.active" = "Aktivan";
 "trialStatus.expired" = "Isteklo";
