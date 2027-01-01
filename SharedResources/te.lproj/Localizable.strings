@@ -20,6 +20,7 @@
 "s3Authentication.existingBucket" = "ఇప్పటికే ఉన్న బకెట్";
 "s3Authentication.endpoint" = "ఎండ్ పాయింట్";
 "s3Authentication.region" = "ప్రాంతం";
+"serverAuthentication.changedVaults.alert.save" = "సేవ్ చేయండి";
 "vaultDetail.button.moveVault" = "కదలిక";
 "webDAVAuthentication.httpConnection.alert.title" = "HTTPSని ఉపయోగించాలా?";
 "webDAVAuthentication.httpConnection.alert.message" = "HTTP వినియోగం అసురక్షితమైనది. బదులుగా HTTPSని ఉపయోగించమని మేము సిఫార్సు చేస్తున్నాము. మీకు ప్రమాదాలు తెలిస్తే, మీరు HTTPతో కొనసాగవచ్చు.";
