@@ -248,6 +248,7 @@
 "s3Authentication.region" = "地域（Region）";
 "s3Authentication.error.invalidCredentials" = "憑證無效。";
 "s3Authentication.error.invalidEndpoint" = "所提供的端點不符合 URL 格式。";
+"serverAuthentication.changedVaults.alert.save" = "儲存";
 
 "trialStatus.active" = "生效中";
 "trialStatus.expired" = "已過期";
