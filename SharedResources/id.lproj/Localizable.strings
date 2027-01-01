@@ -253,6 +253,7 @@
 "s3Authentication.region" = "Region";
 "s3Authentication.error.invalidCredentials" = "Kredensial tidak valid.";
 "s3Authentication.error.invalidEndpoint" = "Endpoint yang diberikan tidak cocok dengan format URL.";
+"serverAuthentication.changedVaults.alert.save" = "Simpan";
 
 "trialStatus.active" = "Aktifkan";
 "trialStatus.expired" = "Kadaluarsa";
