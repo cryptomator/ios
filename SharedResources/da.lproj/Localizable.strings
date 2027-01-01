@@ -298,6 +298,7 @@
 "s3Authentication.region" = "Region";
 "s3Authentication.error.invalidCredentials" = "Ugyldige loginoplysninger.";
 "s3Authentication.error.invalidEndpoint" = "Det angivne slutpunkt stemmer ikke overens med formatet af en URL.";
+"serverAuthentication.changedVaults.alert.save" = "Gem";
 
 "trialStatus.active" = "Aktiv";
 "trialStatus.expired" = "Udløbet";
