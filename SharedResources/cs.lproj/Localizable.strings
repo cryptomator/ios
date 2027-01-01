@@ -235,6 +235,7 @@
 "s3Authentication.region" = "Oblast";
 "s3Authentication.error.invalidCredentials" = "Neplatné přihlašovací údaje.";
 "s3Authentication.error.invalidEndpoint" = "Zadaný endpoint neodpovídá formátu URL.";
+"serverAuthentication.changedVaults.alert.save" = "Uložit";
 
 "trialStatus.active" = "Aktivní";
 "trialStatus.expired" = "Expirováno";
