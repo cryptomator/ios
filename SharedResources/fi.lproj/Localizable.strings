@@ -84,6 +84,7 @@
 "s3Authentication.displayName" = "Nimi";
 "s3Authentication.accessKey" = "Pääsyavain";
 "s3Authentication.secretKey" = "Salainen avain";
+"serverAuthentication.changedVaults.alert.save" = "Tallenna";
 
 "unlockVault.button.unlock" = "Avaa";
 "unlockVault.password.footer" = "Syötä holvin \"%@\" salasana.";
