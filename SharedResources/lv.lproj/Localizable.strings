@@ -271,6 +271,7 @@
 "s3Authentication.region" = "Apgabals";
 "s3Authentication.error.invalidCredentials" = "Nederīgi pieteikšanās dati.";
 "s3Authentication.error.invalidEndpoint" = "Norādītais galapunkts neatbilst URL uzbūvei.";
+"serverAuthentication.changedVaults.alert.save" = "Saglabāt";
 
 "trialStatus.active" = "Aktīvs";
 "trialStatus.expired" = "Beidzies";
