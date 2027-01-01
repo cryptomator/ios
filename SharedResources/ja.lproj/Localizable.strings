@@ -267,6 +267,7 @@
 "s3Authentication.region" = "リージョン";
 "s3Authentication.error.invalidCredentials" = "資格が無効です。";
 "s3Authentication.error.invalidEndpoint" = "指定されたエンドポイントは URL の形式と一致しません。";
+"serverAuthentication.changedVaults.alert.save" = "保存";
 
 "trialStatus.active" = "有効";
 "trialStatus.expired" = "期限切れ";
