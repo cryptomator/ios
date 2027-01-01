@@ -288,6 +288,7 @@
 "s3Authentication.region" = "المنطقة";
 "s3Authentication.error.invalidCredentials" = "معلومات الدخول خاطئة.";
 "s3Authentication.error.invalidEndpoint" = "النقطة النهائية المقدمة لا تتطابق مع تنسيق عنوان URL.";
+"serverAuthentication.changedVaults.alert.save" = "حفظ";
 
 "trialStatus.active" = "مفعل";
 "trialStatus.expired" = "منتهية الصلاحية";
