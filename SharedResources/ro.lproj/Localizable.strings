@@ -236,6 +236,7 @@
 "s3Authentication.region" = "Regiune";
 "s3Authentication.error.invalidCredentials" = "Date de autentificare invalide.";
 "s3Authentication.error.invalidEndpoint" = "Criteriul final furnizat nu se potrivește cu formatul unui URL.";
+"serverAuthentication.changedVaults.alert.save" = "Salvează";
 
 "trialStatus.active" = "Activ";
 "trialStatus.expired" = "Expirat";
