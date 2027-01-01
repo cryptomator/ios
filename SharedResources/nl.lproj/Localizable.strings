@@ -215,6 +215,7 @@
 "maintenanceModeError.operationRunning" = "Kluis wordt gewijzigd";
 "maintenanceModeError.operationRunning.reason" = "Deze kluis wordt verplaatst of gewijzigd. Hij kan opnieuw worden ontgrendeld wanneer dat gedaan is.";
 "maintenanceModeError.runningCloudTask" = "De bewerking kan niet worden uitgevoerd omdat andere achtergrondbewerkingen voor deze kluis eerst moeten worden afgerond. Probeer het later opnieuw.";
+"maintenanceModeError.waitingChanges" = "Deze kluis heeft wijzigingen die nog niet zijn geüpload. Ontgrendel de kluis in de Bestanden app, wacht totdat de uploads zijn voltooid en probeer het opnieuw.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "De benodigde machtigingen voor toegang tot de bronnen konden niet worden verkregen. Probeer een ander account.";
 
