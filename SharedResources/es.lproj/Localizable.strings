@@ -288,6 +288,7 @@
 "s3Authentication.region" = "Región";
 "s3Authentication.error.invalidCredentials" = "Credenciales inválidas.";
 "s3Authentication.error.invalidEndpoint" = "El punto final proporcionado no coincide con el formato de una URL.";
+"serverAuthentication.changedVaults.alert.save" = "Guardar";
 
 "trialStatus.active" = "Activa";
 "trialStatus.expired" = "Expirada";
