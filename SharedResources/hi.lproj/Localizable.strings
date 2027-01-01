@@ -119,6 +119,7 @@
 "s3Authentication.endpoint" = "एंडपॉइन्ट";
 "s3Authentication.region" = "क्षेत्र";
 "s3Authentication.error.invalidCredentials" = "अमान्य क्रेडेंशियल।";
+"serverAuthentication.changedVaults.alert.save" = "सहेजें";
 
 "unlockVault.button.unlock" = "अनलॉक करें";
 "unlockVault.button.unlockVia" = "%@ के द्वारा खोलें";
