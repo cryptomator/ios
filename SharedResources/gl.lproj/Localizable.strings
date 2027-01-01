@@ -25,5 +25,6 @@
 "s3Authentication.existingBucket" = "Bucket existente";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "Rexión";
+"serverAuthentication.changedVaults.alert.save" = "Gardar";
 "vaultDetail.button.moveVault" = "Mover";
 "vaultDetail.button.renameVault" = "Cambiar o nome";
