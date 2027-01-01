@@ -126,6 +126,7 @@
 "s3Authentication.existingBucket" = "বিদ্যমান বাকেট";
 "s3Authentication.endpoint" = "এন্ডপয়েন্ট";
 "s3Authentication.region" = "অঞ্চল";
+"serverAuthentication.changedVaults.alert.save" = "সংরক্ষণ করুন";
 
 "unlockVault.button.unlock" = "আনলক করুন";
 "unlockVault.password.footer" = "\"%@\" এর জন্য পাসওয়ার্ড প্রবেশ করান.";
