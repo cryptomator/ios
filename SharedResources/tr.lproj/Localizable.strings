@@ -259,6 +259,7 @@
 "s3Authentication.region" = "Bölge";
 "s3Authentication.error.invalidCredentials" = "Geçersiz kimlik bilgileri.";
 "s3Authentication.error.invalidEndpoint" = "Sağlanan uç nokta, bir URL'nin biçimiyle eşleşmiyor.";
+"serverAuthentication.changedVaults.alert.save" = "Kaydet";
 
 "trialStatus.active" = "Aktif";
 "trialStatus.expired" = "Süresi doldu";
