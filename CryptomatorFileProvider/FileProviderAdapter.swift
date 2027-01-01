@@ -1240,7 +1240,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
 		let targetPlace = try getTargetPlace(of: itemMetadata, movedToParentItemWithIdentifier: parentItemIdentifier, newName: newName)
 		// Before the admission, so that nothing can fail once the move is recorded.
-		let workflowDependency = try workflowFactory.createDependency(forMoveOfItemWithID: itemMetadata.id!, to: targetPlace)
+		let workflowDependency = try workflowFactory.createDependency(forMoveOfItemWithID: itemMetadata.id!, to: targetPlace, changeKind: .move)
 		let result: MoveItemLocallyResult
 		do {
 			result = try moveItemLocally(itemMetadata, to: targetPlace)
@@ -1265,12 +1265,12 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		if itemMetadata.place != targetPlace {
 			_ = try getCheckedCloudPaths(of: itemMetadata, movedTo: targetPlace)
 		}
-		let workflowDependency = try workflowFactory.createDependency(forMoveOfItemWithID: itemID, to: targetPlace)
+		let workflowDependency = try workflowFactory.createDependency(forMoveOfItemWithID: itemID, to: targetPlace, changeKind: .moveWithoutOwnRecord)
 		DDLogInfo("Lock \(workflowDependency.lockNumber) (another move of item \(itemID)) waits for \(workflowDependency.predecessorDescription) before its admission")
 		start(for: itemIdentifier) {
 			do {
 				try await workflowDependency.awaitPreconditions()
-				try await self.settleLeftoverMove(ofItemWithID: itemID)
+				try await self.settleLeftoverMove(ofItemWithID: itemID, heldLocks: workflowDependency)
 				try await self.admitWaitingMove(ofItemWithID: itemID, to: targetPlace, dependency: workflowDependency, completionHandler: completionHandler)
 			} catch {
 				self.cancelDeletions(ofFoldersAboveItemWithID: itemID, movedTo: targetPlace.parentID)
@@ -1296,13 +1296,13 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 	}
 
 	/// A record that is still there once the item's locks are held belongs to no running move. Another move would overwrite it, and with it the place where the cloud holds the item.
-	private func settleLeftoverMove(ofItemWithID itemID: Int64) async throws {
+	private func settleLeftoverMove(ofItemWithID itemID: Int64, heldLocks: WorkflowDependency) async throws {
 		guard let taskRecord = try reparentTaskManager.getTaskRecord(for: itemID), let itemMetadata = try itemMetadataManager.getCachedMetadata(for: itemID) else {
 			return
 		}
 		let reparentTask = ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: taskRecord.sourceCloudPath, isInterrupted: true)
 		do {
-			let item = try await scheduler.schedule(workflowFactory.createWorkflow(forLeftoverMove: reparentTask, onDeletionsCancelled: showItems(ofCancelledDeletions:)))
+			let item = try await scheduler.schedule(workflowFactory.createWorkflow(forLeftoverMove: reparentTask, heldLocks: heldLocks, onDeletionsCancelled: showItems(ofCancelledDeletions:)))
 			signalMoveOutcome(item, of: taskRecord)
 		} catch {
 			DDLogError("Settling the leftover move of item \(itemID) failed with \(error)")
@@ -1435,7 +1435,7 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 				return
 			}
 			let reparentTask = ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: taskRecord.sourceCloudPath, isInterrupted: true)
-			let workflowDependency = try workflowFactory.createDependency(forMoveOfItemWithID: taskRecord.correspondingItem, to: taskRecord.targetPlace)
+			let workflowDependency = try workflowFactory.createDependency(forMoveOfItemWithID: taskRecord.correspondingItem, to: taskRecord.targetPlace, changeKind: .moveWithoutOwnRecord)
 			startWorkflow(of: reparentTask, dependency: workflowDependency, onEnd: onEnd)
 		} catch {
 			DDLogError("Settling the interrupted move of item \(taskRecord.correspondingItem) failed with \(error)")
@@ -1518,7 +1518,9 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 		let waitingDeletionID = (try? convertFileProviderItemIdentifierToInt64(itemIdentifier)).map(waitingDeletions.add(ofItemWithID:))
 		submit {
 			self.runAdmittedFolderOperation(forItemWithIdentifier: itemIdentifier, lockError: MoveLeftoverLockError.folderDeletionLocked(name:), onError: { error in
-				waitingDeletionID.map { _ = self.waitingDeletions.remove($0) }
+				if let waitingDeletionID = waitingDeletionID {
+					self.waitingDeletions.remove(waitingDeletionID)
+				}
 				self.reportDeletionFailure(error, completionHandler: completionHandler)
 			}, operation: {
 				try self.checkThatDeletionWasNotRefused(waitingDeletionID, ofItemWithIdentifier: itemIdentifier)
@@ -1533,8 +1535,8 @@ public final class FileProviderAdapter: FileProviderAdapterType {
 			return
 		}
 		DDLogInfo("Refused to delete item \(itemIdentifier), because a move out of it failed while the deletion waited")
-		// For an error outside the Cocoa and File Provider domains, Files on iOS 27 claims that it couldn't communicate with a helper application.
-		throw CocoaError(.fileWriteNoPermission)
+		// For an error outside the Cocoa and File Provider domains, Files on iOS 27.3 claims that it couldn't communicate with a helper application. It shows a text only if the failure reason isn't empty.
+		throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: LocalizedString.getValue("fileProvider.error.deletionRefused.title"), NSLocalizedFailureReasonErrorKey: LocalizedString.getValue("fileProvider.error.deletionRefused.message")])
 	}
 
 	/// Reports to `completionHandler` only on success, so that its caller reports a thrown error.

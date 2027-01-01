@@ -215,10 +215,10 @@ final class ReparentTaskDBManager: ReparentTaskManager {
 		return (moves, cycleIDs)
 	}
 
-	/// Returns the pending move of the first item whose old parent still has a row.
+	/// Returns the pending move of the first item that left another folder which still has a row. Undoing a rename wouldn't end the cycle.
 	private static func getMoveToUndo(amongItemsWithIDs itemIDs: [Int64], besides moves: [ReparentTaskRecord], _ db: Database) throws -> ReparentTaskRecord? {
 		for itemID in itemIDs where !moves.contains(where: { $0.correspondingItem == itemID }) {
-			if let move = try ReparentTaskRecord.fetchOne(db, key: itemID), try ItemMetadata.exists(db, key: move.oldParentID) {
+			if let move = try ReparentTaskRecord.fetchOne(db, key: itemID), move.oldParentID != move.newParentID, try ItemMetadata.exists(db, key: move.oldParentID) {
 				return move
 			}
 		}

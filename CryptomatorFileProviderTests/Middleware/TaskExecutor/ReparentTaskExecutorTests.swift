@@ -14,6 +14,7 @@ import XCTest
 class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	private nonisolated static let targetParentID: Int64 = 3
 	private let targetParentID = ReparentTaskExecutorTests.targetParentID
+	private let dependencyFactory = WorkflowDependencyFactory()
 
 	override func setUp() async throws {
 		try await super.setUp()
@@ -139,13 +140,13 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	/// The cloud still holds the item in the folder that it was to leave.
 	func testMoveWhoseItemIsGoneThrowsNoSuchItemAndRefusesTheWaitingDeletionOfItsFolder() async throws {
-		let waitingDeletions = WaitingDeletions()
+		let waitingDeletions = dependencyFactory.waitingDeletions
 		let waitingDeletionID = waitingDeletions.add(ofItemWithID: 4)
 		let reparentTask = try createReparentTask(type: .file, oldParentID: 4)
 		reparentTaskManagerMock.reparentTasks[2] = nil
 		metadataManagerMock.cachedMetadata[2] = nil
 
-		await XCTAssertThrowsAsyncError(try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil, waitingDeletions: waitingDeletions).execute(task: reparentTask)) { error in
+		await XCTAssertThrowsAsyncError(try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)) { error in
 			XCTAssertEqual(NSFileProviderError(.noSuchItem), error as? NSFileProviderError)
 		}
 
@@ -695,7 +696,11 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		return try metadataManagerMock.getCloudPath(for: item.metadata.parentID).appendingPathComponent(item.metadata.name).path
 	}
 
-	private func createExecutor(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration?, waitingDeletions: WaitingDeletions = WaitingDeletions(), onDeletionsCancelled: (@Sendable ([DeletionTaskRecord]) -> Void)? = nil) -> ReparentTaskExecutor {
-		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock, waitingDeletions: waitingDeletions, onDeletionsCancelled: onDeletionsCancelled)
+	private func createDependency(forMoveOfItemWithID id: Int64, in folderIDs: Set<Int64>, changeKind: ItemChange.Kind = .move) -> WorkflowDependency {
+		return dependencyFactory.createDependencies(for: LockScope(itemID: id, itemPlaces: [], folderIDs: folderIDs), lockType: .write, changeKind: changeKind)
+	}
+
+	private func createExecutor(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration?, onDeletionsCancelled: (@Sendable ([DeletionTaskRecord]) -> Void)? = nil) -> ReparentTaskExecutor {
+		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock, dependency: createDependency(forMoveOfItemWithID: 2, in: [1, targetParentID]), onDeletionsCancelled: onDeletionsCancelled)
 	}
 }

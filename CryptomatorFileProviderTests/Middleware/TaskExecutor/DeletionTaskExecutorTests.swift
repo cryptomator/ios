@@ -13,6 +13,7 @@ import XCTest
 
 class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 	var taskExecutor: DeletionTaskExecutor!
+	private let dependencyFactory = WorkflowDependencyFactory()
 
 	override func setUp() async throws {
 		try await super.setUp()
@@ -56,7 +57,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	func testFinishedDeletionReportsTheRemovedRows() async throws {
 		let removedItemIDs = OSAllocatedUnfairLock(initialState: [[Int64]]())
-		let taskExecutor = DeletionTaskExecutor(provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, getIDsOfItemsMovedEarlier: { [] }, onItemsRemoved: { itemIDs in
+		let taskExecutor = DeletionTaskExecutor(provider: cloudProviderMock, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, dependency: createDeletionDependency(), onItemsRemoved: { itemIDs in
 			removedItemIDs.withLock { $0.append(itemIDs) }
 		})
 		let folder = ItemMetadata(id: 2, name: "TestFolder", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
@@ -119,6 +120,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssert(deletionTaskManagerMock.finishDeletionReceivedInvocations.isEmpty, "Unexpected local cleanup")
 	}
 
+	/// A pending move that was requested after the deletion waits for it.
 	func testItemWhoseAncestorMovedIsDeletedWhereTheCloudHoldsIt() async throws {
 		for (isPending, expectedPath) in [(true, "/Folder/TestFile"), (false, "/Renamed/TestFile")] {
 			cloudProviderMock.deletedFiles.removeAll()
@@ -127,11 +129,14 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 			let itemMetadata = ItemMetadata(id: 2, name: "TestFile", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false, isCandidateForCacheCleanup: false)
 			let move = try reparentTaskManagerMock.admitMove(folder, sourceCloudPath: CloudPath("/Folder"), targetCloudPath: CloudPath("/Renamed"), newParentID: folder.parentID, newName: "Renamed")
 			let deletionTask = try createDeletionTask(for: itemMetadata, cloudPath: CloudPath("/Renamed/TestFile"))
+			let moveDependency = createDependency(forMoveOfItemWithID: 3)
 			if !isPending {
 				_ = try reparentTaskManagerMock.finishMove(move.taskRecord)
+				moveDependency.notifyDependents()
 			}
 
 			try await taskExecutor.execute(task: deletionTask)
+			moveDependency.notifyDependents()
 
 			XCTAssertEqual([expectedPath], cloudProviderMock.deletedFiles)
 			XCTAssertEqual(2, deletionTaskManagerMock.finishDeletionReceivedInvocations.last?.correspondingItem)
@@ -149,7 +154,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		let provider = VaultProviderMock()
 		provider.responses.moveFile = { _, _ in throw CloudProviderError.invalidPath }
 		reparentTaskManagerMock.restoreItemThrowableError = CloudTaskTestError.correctPassthrough
-		let moveExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, waitingDeletions: WaitingDeletions())
+		let moveExecutor = ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, dependency: createDependency(forMoveOfItemWithID: 2))
 		await XCTAssertThrowsAsyncError(try await moveExecutor.execute(task: move))
 
 		for deletedID in [Int64(2), 3, 4] {
@@ -165,17 +170,24 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssert(deletionTaskManagerMock.finishDeletionReceivedInvocations.isEmpty)
 	}
 
-	/// An earlier version could record a wrong source, where another file can have the name.
-	func testDeletionBelowAnUnsettledMoveOfAnEarlierVersionSendsNothing() async throws {
+	/// The folder can be at /Renamed already, and another one at /Folder. A move that waits for the deletion to settle the record changes nothing about that.
+	func testDeletionBelowALeftoverMoveRecordSendsNothing() async throws {
 		let folder = ItemMetadata(id: 3, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let file = ItemMetadata(id: 2, name: "TestFile", type: .file, size: nil, parentID: 3, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		_ = try reparentTaskManagerMock.admitMove(folder, sourceCloudPath: CloudPath("/Folder"), targetCloudPath: CloudPath("/Renamed"), newParentID: folder.parentID, newName: "Renamed")
-		reparentTaskManagerMock.reparentTasks[3]?.admissionOrder = nil
 		let provider = VaultProviderMock()
+		let taskExecutor = createExecutor(provider: provider)
 
-		let deletionTask = try createDeletionTask(for: file, cloudPath: CloudPath("/Renamed/TestFile"))
-		await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider).execute(task: deletionTask)) { error in
-			XCTAssertEqual(.unsettledMove, error as? FileProviderAdapterError)
+		for isToBeSettled in [false, true] {
+			if isToBeSettled {
+				_ = createDependency(forMoveOfItemWithID: 3, changeKind: .moveWithoutOwnRecord)
+			}
+			for confirmsAbsenceOnly in [false, true] {
+				let deletionTask = try confirmsAbsenceOnly ? createConfirmationTask(for: file) : createDeletionTask(for: file, cloudPath: CloudPath("/Renamed/TestFile"))
+				await XCTAssertThrowsAsyncError(try await taskExecutor.execute(task: deletionTask)) { error in
+					XCTAssertEqual(.unsettledMove, error as? FileProviderAdapterError)
+				}
+			}
 		}
 
 		XCTAssertEqual([], provider.calls)
@@ -446,7 +458,19 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createExecutorWithoutMoveLeftoverLock(provider: CloudProvider) -> DeletionTaskExecutor {
-		return DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, getIDsOfItemsMovedEarlier: { [] })
+		return DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: nil, dependency: createDeletionDependency())
+	}
+
+	private func createDependency(forMoveOfItemWithID id: Int64, changeKind: ItemChange.Kind = .move) -> WorkflowDependency {
+		return dependencyFactory.createDependencies(for: LockScope(itemID: id, itemPlaces: [], folderIDs: []), lockType: .write, changeKind: changeKind)
+	}
+
+	/// For item 2 in folder 3.
+	private func createDeletionDependency(behindMovesOfItemsWithIDs movedItemIDs: Set<Int64> = []) -> WorkflowDependency {
+		for movedItemID in movedItemIDs {
+			_ = createDependency(forMoveOfItemWithID: movedItemID)
+		}
+		return dependencyFactory.createDependencies(for: LockScope(itemID: 2, itemPlaces: [], folderIDs: [3]), lockType: .write, changeKind: .deletion)
 	}
 
 	/// Seeds the item's row, because the executor decides from the row as it stands when it runs.
@@ -461,7 +485,7 @@ class DeletionTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createExecutor(provider: VaultProviderMock, idsOfItemsMovedEarlier: Set<Int64> = []) -> DeletionTaskExecutor {
-		return DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider), getIDsOfItemsMovedEarlier: { idsOfItemsMovedEarlier })
+		return DeletionTaskExecutor(provider: provider, itemMetadataManager: metadataManagerMock, deletionTaskManager: deletionTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider), dependency: createDeletionDependency(behindMovesOfItemsWithIDs: idsOfItemsMovedEarlier))
 	}
 
 	private func createFolderDeletionTask() throws -> DeletionTask {

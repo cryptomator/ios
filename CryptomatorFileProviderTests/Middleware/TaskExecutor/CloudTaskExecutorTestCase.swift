@@ -1232,7 +1232,7 @@ extension WorkflowFactory {
 	func createWorkflow(for reparentTask: ReparentTask) throws -> Workflow<FileProviderItem> {
 		let taskRecord = reparentTask.taskRecord
 		let targetPlace = ItemPlace(parentID: taskRecord.newParentID, name: taskRecord.targetCloudPath.lastPathComponent)
-		return try createWorkflow(for: reparentTask, dependency: createDependency(forMoveOfItemWithID: taskRecord.correspondingItem, to: targetPlace), onDeletionsCancelled: { _ in })
+		return try createWorkflow(for: reparentTask, dependency: createDependency(forMoveOfItemWithID: taskRecord.correspondingItem, to: targetPlace, changeKind: .move), onDeletionsCancelled: { _ in })
 	}
 }
 

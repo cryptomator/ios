@@ -239,7 +239,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 		let folder = cacheItem(id: 4, named: "Folder", type: .folder, in: 2)
 		let file = cacheItem(id: 5, named: "File", type: .file, in: 4)
 		_ = try admitMove(of: folder, from: "/Old/Folder", to: "/New/Folder", in: 3)
-		let move = try workflowFactory.createDependency(forMoveOfItemWithID: 5, to: ItemPlace(parentID: file.parentID, name: "Renamed"))
+		let move = try workflowFactory.createDependency(forMoveOfItemWithID: 5, to: ItemPlace(parentID: file.parentID, name: "Renamed"), changeKind: .move)
 
 		let deletion = try workflowFactory.createDependency(forDeletionOfItemWithID: 2)
 

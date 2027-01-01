@@ -54,24 +54,29 @@ final class WorkflowDependencyFactory {
 			updateRegistry(for: registration.lockType) { $0[registration.key, default: [:]][lockNumber] = completion }
 		}
 		if let changeKind = changeKind {
-			itemChanges[lockNumber] = ItemChange(itemID: scope.itemID, kind: changeKind)
+			itemChanges[lockNumber] = ItemChange(itemID: scope.itemID, kind: changeKind, predecessorLockNumbers: Set(predecessors.keys))
 		}
 		return WorkflowDependency(lockNumber: lockNumber, lockType: lockType, predecessors: predecessors, completion: completion, registrations: registrations, factory: self)
 	}
 
 	/// Whether a move of the item holds its locks or waits for them. A move of a folder above the item doesn't count.
 	func hasMove(ofItemWithID id: Int64) -> Bool {
-		return itemChanges.values.contains(ItemChange(itemID: id, kind: .move))
+		return itemChanges.values.contains { $0.itemID == id && $0.kind != .deletion }
 	}
 
 	/// The items with a move that was registered before the lock and that still holds its locks or waits for them.
 	func getIDsOfItems(withMoveRegisteredBefore lockNumber: Int) -> Set<Int64> {
-		return Set(itemChanges.filter { $0.key < lockNumber && $0.value.kind == .move }.map(\.value.itemID))
+		return Set(itemChanges.filter { $0.key < lockNumber && $0.value.kind != .deletion }.map(\.value.itemID))
+	}
+
+	/// Whether the move that wrote the item's record waits for the lock. The cloud then still holds the item where that record starts. Only valid while the lock is held, because a move that waited for it still counts afterwards.
+	fileprivate func hasRecordedMove(ofItemWithID id: Int64, waitingFor lockNumber: Int) -> Bool {
+		return itemChanges.values.contains { $0.itemID == id && $0.kind == .move && $0.predecessorLockNumbers.contains(lockNumber) }
 	}
 
 	/// Whether a deletion of the item, or the confirmation of one, holds its locks or waits for them. A deletion of a folder above the item doesn't count.
 	func hasDeletion(ofItemWithID id: Int64) -> Bool {
-		return itemChanges.values.contains(ItemChange(itemID: id, kind: .deletion))
+		return itemChanges.values.contains { $0.itemID == id && $0.kind == .deletion }
 	}
 
 	fileprivate func unregister(lockNumber: Int, registrations: Set<LockRegistration>) {
@@ -141,14 +146,18 @@ enum LockType {
 	case write
 }
 
-struct ItemChange: Equatable {
+struct ItemChange {
 	enum Kind {
 		case move
+		/// Waits for another move of the item, or settles the record that one left behind. While it waits, a record of the item comes from an earlier move, which may have landed.
+		case moveWithoutOwnRecord
 		case deletion
 	}
 
 	let itemID: Int64
 	let kind: Kind
+	/// Also of the workflows that have ended meanwhile.
+	let predecessorLockNumbers: Set<Int>
 }
 
 enum LockKey: Hashable {
@@ -182,6 +191,26 @@ struct WorkflowDependency {
 		self.completion = completion
 		self.registrations = registrations
 		self.factory = factory
+	}
+
+	var waitingDeletions: WaitingDeletions {
+		return factory.waitingDeletions
+	}
+
+	/// The items with a move that was registered before this workflow and hasn't ended.
+	func getIDsOfItemsMovedEarlier() -> Set<Int64> {
+		return factory.getIDsOfItems(withMoveRegisteredBefore: lockNumber)
+	}
+
+	/**
+	 Whether the cloud still holds every item that has a move record where that record starts. Otherwise another item can be there.
+
+	 A record proves that only while the move that wrote it waits for this workflow. Without one that waits, the move can be running at the same time, or can have landed already. A record of an earlier version can also have a wrong source.
+	 */
+	func provesMoveSources(ofItemsWithIDs itemIDs: [Int64], recordedIn reparentTaskManager: ReparentTaskManager) throws -> Bool {
+		return try itemIDs.allSatisfy { itemID in
+			try reparentTaskManager.getTaskRecord(for: itemID) == nil || factory.hasRecordedMove(ofItemWithID: itemID, waitingFor: lockNumber)
+		}
 	}
 
 	func awaitPreconditions() async throws {

@@ -74,8 +74,8 @@ struct WorkflowFactory {
 	}
 
 	/// For a new move, has to be created before the admission, and released with `notifyDependents()` if the admission fails.
-	func createDependency(forMoveOfItemWithID id: Int64, to targetPlace: ItemPlace) throws -> WorkflowDependency {
-		return try dependencyFactory.createDependencies(for: itemMetadataManager.getLockScope(ofItemWithID: id, movingTo: targetPlace), lockType: .write, changeKind: .move)
+	func createDependency(forMoveOfItemWithID id: Int64, to targetPlace: ItemPlace, changeKind: ItemChange.Kind) throws -> WorkflowDependency {
+		return try dependencyFactory.createDependencies(for: itemMetadataManager.getLockScope(ofItemWithID: id, movingTo: targetPlace), lockType: .write, changeKind: changeKind)
 	}
 
 	/// For a new deletion, has to be created before the admission, and released with `notifyDependents()` if the admission fails.
@@ -84,9 +84,7 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for deletionTask: DeletionTask, dependency: WorkflowDependency) -> Workflow<Void> {
-		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, reparentTaskManager: reparentTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, getIDsOfItemsMovedEarlier: { [dependencyFactory] in
-			dependencyFactory.getIDsOfItems(withMoveRegisteredBefore: dependency.lockNumber)
-		}, onItemsRemoved: onItemsRemoved)
+		let taskExecutor = DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, reparentTaskManager: reparentTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, dependency: dependency, onItemsRemoved: onItemsRemoved)
 		let errorMapper = ErrorMapper<Void>(serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())
@@ -132,14 +130,14 @@ struct WorkflowFactory {
 
 	/// - Parameter onDeletionsCancelled: Called before the move releases its locks, if its end cancelled deletions. That can also happen if the move itself fails.
 	func createWorkflow(for reparentTask: ReparentTask, dependency: WorkflowDependency, onDeletionsCancelled: @escaping @Sendable ([DeletionTaskRecord]) -> Void) -> Workflow<FileProviderItem> {
-		let workflow = createWorkflow(forLeftoverMove: reparentTask, onDeletionsCancelled: onDeletionsCancelled)
+		let workflow = createWorkflow(forLeftoverMove: reparentTask, heldLocks: dependency, onDeletionsCancelled: onDeletionsCancelled)
 		let middleware = wrapIntoDependencyMiddleware(workflow.middleware, workflowDependency: dependency)
 		return Workflow(middleware: middleware, task: reparentTask)
 	}
 
-	/// Takes no locks, so its caller has to hold those of a move of the item.
-	func createWorkflow(forLeftoverMove reparentTask: ReparentTask, onDeletionsCancelled: @escaping @Sendable ([DeletionTaskRecord]) -> Void) -> Workflow<FileProviderItem> {
-		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, waitingDeletions: dependencyFactory.waitingDeletions, onDeletionsCancelled: onDeletionsCancelled)
+	/// - Parameter heldLocks: Those of a move of the item. The workflow neither waits for them nor releases them.
+	func createWorkflow(forLeftoverMove reparentTask: ReparentTask, heldLocks: WorkflowDependency, onDeletionsCancelled: @escaping @Sendable ([DeletionTaskRecord]) -> Void) -> Workflow<FileProviderItem> {
+		let taskExecutor = ReparentTaskExecutor(domainIdentifier: domainIdentifier, provider: provider, reparentTaskManager: reparentTaskManager, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: moveLeftoverLock, dependency: heldLocks, onDeletionsCancelled: onDeletionsCancelled)
 		let errorMapper = ErrorMapper<FileProviderItem>(serverKeyChanged: markServerKeyChanged)
 
 		errorMapper.setNext(taskExecutor.eraseToAnyWorkflowMiddleware())

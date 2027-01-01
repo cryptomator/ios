@@ -1256,7 +1256,8 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 
 		func executeDeletion(_ deletionTask: DeletionTask, provider: CloudProvider) async throws {
-			try await DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), uploadTaskManager: uploadTaskManager, moveLeftoverLock: nil, getIDsOfItemsMovedEarlier: { [] }).execute(task: deletionTask)
+			let dependency = WorkflowDependencyFactory().createDependencies(for: LockScope(itemID: deletionTask.taskRecord.correspondingItem, itemPlaces: [], folderIDs: []), lockType: .write, changeKind: .deletion)
+			try await DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), uploadTaskManager: uploadTaskManager, moveLeftoverLock: nil, dependency: dependency).execute(task: deletionTask)
 		}
 
 		private nonisolated var deletionTaskManager: DeletionTaskDBManager {

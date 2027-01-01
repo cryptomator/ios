@@ -272,7 +272,10 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		let results = MoveResults()
 
 		await MainActor.run {
-			adapter.deleteItem(withIdentifier: itemIdentifier) { results.handler(nil, $0) }
+			adapter.deleteItem(withIdentifier: itemIdentifier) { error in
+				XCTAssertEqual(LocalizedString.getValue("fileProvider.error.deletionRefused.title"), error?.localizedDescription)
+				results.handler(nil, error)
+			}
 			dependencyFactory.waitingDeletions.refuse(ofItemsWithIDs: [2])
 		}
 		await drainMainQueue()

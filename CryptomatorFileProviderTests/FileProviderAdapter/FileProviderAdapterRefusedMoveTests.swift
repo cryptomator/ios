@@ -338,6 +338,100 @@ class FileProviderAdapterRefusedMoveTests: FileProviderAdapterDatabaseTestCase {
 		XCTAssertEqual(["/New": "", "/New/File": "Own", "/Old (suffix)": "", "/Old (suffix)/File": "Other", "/Old (suffix)/Arriving": "Own"], contents)
 	}
 
+	func testDeletionAndMovesInAFolderRunBeforeItsRenameThatWasRequestedLater() async throws {
+		let heldUpload = HeldRequest()
+		try setUpVault(endingRenameAs: .suffixed, holding: ["replace /Old/File Edit": heldUpload])
+		let localURL = try cacheLocalFile()
+		let deletedFileID = try cacheItem(named: "Deleted", type: .file, parentID: folderID)
+		cloud[CloudPath("/Old/Deleted")] = CloudStub.File(content: "Own", lastModifiedDate: baseDate)
+		try saveEdit(to: localURL)
+		await assertFinishes { try await heldUpload.arrived.value }
+
+		_ = try await databaseAdapter.renameItem(withIdentifier: identifier(fileID), toName: "Renamed")
+		_ = try await databaseAdapter.reparentItem(withIdentifier: identifier(arrivingFileID), toParentItemWithIdentifier: identifier(folderID))
+		try await databaseAdapter.deleteItem(withIdentifier: identifier(deletedFileID))
+		_ = try await databaseAdapter.renameItem(withIdentifier: identifier(folderID), toName: "Third")
+		heldUpload.release.fulfill(())
+		await databaseAdapter.awaitWorkflows()
+
+		XCTAssertEqual("moveFolder /Old /Third", requests.last)
+		XCTAssertEqual(["delete /Old/Deleted", "moveFile /Old/File /Old/Renamed", "moveFile /Other/Arriving /Old/Arriving"], requests.filter { $0.hasPrefix("delete") || $0.hasPrefix("moveFile") }.sorted())
+		XCTAssertNil(try reparentTaskManager.getTaskRecord(for: folderID))
+	}
+
+	/// The folder is at its new name in the cloud, although its record still says otherwise. Work on the folder that waits for the deletion doesn't change that.
+	func testDeletionInAFolderWhoseRenameLeftItsRecordBehindSendsNothing() async throws {
+		enum LaterWork: CaseIterable {
+			case none, rename, recovery
+		}
+		for laterWork in LaterWork.allCases {
+			try setUpVault(endingRenameAs: .suffixed)
+			try await database.write { try $0.execute(sql: "CREATE TRIGGER refuseEnd BEFORE DELETE ON reparentTasks BEGIN SELECT RAISE(ABORT, 'Disk full'); END") }
+
+			try await startRename()
+			try await databaseAdapter.deleteItem(withIdentifier: identifier(fileID))
+			switch laterWork {
+			case .none:
+				break
+			case .rename:
+				databaseAdapter.renameItem(withIdentifier: identifier(folderID), toName: "Third") { _, _ in }
+			case .recovery:
+				databaseAdapter.resumeInterruptedMoves()
+			}
+			await assertCloudGetsNoRequest()
+			heldRename.release.fulfill(())
+			await databaseAdapter.awaitWorkflows()
+
+			XCTAssertNotNil(try reparentTaskManager.getTaskRecord(for: folderID), "\(laterWork)")
+			try assertFileWasNotDeleted(from: "/New (suffix)", "\(laterWork)")
+		}
+	}
+
+	/// At /Old, another device can have put a folder with items of the same names.
+	func testMovesOutOfAndIntoAFolderWhoseRenameLeftItsRecordBehindSendNothing() async throws {
+		try setUpVault(endingRenameAs: .suffixed)
+		try await database.write { [folderID] in try $0.execute(sql: "CREATE TRIGGER refuseEnd BEFORE DELETE ON reparentTasks WHEN OLD.correspondingItem = \(folderID!) BEGIN SELECT RAISE(ABORT, 'Disk full'); END") }
+
+		try await startRename()
+		_ = try await databaseAdapter.reparentItem(withIdentifier: identifier(fileID), toParentItemWithIdentifier: identifier(otherFolderID))
+		_ = try await databaseAdapter.reparentItem(withIdentifier: identifier(arrivingFileID), toParentItemWithIdentifier: identifier(folderID))
+		heldRename.release.fulfill(())
+		await databaseAdapter.awaitWorkflows()
+
+		XCTAssertNotNil(try reparentTaskManager.getTaskRecord(for: folderID))
+		assertCloud(got: RenameOutcome.suffixed.renameRequests, .suffixed)
+		XCTAssertEqual(ItemPlace(parentID: folderID, name: "File"), try itemMetadataManager.getCachedMetadata(for: fileID)?.place)
+		XCTAssertEqual(ItemPlace(parentID: otherFolderID, name: "Arriving"), try itemMetadataManager.getCachedMetadata(for: arrivingFileID)?.place)
+	}
+
+	/// The folder's second move was still waiting when Files asked for the deletion. So the deletion and the rename of that move's target folder don't wait for each other, whichever comes first.
+	func testDeletionInAFolderSendsNothingWhileTheFolderThatItWasMovedToIsRenamed() async throws {
+		for deletesFirst in [true, false] {
+			let heldTargetRename = HeldRequest()
+			try setUpVault(endingRenameAs: .suffixed, holding: ["moveFolder /Other /Renamed": heldTargetRename])
+
+			try await startRename()
+			databaseAdapter.reparentItem(withIdentifier: identifier(folderID), toParentItemWithIdentifier: identifier(otherFolderID), newName: nil) { _, error in
+				XCTAssertNil(error)
+			}
+			if deletesFirst {
+				try await databaseAdapter.deleteItem(withIdentifier: identifier(fileID))
+			}
+			_ = try await databaseAdapter.renameItem(withIdentifier: identifier(otherFolderID), toName: "Renamed")
+			if !deletesFirst {
+				try await databaseAdapter.deleteItem(withIdentifier: identifier(fileID))
+			}
+			heldRename.release.fulfill(())
+			await assertFinishes { try await heldTargetRename.arrived.value }
+			try await waitUntil { try deletionTaskManager.getTaskRecord(for: fileID) == nil }
+			heldTargetRename.release.fulfill(())
+			await databaseAdapter.awaitWorkflows()
+
+			XCTAssertEqual(["moveFolder /New (suffix) /Other/New", "moveFolder /Other /Renamed"], requests.suffix(2), "\(deletesFirst)")
+			try assertFileWasNotDeleted(from: "/Renamed/New", "\(deletesFirst)")
+		}
+	}
+
 	// MARK: - Helpers
 
 	private func setUpVault(endingRenameAs outcome: RenameOutcome, holding otherHeldRequests: [String: HeldRequest] = [:]) throws {
@@ -401,6 +495,13 @@ class FileProviderAdapterRefusedMoveTests: FileProviderAdapterDatabaseTestCase {
 				try await Task.sleep(for: .milliseconds(5))
 			}
 		}
+	}
+
+	private func assertFileWasNotDeleted(from folderPath: String, _ message: String, line: UInt = #line) throws {
+		XCTAssertEqual([], requests.filter { $0.hasPrefix("delete") }, message, line: line)
+		XCTAssertEqual("Own", contents["\(folderPath)/File"], message, line: line)
+		XCTAssertNil(try deletionTaskManager.getTaskRecord(for: fileID), message, line: line)
+		XCTAssertNotNil(try itemMetadataManager.getVisibleCachedMetadata(for: fileID), message, line: line)
 	}
 
 	private func assertCloud(got expectedRequests: [String], _ outcome: RenameOutcome, line: UInt = #line) {

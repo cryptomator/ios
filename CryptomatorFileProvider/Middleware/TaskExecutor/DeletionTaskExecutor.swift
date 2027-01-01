@@ -20,18 +20,17 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	private let reparentTaskManager: ReparentTaskManager
 	private let uploadTaskManager: UploadTaskManager
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
-	private let getIDsOfItemsMovedEarlier: @MainActor () -> Set<Int64>
+	private let dependency: WorkflowDependency
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 
-	/// - Parameter getIDsOfItemsMovedEarlier: Returns the items with a move that was requested before the deletion and hasn't ended.
-	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, reparentTaskManager: ReparentTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?, getIDsOfItemsMovedEarlier: @escaping @MainActor () -> Set<Int64>, onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, reparentTaskManager: ReparentTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?, dependency: WorkflowDependency, onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
 		self.deletionTaskManager = deletionTaskManager
 		self.reparentTaskManager = reparentTaskManager
 		self.uploadTaskManager = uploadTaskManager
 		self.moveLeftoverLock = moveLeftoverLock
-		self.getIDsOfItemsMovedEarlier = getIDsOfItemsMovedEarlier
+		self.dependency = dependency
 		self.onItemsRemoved = onItemsRemoved
 	}
 
@@ -88,18 +87,17 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	}
 
 	private func isLeftByAWaitingMove(_ itemMetadata: ItemMetadata) throws -> Bool {
-		let movedItemIDs = getIDsOfItemsMovedEarlier()
+		let movedItemIDs = dependency.getIDsOfItemsMovedEarlier()
 		guard itemMetadata.type == .folder, !movedItemIDs.isEmpty else {
 			return false
 		}
 		return try !movedItemIDs.isDisjoint(with: itemMetadataManager.getIDsOfDescendants(ofFolderWithID: itemMetadata.id!))
 	}
 
-	/// Throws if an earlier version admitted the pending move of a folder above the item, because it could record a wrong source. Another item can be at the path then.
+	/// Throws if the move record of a folder above the item leaves open where the cloud holds that folder.
 	private func getProvenCloudPath(ofItemWithID id: Int64) throws -> CloudPath {
 		let position = try itemMetadataManager.getCloudPosition(ofItemWithID: id)
-		let moveRecords = try position.itemIDs.compactMap(reparentTaskManager.getTaskRecord(for:))
-		guard moveRecords.allSatisfy({ $0.admissionOrder != nil }) else {
+		guard try dependency.provesMoveSources(ofItemsWithIDs: position.itemIDs, recordedIn: reparentTaskManager) else {
 			throw FileProviderAdapterError.unsettledMove
 		}
 		return position.cloudPath

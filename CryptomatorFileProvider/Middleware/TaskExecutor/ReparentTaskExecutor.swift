@@ -33,7 +33,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	private let uploadTaskManager: UploadTaskManager
 	private let domainIdentifier: NSFileProviderDomainIdentifier
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
-	private let waitingDeletions: WaitingDeletions
+	private let dependency: WorkflowDependency
 	private let onDeletionsCancelled: (@Sendable ([DeletionTaskRecord]) -> Void)?
 	@Dependency(\.permissionProvider) private var permissionProvider
 
@@ -44,7 +44,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	     cachedFileManager: CachedFileManager,
 	     uploadTaskManager: UploadTaskManager,
 	     moveLeftoverLock: MoveLeftoverLockGeneration?,
-	     waitingDeletions: WaitingDeletions,
+	     dependency: WorkflowDependency,
 	     onDeletionsCancelled: (@Sendable ([DeletionTaskRecord]) -> Void)? = nil) {
 		self.domainIdentifier = domainIdentifier
 		self.provider = provider
@@ -53,7 +53,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		self.cachedFileManager = cachedFileManager
 		self.uploadTaskManager = uploadTaskManager
 		self.moveLeftoverLock = moveLeftoverLock
-		self.waitingDeletions = waitingDeletions
+		self.dependency = dependency
 		self.onDeletionsCancelled = onDeletionsCancelled
 	}
 
@@ -181,7 +181,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	}
 
 	private func keep(_ keptItems: KeptItems) {
-		waitingDeletions.refuse(ofItemsWithIDs: keptItems.ids)
+		dependency.waitingDeletions.refuse(ofItemsWithIDs: keptItems.ids)
 		if !keptItems.cancelledDeletions.isEmpty {
 			onDeletionsCancelled?(keptItems.cancelledDeletions)
 		}
@@ -210,7 +210,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 			DDLogInfo("Moved item \(itemID) was never created in the cloud, so it is only moved locally")
 			return .moved
 		}
-		let route = try getRoute(of: itemMetadata, movedBy: taskRecord)
+		let route = try getRoute(of: itemMetadata, movedBy: taskRecord, isInterrupted: isInterrupted)
 		if isInterrupted, try await hasMovedBeforeInterruption(taskRecord, along: route) {
 			return .foundAtTarget
 		}
@@ -227,13 +227,18 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		return try await attemptMove(taskRecord, along: route)
 	}
 
-	private func getRoute(of itemMetadata: ItemMetadata, movedBy taskRecord: ReparentTaskRecord) throws -> Route {
+	private func getRoute(of itemMetadata: ItemMetadata, movedBy taskRecord: ReparentTaskRecord, isInterrupted: Bool) throws -> Route {
 		let itemID = taskRecord.correspondingItem
 		let position = try itemMetadataManager.getCloudPosition(ofItemWithID: itemID)
 		let targetFolderPosition = try itemMetadataManager.getCloudPosition(ofItemWithID: taskRecord.newParentID)
 		// A move that this one waited for can have failed, so that the target folder is still below the item in the cloud.
 		guard !targetFolderPosition.itemIDs.contains(itemID) else {
 			throw CloudProviderError.invalidPath
+		}
+		// An interrupted move can be settled before those of the folders on both paths, whose records prove nothing until then.
+		let folderIDs = (position.itemIDs + targetFolderPosition.itemIDs).filter { $0 != itemID }
+		guard try isInterrupted || dependency.provesMoveSources(ofItemsWithIDs: folderIDs, recordedIn: reparentTaskManager) else {
+			throw FileProviderAdapterError.unsettledMove
 		}
 		let provider = LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: itemID, targetFolderPosition: targetFolderPosition)
 		return Route(itemMetadata: itemMetadata, sourceCloudPath: position.cloudPath, targetFolderCloudPath: targetFolderPosition.cloudPath, provider: provider)

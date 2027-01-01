@@ -475,6 +475,20 @@ class ReparentTaskManagerTests: XCTestCase {
 		XCTAssertEqual([unrelatedTaskRecord], try manager.getTaskRecordsForItemsWhichAreSoon(in: 4))
 	}
 
+	/// The rename can be running, so its record has to stay.
+	func testRestoreItemAfterFailedMoveLeavesTheRenameOfAFolderOnTheWay() throws {
+		try cacheFolders(["Q": rootID, "P": 2, "A": 3])
+		let taskRecord = try admitMove(ofItemWithID: 4, to: rootID)
+		let renameRecord = try moveLocally(XCTUnwrap(itemMetadataManager.getCachedMetadata(for: 3)), to: "Renamed", in: 2)
+		_ = try admitMove(ofItemWithID: 2, to: 4)
+
+		XCTAssertNotNil(try manager.restoreItem(afterFailedMove: taskRecord).restoredMove)
+
+		XCTAssertEqual([rootID, 2, 3], try getParentIDs(ofItemsWithIDs: [2, 3, 4]))
+		XCTAssertEqual(renameRecord, try manager.getTaskRecord(for: 3))
+		XCTAssertEqual("Renamed", try itemMetadataManager.getCachedMetadata(for: 3)?.name)
+	}
+
 	/// The cloud still holds /O/P/X, although the rows say that O is empty.
 	func testFailedMoveCancelsTheDeletionOfAFolderThatItsOldParentLeft() throws {
 		for isOldParentDeleted in [false, true] {

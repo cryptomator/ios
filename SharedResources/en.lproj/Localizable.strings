@@ -128,6 +128,8 @@
 "fileProvider.error.biometricalAuthWrongPassword.message" = "The password that has been saved for %@ is wrong. Please try again and enter your password to re-enable %@.";
 "fileProvider.error.defaultLock.title" = "Unlock Required";
 "fileProvider.error.defaultLock.message" = "To access and show the contents of your vault, it has to be unlocked.";
+"fileProvider.error.deletionRefused.title" = "This item wasn't deleted.";
+"fileProvider.error.deletionRefused.message" = "It may have changed in the meantime. Please check it and try again.";
 "fileProvider.error.credentialMissing.text" = "The credentials for the account of your vault \"%@\" are missing on this device, for example after setting up a new iPhone. Open Cryptomator, select the vault, and tap \"Edit Account\".";
 "fileProvider.error.fileServer.button" = "Details";
 "fileProvider.error.operationRunning.text" = "Your vault \"%@\" is being moved or changed and can't be unlocked until that's done. If Cryptomator was closed in the meantime, open it once.";

@@ -222,6 +222,30 @@ class WorkflowDependencyFactoryTests: XCTestCase {
 		XCTAssertEqual([], factory.getIDsOfItems(withMoveRegisteredBefore: deletion.lockNumber))
 	}
 
+	func testOnlyAMoveThatWroteItsRecordAndWaitsForTheLockProvesItsSource() throws {
+		func move(_ id: Int64, changeKind: ItemChange.Kind = .move) -> WorkflowDependency {
+			return factory.createDependencies(for: LockScope(itemID: id, itemPlaces: [], folderIDs: []), lockType: .write, changeKind: changeKind)
+		}
+		let reparentTaskManager = CloudTaskExecutorTestCase.ReparentTaskManagerMock()
+		for id in Int64(1) ... 6 {
+			reparentTaskManager.reparentTasks[id] = ReparentTaskRecord(correspondingItem: id, sourceCloudPath: CloudPath("/Old"), targetCloudPath: CloudPath("/New"), oldParentID: 1, newParentID: 1)
+		}
+		_ = move(5)
+		let deletion = factory.createDependencies(for: LockScope(itemID: 3, itemPlaces: [], folderIDs: [1, 2, 4]), lockType: .write, changeKind: .deletion)
+		let waitingMove = move(2)
+		_ = move(4, changeKind: .moveWithoutOwnRecord)
+		_ = move(6)
+		_ = factory.createDependencies(for: LockScope(itemID: 1, itemPlaces: [], folderIDs: []), lockType: .write, changeKind: .deletion)
+
+		// 7 has no record. 4 settles or follows another move, 5 was there before, 6 shares no lock with the deletion, 1 is being deleted.
+		XCTAssertEqual([2, 7], try (1 ... 7).filter { try deletion.provesMoveSources(ofItemsWithIDs: [$0], recordedIn: reparentTaskManager) })
+		XCTAssert(try deletion.provesMoveSources(ofItemsWithIDs: [7, 2], recordedIn: reparentTaskManager))
+		XCTAssertFalse(try deletion.provesMoveSources(ofItemsWithIDs: [2, 5], recordedIn: reparentTaskManager))
+
+		waitingMove.notifyDependents()
+		XCTAssertFalse(try deletion.provesMoveSources(ofItemsWithIDs: [2], recordedIn: reparentTaskManager))
+	}
+
 	// MARK: Waiting Deletions
 
 	func testOnlyDeletionsThatWaitAreRefused() {
