@@ -375,6 +375,7 @@
 "s3Authentication.hint.vultr" = "엔드포인트 이름은 Object Storage 호스트 이름의 .vultrobjects.com 앞부분에서 확인할 수 있습니다.";
 
 "serverAuthentication.server" = "서버 주소";
+"serverAuthentication.changedVaults.alert.save" = "저장";
 "serverAuthentication.error.invalidServerAddress" = "서버 주소가 올바르지 않습니다.";
 
 "trialStatus.active" = "활성화됨";
