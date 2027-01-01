@@ -193,6 +193,7 @@
 "maintenanceModeError.operationRunning" = "Le coffre-fort est en cours de changement";
 "maintenanceModeError.operationRunning.reason" = "Ce coffre est en cours de déplacement ou de modification. Il pourra être déverrouillé à nouveau lorsque cela est terminé.";
 "maintenanceModeError.runningCloudTask" = "L'opération ne peut pas être effectuée car d'autres opérations en arrière-plan pour ce coffre doivent d'abord se terminer. Veuillez réessayer plus tard.";
+"maintenanceModeError.waitingChanges" = "Ce coffre contient des modifications qui n'ont pas encore été envoyées. Déverrouillez-le dans l'application Fichiers, attendez que les envois soient terminés, puis réessayez.";
 
 "microsoftGraphAuthenticator.error.serverDeclinedScopes" = "Les permissions nécessaires pour accéder aux ressources n'ont pas pu être obtenues. Essayez d'utiliser un autre compte.";
 
