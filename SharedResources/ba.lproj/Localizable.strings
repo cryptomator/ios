@@ -228,6 +228,7 @@
 "s3Authentication.region" = "Регион";
 "s3Authentication.error.invalidCredentials" = "Хаталы иҫәп яҙмаһы мәғлүмәттәре.";
 "s3Authentication.error.invalidEndpoint" = "Бирелгән ос нөктә URL-адресы форматына тап килмәй.";
+"serverAuthentication.changedVaults.alert.save" = "Һаҡла";
 
 "trialStatus.active" = "Ғәмәлдә";
 "trialStatus.expired" = "Ваҡыты үткән";
