@@ -249,6 +249,7 @@
 "s3Authentication.region" = "Regió";
 "s3Authentication.error.invalidCredentials" = "Les credencials no són vàlides.";
 "s3Authentication.error.invalidEndpoint" = "El \"endpoint\" proporcionat no coincideix amb el format d'un URL.";
+"serverAuthentication.changedVaults.alert.save" = "Desa";
 
 "trialStatus.active" = "Actiu";
 "trialStatus.expired" = "Vençut";
