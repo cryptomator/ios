@@ -48,6 +48,7 @@
 "s3Authentication.existingBucket" = "Bucket";
 "s3Authentication.endpoint" = "Крайна точка";
 "s3Authentication.region" = "Регион";
+"serverAuthentication.changedVaults.alert.save" = "Запазване";
 
 "unlockVault.button.unlock" = "Отключване";
 
