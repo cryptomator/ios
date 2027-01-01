@@ -426,6 +426,7 @@
 "server.error.permissionDenied" = "Сервер запретил доступ. Проверьте права пользователя на сервере.";
 
 "serverAuthentication.server" = "Адрес сервера";
+"serverAuthentication.changedVaults.alert.save" = "Сохранить";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Другая учётная запись уже использует этот логин.";
 "serverAuthentication.error.invalidCredentials" = "Сервер отклонил вход. Проверьте логин и пароль.";
 "serverAuthentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
