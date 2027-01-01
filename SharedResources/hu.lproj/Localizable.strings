@@ -301,6 +301,7 @@
 "s3Authentication.hint.vultr" = "A végpont nevét az Object Storage gazdagépnevében találja meg, a .vultrobjects.com előtt.";
 
 "serverAuthentication.server" = "Szerver címe";
+"serverAuthentication.changedVaults.alert.save" = "Mentés";
 
 "trialStatus.active" = "Aktív";
 "trialStatus.expired" = "Lejárt";
