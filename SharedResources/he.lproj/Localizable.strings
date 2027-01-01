@@ -218,6 +218,7 @@
 "s3Authentication.region" = "אזור";
 "s3Authentication.error.invalidCredentials" = "פרטי התחברות שגויים.";
 "s3Authentication.error.invalidEndpoint" = "היעד שסופק אינו מתאים למבנה של כתובת אתר.";
+"serverAuthentication.changedVaults.alert.save" = "שמור";
 
 "trialStatus.active" = "פעיל";
 "trialStatus.expired" = "פג תוקף";
