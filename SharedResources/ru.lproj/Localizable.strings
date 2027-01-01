@@ -114,6 +114,7 @@
 "cloudProviderAccount.error.accountNotFound" = "Эта учётная запись не найдена.";
 "cloudProviderAccount.error.credentialMissing" = "Учётные данные для этого аккаунта отсутствуют в устройстве. Отредактируйте аккаунт, чтобы снова ввести учётные данные.";
 "cloudProviderAccount.error.loginHoldsOtherVaults" = "Для этого логина не используются хранилища этой учётной записи. Проверьте сервер и данные для входа.";
+"cloudProviderAccount.error.vaultsUnreadable" = "Не удалось получить доступ к хранилищам этой учётной записи под этим логином. Проверьте, есть ли у неё доступ к ним, или повторите попытку позже.";
 
 "cloudProviderType.localFileSystem" = "Другой файловый провайдер";
 "cloudProviderType.sharePoint.secondary" = "вкл. Microsoft Teams";
@@ -426,7 +427,10 @@
 "server.error.permissionDenied" = "Сервер запретил доступ. Проверьте права пользователя на сервере.";
 
 "serverAuthentication.server" = "Адрес сервера";
+"serverAuthentication.changedVaults.alert.title" = "Сохранить этот логин?";
+"serverAuthentication.changedVaults.alert.message" = "Файлы %@ отличаются от последних использованных на этом устройстве. Сохраните этот логин, только если они были изменены на другом устройстве.";
 "serverAuthentication.changedVaults.alert.save" = "Сохранить";
+"serverAuthentication.changedVaults.alert.vaultName" = "\"%@\"";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Другая учётная запись уже использует этот логин.";
 "serverAuthentication.error.invalidCredentials" = "Сервер отклонил вход. Проверьте логин и пароль.";
 "serverAuthentication.error.invalidServerAddress" = "Некорректный адрес сервера.";
@@ -513,6 +517,7 @@
 "vaultDetail.renameVault.progress" = "Переименование…";
 "vaultDetail.signIn.credentialMissing.footer" = "Учётные данные для этого аккаунта %@ отсутствуют на устройстве, например, это могло произойти после настройки нового iPhone. Отредактируйте аккаунт для повторного доступа к хранилищу.";
 "vaultDetail.signIn.editAccount.footer" = "%@ отказал в доступе к этому хранилищу. Проверьте данные учётной записи для доступа к этому хранилищу в приложении \"Файлы\".";
+"vaultDetail.signIn.loginMissing.footer" = "Логин для этой учётной записи %@ отсутствует на этом устройстве, например, после настройки нового iPhone. Войдите в систему ещё раз с той же учётной записью, чтобы получить доступ к этому хранилищу.";
 "vaultDetail.signIn.reauthenticate.footer" = "Истек срок действия сеанса %@. Для доступа к хранилищу в приложении \"Файлы\" войдите снова, используя эту учётную запись.";
 "vaultDetail.unlocked.footer" = "Сейчас хранилище разблокировано в приложении \"Файлы\".";
 "vaultDetail.unlockVault.footer" = "Введите пароль для \"%1$@\", чтобы сохранить его в Связке ключей iOS и включить %2$@.";
