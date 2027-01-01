@@ -290,6 +290,7 @@ https://{…}.sharepoint.com/{sites|teams}/{…}";
 "s3Authentication.region" = "Região";
 "s3Authentication.error.invalidCredentials" = "Credenciais inválidas.";
 "s3Authentication.error.invalidEndpoint" = "O endpoint especificado não coincide com o formato de um URL.";
+"serverAuthentication.changedVaults.alert.save" = "Salvar";
 
 "trialStatus.active" = "Ativo";
 "trialStatus.expired" = "Expirou";
