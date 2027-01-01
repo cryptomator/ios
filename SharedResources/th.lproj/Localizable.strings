@@ -173,6 +173,7 @@
 "s3Authentication.secretKey" = "Secret key";
 "s3Authentication.endpoint" = "Endpoint";
 "s3Authentication.region" = "ภูมิภาค";
+"serverAuthentication.changedVaults.alert.save" = "บันทึก";
 
 "trialStatus.active" = "ใช้งานอยู่";
 "trialStatus.expired" = "หมดอายุ";
