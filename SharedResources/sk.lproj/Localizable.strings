@@ -362,6 +362,7 @@
 "s3Authentication.hint.vultr" = "Názov koncového bodu nájdete v názve hostiteľa vášho objektového úložiska, pred doménou .vultrobjects.com.";
 
 "serverAuthentication.server" = "Adresa servera";
+"serverAuthentication.changedVaults.alert.save" = "Uložiť";
 "serverAuthentication.error.invalidServerAddress" = "Adresa servera je neplatná.";
 
 "trialStatus.active" = "Aktívny";
