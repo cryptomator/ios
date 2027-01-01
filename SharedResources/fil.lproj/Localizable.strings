@@ -236,6 +236,7 @@
 "s3Authentication.region" = "Rehiyon";
 "s3Authentication.error.invalidCredentials" = "Di-wastong mga kredensyal.";
 "s3Authentication.error.invalidEndpoint" = "Ang ibinigay na endpoint ay hindi tumutugma sa format ng isang URL.";
+"serverAuthentication.changedVaults.alert.save" = "I-save";
 
 "trialStatus.active" = "Aktibo";
 "trialStatus.expired" = "Nag-expire na";
