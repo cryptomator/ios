@@ -218,6 +218,7 @@
 "s3Authentication.region" = "Mkoa";
 "s3Authentication.error.invalidCredentials" = "Vitambulisho batili.";
 "s3Authentication.error.invalidEndpoint" = "Mwisho uliotolewa haulingani na umbizo la URL.";
+"serverAuthentication.changedVaults.alert.save" = "Hifadhi";
 
 "trialStatus.active" = "Amilifu";
 "trialStatus.expired" = "Imeisha muda wake";
