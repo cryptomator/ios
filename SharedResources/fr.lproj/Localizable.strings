@@ -371,6 +371,10 @@
 "server.error.permissionDenied" = "Le serveur a refusé l'accès. Vérifiez les permissions de votre utilisateur sur le serveur.";
 
 "serverAuthentication.server" = "Adresse du serveur";
+"serverAuthentication.changedVaults.alert.title" = "Enregistrer cette connexion ?";
+"serverAuthentication.changedVaults.alert.message" = "Les fichiers %@ diffèrent de ceux utilisés pour la dernière fois sur cet appareil. Enregistrez cette connexion uniquement s'ils ont été modifiés sur un autre appareil.";
+"serverAuthentication.changedVaults.alert.save" = "Enregistrer";
+"serverAuthentication.changedVaults.alert.vaultName" = "\"%@\"";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Un autre compte utilise déjà cet identifiant.";
 "serverAuthentication.error.invalidCredentials" = "Le serveur a rejeté la connexion. Vérifiez votre nom d'utilisateur et votre mot de passe.";
 "serverAuthentication.error.invalidServerAddress" = "L'adresse du serveur est invalide.";
