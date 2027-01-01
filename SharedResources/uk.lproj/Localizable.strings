@@ -428,7 +428,10 @@
 "server.error.permissionDenied" = "Сервер відмовив у доступі. Перевірте права доступу вашого користувача на сервері.";
 
 "serverAuthentication.server" = "Адреса сервера";
+"serverAuthentication.changedVaults.alert.title" = "Зберегти цей обліковий запис?";
+"serverAuthentication.changedVaults.alert.message" = "Файли %@ відрізняються від тих, які востаннє використовувалися на цьому пристрої. Зберігайте цей обліковий запис, лише якщо файли було змінено на іншому пристрої.";
 "serverAuthentication.changedVaults.alert.save" = "Зберегти";
+"serverAuthentication.changedVaults.alert.vaultName" = "«%@»";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Інший обліковий запис уже використовує ці дані для входу.";
 "serverAuthentication.error.invalidCredentials" = "Сервер відхилив вхід. Перевірте ім’я користувача та пароль.";
 "serverAuthentication.error.invalidServerAddress" = "Адреса сервера недійсна.";
