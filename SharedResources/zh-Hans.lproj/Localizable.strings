@@ -266,6 +266,7 @@
 "s3Authentication.region" = "区域";
 "s3Authentication.error.invalidCredentials" = "无效凭证。";
 "s3Authentication.error.invalidEndpoint" = "提供的端点与URL格式不匹配。";
+"serverAuthentication.changedVaults.alert.save" = "保存";
 
 "trialStatus.active" = "进行中";
 "trialStatus.expired" = "已到期";
