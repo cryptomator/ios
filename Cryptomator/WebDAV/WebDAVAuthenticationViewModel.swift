@@ -147,6 +147,8 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 	var verifyCredential: @Sendable (WebDAVCredential) async throws -> Void = WebDAVAuthenticator.verifyCredential(_:)
 	var detectServerProduct: @Sendable (URL, Data?) async -> (base: URL, type: WebDAVType)? = { await WebDAVServerProductDetector().detect(at: $0, allowedCertificate: $1) }
 
+	var askAboutChangedVaults: ChangedVaultsQuestion = { _ in false }
+
 	let type: WebDAVType
 	private var allowedCertificate: Data?
 	private var allowHTTPConnection: Bool
@@ -258,7 +260,7 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		state = .authenticating
 		Task {
 			do {
-				state = try await .authenticated(verifyAndSave(credential))
+				state = try await verifyAndSave(credential).map { .authenticated($0) } ?? .initial
 			} catch let WebDAVAuthenticationError.untrustedCertificate(certificate, url) {
 				state = .untrustedCertificate(certificate: certificate, url: url)
 			} catch WebDAVError.httpError(statusCode: 405) where detectsWrongPath {
@@ -342,13 +344,14 @@ class WebDAVAuthenticationViewModel: ObservableObject {
 		return WebDAVCredential(baseURL: baseURL, username: username, password: password, allowedCertificate: allowedCertificate, identifier: identifier)
 	}
 
-	private func verifyAndSave(_ credential: WebDAVCredential) async throws -> WebDAVCredential {
+	/// Returns `nil` if the user doesn't want to save the login.
+	private func verifyAndSave(_ credential: WebDAVCredential) async throws -> WebDAVCredential? {
 		if credential.baseURL.scheme?.lowercased() != "http" {
 			try await checkTLSCertificate(for: credential.baseURL, allowedCertificate: credential.allowedCertificate)
 		}
 		try await verifyCredential(credential)
 		do {
-			return try await credentialSaver.save(credential) { try WebDAVCloudProvider(credential: credential) }
+			return try await credentialSaver.save(credential, askAboutChangedVaults: askAboutChangedVaults) { try WebDAVCloudProvider(credential: credential) }
 		} catch ServerAuthenticationError.credentialBelongsToAnotherAccount {
 			throw WebDAVAuthenticationError.credentialBelongsToAnotherAccount
 		}

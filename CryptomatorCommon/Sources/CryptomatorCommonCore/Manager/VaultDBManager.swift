@@ -88,11 +88,16 @@ public protocol VaultManager: Sendable {
 	func providerShouldUpdate(forVaultUID vaultUID: String)
 	func credentialMissing(forVaultUID vaultUID: String) -> Bool
 	/**
-	 Throws `CloudProviderAccountError.loginHoldsOtherVaults` if `provider` finds vault files at the path of one of the account's vaults that don't prove to be that vault. A path holding neither vault file passes, which leaves that vault to a relink.
+	 Compares the vault files that `provider` finds at the paths of the account's vaults with the cached ones. A path holding neither vault file passes, which leaves that vault to a relink.
 
-	 A vault with a file that can't be read passes if another vault of the account matches, because that shows that the login leads to the right server. If no other vault matches, the check throws `CloudProviderAccountError.vaultsUnreadable`. Either way, the login is refused if it finds another vault at one of the paths, and one readable file that doesn't match is enough for that. A missing connection or a changed server key ends the check at once with its own error.
+	 A converted, restored or migrated vault keeps its key, but not its config. Without a masterkey file of the same version, nothing proves then that it is still the same vault. If another vault of the account is proven to be the same, the login leads to the right server, and vaults that changed or can't be read pass.
+
+	 - Returns: The names of the vaults that may have changed, or an empty array if the login can be used without asking the user.
+	 - Throws: `CloudProviderAccountError.loginHoldsOtherVaults` if one of the masterkey files has the version of the cached one, but another version MAC. Next to the unchanged config of a Hub vault, the masterkey file doesn't count.
+	 - Throws: `CloudProviderAccountError.vaultsUnreadable` if a vault can't be compared because a file can't be read, and no other vault is proven to be the same or may have changed.
+	 - Throws: The error of a missing connection or a changed server key, which ends the check at once.
 	 */
-	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws
+	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws -> [String]
 }
 
 public struct MoveLeftoverLockBinding: Equatable, Sendable {
@@ -518,6 +523,10 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 	public func manualUnlockVault(withUID vaultUID: String, kek: [UInt8]) throws -> CloudProvider {
 		try throwIfRelinkNeeded(forVaultUID: vaultUID)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		// The masterkey file from before a conversion to Hub would still open the vault.
+		guard !cachedVault.holdsHubConfig else {
+			throw VaultProviderFactoryError.unsupportedVaultConfig
+		}
 		let masterkeyFile = try MasterkeyFile.withContentFromData(data: cachedVault.masterkeyFileData)
 		let masterkey = try masterkeyFile.unlock(kek: kek)
 		return try createVaultProvider(cachedVault: cachedVault, masterkey: masterkey, legacyVaultVersion: masterkeyFile.version)
@@ -593,31 +602,23 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		try checkNoOtherVaultUsesRelinkTarget(account: account, vaultPath: vaultPath, localRootURL: localRootURL)
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
-		return try await compare(cachedVault,
-		                         withConfigTokenData: { try await VaultDBManager.downloadData(at: vaultPath.appendingPathComponent("vault.cryptomator"), provider: provider) },
-		                         masterkeyFileData: { try await VaultDBManager.downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider) })
-	}
-
-	/**
-	 Each closure is called at most once, and only when the comparison needs that file.
-	 */
-	private func compare(_ cachedVault: CachedVault, withConfigTokenData configTokenData: () async throws -> Data?, masterkeyFileData: () async throws -> Data?) async throws -> VaultRelinkTarget {
+		let vaultConfigPath = vaultPath.appendingPathComponent("vault.cryptomator")
 		if let cachedConfigToken = cachedVault.vaultConfigToken {
-			let configToken = try await VaultDBManager.parseVaultConfigToken(configTokenData())?.token
+			let configToken = try await VaultDBManager.parseVaultConfigToken(VaultDBManager.downloadData(at: vaultConfigPath, provider: provider))?.token
 			let match: VaultRelinkMatch = configToken == cachedConfigToken ? .match : .mismatch
 			return VaultRelinkTarget(match: match, configToken: configToken, masterkeyFileData: nil)
 		}
 		switch VaultDBManager.parseCachedKey(cachedVault.masterkeyFileData) {
 		case let .masterkeyFile(version, versionMac):
-			let masterkeyFileData = try await masterkeyFileData()
+			let masterkeyFileData = try await VaultDBManager.downloadData(at: vaultPath.appendingPathComponent("masterkey.cryptomator"), provider: provider)
 			guard let masterkeyFileData, VaultDBManager.parseCachedKey(masterkeyFileData) == .masterkeyFile(version: version, versionMac: versionMac) else {
 				return VaultRelinkTarget(match: .mismatch, configToken: nil, masterkeyFileData: nil)
 			}
+			let configData = try await VaultDBManager.downloadData(at: vaultConfigPath, provider: provider)
 			guard version > 7 else {
-				let configData = try await configTokenData()
 				return VaultRelinkTarget(match: configData == nil ? .match : .mismatch, configToken: nil, masterkeyFileData: masterkeyFileData)
 			}
-			let vaultConfig = try await VaultDBManager.parseVaultConfigToken(configTokenData())
+			let vaultConfig = VaultDBManager.parseVaultConfigToken(configData)
 			let isSupportedMasterkeyFileVault = vaultConfig.map { VaultConfigHelper.getType(for: $0.config) == .masterkeyFile && VaultProviderFactory.isSupported(unverifiedVaultConfig: $0.config) } ?? false
 			return VaultRelinkTarget(match: isSupportedMasterkeyFileVault ? .match : .mismatch, configToken: vaultConfig?.token, masterkeyFileData: masterkeyFileData)
 		case .hubJWE, .unknown:
@@ -733,11 +734,19 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		return try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
 	}
 
-	private static func parseVaultConfigToken(_ token: Data?) -> (token: Data, config: UnverifiedVaultConfig)? {
+	static func parseVaultConfigToken(_ token: Data?) -> (token: Data, config: UnverifiedVaultConfig)? {
 		guard let token, let config = try? UnverifiedVaultConfig(token: token) else {
 			return nil
 		}
 		return (token, config)
+	}
+
+	static func isHubConfig(_ token: Data?) -> Bool {
+		return vaultConfigType(of: token) == .hub
+	}
+
+	static func vaultConfigType(of token: Data?) -> VaultConfigType? {
+		return parseVaultConfigToken(token).map { VaultConfigHelper.getType(for: $0.config) }
 	}
 
 	static func downloadData(at cloudPath: CloudPath, provider: CloudProvider) async throws -> Data? {
@@ -818,6 +827,13 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		return .unknown
 	}
 
+	static func isMasterkeyFile(_ data: Data) -> Bool {
+		guard case .masterkeyFile = parseCachedKey(data) else {
+			return false
+		}
+		return true
+	}
+
 	/**
 	 Decodes with the rules cryptolib-swift applies to `versionMac` when unlocking, which accept any number of trailing `=`.
 	 */
@@ -845,31 +861,43 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		}
 	}
 
-	public func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
+	public func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws -> [String] {
 		let provider = LocalizedCloudProviderDecorator(delegate: provider)
-		var foundMatchingVault = false
+		var foundSameVault = false
 		var foundUnreadableVault = false
+		var changedVaultNames = [String]()
 		for vaultAccount in try vaultAccountManager.getAllAccounts() where vaultAccount.delegateAccountUID == accountUID {
 			let configToken = try await readFileToCheckLogin("vault.cryptomator", of: vaultAccount, provider: provider)
 			let masterkeyFile = try await readFileToCheckLogin("masterkey.cryptomator", of: vaultAccount, provider: provider)
-			let isReadable = configToken.isReadable && masterkeyFile.isReadable
-			foundUnreadableVault = foundUnreadableVault || !isReadable
 			guard configToken.data != nil || masterkeyFile.data != nil else {
-				if isReadable {
+				if configToken.isReadable, masterkeyFile.isReadable {
 					DDLogInfo("The login finds no vault at the path of vault \(vaultAccount.vaultUID)")
+				} else {
+					foundUnreadableVault = true
 				}
 				continue
 			}
 			let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultAccount.vaultUID)
-			guard try await matches(cachedVault, configToken: configToken, masterkeyFile: masterkeyFile) else {
+			switch VaultDBManager.compare(cachedVault, configToken: configToken, masterkeyFile: masterkeyFile) {
+			case .same:
+				foundSameVault = true
+			case .other:
 				DDLogError("The login finds another vault at the path of vault \(vaultAccount.vaultUID)")
 				throw CloudProviderAccountError.loginHoldsOtherVaults
+			case .unreadable:
+				foundUnreadableVault = true
+			case .changed:
+				DDLogInfo("The login finds changed files at the path of vault \(vaultAccount.vaultUID)")
+				changedVaultNames.append(vaultAccount.vaultName)
 			}
-			foundMatchingVault = foundMatchingVault || isReadable
 		}
-		guard foundMatchingVault || !foundUnreadableVault else {
+		if foundSameVault {
+			return []
+		}
+		guard !changedVaultNames.isEmpty || !foundUnreadableVault else {
 			throw CloudProviderAccountError.vaultsUnreadable
 		}
+		return changedVaultNames
 	}
 
 	/// Holds no data for a missing and for an unreadable file.
@@ -885,32 +913,27 @@ public class VaultDBManager: VaultManager, @unchecked Sendable {
 		}
 	}
 
-	/// The cached file stands in for an unreadable one, so that the comparison rests on the other file.
-	private func matches(_ cachedVault: CachedVault, configToken: LoginCheckFile, masterkeyFile: LoginCheckFile) async throws -> Bool {
-		let configTokenData = configToken.isReadable ? configToken.data : cachedVault.vaultConfigToken
-		let masterkeyFileData = masterkeyFile.isReadable ? masterkeyFile.data : cachedVault.masterkeyFileData
-		guard VaultDBManager.cachedKeyMatches(cachedVault, remoteConfigTokenData: configTokenData, remoteMasterkeyFileData: masterkeyFileData) else {
-			return false
-		}
-		// `compare` would refuse a moved vault here, because it has no cached config that could stand in for the unreadable one.
-		guard configToken.isReadable else {
-			return true
-		}
-		return try await compare(cachedVault, withConfigTokenData: { configTokenData }, masterkeyFileData: { masterkeyFileData }).match == .match
+	private enum LoginCheckMatch {
+		case same
+		case other
+		case unreadable
+		case changed
 	}
 
-	/// The cache refreshes the config before the masterkey file, so a matching config alone doesn't prove that the cached key belongs to the same vault.
-	private static func cachedKeyMatches(_ cachedVault: CachedVault, remoteConfigTokenData: Data?, remoteMasterkeyFileData: Data?) -> Bool {
-		let cachedKey = parseCachedKey(cachedVault.masterkeyFileData)
-		let remoteConfigType = parseVaultConfigToken(remoteConfigTokenData).map { VaultConfigHelper.getType(for: $0.config) }
-		switch cachedKey {
-		case .masterkeyFile:
-			return remoteMasterkeyFileData.map(parseCachedKey) == cachedKey && (remoteConfigType ?? .masterkeyFile) == .masterkeyFile
-		case .hubJWE:
-			return remoteConfigType == .hub
-		case .unknown:
-			return false
+	/// The unchanged config of a Hub vault decides alone, because a masterkey file next to it can be a leftover. Any other config proves nothing on its own, because the cache refreshes the config before the masterkey file.
+	private static func compare(_ cachedVault: CachedVault, configToken: LoginCheckFile, masterkeyFile: LoginCheckFile) -> LoginCheckMatch {
+		if cachedVault.holdsHubConfig, configToken.data == cachedVault.vaultConfigToken {
+			return .same
 		}
+		if case let .masterkeyFile(cachedVersion, cachedVersionMac) = parseCachedKey(cachedVault.masterkeyFileData),
+		   case let .masterkeyFile(version, versionMac) = masterkeyFile.data.map(parseCachedKey),
+		   version == cachedVersion {
+			return versionMac == cachedVersionMac ? .same : .other
+		}
+		guard configToken.isReadable, masterkeyFile.isReadable else {
+			return .unreadable
+		}
+		return .changed
 	}
 
 	// MARK: - Move Vault
@@ -1250,6 +1273,10 @@ enum CachedKeyKind: Equatable {
 }
 
 public extension CachedVault {
+	var holdsHubConfig: Bool {
+		return VaultDBManager.isHubConfig(vaultConfigToken)
+	}
+
 	/// A moved Hub vault has no cached config, but its cached key still identifies it as a Hub vault.
 	var holdsHubKey: Bool {
 		return VaultDBManager.parseCachedKey(masterkeyFileData) == .hubJWE

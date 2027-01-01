@@ -41,6 +41,9 @@ class SMBAuthenticationViewController: UIViewController {
 		}.store(in: &subscriptions)
 
 		let hud = ProgressHUD()
+		viewModel.askAboutChangedVaults = { [weak self] in
+			await self?.askAboutChangedVaults($0, progressHUD: hud) ?? false
+		}
 		viewModel.$loginState.sink { [weak self] state in
 			self?.handleState(state, hud: hud)
 		}.store(in: &subscriptions)

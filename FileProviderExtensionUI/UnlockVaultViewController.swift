@@ -77,6 +77,8 @@ class UnlockVaultViewController: UITableViewController {
 				switch QuickUnlockFailure(error: error) {
 				case .fallBackToPassword, .dismiss:
 					break
+				case .signInToHub:
+					coordinator?.replacePasswordScreenWithHubSignIn()
 				case .wrongSavedPassword, .report:
 					handleError(error)
 				}
@@ -92,6 +94,9 @@ class UnlockVaultViewController: UITableViewController {
 				try await viewModel.unlock(withPassword: passwordCell.textField.text ?? "", storePasswordInKeychain: enableBiometricalUnlockSwitch.isOn)
 				await hud.transformToSelfDismissingSuccess()
 				coordinator?.completeUnlock()
+			} catch UnlockVaultViewModelError.hubSignInRequired {
+				await hud.dismiss(animated: true)
+				coordinator?.replacePasswordScreenWithHubSignIn()
 			} catch {
 				if case LAError.userFallback = error {
 					// Do not show the fallback action as an error

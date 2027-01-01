@@ -473,16 +473,20 @@ final class VaultManagerMock: VaultManager, @unchecked Sendable {
 
 	var checkLoginHoldsAccountVaultsAccountUIDProviderReceivedArguments: (accountUID: String, provider: CloudProvider)?
 	var checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations: [(accountUID: String, provider: CloudProvider)] = []
-	var checkLoginHoldsAccountVaultsAccountUIDProviderClosure: ((String, CloudProvider) async throws -> Void)?
+	var checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue: [String] = []
+	var checkLoginHoldsAccountVaultsAccountUIDProviderClosure: ((String, CloudProvider) async throws -> [String])?
 
-	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws {
+	func checkLoginHoldsAccountVaults(accountUID: String, provider: CloudProvider) async throws -> [String] {
 		if let error = checkLoginHoldsAccountVaultsAccountUIDProviderThrowableError {
 			throw error
 		}
 		checkLoginHoldsAccountVaultsAccountUIDProviderCallsCount += 1
 		checkLoginHoldsAccountVaultsAccountUIDProviderReceivedArguments = (accountUID: accountUID, provider: provider)
 		checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.append((accountUID: accountUID, provider: provider))
-		try await checkLoginHoldsAccountVaultsAccountUIDProviderClosure?(accountUID, provider)
+		if let checkLoginHoldsAccountVaultsAccountUIDProviderClosure = checkLoginHoldsAccountVaultsAccountUIDProviderClosure {
+			return try await checkLoginHoldsAccountVaultsAccountUIDProviderClosure(accountUID, provider)
+		}
+		return checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue
 	}
 }
 

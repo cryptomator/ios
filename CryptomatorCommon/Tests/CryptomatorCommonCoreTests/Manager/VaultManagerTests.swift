@@ -436,6 +436,22 @@ class VaultManagerTests: XCTestCase {
 		XCTAssert(decorator is VaultFormat8ProviderDecorator, "Decorator is not a VaultFormat8ProviderDecorator")
 	}
 
+	/// The masterkey file from before the conversion can still be cached.
+	func testManualUnlockOfAConvertedHubVaultNeedsTheRawKey() throws {
+		try saveVaultAccount()
+		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		try cacheVault(masterkeyFileData: masterkeyFileData, vaultConfigToken: createVaultConfigToken(keyId: "hub+https://example.com/api/vaults/1"))
+		let kek = try MasterkeyFile.withContentFromData(data: masterkeyFileData).deriveKey(passphrase: passphrase)
+
+		XCTAssertThrowsError(try manager.manualUnlockVault(withUID: vaultUID, kek: kek)) { error in
+			guard case VaultProviderFactoryError.unsupportedVaultConfig = error else {
+				XCTFail("Throws the wrong error: \(error)")
+				return
+			}
+		}
+		XCTAssertNoThrow(try manager.manualUnlockVault(withUID: vaultUID, rawKey: masterkey.rawKey))
+	}
+
 	func testManualUnlockWithARawKeyRefusesALegacyVault() throws {
 		masterkeyCacheHelperMock.shouldCacheMasterkeyForVaultUIDReturnValue = true
 		_ = try setupManualUnlockTest(vaultVersion: 7)
@@ -1555,7 +1571,7 @@ class VaultManagerTests: XCTestCase {
 		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
 		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "new"))
 
-		try await checkLoginHoldsAccountVaults()
+		try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 		XCTAssertEqual(["vault.cryptomator", "masterkey.cryptomator"].map { vaultPath.appendingPathComponent($0) }, cloudProviderMock.downloadFileFromToReceivedInvocations.map(\.cloudPath))
 	}
 
@@ -1565,27 +1581,25 @@ class VaultManagerTests: XCTestCase {
 		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: vaultConfigToken)
 		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
 
-		try await checkLoginHoldsAccountVaults()
+		try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 	}
 
-	func testCheckLoginComparesFormat7VaultLikeRelink() async throws {
+	func testCheckLoginPassesForFormat7VaultWithSameMasterkey() async throws {
 		try saveVaultAccount()
 		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 7, passphrase: "old"), vaultConfigToken: nil)
 		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 7, passphrase: "new"))
 
-		try await checkLoginHoldsAccountVaults()
+		try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 
 		try serveVaultFile("vault.cryptomator", data: createVaultConfigToken())
-		await XCTAssertThrowsAsyncError(try await checkLoginHoldsAccountVaults()) { error in
-			XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
-		}
+		try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 	}
 
 	func testCheckLoginPassesForMissingVaultFolder() async throws {
 		try saveVaultAccount()
 		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
 
-		try await checkLoginHoldsAccountVaults()
+		try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 		XCTAssertEqual(["vault.cryptomator", "masterkey.cryptomator"].map { vaultPath.appendingPathComponent($0) }, cloudProviderMock.downloadFileFromToReceivedInvocations.map(\.cloudPath))
 	}
 
@@ -1596,43 +1610,73 @@ class VaultManagerTests: XCTestCase {
 		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
 		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(Masterkey.createNew(), vaultVersion: 999))
 
-		await XCTAssertThrowsAsyncError(try await checkLoginHoldsAccountVaults()) { error in
-			XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
-		}
+		await assertLoginIsRefused(.loginHoldsOtherVaults, by: checkLoginHoldsAccountVaults)
 	}
 
-	func testCheckLoginRefusesHubKeyNextToSameMasterkeyFileConfig() async throws {
-		try saveVaultAccount()
-		let vaultConfigToken = try createVaultConfigToken()
-		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: vaultConfigToken)
-		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
-		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999))
-
-		await XCTAssertThrowsAsyncError(try await checkLoginHoldsAccountVaults()) { error in
-			XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
-		}
-	}
-
-	func testCheckLoginRefusesMasterkeyFileNextToSameHubConfig() async throws {
+	func testCheckLoginPassesForMasterkeyFileNextToSameHubConfig() async throws {
 		try saveVaultAccount()
 		let vaultConfigToken = Data(HubTestFixtures.vaultConfigToken.utf8)
 		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: vaultConfigToken)
 		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
-		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999))
 
-		await XCTAssertThrowsAsyncError(try await checkLoginHoldsAccountVaults()) { error in
-			XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
+		for foundMasterkey in try [masterkey, Masterkey.createNew()] as [Masterkey] {
+			try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(foundMasterkey, vaultVersion: 999))
+			try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 		}
 	}
 
-	func testCheckLoginRefusesUnreadableCachedKeyNextToSameConfig() async throws {
+	/// The cache refreshes the config before the masterkey file, so the same config alone doesn't prove the vault.
+	func testCheckLoginAsksForSameMasterkeyFileConfigWithoutComparableKeys() async throws {
 		try saveVaultAccount()
 		let vaultConfigToken = try createVaultConfigToken()
-		cacheVault(masterkeyFileData: Data("neither JSON nor JWE".utf8), vaultConfigToken: vaultConfigToken)
 		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
 
-		await XCTAssertThrowsAsyncError(try await checkLoginHoldsAccountVaults()) { error in
-			XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
+		cacheVault(masterkeyFileData: Data("neither JSON nor JWE".utf8), vaultConfigToken: vaultConfigToken)
+		try await assertLoginFindsChangedVaults(["Vault"], by: checkLoginHoldsAccountVaults)
+
+		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: vaultConfigToken)
+		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999))
+		try await assertLoginFindsChangedVaults(["Vault"], by: checkLoginHoldsAccountVaults)
+	}
+
+	private struct VaultFiles {
+		let vaultConfigToken: Data?
+		let key: Data?
+	}
+
+	private struct VaultConversion {
+		let name: String
+		let cached: VaultFiles
+		let found: VaultFiles
+		let changedVaultNames: [String]
+	}
+
+	/// No conversion keeps the ID in the vault config, but all of them keep the key.
+	func testCheckLoginAfterVaultWasConvertedOnAnotherDevice() async throws {
+		try saveVaultAccount()
+		let masterkeyFile = try exportMasterkey(masterkey, vaultVersion: 999)
+		let hubKey = Data(HubTestFixtures.encryptedVaultKey.utf8)
+		let hubConfig = Data(HubTestFixtures.vaultConfigToken.utf8)
+		let passwordVault = try VaultFiles(vaultConfigToken: createVaultConfigToken(), key: masterkeyFile)
+		let vaultWithNewConfig = try VaultFiles(vaultConfigToken: createVaultConfigToken(id: UUID().uuidString), key: exportMasterkey(masterkey, vaultVersion: 999, passphrase: "new"))
+		let conversions = try [
+			VaultConversion(name: "to Hub with the old masterkey file left behind", cached: passwordVault, found: VaultFiles(vaultConfigToken: hubConfig, key: masterkeyFile), changedVaultNames: []),
+			VaultConversion(name: "to Hub, unlocked here since", cached: VaultFiles(vaultConfigToken: hubConfig, key: masterkeyFile), found: VaultFiles(vaultConfigToken: hubConfig, key: nil), changedVaultNames: []),
+			VaultConversion(name: "config restored", cached: passwordVault, found: vaultWithNewConfig, changedVaultNames: []),
+			VaultConversion(name: "to Hub", cached: passwordVault, found: VaultFiles(vaultConfigToken: hubConfig, key: nil), changedVaultNames: ["Vault"]),
+			VaultConversion(name: "to another Hub config", cached: VaultFiles(vaultConfigToken: hubConfig, key: hubKey), found: VaultFiles(vaultConfigToken: createVaultConfigToken(keyId: "hub+https://example.com/api/vaults/1"), key: nil), changedVaultNames: ["Vault"]),
+			VaultConversion(name: "Hub to password", cached: VaultFiles(vaultConfigToken: hubConfig, key: hubKey), found: vaultWithNewConfig, changedVaultNames: ["Vault"]),
+			VaultConversion(name: "format 7 to 8", cached: VaultFiles(vaultConfigToken: nil, key: exportMasterkey(masterkey, vaultVersion: 7)), found: passwordVault, changedVaultNames: ["Vault"])
+		]
+		for conversion in conversions {
+			try cacheVault(masterkeyFileData: XCTUnwrap(conversion.cached.key), vaultConfigToken: conversion.cached.vaultConfigToken)
+			cloudProviderMock.filesToDownload.removeAll()
+			for (name, data) in ["vault.cryptomator": conversion.found.vaultConfigToken, "masterkey.cryptomator": conversion.found.key] {
+				if let data {
+					serveVaultFile(name, data: data)
+				}
+			}
+			try await assertLoginFindsChangedVaults(conversion.changedVaultNames, conversion.name, by: checkLoginHoldsAccountVaults)
 		}
 	}
 
@@ -1641,19 +1685,20 @@ class VaultManagerTests: XCTestCase {
 		let secondVaultAccount = VaultAccount(vaultUID: UUID().uuidString, delegateAccountUID: delegateAccountUID, vaultPath: CloudPath("/Second"), vaultName: "Second")
 		try accountManager.saveNewAccount(secondVaultAccount)
 		let vaultConfigToken = try createVaultConfigToken()
-		let secondVaultConfigToken = try createVaultConfigToken(id: UUID().uuidString)
 		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		let secondMasterkey = try Masterkey.createNew()
+		let secondVaultConfigToken = try createVaultConfigToken(id: UUID().uuidString, masterkey: secondMasterkey)
+		let secondMasterkeyFileData = try exportMasterkey(secondMasterkey, vaultVersion: 999)
 		vaultCacheMock.getCachedVaultWithVaultUIDClosure = { vaultUID in
-			CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultUID == self.vaultUID ? vaultConfigToken : secondVaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
+			let isFirstVault = vaultUID == self.vaultUID
+			return CachedVault(vaultUID: vaultUID, masterkeyFileData: isFirstVault ? masterkeyFileData : secondMasterkeyFileData, vaultConfigToken: isFirstVault ? vaultConfigToken : secondVaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
 		}
 		for path in [vaultPath, secondVaultAccount.vaultPath] {
 			cloudProviderMock.filesToDownload[path.appendingPathComponent("vault.cryptomator").path] = vaultConfigToken
 			cloudProviderMock.filesToDownload[path.appendingPathComponent("masterkey.cryptomator").path] = masterkeyFileData
 		}
 
-		await XCTAssertThrowsAsyncError(try await checkLoginHoldsAccountVaults()) { error in
-			XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
-		}
+		await assertLoginIsRefused(.loginHoldsOtherVaults, by: checkLoginHoldsAccountVaults)
 		XCTAssertEqual(Set([vaultUID, secondVaultAccount.vaultUID]), Set(vaultCacheMock.getCachedVaultWithVaultUIDReceivedInvocations))
 	}
 
@@ -1667,7 +1712,7 @@ class VaultManagerTests: XCTestCase {
 		serveVaultFile("vault.cryptomator", data: vaultConfigToken)
 		try serveVaultFile("masterkey.cryptomator", data: exportMasterkey(masterkey, vaultVersion: 999))
 
-		try await checkLoginHoldsAccountVaults()
+		try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
 		XCTAssertEqual(["vault.cryptomator", "masterkey.cryptomator"].map { vaultPath.appendingPathComponent($0) }, cloudProviderMock.downloadFileFromToReceivedInvocations.map(\.cloudPath))
 		XCTAssertEqual([vaultUID], vaultCacheMock.getCachedVaultWithVaultUIDReceivedInvocations)
 	}
@@ -1677,30 +1722,82 @@ class VaultManagerTests: XCTestCase {
 
 		for unreadableFileName in ["vault.cryptomator", "masterkey.cryptomator"] {
 			for vaultConfigTokens in permutations(.success(vaultConfigToken), .failure(WebDAVError.httpError(statusCode: 503))) {
-				try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: unreadableFileName)
+				try await assertLoginFindsChangedVaults([]) {
+					try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: unreadableFileName)
+				}
+			}
+		}
+	}
+
+	func testCheckLoginReturnsChangedVaultsOnlyWithoutASameOne() async throws {
+		let sameFiles = try VaultFiles(vaultConfigToken: saveTwoVaultsWithSameConfig(), key: exportMasterkey(masterkey, vaultVersion: 999))
+		let changedFiles = VaultFiles(vaultConfigToken: Data(HubTestFixtures.vaultConfigToken.utf8), key: nil)
+		let otherFiles = try VaultFiles(vaultConfigToken: createVaultConfigToken(), key: exportMasterkey(Masterkey.createNew(), vaultVersion: 999))
+		let paths = [vaultPath, CloudPath("/Second")]
+		func serve(_ files: [VaultFiles]) {
+			cloudProviderMock.filesToDownload.removeAll()
+			for (path, files) in zip(paths, files) {
+				cloudProviderMock.filesToDownload[path.appendingPathComponent("vault.cryptomator").path] = files.vaultConfigToken
+				cloudProviderMock.filesToDownload[path.appendingPathComponent("masterkey.cryptomator").path] = files.key
+			}
+		}
+
+		serve([changedFiles, changedFiles])
+		let changedVaultNames = try await checkLoginHoldsAccountVaults()
+		XCTAssertEqual(["Second", "Vault"], changedVaultNames.sorted())
+
+		for files in [[changedFiles, sameFiles], [sameFiles, changedFiles]] {
+			serve(files)
+			try await assertLoginFindsChangedVaults([], by: checkLoginHoldsAccountVaults)
+		}
+		for files in [[changedFiles, otherFiles], [otherFiles, changedFiles]] {
+			serve(files)
+			await assertLoginIsRefused(.loginHoldsOtherVaults, by: checkLoginHoldsAccountVaults)
+		}
+	}
+
+	func testCheckLoginReturnsAChangedVaultNextToAnUnreadableOne() async throws {
+		_ = try saveTwoVaultsWithSameConfig()
+		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: Data(HubTestFixtures.vaultConfigToken.utf8))
+		let vaultConfigToken = try createVaultConfigToken()
+
+		for (vaultConfigTokens, changedVaultName) in zip(permutations(.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)), ["Vault", "Second"]) {
+			try await assertLoginFindsChangedVaults([changedVaultName]) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, readableFile: .success(nil))
 			}
 		}
 	}
 
 	func testCheckLoginRefusesOtherVaultNextToAnUnreadableOne() async throws {
 		_ = try saveTwoVaultsWithSameConfig()
+		let otherMasterkeyFileData = try exportMasterkey(Masterkey.createNew(), vaultVersion: 999)
 
 		for vaultConfigTokens in try permutations(.success(createVaultConfigToken(id: UUID().uuidString)), .failure(CloudProviderError.unauthorized)) {
-			await XCTAssertThrowsAsyncError(try await checkLogin(findingVaultConfigTokens: vaultConfigTokens)) { error in
-				XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
+			await assertLoginIsRefused(.loginHoldsOtherVaults) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, readableFile: .success(nil), masterkeyFileData: otherMasterkeyFileData)
 			}
 		}
 	}
 
-	func testCheckLoginRefusesOtherVaultWithAnUnreadableFile() async throws {
+	func testCheckLoginRefusesOtherMasterkeyFileNextToAnUnreadableConfig() async throws {
 		let vaultConfigToken = try saveTwoVaultsWithSameConfig()
-		let otherFiles = try ["masterkey.cryptomator": createVaultConfigToken(id: UUID().uuidString), "vault.cryptomator": exportMasterkey(Masterkey.createNew(), vaultVersion: 999)]
+		let otherMasterkeyFileData = try exportMasterkey(Masterkey.createNew(), vaultVersion: 999)
 
-		for (unreadableFileName, otherFile) in otherFiles {
-			for vaultConfigTokens in permutations(.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)) {
-				await XCTAssertThrowsAsyncError(try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: unreadableFileName, readableFile: .success(otherFile))) { error in
-					XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
-				}
+		for vaultConfigTokens in permutations(.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)) {
+			await assertLoginIsRefused(.loginHoldsOtherVaults) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, readableFile: .success(otherMasterkeyFileData))
+			}
+		}
+	}
+
+	/// Another config doesn't prove another vault.
+	func testCheckLoginCantReadVaultWithOtherConfigNextToAnUnreadableMasterkeyFile() async throws {
+		_ = try saveTwoVaultsWithSameConfig()
+		let otherVaultConfigToken = try createVaultConfigToken(id: UUID().uuidString)
+
+		for vaultConfigTokens in permutations(.success(nil), .failure(CloudProviderError.unauthorized)) {
+			await assertLoginIsRefused(.vaultsUnreadable) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator", readableFile: .success(otherVaultConfigToken))
 			}
 		}
 	}
@@ -1710,7 +1807,9 @@ class VaultManagerTests: XCTestCase {
 
 		for unreadableFileName in ["vault.cryptomator", "masterkey.cryptomator"] {
 			for vaultConfigTokens in permutations(.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)) {
-				try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: unreadableFileName, readableFile: .success(nil))
+				try await assertLoginFindsChangedVaults([]) {
+					try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: unreadableFileName, readableFile: .success(nil))
+				}
 			}
 		}
 	}
@@ -1725,16 +1824,18 @@ class VaultManagerTests: XCTestCase {
 			return cachedVault
 		}
 
-		try await checkLogin(findingVaultConfigTokens: [.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)], readableFile: .success(nil))
+		try await assertLoginFindsChangedVaults([]) {
+			try await self.checkLogin(findingVaultConfigTokens: [.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)], readableFile: .success(nil))
+		}
 	}
 
-	func testCheckLoginRefusesConfigOfFormat7VaultWithAnUnreadableMasterkeyFile() async throws {
+	func testCheckLoginCantReadFormat7VaultWithConfigNextToAnUnreadableMasterkeyFile() async throws {
 		let vaultConfigToken = try saveTwoVaultsWithSameConfig()
 		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 7), vaultConfigToken: nil)
 
 		for vaultConfigTokens in permutations(.success(nil), .failure(CloudProviderError.unauthorized)) {
-			await XCTAssertThrowsAsyncError(try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator", readableFile: .success(vaultConfigToken))) { error in
-				XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
+			await assertLoginIsRefused(.vaultsUnreadable) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator", readableFile: .success(vaultConfigToken))
 			}
 		}
 	}
@@ -1744,10 +1845,13 @@ class VaultManagerTests: XCTestCase {
 		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: nil)
 
 		for vaultConfigTokens in permutations(.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)) {
-			try await checkLogin(findingVaultConfigTokens: vaultConfigTokens)
-			try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator", readableFile: .success(vaultConfigToken))
-			await XCTAssertThrowsAsyncError(try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator", readableFile: .success(Data(HubTestFixtures.vaultConfigToken.utf8)))) { error in
-				XCTAssertEqual(.loginHoldsOtherVaults, error as? CloudProviderAccountError)
+			try await assertLoginFindsChangedVaults([]) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens)
+			}
+			for foundVaultConfigToken in [vaultConfigToken, Data(HubTestFixtures.vaultConfigToken.utf8)] {
+				try await assertLoginFindsChangedVaults([]) {
+					try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator", readableFile: .success(foundVaultConfigToken))
+				}
 			}
 		}
 	}
@@ -1758,22 +1862,50 @@ class VaultManagerTests: XCTestCase {
 		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: vaultConfigToken)
 
 		for vaultConfigTokens in permutations(.success(vaultConfigToken), .failure(CloudProviderError.unauthorized)) {
-			try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, readableFile: .success(exportMasterkey(masterkey, vaultVersion: 999)))
+			try await assertLoginFindsChangedVaults([]) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, readableFile: .success(self.exportMasterkey(self.masterkey, vaultVersion: 999)))
+			}
 		}
 	}
 
-	func testCheckLoginRefusesAnUnreadableVaultIfNoVaultMatches() async throws {
+	/// A Hub vault normally has no masterkey file, and some servers refuse to read a missing file.
+	func testCheckLoginPassesForSameHubConfigNextToAnUnreadableMasterkeyFile() async throws {
+		_ = try saveTwoVaultsWithSameConfig()
+		cacheVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: Data(HubTestFixtures.vaultConfigToken.utf8))
+
+		for vaultConfigTokens in permutations(.success(nil), .failure(CloudProviderError.unauthorized)) {
+			try await assertLoginFindsChangedVaults([]) {
+				try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator")
+			}
+		}
+	}
+
+	func testCheckLoginNeedsReadableMasterkeyFileIfNoOtherVaultMatches() async throws {
 		_ = try saveTwoVaultsWithSameConfig()
 
 		for readError in [CloudProviderError.unauthorized, WebDAVError.httpError(statusCode: 405), URLError(.timedOut)] as [Error] {
-			for unreadableFileName in ["vault.cryptomator", "masterkey.cryptomator"] {
-				for vaultConfigTokens in permutations(.success(nil), .failure(readError)) {
-					await XCTAssertThrowsAsyncError(try await checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: unreadableFileName)) { error in
-						XCTAssertEqual(.vaultsUnreadable, error as? CloudProviderAccountError)
-					}
+			for vaultConfigTokens in permutations(.success(nil), .failure(readError)) {
+				try await assertLoginFindsChangedVaults([]) {
+					try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens)
+				}
+				await assertLoginIsRefused(.vaultsUnreadable) {
+					try await self.checkLogin(findingVaultConfigTokens: vaultConfigTokens, unreadableFileName: "masterkey.cryptomator")
 				}
 			}
 		}
+	}
+
+	func testCheckLoginCantReadVaultWithoutAReadableFile() async throws {
+		try saveVaultAccount()
+		try cacheVault(masterkeyFileData: exportMasterkey(masterkey, vaultVersion: 999), vaultConfigToken: createVaultConfigToken())
+
+		for unreadableFileNames in [["vault.cryptomator"], ["masterkey.cryptomator"], ["vault.cryptomator", "masterkey.cryptomator"]] {
+			cloudProviderMock.downloadFileFromToClosure = { cloudPath, _ in
+				throw unreadableFileNames.contains(cloudPath.lastPathComponent) ? CloudProviderError.unauthorized : CloudProviderError.itemNotFound
+			}
+			await assertLoginIsRefused(.vaultsUnreadable, by: checkLoginHoldsAccountVaults)
+		}
+		XCTAssertFalse(vaultCacheMock.getCachedVaultWithVaultUIDCalled)
 	}
 
 	func testCheckLoginStopsWithoutConnectionAndAtAChangedServerKey() async throws {
@@ -1804,10 +1936,11 @@ class VaultManagerTests: XCTestCase {
 	}
 
 	/// - Parameter vaultConfigTokens: What the login finds for each of the two vaults. `nil` is a missing vault folder. A failure affects only the file named `unreadableFileName`.
-	/// - Parameter readableFile: The other file of the vault with the failure. By default the cached vault config, or a masterkey file with `masterkey`, whatever key is cached.
-	private func checkLogin(findingVaultConfigTokens vaultConfigTokens: [Result<Data?, Error>], unreadableFileName: String = "vault.cryptomator", readableFile: Result<Data?, Error>? = nil) async throws {
+	/// - Parameter readableFile: The other file of the vault with the failure. By default the cached vault config or `masterkeyFileData`, whatever key is cached.
+	/// - Parameter masterkeyFileData: The masterkey file that the login finds. By default one with `masterkey`.
+	private func checkLogin(findingVaultConfigTokens vaultConfigTokens: [Result<Data?, Error>], unreadableFileName: String = "vault.cryptomator", readableFile: Result<Data?, Error>? = nil, masterkeyFileData: Data? = nil) async throws -> [String] {
 		let cachedVaultConfigToken = vaultCacheMock.getCachedVaultWithVaultUIDReturnValue?.vaultConfigToken
-		let masterkeyFileData = try exportMasterkey(masterkey, vaultVersion: 999)
+		let masterkeyFileData = try masterkeyFileData ?? exportMasterkey(masterkey, vaultVersion: 999)
 		cloudProviderMock.downloadFileFromToClosure = { cloudPath, localURL in
 			let isVaultConfig = cloudPath.lastPathComponent == "vault.cryptomator"
 			let foundData: Data?
@@ -1829,7 +1962,18 @@ class VaultManagerTests: XCTestCase {
 			try data.write(to: localURL)
 			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: data.count)
 		}
-		try await checkLoginHoldsAccountVaults()
+		return try await checkLoginHoldsAccountVaults()
+	}
+
+	private func assertLoginFindsChangedVaults(_ expectedVaultNames: [String], _ message: String = "", by checkLogin: () async throws -> [String], file: StaticString = #filePath, line: UInt = #line) async throws {
+		let changedVaultNames = try await checkLogin()
+		XCTAssertEqual(expectedVaultNames, changedVaultNames, message, file: file, line: line)
+	}
+
+	private func assertLoginIsRefused(_ expectedError: CloudProviderAccountError, by checkLogin: () async throws -> [String], file: StaticString = #filePath, line: UInt = #line) async {
+		await XCTAssertThrowsAsyncError(try await checkLogin(), file: file, line: line) { error in
+			XCTAssertEqual(expectedError, error as? CloudProviderAccountError, file: file, line: line)
+		}
 	}
 
 	// MARK: - Relink Cloud Vault
@@ -2105,8 +2249,8 @@ class VaultManagerTests: XCTestCase {
 		XCTAssertEqual(name, cloudPath.lastPathComponent, file: file, line: line)
 	}
 
-	private func checkLoginHoldsAccountVaults() async throws {
-		try await manager.checkLoginHoldsAccountVaults(accountUID: delegateAccountUID, provider: cloudProviderMock)
+	private func checkLoginHoldsAccountVaults() async throws -> [String] {
+		return try await manager.checkLoginHoldsAccountVaults(accountUID: delegateAccountUID, provider: cloudProviderMock)
 	}
 
 	private func checkRelinkTarget() async throws -> VaultRelinkTarget {

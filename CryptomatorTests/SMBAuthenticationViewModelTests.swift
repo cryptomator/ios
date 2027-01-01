@@ -141,6 +141,32 @@ class SMBAuthenticationViewModelTests: XCTestCase {
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
+	func testAddedAndRepairedLoginWithChangedVaultsAskFromTheShareList() async throws {
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work", "Family"]
+		credentialManagerMock.saveCredentialClosure = { credential in
+			if credential.identifier != "account-1" {
+				throw ServerCredentialManagerError.credentialDuplicate(existingIdentifier: "account-1")
+			}
+		}
+		for viewModel in [makeViewModel(), makeRepairViewModel()] {
+			credentialManagerMock.saveCredentialReceivedInvocations = []
+			cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations = []
+			fill(viewModel)
+			let shareList = try await logIn(viewModel)
+			for agrees in [false, true] {
+				var questions = [[String]]()
+				let credential = try await choose("Files", in: shareList) {
+					questions.append($0)
+					return agrees
+				}
+				XCTAssertEqual([["Work", "Family"]], questions)
+				XCTAssertEqual(agrees ? "account-1" : nil, credential?.identifier)
+				XCTAssertEqual(agrees ? 1 : 0, credentialManagerMock.saveCredentialReceivedInvocations.count { $0.identifier == "account-1" })
+				XCTAssertEqual(agrees ? ["account-1"] : [], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+			}
+		}
+	}
+
 	func testFormIsReleasedAfterItShowedTheShares() async throws {
 		weak var releasedViewModel: SMBAuthenticationViewModel?
 		for isEditing in [false, true] {
@@ -213,8 +239,34 @@ class SMBAuthenticationViewModelTests: XCTestCase {
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
+	func testEditedLoginWithChangedVaultsIsSavedOnlyIfTheUserAgrees() async throws {
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		let viewModel = makeEditViewModel()
+		viewModel.password = "new"
+		var questions = [[String]]()
+		viewModel.askAboutChangedVaults = {
+			questions.append($0)
+			return false
+		}
+		viewModel.logIn()
+		try await waitForResult(of: viewModel)
+		guard case .notLoggedIn = viewModel.loginState else {
+			return XCTFail("Unexpected state: \(viewModel.loginState)")
+		}
+		XCTAssertEqual([["Work"]], questions)
+		XCTAssertEqual("new", viewModel.password)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+
+		viewModel.askAboutChangedVaults = { _ in true }
+		viewModel.logIn()
+		let credential = try await waitForLogin(of: viewModel)
+		XCTAssertEqual([credential], credentialManagerMock.saveCredentialReceivedInvocations)
+		XCTAssertEqual(["account-1"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+	}
+
 	func testRepairStartsEmptyAndKeepsTheAccount() async throws {
-		let viewModel = SMBAuthenticationViewModel(repairingAccountWithUID: "account-1", verifier: verifierMock, credentialManager: credentialManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
+		let viewModel = makeRepairViewModel()
 		XCTAssert(viewModel.server.isEmpty)
 		XCTAssertFalse(viewModel.showsShare)
 		fill(viewModel)
@@ -242,6 +294,16 @@ class SMBAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual("secret", viewModel.password)
 	}
 
+	func testFormAsksAboutChangedVaults() async throws {
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		let viewModel = makeEditViewModel()
+
+		try await assertAsksAboutChangedVaults(SMBAuthenticationViewController(viewModel: viewModel),
+		                                       logIn: viewModel.logIn,
+		                                       isLoggingIn: { if case .authenticating = viewModel.loginState { true } else { false } },
+		                                       savedLoginsCount: { credentialManagerMock.saveCredentialReceivedInvocations.count })
+	}
+
 	func testTypedShareIsChosen() async throws {
 		var chosenShares = [String]()
 		let viewController = SMBShareListViewController(viewModel: SMBShareListViewModel(shares: ["Files"], selectedShare: nil, purpose: .selection { chosenShares.append($0) }))
@@ -260,6 +322,38 @@ class SMBAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual(["Hidden", "Files"], chosenShares)
 	}
 
+	func testShareListAsksInsteadOfShowingProgress() async throws {
+		var answers = [Bool]()
+		var showsProgressAfterAnswer = [Bool]()
+		weak var shareListViewController: UIViewController?
+		let viewController = SMBShareListViewController(viewModel: SMBShareListViewModel(shares: ["Files"], selectedShare: nil, purpose: .login { [storedCredential] _, askAboutChangedVaults in
+			let isConfirmed = await askAboutChangedVaults(["Work", "Family"])
+			answers.append(isConfirmed)
+			showsProgressAfterAnswer.append(shareListViewController?.presentedViewController != nil)
+			return isConfirmed ? storedCredential : nil
+		}))
+		shareListViewController = viewController
+		let window = try showInWindow(viewController)
+		defer { window.isHidden = true }
+
+		for (index, button) in ([nil, .cancel, .default] as [UIAlertAction.Style?]).enumerated() {
+			viewController.tableView(viewController.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+			// Without a tap, only the release of the alert ends the question.
+			do {
+				let alert = try await dismissAlert(of: viewController)
+				let message = try XCTUnwrap(alert.message)
+				XCTAssert(message.contains("\"Work\"") && message.contains("\"Family\""), message)
+				if let button {
+					try alert.tapButton(button)
+				}
+			}
+			try await waitUntil { answers.count == index + 1 }
+			try await waitUntil { viewController.presentedViewController == nil }
+		}
+		XCTAssertEqual([false, false, true], answers)
+		XCTAssertEqual([false, false, true], showsProgressAfterAnswer)
+	}
+
 	// MARK: - Helpers
 
 	private func makeViewModel() -> SMBAuthenticationViewModel {
@@ -268,6 +362,10 @@ class SMBAuthenticationViewModelTests: XCTestCase {
 
 	private func makeEditViewModel() -> SMBAuthenticationViewModel {
 		return SMBAuthenticationViewModel(credential: storedCredential, verifier: verifierMock, credentialManager: credentialManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
+	}
+
+	private func makeRepairViewModel() -> SMBAuthenticationViewModel {
+		return SMBAuthenticationViewModel(repairingAccountWithUID: "account-1", verifier: verifierMock, credentialManager: credentialManagerMock, cloudProviderUpdating: cloudProviderUpdatingMock, vaultManager: vaultManagerMock)
 	}
 
 	private func fill(_ viewModel: SMBAuthenticationViewModel, server: String = "nas.local", username: String = "user") {
@@ -282,10 +380,18 @@ class SMBAuthenticationViewModelTests: XCTestCase {
 	}
 
 	private func choose(_ share: String, in shareList: SMBShareListViewModel) async throws -> SMBCredential {
+		let credential = try await choose(share, in: shareList) { _ in
+			XCTFail("Asked although no vault changed")
+			return false
+		}
+		return try XCTUnwrap(credential)
+	}
+
+	private func choose(_ share: String, in shareList: SMBShareListViewModel, askAboutChangedVaults: ChangedVaultsQuestion) async throws -> SMBCredential? {
 		guard case let .login(logIn) = shareList.purpose else {
 			throw MockError.notMocked
 		}
-		return try await logIn(share)
+		return try await logIn(share, askAboutChangedVaults)
 	}
 
 	private func waitForShareList(of viewModel: SMBAuthenticationViewModel) async throws -> SMBShareListViewModel {

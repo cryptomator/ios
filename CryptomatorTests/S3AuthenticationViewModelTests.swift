@@ -520,6 +520,53 @@ class S3AuthenticationViewModelTests: XCTestCase {
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 	}
 
+	func testPresetLoginWithChangedVaultsAddsAccountWithoutAQuestion() throws {
+		let storedCredential = storedHetznerCredential(identifier: "hetzner-1")
+		try storeAccount("hetzner-1", type: .hetzner, credential: storedCredential)
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		let viewModel = makeFilledHetznerViewModel()
+		viewModel.askAboutChangedVaults = { _ in
+			XCTFail("Asked although the login gets an account of its own")
+			return true
+		}
+
+		_ = save(viewModel)
+
+		XCTAssertEqual(viewModel.credentialIdentifier, savedIdentifier())
+		XCTAssertEqual(storedCredential, storedCredentials["hetzner-1"])
+		XCTAssertEqual([viewModel.credentialIdentifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+	}
+
+	func testEditedAndRepairedLoginWithChangedVaultsIsSavedOnlyIfTheUserAgrees() {
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work", "Family"]
+		for viewModel in [makeViewModel(type: .custom, credential: .stub), makeRepairViewModel(type: .custom)] {
+			fillCredentialFields(of: viewModel)
+			viewModel.endpoint = defaultEndpoint
+			viewModel.region = defaultRegion
+			credentialManagerMock.saveCredentialDisplayNameCallsCount = 0
+			cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations = []
+			for agrees in [false, true] {
+				viewModel.askAboutChangedVaults = {
+					XCTAssertEqual(["Work", "Family"], $0)
+					return agrees
+				}
+
+				let finalState = save(viewModel)
+
+				if agrees {
+					XCTAssertEqual(storedCredentials[viewModel.credentialIdentifier].map { .loggedIn($0) }, finalState)
+					XCTAssertEqual(1, credentialManagerMock.saveCredentialDisplayNameCallsCount)
+					XCTAssertEqual([viewModel.credentialIdentifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+				} else {
+					XCTAssertEqual(.notLoggedIn, finalState)
+					XCTAssertEqual(defaultSecretKey, viewModel.secretKey)
+					XCTAssertEqual(0, credentialManagerMock.saveCredentialDisplayNameCallsCount)
+					XCTAssert(cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations.isEmpty)
+				}
+			}
+		}
+	}
+
 	func testPresetLoginNeverReusesAccountOfAnotherPreset() throws {
 		let storedCredential = storedHetznerCredential(identifier: "hetzner-1")
 		try storeAccount("hetzner-1", type: .hetzner, credential: storedCredential)

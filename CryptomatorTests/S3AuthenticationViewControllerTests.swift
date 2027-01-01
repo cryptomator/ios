@@ -6,9 +6,11 @@
 //  Copyright © 2026 Skymatic GmbH. All rights reserved.
 //
 
+import CryptomatorCloudAccessCore
 import UIKit
 import XCTest
 @testable import Cryptomator
+@testable import CryptomatorCommonCore
 
 @MainActor
 class S3AuthenticationViewControllerTests: XCTestCase {
@@ -29,5 +31,20 @@ class S3AuthenticationViewControllerTests: XCTestCase {
 		viewController.beginAppearanceTransition(true, animated: true)
 		viewController.endAppearanceTransition()
 		XCTAssertEqual("secret", viewModel.secretKey)
+	}
+
+	func testFormAsksAboutChangedVaults() async throws {
+		let verifierMock = S3CredentialVerifierTypeMock()
+		verifierMock.verifyCredentialClosure = { $0 }
+		let credentialManagerMock = S3CredentialManagerTypeMock()
+		let vaultManagerMock = VaultManagerMock()
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		let credential = try S3Credential(accessKey: "access", secretKey: "secret", url: XCTUnwrap(URL(string: "https://example.com")), bucket: "bucket", region: "region", identifier: "account-1")
+		let viewModel = S3AuthenticationViewModel(displayName: "S3", credential: credential, verifier: verifierMock, credentialManager: credentialManagerMock, cloudProviderUpdating: CloudProviderUpdatingMock(), vaultManager: vaultManagerMock)
+
+		try await assertAsksAboutChangedVaults(S3AuthenticationViewController(viewModel: viewModel),
+		                                       logIn: viewModel.saveS3Credential,
+		                                       isLoggingIn: { if case .verifyingCredentials = viewModel.loginState { true } else { false } },
+		                                       savedLoginsCount: { credentialManagerMock.saveCredentialDisplayNameCallsCount })
 	}
 }

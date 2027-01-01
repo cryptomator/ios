@@ -9,6 +9,7 @@
 import Dependencies
 import Foundation
 import GRDB
+import os
 import XCTest
 @testable import CryptomatorCloudAccessCore
 @testable import CryptomatorCommonCore
@@ -322,6 +323,178 @@ class VaultDBCacheTests: XCTestCase {
 		XCTAssertFalse(try vaultCache.getCachedVault(withVaultUID: vaultUID).vaultFolderNotFound)
 	}
 
+	// MARK: Converted Vaults
+
+	func testRefreshLeavesKeyOfHubVaultAlone() async throws {
+		let hubConfig = Data(HubTestFixtures.vaultConfigToken.utf8)
+		let hubKey = Data(HubTestFixtures.encryptedVaultKey.utf8)
+		let upToDateVault = createCachedVault(masterkeyFileData: hubKey, vaultConfigToken: hubConfig, vaultConfigLastModifiedDate: updatedVaultConfigLastModifiedDate)
+		let outdatedVault = createCachedVault(masterkeyFileData: hubKey, vaultConfigToken: hubConfig, vaultConfigLastModifiedDate: nil)
+		for cachedVault in [upToDateVault, outdatedVault] {
+			for leftoverMasterkeyFile in [nil, updatedMasterkeyFileData] {
+				try vaultCache.cache(cachedVault)
+				cloudProviderMock.fetchItemMetadataAtReceivedInvocations.removeAll()
+				serveCloudFiles(vaultConfig: hubConfig, masterkeyFile: leftoverMasterkeyFile)
+
+				try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+				XCTAssertEqual(upToDateVault, try vaultCache.getCachedVault(withVaultUID: vaultUID))
+				XCTAssertEqual([CloudPath("/Vault/vault.cryptomator")], cloudProviderMock.fetchItemMetadataAtReceivedInvocations)
+			}
+		}
+	}
+
+	func testRefreshKeepsMasterkeyFileOfVaultConvertedToHub() async throws {
+		try vaultCache.cache(defaultCachedVault)
+		let hubConfig = Data(HubTestFixtures.vaultConfigToken.utf8)
+		serveCloudFiles(vaultConfig: hubConfig, masterkeyFile: updatedMasterkeyFileData)
+
+		try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		XCTAssertEqual(hubConfig, cachedVault.vaultConfigToken)
+		XCTAssertEqual(masterkeyFileData, cachedVault.masterkeyFileData)
+		XCTAssertEqual(defaultCachedVault.masterkeyFileLastModifiedDate, cachedVault.masterkeyFileLastModifiedDate)
+	}
+
+	func testRefreshDeletesHubSubscriptionOfVaultConvertedToPassword() async throws {
+		try cacheHubVaultWithSubscription()
+		serveCloudFiles(vaultConfig: updatedVaultConfigData, masterkeyFile: updatedMasterkeyFileData)
+
+		try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		XCTAssertEqual(updatedVaultConfigData, cachedVault.vaultConfigToken)
+		XCTAssertEqual(updatedMasterkeyFileData, cachedVault.masterkeyFileData)
+		XCTAssertNil(try HubDBRepository().getHubVault(vaultID: vaultUID))
+	}
+
+	/// App versions up to 3.3.0 kept the subscription when they cached the password config.
+	func testRefreshDeletesHubSubscriptionNextToUpToDatePasswordConfig() async throws {
+		try vaultCache.cache(createCachedVault(masterkeyFileData: updatedMasterkeyFileData, vaultConfigToken: updatedVaultConfigData, vaultConfigLastModifiedDate: updatedVaultConfigLastModifiedDate))
+		try HubDBRepository().save(HubVault(vaultUID: vaultUID, subscriptionState: .active))
+		serveCloudFiles(vaultConfig: updatedVaultConfigData, masterkeyFile: updatedMasterkeyFileData)
+
+		try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+		XCTAssertFalse(cloudProviderMock.downloadFileFromToReceivedInvocations.contains { $0.cloudPath.lastPathComponent == "vault.cryptomator" })
+		XCTAssertNil(try HubDBRepository().getHubVault(vaultID: vaultUID))
+
+		// An unlock goes on with the cached files if only the masterkey file is missing.
+		try HubDBRepository().save(HubVault(vaultUID: vaultUID, subscriptionState: .active))
+		serveCloudFiles(vaultConfig: updatedVaultConfigData, masterkeyFile: nil)
+		await XCTAssertThrowsAsyncError(try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)) { error in
+			XCTAssert(error.isItemNotFoundError, "\(error)")
+		}
+		XCTAssertNil(try HubDBRepository().getHubVault(vaultID: vaultUID))
+	}
+
+	func testRefreshStoresPasswordConfigOnlyIfHubSubscriptionIsDeleted() async throws {
+		@Dependency(\.database) var database
+		try await database.write { db in
+			try db.execute(sql: "CREATE TRIGGER keepHubVaults BEFORE DELETE ON hubVaultAccount BEGIN SELECT RAISE(ABORT, 'kept'); END")
+		}
+		try cacheHubVaultWithSubscription()
+		serveCloudFiles(vaultConfig: updatedVaultConfigData, masterkeyFile: updatedMasterkeyFileData)
+
+		await XCTAssertThrowsAsyncError(try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)) { error in
+			XCTAssertEqual(.SQLITE_CONSTRAINT_TRIGGER, (error as? DatabaseError)?.extendedResultCode)
+		}
+
+		XCTAssertEqual(Data(HubTestFixtures.vaultConfigToken.utf8), try vaultCache.getCachedVault(withVaultUID: vaultUID).vaultConfigToken)
+	}
+
+	/// The shared database doesn't wait for a lock of another process, so a needless write could make the unlock fail.
+	func testRefreshOfUpToDateHubVaultOpensNoWriteTransaction() async throws {
+		@Dependency(\.database) var database
+		let writeTransactionsCount = OSAllocatedUnfairLock(initialState: 0)
+		try await database.write { db in
+			db.trace { event in
+				if event.description.hasPrefix("BEGIN IMMEDIATE") {
+					writeTransactionsCount.withLock { $0 += 1 }
+				}
+			}
+		}
+		let hubConfig = Data(HubTestFixtures.vaultConfigToken.utf8)
+		try vaultCache.cache(createCachedVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: hubConfig, vaultConfigLastModifiedDate: updatedVaultConfigLastModifiedDate))
+		try HubDBRepository().save(HubVault(vaultUID: vaultUID, subscriptionState: .active))
+		XCTAssertEqual(2, writeTransactionsCount.withLock { $0 })
+		serveCloudFiles(vaultConfig: hubConfig, masterkeyFile: nil)
+
+		try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+		XCTAssertEqual(2, writeTransactionsCount.withLock { $0 })
+	}
+
+	func testRefreshKeepsHubSubscriptionAndKeyWithoutPasswordConfig() async throws {
+		let hubConfig = Data(HubTestFixtures.vaultConfigToken.utf8)
+		let staleVaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: CloudPath("/OldVault"), vaultName: "OldVault")
+		for (account, vaultConfig) in [(vaultAccount, hubConfig), (vaultAccount, Data("damaged".utf8)), (staleVaultAccount, updatedVaultConfigData)] as [(VaultAccount, Data)] {
+			try cacheHubVaultWithSubscription()
+			serveCloudFiles(vaultConfig: vaultConfig, masterkeyFile: updatedMasterkeyFileData)
+
+			try await vaultCache.refreshVaultCache(for: account, with: cloudProviderMock)
+
+			XCTAssertEqual(.active, try HubDBRepository().getHubVault(vaultID: vaultUID)?.subscriptionState)
+			let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+			XCTAssertEqual(hubConfig, cachedVault.vaultConfigToken)
+			XCTAssertEqual(Data(HubTestFixtures.encryptedVaultKey.utf8), cachedVault.masterkeyFileData)
+		}
+	}
+
+	// MARK: Damaged Files
+
+	/// The dates have to stay as well, so that the next refresh tries again.
+	func testRefreshKeepsUsableFilesInsteadOfDamagedOnes() async throws {
+		let damagedFile = Data("damaged".utf8)
+		let hubKey = Data(HubTestFixtures.encryptedVaultKey.utf8)
+		for (vaultConfig, masterkeyFile) in [(damagedFile, damagedFile), (damagedFile, hubKey), (Data(), Data())] {
+			try vaultCache.cache(defaultCachedVault)
+			serveCloudFiles(vaultConfig: vaultConfig, masterkeyFile: masterkeyFile)
+
+			try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+			XCTAssertEqual(defaultCachedVault, try vaultCache.getCachedVault(withVaultUID: vaultUID))
+		}
+	}
+
+	func testRefreshStoresDamagedFilesWithoutUsableOnes() async throws {
+		try vaultCache.cache(createCachedVault(masterkeyFileData: Data("old key".utf8), vaultConfigToken: Data("old config".utf8), vaultConfigLastModifiedDate: nil))
+		serveCloudFiles(vaultConfig: Data("new config".utf8), masterkeyFile: Data("new key".utf8))
+
+		try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		XCTAssertEqual(Data("new config".utf8), cachedVault.vaultConfigToken)
+		XCTAssertEqual(Data("new key".utf8), cachedVault.masterkeyFileData)
+	}
+
+	// MARK: Relink During Refresh
+
+	func testRefreshStoresNothingFromPreviousPathAfterRelinkDuringDownload() async throws {
+		@Dependency(\.database) var database
+		let relinkedVaultAccount = VaultAccount(vaultUID: vaultUID, delegateAccountUID: account.accountUID, vaultPath: CloudPath("/Moved"), vaultName: "Moved")
+		for relinkingFileName in ["vault.cryptomator", "masterkey.cryptomator"] {
+			try vaultCache.cache(defaultCachedVault)
+			try await database.write { [vaultAccount] in try vaultAccount.save($0) }
+			serveCloudFiles(vaultConfig: updatedVaultConfigData, masterkeyFile: updatedMasterkeyFileData)
+			let download = try XCTUnwrap(cloudProviderMock.downloadFileFromToClosure)
+			cloudProviderMock.downloadFileFromToClosure = { [database] cloudPath, localURL in
+				if cloudPath.lastPathComponent == relinkingFileName {
+					try await database.write { try relinkedVaultAccount.save($0) }
+				}
+				return try await download(cloudPath, localURL)
+			}
+
+			try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)
+
+			let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+			XCTAssertEqual(relinkingFileName == "vault.cryptomator" ? vaultConfigData : updatedVaultConfigData, cachedVault.vaultConfigToken)
+			XCTAssertEqual(masterkeyFileData, cachedVault.masterkeyFileData)
+			XCTAssertEqual(defaultCachedVault.masterkeyFileLastModifiedDate, cachedVault.masterkeyFileLastModifiedDate)
+		}
+	}
+
 	func testRefreshForNonCachedVault() async {
 		await XCTAssertThrowsAsyncError(try await vaultCache.refreshVaultCache(for: vaultAccount, with: cloudProviderMock)) { error in
 			guard case VaultCacheError.vaultNotFound = error else {
@@ -334,6 +507,31 @@ class VaultDBCacheTests: XCTestCase {
 	private func createLegacyCachedVault(vaultFolderNotFound: Bool) throws -> CachedVault {
 		let legacyMasterkeyFileData = try MasterkeyFile.lock(masterkey: masterkey, vaultVersion: 7, passphrase: "PW", scryptCostParam: 2)
 		return CachedVault(vaultUID: vaultUID, masterkeyFileData: legacyMasterkeyFileData, vaultConfigToken: nil, lastUpToDateCheck: defaultCachedVault.lastUpToDateCheck, masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil, vaultFolderNotFound: vaultFolderNotFound)
+	}
+
+	private func createCachedVault(masterkeyFileData: Data, vaultConfigToken: Data, vaultConfigLastModifiedDate: Date?) -> CachedVault {
+		return CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: defaultCachedVault.lastUpToDateCheck, masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: vaultConfigLastModifiedDate)
+	}
+
+	private func cacheHubVaultWithSubscription() throws {
+		try vaultCache.cache(createCachedVault(masterkeyFileData: Data(HubTestFixtures.encryptedVaultKey.utf8), vaultConfigToken: Data(HubTestFixtures.vaultConfigToken.utf8), vaultConfigLastModifiedDate: nil))
+		try HubDBRepository().save(HubVault(vaultUID: vaultUID, subscriptionState: .active))
+	}
+
+	/// Serves the files with the updated dates, whatever the path of the vault is.
+	private func serveCloudFiles(vaultConfig: Data, masterkeyFile: Data?) {
+		let fetchItemMetadata = defaultFetchItemMetadataMock()
+		cloudProviderMock.fetchItemMetadataAtClosure = { cloudPath in
+			guard masterkeyFile != nil || cloudPath.lastPathComponent != "masterkey.cryptomator" else {
+				throw CloudProviderError.itemNotFound
+			}
+			return try await fetchItemMetadata(cloudPath)
+		}
+		cloudProviderMock.downloadFileFromToClosure = { cloudPath, downloadDestination in
+			let data = try XCTUnwrap(cloudPath.lastPathComponent == "masterkey.cryptomator" ? masterkeyFile : vaultConfig)
+			try data.write(to: downloadDestination)
+			return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: data.count)
+		}
 	}
 
 	private func downloadMock() -> @Sendable (CloudPath, URL) async throws -> CloudItemMetadata {

@@ -32,6 +32,7 @@ enum UnlockVaultViewModelError: Error {
 	case vaultUnlockingServiceNotSupported
 	case rawProxyCastingFailed
 	case connectionIsNil
+	case hubSignInRequired
 }
 
 enum UnlockSection: Int {
@@ -64,7 +65,7 @@ class UnlockVaultViewModel {
 	}
 
 	var canQuickUnlock: Bool {
-		return biometricalUnlockEnabled && !wrongBiometricalPassword
+		return biometricalUnlockEnabled && !wrongBiometricalPassword && !isHubVault
 	}
 
 	var showsIncorrectPasswordError = false
@@ -76,6 +77,15 @@ class UnlockVaultViewModel {
 
 	private var vaultUID: String {
 		return domain.identifier.rawValue
+	}
+
+	private var isHubVault: Bool {
+		do {
+			return try vaultCache.getCachedVault(withVaultUID: vaultUID).holdsHubConfig
+		} catch {
+			DDLogError("isHubVault failed with error: \(error)")
+			return false
+		}
 	}
 
 	private var sections: [UnlockSection] {
@@ -266,6 +276,9 @@ class UnlockVaultViewModel {
 	private func unlockVault(with password: String, proxy: VaultUnlocking) async throws {
 		try await refreshVaultCache()
 		let cachedVault = try vaultCache.getCachedVault(withVaultUID: vaultUID)
+		guard !cachedVault.holdsHubConfig else {
+			throw UnlockVaultViewModelError.hubSignInRequired
+		}
 		let kek = try await UnlockVaultViewModel.getKEK(password: password, masterkeyFileData: cachedVault.masterkeyFileData)
 		try await proxy.unlockVault(kek: kek)
 	}

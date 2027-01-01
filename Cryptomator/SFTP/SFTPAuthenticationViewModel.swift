@@ -53,6 +53,8 @@ class SFTPAuthenticationViewModel: ObservableObject {
 			!Self.isComplete(server: server, username: username, method: method, password: secrets.0, privateKey: secrets.1)
 		}.eraseToAnyPublisher()
 
+	var askAboutChangedVaults: ChangedVaultsQuestion = { _ in false }
+
 	let credentialIdentifier: String
 	private let verifier: SFTPCredentialVerifierType
 	private let credentialManager: any ServerCredentialManaging<SFTPCredential>
@@ -236,11 +238,13 @@ class SFTPAuthenticationViewModel: ObservableObject {
 		let loginRejection = method == .privateKey ? ServerAuthenticationError.privateKeyRejected : .invalidCredentials
 		Task {
 			do {
-				guard let hostKey = try await trustedKey(for: login), let credential = try await verify(login.credential(hostKey: hostKey, identifier: credentialIdentifier)) else {
+				guard let hostKey = try await trustedKey(for: login),
+				      let credential = try await verify(login.credential(hostKey: hostKey, identifier: credentialIdentifier)),
+				      let savedCredential = try await save(credential) else {
 					loginState = .notLoggedIn
 					return
 				}
-				loginState = try await .loggedIn(save(credential))
+				loginState = .loggedIn(savedCredential)
 			} catch {
 				loginState = .error(ServerAuthenticationError.convert(error, loginRejection: loginRejection))
 			}
@@ -297,8 +301,9 @@ class SFTPAuthenticationViewModel: ObservableObject {
 		return isTrusted
 	}
 
-	private func save(_ credential: SFTPCredential) async throws -> SFTPCredential {
-		return try await credentialSaver.save(credential) { try SFTPCloudProvider(credential: credential) }
+	/// Returns `nil` if the user doesn't want to save the login.
+	private func save(_ credential: SFTPCredential) async throws -> SFTPCredential? {
+		return try await credentialSaver.save(credential, askAboutChangedVaults: askAboutChangedVaults) { try SFTPCloudProvider(credential: credential) }
 	}
 
 	private static func isComplete(server: String, username: String, method: Method, password: String, privateKey: String) -> Bool {

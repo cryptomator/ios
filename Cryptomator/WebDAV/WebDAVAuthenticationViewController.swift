@@ -37,6 +37,12 @@ class WebDAVAuthenticationViewController: UIViewController {
 		navigationItem.leftBarButtonItem = cancelButton
 		let doneButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
 		navigationItem.rightBarButtonItem = doneButton
+		viewModel.askAboutChangedVaults = { [weak self] in
+			guard let self, let hud else {
+				return false
+			}
+			return await askAboutChangedVaults($0, progressHUD: hud)
+		}
 		viewModel.$state.sink { [weak self] state in
 			self?.handleState(state)
 		}.store(in: &cancellables)

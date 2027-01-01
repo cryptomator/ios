@@ -12,7 +12,7 @@ public struct HubVault: Equatable {
 	public let subscriptionState: HubSubscriptionState
 }
 
-private struct HubVaultRow: Codable, Equatable, PersistableRecord, FetchableRecord {
+struct HubVaultRow: Codable, Equatable, PersistableRecord, FetchableRecord {
 	static let databaseTableName = "hubVaultAccount"
 
 	let vaultUID: String

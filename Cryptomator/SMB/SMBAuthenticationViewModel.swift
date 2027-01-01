@@ -29,6 +29,9 @@ class SMBAuthenticationViewModel: ObservableObject {
 		mode.isEditing
 	}
 
+	/// Used only while editing. The share list asks on its own.
+	var askAboutChangedVaults: ChangedVaultsQuestion = { _ in false }
+
 	let credentialIdentifier: String
 	private let mode: CredentialEditorMode
 	private let verifier: SMBCredentialVerifierType
@@ -82,7 +85,11 @@ class SMBAuthenticationViewModel: ObservableObject {
 	func logIn() {
 		if mode.isEditing {
 			perform { login in
-				try await .loggedIn(Self.save(login.credential(share: self.share, identifier: self.credentialIdentifier), verifier: self.verifier, credentialSaver: self.credentialSaver))
+				let credential = login.credential(share: self.share, identifier: self.credentialIdentifier)
+				guard let savedCredential = try await Self.save(credential, verifier: self.verifier, credentialSaver: self.credentialSaver, askAboutChangedVaults: self.askAboutChangedVaults) else {
+					return .notLoggedIn
+				}
+				return .loggedIn(savedCredential)
 			}
 		} else {
 			showShares()
@@ -97,7 +104,7 @@ class SMBAuthenticationViewModel: ObservableObject {
 			}
 			// The form empties its password while the list is shown, so the list goes on with the login that was listed. The form keeps the list, so the list must not keep the form.
 			return .choosingShare(SMBShareListViewModel(shares: shares, selectedShare: nil, purpose: .login { [credentialIdentifier = self.credentialIdentifier, verifier = self.verifier, credentialSaver = self.credentialSaver] in
-				try await Self.save(login.credential(share: $0, identifier: credentialIdentifier), verifier: verifier, credentialSaver: credentialSaver)
+				try await Self.save(login.credential(share: $0, identifier: credentialIdentifier), verifier: verifier, credentialSaver: credentialSaver, askAboutChangedVaults: $1)
 			}))
 		}
 	}
@@ -132,10 +139,11 @@ class SMBAuthenticationViewModel: ObservableObject {
 		}
 	}
 
-	private static func save(_ credential: SMBCredential, verifier: SMBCredentialVerifierType, credentialSaver: ServerCredentialSaver<SMBCredential>) async throws -> SMBCredential {
+	/// Returns `nil` if the user doesn't want to save the login.
+	private static func save(_ credential: SMBCredential, verifier: SMBCredentialVerifierType, credentialSaver: ServerCredentialSaver<SMBCredential>, askAboutChangedVaults: ChangedVaultsQuestion) async throws -> SMBCredential? {
 		do {
 			try await verifier.verifyCredential(credential)
-			return try await credentialSaver.save(credential) { try SMBCloudProvider(credential: credential) }
+			return try await credentialSaver.save(credential, askAboutChangedVaults: askAboutChangedVaults) { try SMBCloudProvider(credential: credential) }
 		} catch {
 			throw ServerAuthenticationError.convert(error, loginRejection: .smbLoginRejected)
 		}

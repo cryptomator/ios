@@ -32,7 +32,13 @@ class SMBShareListViewController: SingleSectionTableViewController {
 			hud.show(text: LocalizedString.getValue("common.hud.authenticating"), presentingViewController: self)
 			Task {
 				do {
-					let credential = try await logIn(share)
+					let credential = try await logIn(share) { [weak self] in
+						await self?.askAboutChangedVaults($0, progressHUD: hud) ?? false
+					}
+					// The question has dismissed the HUD already.
+					guard let credential else {
+						return
+					}
 					await hud.dismiss(animated: true)
 					coordinator?.authenticated(with: credential)
 				} catch {

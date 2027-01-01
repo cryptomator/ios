@@ -147,6 +147,7 @@
             { "path": "BaseNavigationController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "BaseUITableViewController.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "Bindable.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
+            { "path": "ChangedVaultsQuestion.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "ChildCoordinator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "CloudAuthenticator.swift", "target-membership": [ "Cryptomator/compile-sources" ] },
             { "path": "CloudProviderType+AccountRecovery.swift", "target-membership": [ "Cryptomator/compile-sources" ] },

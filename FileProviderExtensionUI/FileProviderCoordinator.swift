@@ -178,7 +178,7 @@ class FileProviderCoordinator: Coordinator {
 	/**
 	 Performs a quick unlock, i.e. biometric authentication gets triggered immediately.
 
-	 The manual unlock screen is shown when the user picks "Enter password" after repeated biometric failures. It is also shown when biometric authentication is unavailable on the device.
+	 The manual unlock screen is shown when the user picks "Enter password" after repeated biometric failures. It is also shown when biometric authentication is unavailable on the device. A vault that was converted to a Hub vault leads to the Hub sign-in instead.
 
 	 A canceled or failed biometric authentication ends the request without a message. So does a wrong saved password, because Files explains it. Every other error, e.g. an expired cloud session, is shown first, because the quick unlock leaves the user with nothing else on screen.
 	 */
@@ -189,7 +189,7 @@ class FileProviderCoordinator: Coordinator {
 				completeUnlock()
 			} catch {
 				switch QuickUnlockFailure(error: error) {
-				case .fallBackToPassword:
+				case .fallBackToPassword, .signInToHub:
 					showManualLogin(for: domain, unlockError: .defaultLock)
 				case .dismiss, .wrongSavedPassword:
 					endRequest(.biometricUnlockDeclined)
@@ -239,6 +239,15 @@ class FileProviderCoordinator: Coordinator {
 				reportError(error)
 			}
 		}
+	}
+
+	/// The Hub login hides the navigation bar and starts with an alert, which would otherwise appear above the password screen.
+	func replacePasswordScreenWithHubSignIn() {
+		guard let authenticatingDomain else {
+			return
+		}
+		navigationController.setViewControllers([], animated: false)
+		showManualLogin(for: authenticatingDomain, unlockError: .defaultLock)
 	}
 
 	func showHubLoginScreen(vaultConfig: UnverifiedVaultConfig, domain: NSFileProviderDomain) {

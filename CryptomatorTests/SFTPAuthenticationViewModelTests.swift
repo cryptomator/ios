@@ -238,6 +238,16 @@ class SFTPAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual(["secret", "key", "phrase"], [viewModel.password, viewModel.privateKey, viewModel.passphrase])
 	}
 
+	func testFormAsksAboutChangedVaults() async throws {
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		let viewModel = makeEditViewModel()
+
+		try await assertAsksAboutChangedVaults(SFTPAuthenticationViewController(viewModel: viewModel),
+		                                       logIn: viewModel.logIn,
+		                                       isLoggingIn: { if case .authenticating = viewModel.loginState { true } else { false } },
+		                                       savedLoginsCount: { credentialManagerMock.saveCredentialReceivedInvocations.count })
+	}
+
 	// MARK: - Editing
 
 	func testEditingUsesTheStoredKeyAndChecksTheVaults() async throws {
@@ -385,6 +395,30 @@ class SFTPAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual(credential, credentialManagerMock.saveCredentialReceivedInvocations.last)
 		XCTAssertEqual(["account-1"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 		XCTAssertEqual(["account-1"], vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReceivedInvocations.map(\.accountUID))
+	}
+
+	func testLoginWithChangedVaultsIsSavedOnlyIfTheUserAgrees() async throws {
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work", "Family"]
+		let viewModel = makeEditViewModel()
+		viewModel.password = "new"
+		var questions = [[String]]()
+		viewModel.askAboutChangedVaults = {
+			questions.append($0)
+			return false
+		}
+		viewModel.logIn()
+		try await waitForState(of: viewModel) { if case .notLoggedIn = $0 { true } else { false } }
+		XCTAssertEqual([["Work", "Family"]], questions)
+		XCTAssertEqual("new", viewModel.password)
+		XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
+		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+
+		viewModel.askAboutChangedVaults = { _ in true }
+		viewModel.logIn()
+		let credential = try await waitForLogin(of: viewModel)
+		XCTAssertEqual(.password("new"), credential.authentication)
+		XCTAssertEqual([credential], credentialManagerMock.saveCredentialReceivedInvocations)
+		XCTAssertEqual(["account-1"], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
 	}
 
 	// MARK: - Server Key Check

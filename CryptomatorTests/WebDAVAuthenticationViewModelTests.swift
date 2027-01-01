@@ -473,6 +473,10 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
 
 		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderClosure = nil
+		viewModel.askAboutChangedVaults = { _ in
+			XCTFail("Asked although no vault changed")
+			return false
+		}
 		let savedRecorder = viewModel.$state.recordNext(3)
 		viewModel.saveAccount()
 		wait(for: savedRecorder)
@@ -496,6 +500,58 @@ class WebDAVAuthenticationViewModelTests: XCTestCase {
 		XCTAssertEqual([.initial, .authenticating, .error(CloudProviderAccountError.loginHoldsOtherVaults)], stateRecorder.getElements())
 		XCTAssertEqual([viewModel.identifier], credentialManagerMock.saveCredentialReceivedInvocations.map(\.identifier), "The stored login of the existing account must stay")
 		XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+	}
+
+	func testLoginWithChangedVaultsIsSavedOnlyIfTheUserAgrees() {
+		validationHelperMock.validateUrlReturnValue = trustedCertificate
+		viewModel.verifyCredential = makeCountingVerifyCredential()
+		viewModel.password = "new"
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work", "Family"]
+		var questions = [[String]]()
+		for agrees in [false, true] {
+			viewModel.askAboutChangedVaults = {
+				questions.append($0)
+				return agrees
+			}
+			let stateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: stateRecorder)
+
+			if agrees {
+				XCTAssertEqual(viewModel.state, credentialManagerMock.saveCredentialReceivedCredential.map { .authenticated($0) })
+				XCTAssertEqual(["new"], credentialManagerMock.saveCredentialReceivedInvocations.map(\.password))
+				XCTAssertEqual([WebDAVCredential.mock.identifier], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+			} else {
+				XCTAssertEqual(.initial, viewModel.state)
+				XCTAssertEqual("new", viewModel.password)
+				XCTAssertFalse(credentialManagerMock.saveCredentialCalled)
+				XCTAssertFalse(cloudProviderUpdatingMock.providerShouldUpdateWithCalled)
+			}
+		}
+		XCTAssertEqual([["Work", "Family"], ["Work", "Family"]], questions)
+	}
+
+	func testAddedLoginOfAnExistingAccountWithChangedVaultsIsSavedOnlyIfTheUserAgrees() {
+		credentialManagerMock.saveCredentialClosure = { credential in
+			if credential.identifier != "account-b" {
+				throw ServerCredentialManagerError.credentialDuplicate(existingIdentifier: "account-b")
+			}
+		}
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		for agrees in [false, true] {
+			let viewModel = makePresetViewModel(type: .custom)
+			viewModel.url = "https://example.com"
+			viewModel.username = "user"
+			viewModel.password = "pass"
+			viewModel.askAboutChangedVaults = { _ in agrees }
+			let stateRecorder = viewModel.$state.recordNext(3)
+			viewModel.saveAccount()
+			wait(for: stateRecorder)
+
+			let savedIdentifiers = credentialManagerMock.saveCredentialReceivedInvocations.map(\.identifier)
+			XCTAssertEqual(agrees ? 1 : 0, savedIdentifiers.count { $0 == "account-b" })
+			XCTAssertEqual(agrees ? ["account-b"] : [], cloudProviderUpdatingMock.providerShouldUpdateWithReceivedInvocations)
+		}
 	}
 
 	func testSaveAccountReusesIdentifierOfExistingCredential() throws {

@@ -71,6 +71,20 @@ extension XCTestCase {
 		return alertController
 	}
 
+	/// Logs in twice while the vault "Work" of the account has changed, and answers the question first with "Cancel", then with "Save".
+	func assertAsksAboutChangedVaults(_ viewController: UIViewController, logIn: () -> Void, isLoggingIn: () -> Bool, savedLoginsCount: () -> Int, file: StaticString = #filePath, line: UInt = #line) async throws {
+		let window = try showInWindow(viewController)
+		defer { window.isHidden = true }
+		for (answer, expectedCount) in [(UIAlertAction.Style.cancel, 0), (.default, 1)] {
+			logIn()
+			let alert = try await dismissAlert(of: viewController)
+			XCTAssertEqual(true, alert.message?.contains("\"Work\""), file: file, line: line)
+			try alert.tapButton(answer)
+			try await waitUntil(description: "The progress is gone", { !isLoggingIn() && viewController.presentedViewController == nil }, file: file, line: line)
+			XCTAssertEqual(expectedCount, savedLoginsCount(), file: file, line: line)
+		}
+	}
+
 	/// UIKit doesn't tell the delegate about a dismissal from code, so this calls it directly.
 	func swipeAway(_ sheet: UIViewController) throws {
 		let presentationController = try XCTUnwrap(sheet.presentationController)

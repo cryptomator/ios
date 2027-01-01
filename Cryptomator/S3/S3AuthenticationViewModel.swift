@@ -86,6 +86,8 @@ class S3AuthenticationViewModel: ObservableObject {
 		currentInput.isComplete(for: type, composesEndpoint: composesEndpoint)
 	}
 
+	var askAboutChangedVaults: ChangedVaultsQuestion = { _ in false }
+
 	let type: S3Type
 	let verifier: S3CredentialVerifierType
 	let credentialManager: S3CredentialManagerType
@@ -182,13 +184,9 @@ class S3AuthenticationViewModel: ObservableObject {
 		Task {
 			do {
 				let verifiedCredential = try await verifier.verifyCredential(credential)
-				let savedCredential: S3Credential
-				switch mode {
-				case .adding:
-					savedCredential = composesEndpoint ? try await reusingMatchingAccount(verifiedCredential) : verifiedCredential
-				case .editing, .repairing:
-					try await checkLoginHoldsAccountVaults(verifiedCredential)
-					savedCredential = verifiedCredential
+				guard let savedCredential = try await credentialToSave(for: verifiedCredential) else {
+					loginState = .notLoggedIn
+					return
 				}
 				try credentialManager.save(credential: savedCredential, displayName: displayName)
 				cloudProviderUpdating.providerShouldUpdate(with: savedCredential.identifier)
@@ -213,11 +211,18 @@ class S3AuthenticationViewModel: ObservableObject {
 		loginState = .error(convertedError)
 	}
 
-	private func checkLoginHoldsAccountVaults(_ credential: S3Credential) async throws {
-		try await vaultManager.checkLoginHoldsAccountVaults(accountUID: credential.identifier, provider: S3CloudProvider(credential: credential))
+	/// Returns `nil` if the user doesn't want to save the login.
+	private func credentialToSave(for verifiedCredential: S3Credential) async throws -> S3Credential? {
+		switch mode {
+		case .adding:
+			return composesEndpoint ? try await reusingMatchingAccount(verifiedCredential) : verifiedCredential
+		case .editing, .repairing:
+			let isConfirmed = try await vaultManager.confirmLoginHoldsAccountVaults(accountUID: verifiedCredential.identifier, provider: S3CloudProvider(credential: verifiedCredential), ask: askAboutChangedVaults)
+			return isConfirmed ? verifiedCredential : nil
+		}
 	}
 
-	/// A login that finds other vaults than those of the matching account gets an account of its own, because in another network the same address can belong to another server.
+	/// A login gets an account of its own if it finds other vaults than the matching account has, or if those may have changed, because in another network the same address can belong to another server.
 	private func reusingMatchingAccount(_ credential: S3Credential) async throws -> S3Credential {
 		let matchingIdentifier: String?
 		do {
@@ -236,10 +241,14 @@ class S3AuthenticationViewModel: ObservableObject {
 		                                      region: credential.region,
 		                                      forcePathStyle: credential.forcePathStyle,
 		                                      identifier: matchingIdentifier)
+		let holdsAccountVaults: Bool
 		do {
-			try await checkLoginHoldsAccountVaults(matchingCredential)
+			holdsAccountVaults = try await vaultManager.checkLoginHoldsAccountVaults(accountUID: matchingIdentifier, provider: S3CloudProvider(credential: matchingCredential)).isEmpty
 		} catch CloudProviderAccountError.loginHoldsOtherVaults {
-			DDLogInfo("Kept the login of S3 account \(matchingIdentifier), because the entered one finds other vaults")
+			holdsAccountVaults = false
+		}
+		guard holdsAccountVaults else {
+			DDLogInfo("Kept the login of S3 account \(matchingIdentifier), because the entered one finds other or changed vaults")
 			return credential
 		}
 		return matchingCredential

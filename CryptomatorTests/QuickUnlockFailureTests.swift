@@ -29,6 +29,12 @@ class QuickUnlockFailureTests: XCTestCase {
 		}
 	}
 
+	// MARK: - Sign in to Hub
+
+	func testSignInToHubForConvertedVault() {
+		XCTAssertEqual(.signInToHub, QuickUnlockFailure(error: UnlockVaultViewModelError.hubSignInRequired))
+	}
+
 	// MARK: - Dismiss
 
 	func testDismissForCanceledOrFailedAuthentication() {

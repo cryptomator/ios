@@ -11,8 +11,8 @@ import Foundation
 
 class SMBShareListViewModel {
 	enum Purpose {
-		/// Signs in to the chosen share and saves the login.
-		case login((String) async throws -> SMBCredential)
+		/// Signs in to the chosen share and saves the login. Returns `nil` if the user doesn't want to save it.
+		case login((String, ChangedVaultsQuestion) async throws -> SMBCredential?)
 		/// Only takes over the choice.
 		case selection((String) -> Void)
 	}

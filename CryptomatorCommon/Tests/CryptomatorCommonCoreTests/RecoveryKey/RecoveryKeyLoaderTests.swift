@@ -147,7 +147,7 @@ class RecoveryKeyLoaderTests: XCTestCase {
 		assertCacheIsUntouched()
 	}
 
-	/// A cache refresh stores the masterkey file without reading it.
+	/// A cache refresh doesn't notice a damaged salt, and app versions up to 3.3.0 cached any masterkey file.
 	func testLoadRecoveryKeyWithDamagedMasterkeyFileInCache() async throws {
 		var masterkeyFile = try XCTUnwrap(JSONSerialization.jsonObject(with: createMasterkeyFile(password: "old")) as? [String: Any])
 		masterkeyFile["scryptSalt"] = "#"

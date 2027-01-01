@@ -428,6 +428,10 @@
 "server.error.permissionDenied" = "The server denied access. Check the permissions of your user on the server.";
 
 "serverAuthentication.server" = "Server Address";
+"serverAuthentication.changedVaults.alert.title" = "Save This Login?";
+"serverAuthentication.changedVaults.alert.message" = "The files of %@ differ from the ones last used on this device. Save this login only if they were changed on another device.";
+"serverAuthentication.changedVaults.alert.save" = "Save";
+"serverAuthentication.changedVaults.alert.vaultName" = "\"%@\"";
 "serverAuthentication.error.credentialBelongsToAnotherAccount" = "Another account already uses this login.";
 "serverAuthentication.error.invalidCredentials" = "The server rejected the login. Check your username and password.";
 "serverAuthentication.error.invalidServerAddress" = "The server address is invalid.";

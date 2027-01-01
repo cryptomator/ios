@@ -90,7 +90,40 @@ class UnlockVaultViewModelTests: XCTestCase {
 		try await assertUnlockFails(withRefreshError: NSError(domain: "TestDomain", code: 42))
 	}
 
+	// MARK: - Hub
+
+	/// The masterkey file from before the conversion is still cached, and the password still matches it.
+	func testUnlockOfVaultConvertedToHubRequiresHubSignIn() async throws {
+		vaultCacheMock.refreshVaultCacheForWithClosure = { [vaultCacheMock, hubVault = try makeCachedVault(keyId: hubKeyId)] _, _ in
+			vaultCacheMock?.getCachedVaultWithVaultUIDReturnValue = hubVault
+		}
+
+		await XCTAssertThrowsAsyncError(try await makeViewModel().unlock(withPassword: passphrase, storePasswordInKeychain: true)) { error in
+			guard case UnlockVaultViewModelError.hubSignInRequired = error else {
+				return XCTFail("Throws the wrong error: \(error)")
+			}
+		}
+
+		XCTAssertEqual(0, vaultUnlockingMock.unlockVaultKekCallsCount)
+		XCTAssertFalse(passwordManagerMock.setPasswordForVaultUIDCalled)
+	}
+
+	func testCanQuickUnlockOnlyWithoutHubConfig() throws {
+		passwordManagerMock.hasPasswordForVaultUIDReturnValue = true
+		for (keyId, canQuickUnlock) in [("masterkeyfile:masterkey.cryptomator", true), (hubKeyId, false)] {
+			vaultCacheMock.getCachedVaultWithVaultUIDReturnValue = try makeCachedVault(keyId: keyId)
+			XCTAssertEqual(canQuickUnlock, makeViewModel().canQuickUnlock, keyId)
+		}
+	}
+
 	// MARK: - Helpers
+
+	private let hubKeyId = "hub+https://example.com/api/vaults/1"
+
+	private func makeCachedVault(keyId: String) throws -> CachedVault {
+		let vaultConfigToken = try VaultConfig.createForNewVault().toToken(keyId: keyId, rawKey: [UInt8](repeating: 0x55, count: 64))
+		return CachedVault(vaultUID: vaultUID, masterkeyFileData: masterkeyFileData, vaultConfigToken: vaultConfigToken, lastUpToDateCheck: Date(), masterkeyFileLastModifiedDate: nil, vaultConfigLastModifiedDate: nil)
+	}
 
 	private func makeViewModel() -> UnlockVaultViewModel {
 		return withDependencies({

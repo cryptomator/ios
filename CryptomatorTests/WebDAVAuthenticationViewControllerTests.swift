@@ -9,6 +9,8 @@
 import UIKit
 import XCTest
 @testable import Cryptomator
+@testable import CryptomatorCloudAccessCore
+@testable import CryptomatorCommonCore
 
 @MainActor
 class WebDAVAuthenticationViewControllerTests: XCTestCase {
@@ -29,5 +31,21 @@ class WebDAVAuthenticationViewControllerTests: XCTestCase {
 		viewController.beginAppearanceTransition(true, animated: true)
 		viewController.endAppearanceTransition()
 		XCTAssertEqual("secret", viewModel.password)
+	}
+
+	func testFormAsksAboutChangedVaults() async throws {
+		let validationHelperMock = TLSCertificateValidationHelpingMock()
+		validationHelperMock.validateUrlReturnValue = TLSCertificate(data: Data(), isTrusted: true, fingerprint: "")
+		let credentialManagerMock = ServerCredentialManagerMock<WebDAVCredential>()
+		let vaultManagerMock = VaultManagerMock()
+		vaultManagerMock.checkLoginHoldsAccountVaultsAccountUIDProviderReturnValue = ["Work"]
+		let credential = try WebDAVCredential(baseURL: XCTUnwrap(URL(string: "https://example.com")), username: "user", password: "pass", allowedCertificate: nil)
+		let viewModel = WebDAVAuthenticationViewModel(credential: credential, credentialManager: credentialManagerMock, validationHelper: validationHelperMock, cloudProviderUpdating: CloudProviderUpdatingMock(), vaultManager: vaultManagerMock)
+		viewModel.verifyCredential = { _ in }
+
+		try await assertAsksAboutChangedVaults(WebDAVAuthenticationViewController(viewModel: viewModel),
+		                                       logIn: viewModel.saveAccount,
+		                                       isLoggingIn: { viewModel.state == .authenticating },
+		                                       savedLoginsCount: { credentialManagerMock.saveCredentialReceivedInvocations.count })
 	}
 }
