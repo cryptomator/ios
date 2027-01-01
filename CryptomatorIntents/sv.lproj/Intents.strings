@@ -9,10 +9,10 @@
 "getFolderIntent.text" = "Hämta mappen med sökvägen ${path} i ${vault}";
 "getFolderIntent.title" = "Hämta mapp";
 
-"isUnlockedIntent.description" = "Returnerar om det angivna valvet är upplåst.";
+"isUnlockedIntent.description" = "Anger om det valda valvet är upplåst.";
 "isUnlockedIntent.title" = "Upplåst";
 
-"isVaultLockedIntent.title" = "Är valvet upplåst";
+"isVaultLockedIntent.title" = "Är valvet upplåst?";
 "isVaultUnlockedIntent.text" = "Är ${vault} upplåst?";
 
 "lockVaultIntent.description" = "Låser det angivna valvet.";
@@ -30,4 +30,4 @@
 "saveFileIntent.title" = "Spara fil";
 
 "vaultFolder.displayName" = "Valvmapp";
-"vaultFolder.vaultIdentifier" = "Valvidentifierare";
+"vaultFolder.vaultIdentifier" = "Valv-ID";
