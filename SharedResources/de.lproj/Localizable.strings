@@ -380,6 +380,7 @@
 "s3Authentication.hint.vultr" = "Den Endpunktnamen findest du im Hostnamen deines Object Storage vor .vultrobjects.com.";
 
 "serverAuthentication.server" = "Serveradresse";
+"serverAuthentication.changedVaults.alert.save" = "Speichern";
 "serverAuthentication.error.invalidServerAddress" = "Die Serveradresse ist ungültig.";
 
 "trialStatus.active" = "Aktiv";
