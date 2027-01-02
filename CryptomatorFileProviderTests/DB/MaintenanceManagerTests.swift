@@ -28,7 +28,7 @@ class MaintenanceManagerTests: XCTestCase {
 		manager = MaintenanceDBManager(database: inMemoryDB)
 		itemMetadataManager = ItemMetadataDBManager(database: inMemoryDB)
 		uploadTaskManager = UploadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
-		reparentTaskManager = try ReparentTaskDBManager(database: inMemoryDB)
+		reparentTaskManager = ReparentTaskDBManager(database: inMemoryDB)
 		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MaintenanceManagerTests"), storageFolder: StorageFolder(url: FileManager.default.temporaryDirectory))
 		itemEnumerationTaskManager = try ItemEnumerationTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))
 		downloadTaskManager = try DownloadTaskDBManager(database: inMemoryDB, itemMetadataManager: ItemMetadataDBManager(database: inMemoryDB))

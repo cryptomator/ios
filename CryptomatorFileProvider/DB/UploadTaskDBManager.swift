@@ -111,7 +111,7 @@ protocol UploadTaskManager: Sendable {
 	func storeSentContentHash(_ contentHash: String, replacing expectedContentHash: String?, for taskRecord: UploadTaskRecord) throws -> Bool
 	/// Takes back the hash of a file that the cloud refused or that was never sent. Applies to a later attempt as well, because a save in between inherits the hash.
 	func replaceSentContentHash(_ contentHash: String, with earlierContentHash: String?, forItemWithID id: Int64) throws
-	/// Whether another item has the item's parent and name, or has a pending move that starts there. A placeholder counts only for its pending move. A pending deletion makes no difference.
+	/// Whether another item holds the name at the item's place in the cloud, see `ItemMetadataManager.isNameHeld(_:inFolder:byItemOtherThan:)`.
 	func isNameHeldByAnotherItem(forItemWithID id: Int64) throws -> Bool
 	/// Makes the cloud's file the placeholder's own, after its contents turned out to be those that an earlier attempt sent.
 	func adoptCloudFile(for taskRecord: UploadTaskRecord, cloudItemMetadata: CloudItemMetadata, contentHash: String) throws -> CloudFileAdoption
@@ -581,15 +581,9 @@ final class UploadTaskDBManager: UploadTaskManager {
 	}
 
 	private static func isNameHeldByAnotherItem(than itemMetadata: ItemMetadata, _ db: Database) throws -> Bool {
-		let namesakes = try ItemMetadataDBManager.childrenOfFolder(parentID: itemMetadata.parentID, matching: [itemMetadata.name], includingPendingDeletions: true, database: db)
-		if namesakes.contains(where: { $0.id != itemMetadata.id && !$0.isPlaceholderItem && $0.name == itemMetadata.name }) {
-			return true
-		}
-		// The cloud still holds an item under its old name until its move ran.
-		return try ReparentTaskRecord
-			.filter(ReparentTaskRecord.Columns.oldParentID == itemMetadata.parentID)
-			.fetchAll(db)
-			.contains { $0.correspondingItem != itemMetadata.id && $0.sourceCloudPath.lastPathComponent == itemMetadata.name }
+		let id = itemMetadata.id!
+		let cloudPlace = try ReparentTaskRecord.fetchOne(db, key: id)?.sourcePlace ?? itemMetadata.place
+		return try ItemMetadataDBManager.isNameHeld(cloudPlace.name, inFolder: cloudPlace.parentID, byItemOtherThan: id, database: db)
 	}
 
 	/// A later attempt that met a name collision disproves the claim of an earlier one whose success arrives late. If the earlier one started after that collision, its claim stands, because the later one only inherited the hash. An attempt's own success stands as well, because the collision can come from an old adapter that sent the same attempt.

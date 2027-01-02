@@ -12,29 +12,39 @@ import FileProvider
 import Foundation
 
 /**
- Refuses every request of one task once its item is lost, see `ItemMetadata.isGoneFromTheCloud`, and otherwise passes it on unchanged.
+ Refuses every request of one task once its item is lost, see `ItemMetadata.isGoneFromTheCloud`, or if a folder above it was never created in the cloud, and otherwise passes it on unchanged.
 
- A deleted folder can still accept files under its old directory, e.g., in a cloud's trash, where an edit would count as uploaded although nobody sees it.
+ A deleted folder can still accept files under its old directory, e.g., in a cloud's trash, where an edit would count as uploaded although nobody sees it. The path of a folder that was never created can belong to another folder.
 
  Asked before every request, because a listing can find the folder lost while the work waits for a permit or for another task, and one task can send several requests.
 
- A rename or a move changes the rows at once, while waiting work keeps the path it was created with. The guard therefore asks about the folders that the item was in when the guard was created. It also asks about those that the item is in now, because a refused move can put the item back into a lost folder.
+ A rename or a move changes the rows at once, while the cloud follows later. The guard therefore asks about the folders that hold the item in the cloud, which are those of the task's path. It also asks about those that the item's row is in, because the item goes there next.
 
- A move asks only about the folders from the guard's creation, which are those of its target, because a later move can already have taken the item to another folder.
+ A move asks only about its target folder and those above it, because an item may leave a lost folder.
  */
 struct LostFolderGuard: CloudProvider {
 	private let provider: CloudProvider
 	private let itemMetadataManager: ItemMetadataManager
 	private let itemID: Int64
-	/// A failed lookup fails the requests, because without the ids nothing tells whether they are safe.
-	private let pathIDs: Result<[Int64], Error>
+	private let pathIDs: [Int64]
+	private let isPathBelowPlaceholder: Bool
 
-	/// Must be created together with the task, so that the ids match the task's path.
-	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, itemID: Int64) {
+	/// - Parameter position: The one that the task's path comes from.
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, itemID: Int64, position: CloudPosition) {
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
 		self.itemID = itemID
-		self.pathIDs = Result { try itemMetadataManager.getIDsOfItemAndAncestors(ofItemWithID: itemID) }
+		self.pathIDs = position.itemIDs
+		self.isPathBelowPlaceholder = position.isBelowPlaceholder
+	}
+
+	/// For a move, whose target folder has to be in the cloud as well.
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, itemID: Int64, targetFolderPosition: CloudPosition) {
+		self.provider = provider
+		self.itemMetadataManager = itemMetadataManager
+		self.itemID = itemID
+		self.pathIDs = targetFolderPosition.itemIDs
+		self.isPathBelowPlaceholder = targetFolderPosition.isBelowPlaceholder || targetFolderPosition.itemMetadata.wasNeverCreatedInTheCloud
 	}
 
 	private func refuseLostItem() throws {
@@ -52,7 +62,7 @@ struct LostFolderGuard: CloudProvider {
 
 	/// `invalidPath` means that no request was sent.
 	private func makeRefusal() -> Error {
-		DDLogInfo("Refused a request for item \(itemID), because its folder is gone from the cloud")
+		DDLogInfo("Refused a request for item \(itemID), because its folder is not in the cloud")
 		return CloudProviderError.invalidPath
 	}
 
@@ -65,7 +75,7 @@ struct LostFolderGuard: CloudProvider {
 	}
 
 	private func isPathGone() throws -> Bool {
-		return try itemMetadataManager.isAnyGoneFromTheCloud(itemIDs: pathIDs.get())
+		return try isPathBelowPlaceholder || itemMetadataManager.isAnyGoneFromTheCloud(itemIDs: pathIDs)
 	}
 
 	@concurrent

@@ -36,7 +36,7 @@ class OnlineItemNameCollisionHandler<T>: WorkflowMiddleware {
 			guard case CloudProviderError.itemAlreadyExists = error else {
 				throw error
 			}
-			// Must precede `cloudPathCollisionUpdate`, which already writes the renamed path onto the row.
+			// Must precede `cloudPathCollisionUpdate(for:)`, which already stores the new name.
 			guard task.onlineCollisionDisposition == .renameAndRetry else {
 				throw error
 			}
@@ -59,7 +59,7 @@ class OnlineItemNameCollisionHandler<T>: WorkflowMiddleware {
 		guard let itemID = task.itemMetadata.id else {
 			throw DBManagerError.nonSavedItemMetadata
 		}
-		try itemMetadataManager.setName(to: collisionFreeCloudPath.lastPathComponent, forItemWithID: itemID)
+		try itemMetadataManager.setCloudName(to: collisionFreeCloudPath.lastPathComponent, forItemWithID: itemID)
 		return refreshedTask
 	}
 }

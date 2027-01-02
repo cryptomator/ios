@@ -28,7 +28,7 @@ extension FileProviderAdapterProviding {
 	}
 }
 
-/// @unchecked Sendable: `queue` serializes all operations on the adapter cache, on `moveLeftoverLocks` and on `adapterReferences`, and every other stored property is immutable
+/// @unchecked Sendable: `queue` serializes all operations on the adapter cache, on `moveLeftoverLocks`, on `workflowDependencyFactories` and on `adapterReferences`, and every other stored property is immutable
 public final class FileProviderAdapterManager: FileProviderAdapterProviding, @unchecked Sendable {
 	public static let shared = FileProviderAdapterManager()
 	public typealias FileProviderAdapterDelegate = LocalURLProviderType
@@ -46,6 +46,8 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 	private let uploadTimeKeeper: UploadTimeKeeper
 	/// One lock per vault for the life of the process, so that its mutex spans adapter generations.
 	private var moveLeftoverLocks = [MoveLeftoverLockKey: VaultMoveLeftoverLock]()
+	/// One lock graph per vault for the life of the process, so that a new adapter's work waits for what an evicted one still does.
+	private var workflowDependencyFactories = [NSFileProviderDomainIdentifier: WorkflowDependencyFactory]()
 	/**
 	 Every adapter that still exists, also after a lock removed it from the cache.
 
@@ -124,6 +126,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 				}
 				adapterCache.cacheItem(autoUnlockItem, identifier: domain.identifier)
 				activateMoveLeftoverLock(of: autoUnlockItem)
+				autoUnlockItem.adapter.resumeInterruptedWork()
 				adapter = autoUnlockItem.adapter
 			}
 			try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: vaultUID)
@@ -207,6 +210,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		try vaultKeepUnlockedSettings.setLastUsedDate(Date(), forVaultUID: domainIdentifier.rawValue)
 		adapterCache.cacheItem(item, identifier: domainIdentifier)
 		activateMoveLeftoverLock(of: item)
+		item.adapter.resumeInterruptedWork()
 		let notificator = try notificatorManager.getFileProviderNotificator(for: NSFileProviderDomain(identifier: domainIdentifier, displayName: "", pathRelativeToDocumentStorage: ""))
 		notificator.refreshWorkingSet()
 	}
@@ -340,7 +344,17 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		return lock
 	}
 
-	/// Activates the lock as soon as its adapter is cached, so that a cached adapter always has an active provider.
+	/// Must run on `queue`.
+	private func workflowDependencyFactory(forDomainIdentifier domainIdentifier: NSFileProviderDomainIdentifier) -> WorkflowDependencyFactory {
+		if let dependencyFactory = workflowDependencyFactories[domainIdentifier] {
+			return dependencyFactory
+		}
+		let dependencyFactory = WorkflowDependencyFactory()
+		workflowDependencyFactories[domainIdentifier] = dependencyFactory
+		return dependencyFactory
+	}
+
+	/// Activates the lock as soon as its adapter is cached, so that a cached adapter always has an active provider. This comes before the adapter resumes interrupted work, because an inactive lock refuses every folder move.
 	private func activateMoveLeftoverLock(of item: AdapterCacheItem) {
 		guard let activation = item.moveLeftoverLockActivation else {
 			return
@@ -367,11 +381,11 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		let storageFolder = StorageFolder(databaseURL: dbPath)
 		let cachedFileManager = CachedFileDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: storageFolder)
 		let uploadTaskManager = UploadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager)
+		let reparentTaskManager = ReparentTaskDBManager(database: database)
 		let deletionTaskManager = DeletionTaskDBManager(database: database, fileManagerHelper: fileManagerHelper, storageFolder: storageFolder)
 		// On an automatic unlock, these make the first writes, so an already migrated database that is locked fails only here.
-		let (reparentTaskManager, itemEnumerationTaskManager, downloadTaskManager) = try VaultDatabaseError.wrap {
-			try (ReparentTaskDBManager(database: database),
-			     ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),
+		let (itemEnumerationTaskManager, downloadTaskManager) = try VaultDatabaseError.wrap {
+			try (ItemEnumerationTaskDBManager(database: database, itemMetadataManager: itemMetadataManager),
 			     DownloadTaskDBManager(database: database, itemMetadataManager: itemMetadataManager))
 		}
 		let maintenanceManager = MaintenanceDBManager(database: database)
@@ -387,6 +401,7 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                  downloadTaskManager: downloadTaskManager,
 		                                  scheduler: WorkflowScheduler(uploadTimeKeeper: uploadTimeKeeper),
 		                                  uploadTimeKeeper: uploadTimeKeeper,
+		                                  dependencyFactory: workflowDependencyFactory(forDomainIdentifier: domainIdentifier),
 		                                  maxParallelUploads: 2,
 		                                  maxParallelDownloads: 2,
 		                                  provider: cloudProvider,
@@ -395,7 +410,6 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                  localURLProvider: delegate,
 		                                  taskRegistrator: taskRegistrator,
 		                                  moveLeftoverLock: moveLeftoverLockActivation?.generation)
-		// Before the recovery, because its work runs on even if the unlock fails afterwards and the adapter is never cached.
 		adapterReferences[domainIdentifier] = (livingAdapters(forDomainIdentifier: domainIdentifier) + [adapter]).map(AdapterReference.init)
 
 		let workingSetObserver = WorkingSetObserver(domainIdentifier: domainIdentifier,
@@ -404,9 +418,6 @@ public final class FileProviderAdapterManager: FileProviderAdapterProviding, @un
 		                                            uploadTaskManager: uploadTaskManager,
 		                                            cachedFileManager: cachedFileManager)
 		workingSetObserver.startObservation()
-		// Recovery first, because it skips every item a deletion record still hides. The confirmation then resumes the uploads of the items it restores, so no upload is started by both.
-		adapter.recoverStuckUploads()
-		adapter.confirmInterruptedDeletions()
 		return AdapterCacheItem(adapter: adapter, maintenanceManager: maintenanceManager, workingSetObserver: workingSetObserver, moveLeftoverLockActivation: moveLeftoverLockActivation)
 	}
 

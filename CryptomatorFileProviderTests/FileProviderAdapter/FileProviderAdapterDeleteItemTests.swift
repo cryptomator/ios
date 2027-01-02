@@ -264,6 +264,28 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
 	}
 
+	/// A move can fail before the deletion gets its turn on the main actor.
+	func testDeletionIsRefusedFromItsRequestOn() async throws {
+		let itemIdentifier = try cacheItem(type: .folder)
+		let dependencyFactory = WorkflowDependencyFactory()
+		let adapter = createAdapter(provider: CloudProviderErrorMock(), dependencyFactory: dependencyFactory)
+		let results = MoveResults()
+
+		await MainActor.run {
+			adapter.deleteItem(withIdentifier: itemIdentifier) { error in
+				XCTAssertEqual(LocalizedString.getValue("fileProvider.error.deletionRefused.title"), error?.localizedDescription)
+				results.handler(nil, error)
+			}
+			dependencyFactory.waitingDeletions.refuse(ofItemsWithIDs: [2])
+		}
+		await drainMainQueue()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([MoveResults.describe(CocoaError(.fileWriteNoPermission))], results.all)
+		XCTAssert(deletionTaskManagerMock.deletionTasks.isEmpty)
+		XCTAssertNotNil(metadataManagerMock.cachedMetadata[2])
+	}
+
 	// MARK: - Cloud Deletion
 
 	func testDeleteForgetsTheItemWithItsDescendantsAndAgainOnceDeleted() async throws {
@@ -287,7 +309,8 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		let folderIdentifier = try cacheItem(type: .folder)
 		try metadataManagerMock.cacheMetadata(ItemMetadata(id: 3, name: "Child", type: .file, size: nil, parentID: 2, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
 		deletionTaskManagerMock.createTaskThrowableError = CloudTaskTestError.correctPassthrough
-		let adapter = createAdapter(provider: CloudProviderErrorMock())
+		let dependencyFactory = WorkflowDependencyFactory()
+		let adapter = createAdapter(provider: CloudProviderErrorMock(), dependencyFactory: dependencyFactory)
 
 		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: folderIdentifier))
 		await adapter.awaitWorkflows()
@@ -297,6 +320,22 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(folderIdentifier, try adapter.item(for: folderIdentifier).itemIdentifier)
 		XCTAssertTrue(InFlightDeletions.shared.claim(itemID: 2, in: .test), "The failed admission left its in-flight entry behind")
 		InFlightDeletions.shared.release(itemID: 2, in: .test)
+		XCTAssert(dependencyFactory.holdsNoLocks, "Whatever comes next for the item would wait forever")
+	}
+
+	func testDeletionWhoseLocksCannotBeReadIsRefused() async throws {
+		let itemIdentifier = try cacheItem(type: .file)
+		metadataManagerMock.getLockScopeThrowableError = CloudTaskTestError.correctPassthrough
+		let adapter = createAdapter(provider: CloudProviderErrorMock())
+
+		await XCTAssertThrowsAsyncError(try await adapter.deleteItem(withIdentifier: itemIdentifier)) { error in
+			XCTAssertEqual(.correctPassthrough, error as? CloudTaskTestError)
+		}
+
+		XCTAssert(deletionTaskManagerMock.deletionTasks.isEmpty)
+		XCTAssertEqual(itemIdentifier, try adapter.item(for: itemIdentifier).itemIdentifier)
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.forgetItemsWithIdentifiersCalled)
+		assertNoDeletionInFlight(forItemWithID: 2)
 	}
 
 	func testRefusedFolderDeleteKeepsDescendants() async throws {
@@ -782,15 +821,6 @@ class FileProviderAdapterDeleteItemTests: FileProviderAdapterTestCase {
 	private func assertNoSuchItem(_ error: Error?, file: StaticString = #filePath, line: UInt = #line) {
 		XCTAssertEqual(NSFileProviderErrorDomain, (error as NSError?)?.domain, file: file, line: line)
 		XCTAssertEqual(NSFileProviderError.noSuchItem.rawValue, (error as NSError?)?.code, file: file, line: line)
-	}
-
-	/// Lets the submissions already on the main queue run, without waiting for the tasks they start.
-	private func drainMainQueue() async {
-		await withCheckedContinuation { continuation in
-			DispatchQueue.main.async {
-				continuation.resume()
-			}
-		}
 	}
 
 	private func cacheItem(type: CloudItemType) throws -> NSFileProviderItemIdentifier {

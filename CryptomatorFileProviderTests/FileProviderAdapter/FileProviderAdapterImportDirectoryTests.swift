@@ -24,7 +24,7 @@ class FileProviderAdapterImportDirectoryTests: FileProviderAdapterTestCase {
 		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { [tmpDirectory] in
 			return tmpDirectory!.appendingPathComponent($0.rawValue)
 		}
-		metadataManagerMock.cachedMetadata[1] = ItemMetadata(item: .init(name: "/", cloudPath: CloudPath("/"), itemType: .folder, lastModifiedDate: nil, size: nil), withParentID: 1)
+		metadataManagerMock.cachedMetadata[1] = ItemMetadata(id: 1, name: "/", type: .folder, size: nil, parentID: 1, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let folderCreationRelease = OneShotSignal<Void>()
 		let adapter = createPackageAdapter(provider: CloudProviderGraphMock(folderCreationRelease: folderCreationRelease), scheduler: GraphWorkflowSchedulerMock())
 		let directoryCount = 5

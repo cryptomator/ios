@@ -304,6 +304,9 @@ public struct DatabaseHelper: DatabaseHelping, Sendable {
 			try db.alter(table: "itemMetadata") { table in
 				table.add(column: "isGoneFromTheCloud", .boolean).notNull().defaults(to: false)
 			}
+			try db.alter(table: "reparentTasks") { table in
+				table.add(column: "admissionOrder", .integer)
+			}
 			try markCollisionFailedFilesAsPlaceholders(db)
 			try endActiveUploadsOfFolders(db)
 			try clearFailedStatusOfFolders(db)

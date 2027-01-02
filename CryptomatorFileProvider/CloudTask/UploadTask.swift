@@ -20,6 +20,10 @@ struct UploadTask: CloudTask {
 	func with(cloudPath: CloudPath) -> UploadTask {
 		return UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation, scheduledUpload: scheduledUpload)
 	}
+
+	func resolved(at position: CloudPosition) -> UploadTask {
+		return UploadTask(taskRecord: taskRecord, itemMetadata: position.itemMetadata, cloudPath: position.cloudPath, onURLSessionTaskCreation: onURLSessionTaskCreation, scheduledUpload: scheduledUpload)
+	}
 }
 
 typealias URLSessionUploadTaskCreationHook = @concurrent @Sendable (URLSessionUploadTask) async -> Void

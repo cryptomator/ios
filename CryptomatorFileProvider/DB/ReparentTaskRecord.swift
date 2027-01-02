@@ -14,13 +14,15 @@ struct ReparentTaskRecord: Decodable, Equatable, FetchableRecord, TableRecord {
 	static let databaseTableName = "reparentTasks"
 
 	let correspondingItem: Int64
-	let sourceCloudPath: CloudPath
-	let targetCloudPath: CloudPath
+	var sourceCloudPath: CloudPath
+	var targetCloudPath: CloudPath
 	let oldParentID: Int64
 	let newParentID: Int64
+	/// Grows with each admitted move, as long as records exist. `nil` if an earlier version admitted the move.
+	var admissionOrder: Int64?
 
 	enum Columns: String, ColumnExpression {
-		case correspondingItem, sourceCloudPath, targetCloudPath, oldParentID, newParentID
+		case correspondingItem, sourceCloudPath, targetCloudPath, oldParentID, newParentID, admissionOrder
 	}
 }
 
@@ -31,6 +33,26 @@ extension ReparentTaskRecord: PersistableRecord {
 		container[Columns.targetCloudPath] = targetCloudPath
 		container[Columns.oldParentID] = oldParentID
 		container[Columns.newParentID] = newParentID
+		container[Columns.admissionOrder] = admissionOrder
+	}
+}
+
+extension ReparentTaskRecord {
+	/// Where the cloud holds the item until the move ran.
+	var sourcePlace: ItemPlace {
+		return ItemPlace(parentID: oldParentID, name: sourceCloudPath.lastPathComponent)
+	}
+
+	var targetPlace: ItemPlace {
+		return ItemPlace(parentID: newParentID, name: targetCloudPath.lastPathComponent)
+	}
+
+	mutating func setSourceName(to name: String) {
+		sourceCloudPath = sourceCloudPath.deletingLastPathComponent().appendingPathComponent(name)
+	}
+
+	mutating func setTargetName(to name: String) {
+		targetCloudPath = targetCloudPath.deletingLastPathComponent().appendingPathComponent(name)
 	}
 }
 

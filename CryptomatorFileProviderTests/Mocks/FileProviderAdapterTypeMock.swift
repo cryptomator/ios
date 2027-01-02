@@ -273,18 +273,18 @@ final class FileProviderAdapterTypeMock: FileProviderAdapterType, @unchecked Sen
 		setTagDataForItemIdentifierCompletionHandlerClosure?(tagData, itemIdentifier, completionHandler)
 	}
 
-	// MARK: - recoverStuckUploads
+	// MARK: - resumeInterruptedWork
 
-	var recoverStuckUploadsCallsCount = 0
-	var recoverStuckUploadsCalled: Bool {
-		recoverStuckUploadsCallsCount > 0
+	var resumeInterruptedWorkCallsCount = 0
+	var resumeInterruptedWorkCalled: Bool {
+		resumeInterruptedWorkCallsCount > 0
 	}
 
-	var recoverStuckUploadsClosure: (() -> Void)?
+	var resumeInterruptedWorkClosure: (() -> Void)?
 
-	func recoverStuckUploads() {
-		recoverStuckUploadsCallsCount += 1
-		recoverStuckUploadsClosure?()
+	func resumeInterruptedWork() {
+		resumeInterruptedWorkCallsCount += 1
+		resumeInterruptedWorkClosure?()
 	}
 
 	// MARK: - continueUploads

@@ -14,6 +14,7 @@ import XCTest
 class MetadataManagerTests: XCTestCase {
 	var manager: ItemMetadataDBManager!
 	var deletionTaskManager: DeletionTaskDBManager!
+	var reparentTaskManager: ReparentTaskDBManager!
 	var inMemoryDB: DatabaseQueue!
 
 	override func setUpWithError() throws {
@@ -21,6 +22,7 @@ class MetadataManagerTests: XCTestCase {
 		try DatabaseHelper.migrate(inMemoryDB)
 		manager = ItemMetadataDBManager(database: inMemoryDB)
 		deletionTaskManager = DeletionTaskDBManager(database: inMemoryDB, fileManagerHelper: CachedFileManagerHelper(fileCoordinatorPurposeIdentifier: "MetadataManagerTests"), storageFolder: StorageFolder(url: FileManager.default.temporaryDirectory))
+		reparentTaskManager = ReparentTaskDBManager(database: inMemoryDB)
 	}
 
 	func testCacheMetadataForFile() throws {
@@ -761,7 +763,7 @@ class MetadataManagerTests: XCTestCase {
 		try manager.flagAllItemsAsMaybeOutdated(withParentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue)
 		try manager.setTagData(to: Data("Tag".utf8), forItemWithID: id)
 
-		try manager.setName(to: "Renamed.txt", forItemWithID: id)
+		try manager.setCloudName(to: "Renamed.txt", forItemWithID: id)
 		let renamedMetadata = try XCTUnwrap(manager.getCachedMetadata(for: id))
 		XCTAssertEqual("Renamed.txt", renamedMetadata.name)
 		XCTAssert(renamedMetadata.isMaybeOutdated)
@@ -771,6 +773,195 @@ class MetadataManagerTests: XCTestCase {
 		XCTAssertFalse(clearedMetadata.isMaybeOutdated)
 		XCTAssertEqual("Renamed.txt", clearedMetadata.name)
 		XCTAssertEqual(Data("Tag".utf8), clearedMetadata.tagData)
+	}
+
+	func testSetCloudNameOfAMovingItemChangesOnlyWhereTheMoveStarts() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let file = try cacheItem(named: "File", type: .file, parentID: XCTUnwrap(folder.id))
+		let id = try XCTUnwrap(file.id)
+		let moveRecord = try startMove(of: file, to: "Moved", in: rootID)
+
+		try manager.setCloudName(to: "Renamed", forItemWithID: id)
+
+		let expectedRecord = ReparentTaskRecord(correspondingItem: id, sourceCloudPath: CloudPath("/Folder/Renamed"), targetCloudPath: CloudPath("/Moved"), oldParentID: moveRecord.oldParentID, newParentID: rootID, admissionOrder: moveRecord.admissionOrder)
+		XCTAssertEqual(expectedRecord, try inMemoryDB.read { try ReparentTaskRecord.fetchOne($0, key: id) })
+		XCTAssertEqual("Moved", try manager.getCachedMetadata(for: id)?.name)
+	}
+
+	// MARK: Position in the Cloud
+
+	func testCloudPositionWithoutAPendingMoveIsThatOfTheRow() throws {
+		let folder = try cacheItem(named: "Folder", type: .folder)
+		let folderID = try XCTUnwrap(folder.id)
+		let file = try cacheItem(named: "File", type: .file, parentID: folderID)
+		let fileID = try XCTUnwrap(file.id)
+		// The root's row carries the placeholder flag from the initial migration.
+		for itemIDs in [[rootID], [folderID, rootID], [fileID, folderID, rootID]] {
+			let position = try manager.getCloudPosition(ofItemWithID: itemIDs[0])
+			XCTAssertEqual(itemIDs, position.itemIDs)
+			XCTAssertEqual(try manager.getCloudPath(for: itemIDs[0]), position.cloudPath)
+			XCTAssertEqual(try manager.getCachedMetadata(for: itemIDs[0]), position.itemMetadata)
+			XCTAssertFalse(position.isBelowPlaceholder, position.cloudPath.path)
+		}
+	}
+
+	func testCloudPositionOfAMovingItemIsWhereItsMoveStarts() throws {
+		let folderID = try XCTUnwrap(cacheItem(named: "Folder", type: .folder).id)
+		let file = try cacheItem(named: "File", type: .file, parentID: folderID)
+		let id = try XCTUnwrap(file.id)
+		try startMove(of: file, to: "Moved", in: rootID)
+
+		let position = try manager.getCloudPosition(ofItemWithID: id)
+
+		XCTAssertEqual(CloudPath("/Folder/File"), position.cloudPath)
+		XCTAssertEqual([id, folderID, rootID], position.itemIDs)
+		XCTAssertEqual(ItemPlace(parentID: folderID, name: "File"), position.itemMetadata.place)
+		XCTAssertEqual(.isUploading, position.itemMetadata.statusCode)
+		XCTAssertEqual(ItemPlace(parentID: rootID, name: "Moved"), try manager.getCachedMetadata(for: id)?.place)
+	}
+
+	func testCloudPositionFollowsThePendingMovesAtEveryLevel() throws {
+		let outerID = try XCTUnwrap(cacheItem(named: "Outer", type: .folder).id)
+		let folder = try cacheItem(named: "Folder", type: .folder, parentID: outerID)
+		let folderID = try XCTUnwrap(folder.id)
+		let movedFile = try cacheItem(named: "File", type: .file, parentID: folderID)
+		let movedFileID = try XCTUnwrap(movedFile.id)
+		let otherFileID = try XCTUnwrap(cacheItem(named: "Other", type: .file, parentID: folderID).id)
+		try startMove(of: movedFile, to: "Moved File", in: rootID)
+		try startMove(of: folder, to: "Moved Folder", in: rootID)
+
+		let position = try manager.getCloudPosition(ofItemWithID: movedFileID)
+		XCTAssertEqual(CloudPath("/Outer/Folder/File"), position.cloudPath)
+		XCTAssertEqual([movedFileID, folderID, outerID, rootID], position.itemIDs)
+		XCTAssertEqual(CloudPath("/Outer/Folder/Other"), try manager.getCloudPosition(ofItemWithID: otherFileID).cloudPath)
+	}
+
+	/// By rows and moves together, the two folders lie in each other.
+	func testCloudPositionOfAFolderWhoseOldParentIsMovingIntoIt() throws {
+		let parent = try cacheItem(named: "Parent", type: .folder)
+		let parentID = try XCTUnwrap(parent.id)
+		let folder = try cacheItem(named: "Folder", type: .folder, parentID: parentID)
+		let folderID = try XCTUnwrap(folder.id)
+		try startMove(of: folder, to: "Folder", in: rootID)
+		try startMove(of: parent, to: "Parent", in: folderID)
+
+		XCTAssertEqual(CloudPath("/Parent/Folder"), try manager.getCloudPosition(ofItemWithID: folderID).cloudPath)
+		XCTAssertEqual(LockScope(itemID: folderID, itemPlaces: [ItemPlace(parentID: rootID, name: "Folder"), ItemPlace(parentID: parentID, name: "Folder")], folderIDs: [parentID, rootID]), try manager.getLockScope(ofItemWithID: folderID))
+	}
+
+	func testCloudPositionBelowAnOldParentWithoutARowUsesTheSourceOfTheMove() throws {
+		let goneID = try XCTUnwrap(cacheItem(named: "Gone", type: .folder).id)
+		let folder = try cacheItem(named: "Folder", type: .folder, parentID: goneID)
+		let folderID = try XCTUnwrap(folder.id)
+		let fileID = try XCTUnwrap(cacheItem(named: "File", type: .file, parentID: folderID).id)
+		try startMove(of: folder, to: "Moved", in: rootID)
+		try manager.removeItemMetadata(with: goneID)
+
+		let folderPosition = try manager.getCloudPosition(ofItemWithID: folderID)
+		XCTAssertEqual(CloudPath("/Gone/Folder"), folderPosition.cloudPath)
+		XCTAssertEqual(ItemPlace(parentID: goneID, name: "Folder"), folderPosition.itemMetadata.place)
+		let filePosition = try manager.getCloudPosition(ofItemWithID: fileID)
+		XCTAssertEqual(CloudPath("/Gone/Folder/File"), filePosition.cloudPath)
+		XCTAssertEqual([fileID, folderID, goneID], filePosition.itemIDs)
+		XCTAssert(try manager.isAnyGoneFromTheCloud(itemIDs: filePosition.itemIDs))
+	}
+
+	func testCloudPositionTellsWhetherAFolderAboveWasNeverCreated() throws {
+		let placeholder = try cacheFailedItem(named: "Placeholder", type: .folder, isPlaceholderItem: true)
+		let placeholderID = try XCTUnwrap(placeholder.id)
+		let subfolderID = try XCTUnwrap(cacheItem(named: "Subfolder", type: .folder, parentID: placeholderID).id)
+		let deepFile = try cacheItem(named: "File", type: .file, parentID: subfolderID)
+		let movedIn = try cacheItem(named: "Moved In", type: .file)
+		let movedOut = try cacheItem(named: "Moved Out", type: .file, parentID: placeholderID)
+		try startMove(of: movedIn, to: "Moved In", in: placeholderID)
+		try startMove(of: movedOut, to: "Moved Out", in: rootID)
+
+		for (item, isBelowPlaceholder) in [(placeholder, false), (deepFile, true), (movedIn, false), (movedOut, true)] {
+			XCTAssertEqual(isBelowPlaceholder, try manager.getCloudPosition(ofItemWithID: XCTUnwrap(item.id)).isBelowPlaceholder, item.name)
+		}
+	}
+
+	func testCloudPositionThrowsLikeTheCloudPath() throws {
+		let orphan = ItemMetadata(id: 200, name: "Orphan", type: .folder, size: nil, parentID: 999, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let manager = try makeManager(insertingWithoutForeignKeys: parentCycle + [orphan])
+		for (id, expectedError) in [(300, .itemNotFound), (200, .unresolvableParentChain), (100, .unresolvableParentChain)] as [(Int64, FileProviderAdapterError)] {
+			XCTAssertThrowsError(try manager.getCloudPosition(ofItemWithID: id)) { error in
+				XCTAssertEqual(expectedError, error as? FileProviderAdapterError, "\(id)")
+			}
+		}
+	}
+
+	func testLockScopeOfAnItemInTheRootAndOfTheRoot() throws {
+		let id = try XCTUnwrap(cacheItem(named: "File", type: .file).id)
+
+		XCTAssertEqual(LockScope(itemID: id, itemPlaces: [ItemPlace(parentID: rootID, name: "File")], folderIDs: [rootID]), try manager.getLockScope(ofItemWithID: id))
+		XCTAssertEqual(LockScope(itemID: rootID, itemPlaces: [], folderIDs: []), try manager.getLockScope(ofItemWithID: rootID))
+	}
+
+	func testLockScopeHoldsTheFoldersAboveTheOldAndTheNewParents() throws {
+		let outerID = try XCTUnwrap(cacheItem(named: "Outer", type: .folder).id)
+		let newOuterID = try XCTUnwrap(cacheItem(named: "New Outer", type: .folder).id)
+		let newParentID = try XCTUnwrap(cacheItem(named: "New Parent", type: .folder).id)
+		let folder = try cacheItem(named: "Folder", type: .folder, parentID: outerID)
+		let folderID = try XCTUnwrap(folder.id)
+		let file = try cacheItem(named: "File", type: .file, parentID: folderID)
+		let id = try XCTUnwrap(file.id)
+		_ = try cacheItem(named: "Unrelated", type: .folder)
+		try startMove(of: file, to: "Moved", in: newParentID)
+		try startMove(of: folder, to: "Folder", in: newOuterID)
+
+		let expectedScope = LockScope(itemID: id, itemPlaces: [ItemPlace(parentID: newParentID, name: "Moved"), ItemPlace(parentID: folderID, name: "File")], folderIDs: [newParentID, folderID, outerID, newOuterID, rootID])
+		XCTAssertEqual(expectedScope, try manager.getLockScope(ofItemWithID: id))
+	}
+
+	func testLockScopeOfAMoveHoldsTheTargetFolderAndTheFoldersAboveIt() throws {
+		let oldOuterID = try XCTUnwrap(cacheItem(named: "Old Outer", type: .folder).id)
+		let outerID = try XCTUnwrap(cacheItem(named: "Outer", type: .folder).id)
+		let target = try cacheItem(named: "Target", type: .folder, parentID: oldOuterID)
+		let targetID = try XCTUnwrap(target.id)
+		let id = try XCTUnwrap(cacheItem(named: "File", type: .file).id)
+		try startMove(of: target, to: "Target", in: outerID)
+
+		let expectedScope = LockScope(itemID: id, itemPlaces: [ItemPlace(parentID: rootID, name: "File"), ItemPlace(parentID: targetID, name: "Moved")], folderIDs: [targetID, outerID, oldOuterID, rootID])
+		XCTAssertEqual(expectedScope, try manager.getLockScope(ofItemWithID: id, movingTo: ItemPlace(parentID: targetID, name: "Moved")))
+	}
+
+	func testLockScopeInsideAParentCycleEnds() throws {
+		let manager = try makeManager(insertingWithoutForeignKeys: parentCycle)
+		XCTAssertEqual(LockScope(itemID: 100, itemPlaces: [ItemPlace(parentID: 101, name: "First")], folderIDs: [101]), try manager.getLockScope(ofItemWithID: 100))
+	}
+
+	func testMovingItemHoldsItsNameWhereTheMoveStartsAndNotWhereItGoes() throws {
+		let composedName = "Erh\u{F6}hung"
+		let folderID = try XCTUnwrap(cacheItem(named: "Folder", type: .folder).id)
+		let file = try cacheItem(named: composedName, type: .file)
+		let id = try XCTUnwrap(file.id)
+		try startMove(of: file, to: composedName, in: folderID)
+
+		for name in [composedName, composedName.decomposedStringWithCanonicalMapping] {
+			XCTAssert(try manager.isNameHeld(name, inFolder: rootID, byItemOtherThan: folderID))
+			XCTAssertFalse(try manager.isNameHeld(name, inFolder: rootID, byItemOtherThan: id))
+			XCTAssertFalse(try manager.isNameHeld(name, inFolder: folderID, byItemOtherThan: folderID))
+		}
+	}
+
+	func testMovingPlaceholderHoldsNoName() throws {
+		let placeholder = try cacheFailedItem(named: "Source", type: .file, isPlaceholderItem: true)
+		try startMove(of: placeholder, to: "Target", in: rootID)
+
+		for name in ["Source", "Target"] {
+			XCTAssertFalse(try manager.isNameHeld(name, inFolder: rootID, byItemOtherThan: 999), name)
+		}
+	}
+
+	private let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+
+	/// Leaves the move pending.
+	@discardableResult
+	private func startMove(of itemMetadata: ItemMetadata, to newName: String, in newParentID: Int64) throws -> ReparentTaskRecord {
+		let sourceCloudPath = try manager.getCloudPosition(ofItemWithID: XCTUnwrap(itemMetadata.id)).cloudPath
+		let targetCloudPath = try manager.getCloudPath(for: newParentID).appendingPathComponent(newName)
+		return try reparentTaskManager.admitMove(itemMetadata, sourceCloudPath: sourceCloudPath, targetCloudPath: targetCloudPath, newParentID: newParentID, newName: newName).taskRecord
 	}
 
 	// MARK: Pending Deletion
@@ -888,15 +1079,14 @@ class MetadataManagerTests: XCTestCase {
 		let folder = try cacheItem(named: "Folder", type: .folder)
 		let id = try XCTUnwrap(folder.id)
 		try markAsGone(folder)
-		let reparentTaskManager = try ReparentTaskDBManager(database: inMemoryDB)
 		let changes: [(String, () throws -> Void)] = [
 			("status", { try self.manager.setStatusCode(to: .isUploaded, forItemWithID: id) }),
 			("tag", { try self.manager.setTagData(to: Data("Tag".utf8), forItemWithID: id) }),
-			("name", { try self.manager.setName(to: "Renamed", forItemWithID: id) }),
+			("name", { try self.manager.setCloudName(to: "Renamed", forItemWithID: id) }),
 			("move", {
 				let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
-				let task = try reparentTaskManager.admitMove(folder, sourceCloudPath: CloudPath("/Renamed"), targetCloudPath: CloudPath("/Moved"), newParentID: rootID, newName: "Moved")
-				_ = try reparentTaskManager.finishMove(task.taskRecord)
+				let task = try self.reparentTaskManager.admitMove(folder, sourceCloudPath: CloudPath("/Renamed"), targetCloudPath: CloudPath("/Moved"), newParentID: rootID, newName: "Moved")
+				_ = try self.reparentTaskManager.finishMove(task.taskRecord)
 			})
 		]
 		for (description, change) in changes {

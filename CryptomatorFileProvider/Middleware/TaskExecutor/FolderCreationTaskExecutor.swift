@@ -61,6 +61,10 @@ class FolderCreationTaskExecutor: WorkflowMiddleware {
 		// The permit is held for the request alone, never while waiting on dependencies, so a folder can never wait for a permit
 		// its own descendants hold.
 		try await limiter.withPermit {
+			// The retry after a name collision only changes the path, so the metadata still has the name that was taken.
+			guard try !itemMetadataManager.isNameHeld(cloudPath.lastPathComponent, inFolder: itemMetadata.parentID, byItemOtherThan: itemMetadata.id!) else {
+				throw CloudProviderError.itemAlreadyExists
+			}
 			try await provider.createFolder(at: cloudPath)
 		}
 		let createdItemMetadata = try itemMetadataManager.setStatusCode(to: .isUploaded, forItemWithID: itemMetadata.id!, clearingPlaceholderFlag: true)

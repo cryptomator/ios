@@ -17,20 +17,24 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 	private let provider: CloudProvider
 	private let itemMetadataManager: ItemMetadataManager
 	private let deletionTaskManager: DeletionTaskManager
+	private let reparentTaskManager: ReparentTaskManager
 	private let uploadTaskManager: UploadTaskManager
 	private let moveLeftoverLock: MoveLeftoverLockGeneration?
+	private let dependency: WorkflowDependency
 	private let onItemsRemoved: (@Sendable ([Int64]) -> Void)?
 
-	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?, onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
+	init(provider: CloudProvider, itemMetadataManager: ItemMetadataManager, deletionTaskManager: DeletionTaskManager, reparentTaskManager: ReparentTaskManager, uploadTaskManager: UploadTaskManager, moveLeftoverLock: MoveLeftoverLockGeneration?, dependency: WorkflowDependency, onItemsRemoved: (@Sendable ([Int64]) -> Void)? = nil) {
 		self.provider = provider
 		self.itemMetadataManager = itemMetadataManager
 		self.deletionTaskManager = deletionTaskManager
+		self.reparentTaskManager = reparentTaskManager
 		self.uploadTaskManager = uploadTaskManager
 		self.moveLeftoverLock = moveLeftoverLock
+		self.dependency = dependency
 		self.onItemsRemoved = onItemsRemoved
 	}
 
-	/// Decides from the row as it stands once the deletion holds its path, because an upload, folder creation or move that ran before it can have changed it. Only an item that was lost when Files asked for the deletion counts as lost whatever its row says now.
+	/// Decides from the row and the pending moves as they stand once the deletion holds its locks, because an upload, folder creation or move that ran before the deletion can have changed them. Only an item that was lost when Files asked for the deletion counts as lost whatever its row says now.
 	func execute(task: CloudTask) async throws {
 		guard let deletionTask = task as? DeletionTask else {
 			throw WorkflowMiddlewareError.incompatibleCloudTask
@@ -44,20 +48,27 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 			DDLogInfo("Deleted item \(itemMetadata.id ?? -1) was lost when it was deleted, so only its local copy is removed")
 		} else if try hasNothingInTheCloud(itemMetadata) {
 			DDLogInfo("Deleted item \(itemMetadata.id ?? -1) has nothing in the cloud, so only its local copy is removed")
-		} else if deletionTask.confirmsAbsenceOnly {
-			try await confirmAbsence(at: deletionTask.cloudPath)
 		} else {
-			try await deleteItemInCloud(itemMetadata, at: deletionTask.cloudPath)
+			let cloudPath = try getProvenCloudPath(ofItemWithID: itemMetadata.id!)
+			if deletionTask.confirmsAbsenceOnly {
+				try await confirmAbsence(at: cloudPath)
+			} else {
+				try await deleteItemInCloud(itemMetadata, at: cloudPath)
+			}
 		}
 		removeLocalCopies(of: deletionTask)
 	}
 
 	/**
-	 A deletion queued behind the item's move, upload or folder creation can find the item gone from the task's path, and another item can hold that path then. A refused move puts the item back at its source, and a name collision renames it.
+	 A deletion queued behind the item's move, upload or folder creation can find the item at another place than the one it was deleted at. A refused move puts the item back at its source, and a name collision renames it. Files then shows the item again instead of deleting it there.
 
-	 Only the item's own parent and name count, because moving an ancestor changes the item's path in the database before that move reaches the cloud. Returns `nil` when an ancestor's deletion already removed the row.
+	 Only the item's own parent and name count, because a move of a folder above it doesn't change which item was deleted. Returns `nil` when an ancestor's deletion already removed the row.
 
-	 A failed move can have canceled the deletion, because the cloud can still hold the moved item in the folder, see `ReparentTaskManager.cancelDeletion(ofFolderLeftBy:)`. The record is missing then, and the function throws.
+	 A failed move can have canceled the deletion, because the cloud can still hold the moved item in the folder, or because nothing shows that the moved item is still at its source, see `ReparentTaskManager.restoreItem(afterFailedMove:cancellingDeletions:)`. The record is missing then, and the function throws.
+
+	 It also throws while a move record exists for the item, or for anything that left the item or a folder below it, because the cloud can still hold the moved item there. The deletion waits for the moves that were admitted before it, so such a record usually comes from a failed write or an interruption.
+
+	 The same goes for an item below the folder that is still to leave with a move requested before the deletion. The deletion doesn't wait for that move if it was requested before the item came into the folder.
 	 */
 	private func getItemStillWhereItWasDeleted(_ deletionTask: DeletionTask) throws -> ItemMetadata? {
 		guard let currentMetadata = try itemMetadataManager.getCachedMetadata(for: deletionTask.taskRecord.correspondingItem) else {
@@ -69,7 +80,27 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 		guard try deletionTaskManager.getTaskRecord(for: deletionTask.taskRecord.correspondingItem) == deletionTask.taskRecord else {
 			throw FileProviderAdapterError.deletionCanceled
 		}
+		guard try reparentTaskManager.getTaskRecord(for: deletionTask.taskRecord.correspondingItem) == nil, try !reparentTaskManager.hasMoveRecord(leavingFolderWithID: deletionTask.taskRecord.correspondingItem), try !isLeftByAWaitingMove(currentMetadata) else {
+			throw FileProviderAdapterError.unsettledMove
+		}
 		return currentMetadata
+	}
+
+	private func isLeftByAWaitingMove(_ itemMetadata: ItemMetadata) throws -> Bool {
+		let movedItemIDs = dependency.getIDsOfItemsMovedEarlier()
+		guard itemMetadata.type == .folder, !movedItemIDs.isEmpty else {
+			return false
+		}
+		return try !movedItemIDs.isDisjoint(with: itemMetadataManager.getIDsOfDescendants(ofFolderWithID: itemMetadata.id!))
+	}
+
+	/// Throws if the move record of a folder above the item leaves open where the cloud holds that folder.
+	private func getProvenCloudPath(ofItemWithID id: Int64) throws -> CloudPath {
+		let position = try itemMetadataManager.getCloudPosition(ofItemWithID: id)
+		guard try dependency.provesMoveSources(ofItemsWithIDs: position.itemIDs, recordedIn: reparentTaskManager) else {
+			throw FileProviderAdapterError.unsettledMove
+		}
+		return position.cloudPath
 	}
 
 	/**

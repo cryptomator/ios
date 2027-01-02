@@ -12,4 +12,6 @@ struct ReparentTask: CloudTask {
 	let taskRecord: ReparentTaskRecord
 	let itemMetadata: ItemMetadata
 	let cloudPath: CloudPath
+	/// Whether an earlier process or a failed write left the record behind, so that the cloud has to tell whether the move ran.
+	var isInterrupted = false
 }

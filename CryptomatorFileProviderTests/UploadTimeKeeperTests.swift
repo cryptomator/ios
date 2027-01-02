@@ -23,7 +23,7 @@ class UploadTimeKeeperTests: UploadTimeKeeperTestCase {
 		let waitingForPermit = try makeFile("Waiting", in: vault)
 		try save(running, in: vault)
 		await waitUntil("the upload runs") { vault.provider.runningCount(.upload) == 1 }
-		// Waits for the lock of the same path. The attempt of the running upload is no longer the current one.
+		// Waits for the lock of the same item. The attempt of the running upload is no longer the current one.
 		try save(running, as: "Later edit", in: vault)
 		try save(waitingForPermit, in: vault)
 		let currentAttempt = try getRecord(of: running, in: vault)

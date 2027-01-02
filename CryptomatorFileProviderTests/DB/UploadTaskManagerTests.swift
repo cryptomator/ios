@@ -694,6 +694,19 @@ class UploadTaskManagerTests: CacheTestCase {
 		XCTAssertEqual("A", try manager.getTaskRecord(for: id)?.baseContentHash)
 	}
 
+	func testNameOfAMovingItemIsComparedWhereItsMoveStarts() throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let itemMetadata = try insertItem(named: "Source", type: .file, isPlaceholderItem: true)
+		let id = try XCTUnwrap(itemMetadata.id)
+		_ = try insertItem(named: "Target", type: .file)
+		_ = try ReparentTaskDBManager(database: inMemoryDB).admitMove(itemMetadata, sourceCloudPath: CloudPath("/Source"), targetCloudPath: CloudPath("/Target"), newParentID: rootID, newName: "Target")
+		XCTAssertFalse(try manager.isNameHeldByAnotherItem(forItemWithID: id))
+
+		_ = try insertItem(named: "Source", type: .file)
+
+		XCTAssert(try manager.isNameHeldByAnotherItem(forItemWithID: id))
+	}
+
 	func testNameIsHeldByEveryItemThatHasOrHadItInTheCloud() throws {
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		let composedName = "Erh\u{F6}hung"

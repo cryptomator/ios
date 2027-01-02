@@ -15,6 +15,8 @@ import XCTest
 @testable import CryptomatorFileProvider
 
 class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
+	private let dependencyFactory = WorkflowDependencyFactory()
+
 	func testMoveItemLocally() throws {
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)
@@ -374,22 +376,35 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual([reparentTaskRecord], reparentTaskManagerMock.finishMoveReceivedInvocations)
 	}
 
-	/// Holds every file move at the provider until `letMoveFinish` yields, so that a test sees the pending record however the workflow and the test interleave.
+	/// Holds every file move at the provider until `letMoveFinish` yields or ends, so that a test sees the pending record however the workflow and the test interleave.
 	private struct HeldMove {
 		let provider = CloudProviderErrorMock()
 		let moveStarted = XCTestExpectation(description: "Move started")
 		let letMoveFinish: AsyncStream<Void>.Continuation
+		private let recordedMoves = OSAllocatedUnfairLock(initialState: [String]())
 
+		/// The moves that the cloud was asked for.
+		var moves: [String] {
+			return recordedMoves.withLock { $0 }
+		}
+
+		/// - Parameter error: Fails the first move.
 		init(failingWith error: Error? = nil) {
 			let (moveMayFinish, letMoveFinish) = AsyncStream<Void>.makeStream()
 			self.letMoveFinish = letMoveFinish
 			let moveStarted = moveStarted
-			provider.moveFileResponse = { _, _ in
+			let recordedMoves = recordedMoves
+			moveStarted.assertForOverFulfill = false
+			provider.moveFileResponse = { sourceCloudPath, targetCloudPath in
+				let isFirstMove = recordedMoves.withLock { moves in
+					moves.append("\(sourceCloudPath.path) -> \(targetCloudPath.path)")
+					return moves.count == 1
+				}
 				moveStarted.fulfill()
 				for await _ in moveMayFinish {
 					break
 				}
-				if let error = error {
+				if isFirstMove, let error = error {
 					throw error
 				}
 			}
@@ -600,6 +615,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 	/// The entries clear before the first rename's admission task can run, so only an admission reserved in `submit` keeps the second rename waiting.
 	func testAdmissionIsReservedBeforeItsTaskStarts() async throws {
 		let folderIdentifier = try cacheFolder(named: "a")
+		let otherFolderIdentifier = cacheItem(withID: 3, named: "other", type: .folder)
 		moveLeftoverLockManagerMock.seedEntry()
 		let heldCleanup = HeldCleanup()
 		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
@@ -618,7 +634,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 			DispatchQueue.main.async {
 				lockManager.clearEntries()
 			}
-			adapter.renameItem(withIdentifier: folderIdentifier, toName: "c") { item, _ in
+			adapter.renameItem(withIdentifier: otherFolderIdentifier, toName: "c") { item, _ in
 				let name = item?.filename ?? "error"
 				completedNames.withLock { $0.append(name) }
 			}
@@ -633,6 +649,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 
 	func testFolderRenameWaitsBehindPendingAdmissionAfterEntriesClear() async throws {
 		let folderIdentifier = try cacheFolder(named: "a")
+		let otherFolderIdentifier = cacheItem(withID: 3, named: "other", type: .folder)
 		moveLeftoverLockManagerMock.seedEntry()
 		let heldCleanup = HeldCleanup()
 		let generation = createMoveLeftoverLockGeneration(provider: heldCleanup.provider)
@@ -647,7 +664,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		}
 		await drainMainQueue()
 		moveLeftoverLockManagerMock.clearEntries()
-		adapter.renameItem(withIdentifier: folderIdentifier, toName: "c") { item, _ in
+		adapter.renameItem(withIdentifier: otherFolderIdentifier, toName: "c") { item, _ in
 			let name = item?.filename ?? "error"
 			completedNames.withLock { $0.append(name) }
 		}
@@ -679,47 +696,16 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		}
 	}
 
-	/// A provider whose first cleanup holds the vault's mutex until `release()`.
-	private final class HeldCleanup: Sendable {
-		let provider = VaultProviderMock()
-		let started = XCTestExpectation(description: "Cleanup started")
-		private let releaseSignal = OneShotSignal<Void>()
-
-		init() {
-			let isFirstCleanup = OSAllocatedUnfairLock(initialState: true)
-			let started = started
-			let releaseSignal = releaseSignal
-			provider.responses.cleanupMoveSource = { _ in
-				if isFirstCleanup.withLock({ isFirst in
-					defer { isFirst = false }
-					return isFirst
-				}) {
-					started.fulfill()
-					try await releaseSignal.value
-				}
-				return .resolved
-			}
-		}
-
-		func release() {
-			releaseSignal.fulfill(())
-		}
-	}
-
-	/// Lets the submissions already on the main queue run, without waiting for the tasks they start.
-	private func drainMainQueue() async {
-		await withCheckedContinuation { continuation in
-			DispatchQueue.main.async {
-				continuation.resume()
-			}
-		}
-	}
-
 	private func cacheFolder(named name: String) throws -> NSFileProviderItemIdentifier {
 		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		try metadataManagerMock.cacheMetadata(rootItemMetadata)
 		metadataManagerMock.cachedMetadata[2] = ItemMetadata(id: 2, name: name, type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)
+	}
+
+	private func cacheItem(withID id: Int64, named name: String, type: CloudItemType, parentID: Int64 = NSFileProviderItemIdentifier.rootContainerDatabaseValue) -> NSFileProviderItemIdentifier {
+		metadataManagerMock.cachedMetadata[id] = ItemMetadata(id: id, name: name, type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		return NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: id)
 	}
 
 	func testFailedMoveReleasesItsTaskRecord() async throws {
@@ -730,6 +716,11 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		let fileID: Int64 = 3
 		metadataManagerMock.cachedMetadata[fileID] = ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		let heldMove = HeldMove(failingWith: CloudProviderError.noInternetConnection)
+		let lookups = OSAllocatedUnfairLock(initialState: [String]())
+		heldMove.provider.fetchItemMetadataResponse = { cloudPath in
+			lookups.withLock { $0.append(cloudPath.path) }
+			throw CloudProviderError.itemNotFound
+		}
 		let adapter = createAdapter(provider: heldMove.provider)
 
 		_ = try await adapter.reparentItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID), toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID))
@@ -739,7 +730,8 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		await adapter.awaitWorkflows()
 
 		XCTAssertNil(reparentTaskManagerMock.reparentTasks[fileID])
-		XCTAssertEqual([fileID], reparentTaskManagerMock.finishMoveReceivedInvocations.map { $0.correspondingItem })
+		XCTAssertEqual(["/a.txt", "/Folder/a.txt"], lookups.withLock { $0 })
+		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, metadataManagerMock.cachedMetadata[fileID]?.parentID)
 		XCTAssertEqual([[.rootContainer, NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForCalled)
 	}
@@ -753,73 +745,84 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 			try await onCommit(VaultProviderMock.receipt())
 			throw CloudProviderError.noInternetConnection
 		}
-		provider.responses.cleanupMoveSource = { _ in .unresolved }
+		let lookups = OSAllocatedUnfairLock(initialState: [String]())
+		provider.responses.fetchItemMetadata = { cloudPath in
+			lookups.withLock { $0.append(cloudPath.path) }
+			throw CloudProviderError.itemNotFound
+		}
 		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
 
 		_ = try await adapter.reparentItem(withIdentifier: folderIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: targetID))
 		await adapter.awaitWorkflows()
 
-		XCTAssertEqual([2], reparentTaskManagerMock.finishMoveReceivedInvocations.map { $0.correspondingItem })
+		XCTAssertEqual(["/Target/a"], lookups.withLock { $0 })
+		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, metadataManagerMock.cachedMetadata[2]?.parentID)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
 		XCTAssertEqual([[.rootContainer, NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: targetID)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 	}
 
-	func testFailedMoveKeepsTaskRecordOfLaterMove() async throws {
-		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try metadataManagerMock.cacheMetadata(rootItemMetadata)
-		let fileID: Int64 = 3
-		metadataManagerMock.cachedMetadata[fileID] = ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let (firstMoveMayFail, failFirstMove) = AsyncStream<Void>.makeStream()
-		let provider = CloudProviderErrorMock()
-		provider.moveFileResponse = { sourceCloudPath, _ in
-			guard sourceCloudPath.lastPathComponent == "a.txt" else {
-				return
-			}
-			for await _ in firstMoveMayFail {
-				break
-			}
-			throw CloudProviderError.noInternetConnection
-		}
-		let adapter = createAdapter(provider: provider)
-		let fileIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID)
+	func testLaterMoveStartsFromTheOutcomeOfAFailedOne() async throws {
+		let heldMove = HeldMove(failingWith: CloudProviderError.noInternetConnection)
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		let results = MoveResults()
 
-		_ = try await adapter.renameItem(withIdentifier: fileIdentifier, toName: "b.txt")
-		_ = try await adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt")
-		failFirstMove.yield()
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt", completionHandler: results.handler)
+		await drainMainQueue()
+		XCTAssertEqual([], results.all, "The later move has to wait")
+		heldMove.letMoveFinish.finish()
 		await adapter.awaitWorkflows()
 
-		// The failed move found its record replaced, so only the later move's own outcome released it. The folders were still listed again.
-		XCTAssertEqual(["b.txt", "c.txt"], reparentTaskManagerMock.finishMoveReceivedInvocations.map { $0.targetCloudPath.lastPathComponent })
-		XCTAssertNil(reparentTaskManagerMock.reparentTasks[fileID])
-		XCTAssertEqual("c.txt", reparentTaskManagerMock.associatedItemMetadata[fileID]?.name)
+		XCTAssertEqual(["/a.txt -> /b.txt", "/a.txt -> /c.txt"], heldMove.moves)
+		XCTAssertEqual(["c.txt"], results.all)
+		XCTAssertEqual(["c.txt"], reparentTaskManagerMock.finishMoveReceivedInvocations.map { $0.targetCloudPath.lastPathComponent })
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[3])
+		XCTAssertEqual("c.txt", reparentTaskManagerMock.associatedItemMetadata[3]?.name)
 		XCTAssertEqual([[.rootContainer, .rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 	}
 
 	func testMoveRefusedForTakenTargetPutsItemBack() async throws {
-		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try metadataManagerMock.cacheMetadata(rootItemMetadata)
-		let folderID: Int64 = 2
-		metadataManagerMock.cachedMetadata[folderID] = ItemMetadata(id: folderID, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let fileID: Int64 = 3
-		metadataManagerMock.cachedMetadata[fileID] = ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let moves = OSAllocatedUnfairLock(initialState: [String]())
-		let provider = CloudProviderErrorMock()
-		provider.moveFileResponse = { sourceCloudPath, targetCloudPath in
-			moves.withLock { $0.append("\(sourceCloudPath.path) -> \(targetCloudPath.path)") }
-			throw CloudProviderError.itemAlreadyExists
-		}
-		let adapter = createAdapter(provider: provider)
+		let (moves, folderIdentifier) = try await moveFileToATakenName(whoseSuffixIsTaken: true)
 
-		_ = try await adapter.reparentItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID), toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID))
-		await adapter.awaitWorkflows()
-
-		XCTAssertEqual(["/a.txt -> /Folder/a.txt"], moves.withLock { $0 })
-		let restoredMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[fileID])
+		XCTAssertEqual(2, moves.count)
+		XCTAssertEqual("/a.txt -> /Folder/a.txt", moves.first)
+		let restoredMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[3])
 		XCTAssertEqual("a.txt", restoredMetadata.name)
 		XCTAssertEqual(NSFileProviderItemIdentifier.rootContainerDatabaseValue, restoredMetadata.parentID)
 		XCTAssertEqual(.isUploaded, restoredMetadata.statusCode)
-		XCTAssertNil(reparentTaskManagerMock.reparentTasks[fileID])
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[3])
 		XCTAssertEqual([.rootContainer], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map { $0.parentItemIdentifier })
-		XCTAssertEqual([[NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: folderID)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+		XCTAssertEqual([[.rootContainer, folderIdentifier]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+	}
+
+	func testMoveToATakenNameShowsTheItemUnderItsNameWithASuffix() async throws {
+		let (moves, folderIdentifier) = try await moveFileToATakenName(whoseSuffixIsTaken: false)
+
+		let signalledItem = try XCTUnwrap(fileProviderItemUpdateDelegateMock.signalUpdateForAlsoNotifyingReceivedInvocations.first?.item as? FileProviderItem)
+		XCTAssertNotNil(signalledItem.filename.wholeMatch(of: /a \([0-9A-F]{5}\)\.txt/), signalledItem.filename)
+		XCTAssertEqual(folderIdentifier, signalledItem.parentItemIdentifier)
+		XCTAssertEqual(["/a.txt -> /Folder/a.txt", "/a.txt -> /Folder/\(signalledItem.filename)"], moves)
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[3])
+		XCTAssertEqual([[.rootContainer, folderIdentifier]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+	}
+
+	/// Moves the file 3 named a.txt from the root into the folder 2 named Folder, where the cloud holds another file of its name. Returns the moves that the cloud was asked for.
+	private func moveFileToATakenName(whoseSuffixIsTaken isSuffixTaken: Bool) async throws -> (moves: [String], folderIdentifier: NSFileProviderItemIdentifier) {
+		let folderIdentifier = try cacheFolder(named: "Folder")
+		metadataManagerMock.cachedMetadata[3] = ItemMetadata(id: 3, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let moves = OSAllocatedUnfairLock(initialState: [String]())
+		let provider = CloudProviderErrorMock()
+		provider.reportFiles(from: Date(timeIntervalSince1970: 0))
+		provider.moveFileResponse = { sourceCloudPath, targetCloudPath in
+			moves.withLock { $0.append("\(sourceCloudPath.path) -> \(targetCloudPath.path)") }
+			if isSuffixTaken || targetCloudPath == CloudPath("/Folder/a.txt") {
+				throw CloudProviderError.itemAlreadyExists
+			}
+		}
+		let adapter = createAdapter(provider: provider)
+
+		_ = try await adapter.reparentItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3), toParentItemWithIdentifier: folderIdentifier)
+		await adapter.awaitWorkflows()
+		return (moves.withLock { $0 }, folderIdentifier)
 	}
 
 	func testSucceededMoveKeepsItemAtItsTarget() async throws {
@@ -840,6 +843,47 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual([.isUploaded], signalledItems.map(\.metadata.statusCode))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForAlsoNotifyingCalled)
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+	}
+
+	func testListingDuringARenameToATakenNameIsRepeatedOnceTheItemHasItsSuffix() async throws {
+		uploadTaskManagerMock.getCorrespondingTaskRecordsIdsClosure = { $0.map { _ in nil } }
+		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try metadataManagerMock.cacheMetadata(rootItemMetadata)
+		let fileID: Int64 = 3
+		metadataManagerMock.cachedMetadata[fileID] = ItemMetadata(id: fileID, name: "a.txt", type: .file, size: 42, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		let moveStarted = XCTestExpectation(description: "Move started")
+		let (moveMayFinish, letMoveFinish) = AsyncStream<Void>.makeStream()
+		let provider = CloudProviderErrorMock()
+		provider.reportFiles(from: Date(timeIntervalSince1970: 0))
+		provider.moveFileResponse = { _, targetCloudPath in
+			guard targetCloudPath == CloudPath("/b.txt") else {
+				return
+			}
+			moveStarted.fulfill()
+			for await _ in moveMayFinish {
+				break
+			}
+			throw CloudProviderError.itemAlreadyExists
+		}
+		provider.fetchItemListResponse = { _, _ in
+			CloudItemList(items: ["a.txt", "b.txt"].map { CloudItemMetadata(name: $0, cloudPath: CloudPath("/\($0)"), itemType: .file, lastModifiedDate: nil, size: 7) })
+		}
+		let adapter = createAdapter(provider: provider)
+
+		_ = try await adapter.renameItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID), toName: "b.txt")
+		await fulfillment(of: [moveStarted], timeout: 120.0)
+		let itemList = try await adapter.enumerateItems(for: .rootContainer, withPageToken: nil)
+
+		XCTAssertEqual([fileID], itemList.items.map(\.metadata.id))
+		XCTAssertEqual([42], itemList.items.map(\.metadata.size))
+		XCTAssertFalse(fileProviderItemUpdateDelegateMock.requestRelistOfCalled)
+
+		letMoveFinish.yield()
+		await adapter.awaitWorkflows()
+
+		let renamedMetadata = try XCTUnwrap(metadataManagerMock.cachedMetadata[fileID])
+		XCTAssertNotNil(renamedMetadata.name.wholeMatch(of: /b \([0-9A-F]{5}\)\.txt/), renamedMetadata.name)
+		XCTAssertEqual([[.rootContainer, .rootContainer]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 	}
 
 	func testSucceededMoveAcrossFoldersAlsoUpdatesTheSourceReader() async throws {
@@ -869,35 +913,339 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual([folderID], items.compactMap { ($0 as? FileProviderItem)?.metadata.parentID })
 	}
 
-	func testSucceededMoveAcrossFoldersTellsItsSourceEvenWhenALaterMoveOwnsTheItem() async throws {
-		let rootItemMetadata = ItemMetadata(id: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Home", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		try metadataManagerMock.cacheMetadata(rootItemMetadata)
-		let firstFolderID: Int64 = 2
-		let secondFolderID: Int64 = 4
-		metadataManagerMock.cachedMetadata[firstFolderID] = ItemMetadata(id: firstFolderID, name: "First", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		metadataManagerMock.cachedMetadata[secondFolderID] = ItemMetadata(id: secondFolderID, name: "Second", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let fileID: Int64 = 3
-		metadataManagerMock.cachedMetadata[fileID] = ItemMetadata(id: fileID, name: "a.txt", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let (firstMoveMaySucceed, letFirstMoveSucceed) = AsyncStream<Void>.makeStream()
-		let provider = CloudProviderErrorMock()
-		provider.moveFileResponse = { sourceCloudPath, _ in
-			guard sourceCloudPath == CloudPath("/a.txt") else {
-				return
-			}
-			for await _ in firstMoveMaySucceed {
-				break
-			}
-		}
-		let adapter = createAdapter(provider: provider)
-		let fileIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: fileID)
-		let firstFolderIdentifier = NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: firstFolderID)
+	func testMovesAcrossFoldersInARowEachTellTheirSource() async throws {
+		let firstFolderIdentifier = try cacheFolder(named: "First")
+		let secondFolderIdentifier = cacheItem(withID: 4, named: "Second", type: .folder)
+		let fileIdentifier = cacheItem(withID: 3, named: "a.txt", type: .file)
+		let heldMove = HeldMove()
+		let adapter = createAdapter(provider: heldMove.provider)
+		let results = MoveResults()
 
 		_ = try await adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: firstFolderIdentifier)
-		_ = try await adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: secondFolderID))
-		letFirstMoveSucceed.yield()
+		adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: secondFolderIdentifier, newName: nil, completionHandler: results.handler)
+		await drainMainQueue()
+		heldMove.letMoveFinish.finish()
 		await adapter.awaitWorkflows()
 
+		XCTAssertEqual(["/a.txt -> /First/a.txt", "/First/a.txt -> /Second/a.txt"], heldMove.moves)
+		XCTAssertEqual(["a.txt"], results.all)
 		XCTAssertEqual([[.rootContainer], [firstFolderIdentifier]], fileProviderItemUpdateDelegateMock.signalUpdateForAlsoNotifyingReceivedInvocations.map(\.extraContainers))
+	}
+
+	// MARK: - Waiting Moves
+
+	/// Seeds the file 3 in the root and renames it. Returns once the cloud got the move, which it holds.
+	private func startMove(of name: String, to newName: String, at heldMove: HeldMove) async throws -> (adapter: FileProviderAdapter, fileIdentifier: NSFileProviderItemIdentifier) {
+		_ = try cacheFolder(named: "Folder")
+		let fileIdentifier = cacheItem(withID: 3, named: name, type: .file)
+		let adapter = createAdapter(provider: heldMove.provider, dependencyFactory: dependencyFactory)
+		_ = try await adapter.renameItem(withIdentifier: fileIdentifier, toName: newName)
+		await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
+		return (adapter, fileIdentifier)
+	}
+
+	func testUndoOfARefusedMoveSucceedsWithoutARequest() async throws {
+		let heldMove = HeldMove(failingWith: CloudProviderError.invalidPath)
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		let results = MoveResults()
+
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "a.txt", completionHandler: results.handler)
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt", completionHandler: results.handler)
+		await drainMainQueue()
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["a.txt", "c.txt"], results.all)
+		XCTAssertEqual(["/a.txt -> /b.txt", "/a.txt -> /c.txt"], heldMove.moves)
+		XCTAssert(dependencyFactory.holdsNoLocks)
+	}
+
+	func testSameRenameRequestedTwiceIsSentOnce() async throws {
+		let heldMove = HeldMove()
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		let results = MoveResults()
+
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "b.txt", completionHandler: results.handler)
+		await drainMainQueue()
+		XCTAssertEqual([], results.all, "The first rename can still fail")
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["b.txt"], results.all)
+		XCTAssertEqual(["/a.txt -> /b.txt"], heldMove.moves)
+		XCTAssert(dependencyFactory.holdsNoLocks)
+	}
+
+	func testWaitingMoveThatIsRefusedLetsTheNextOneRun() async throws {
+		let heldMove = HeldMove()
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		let results = MoveResults()
+
+		adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2), newName: nil, completionHandler: results.handler)
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt", completionHandler: results.handler)
+		await drainMainQueue()
+		_ = try deletionTaskManagerMock.createTask(for: XCTUnwrap(metadataManagerMock.cachedMetadata[2]), cloudPath: CloudPath("/Folder"))
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([MoveResults.describe(FileProviderAdapterError.parentFolderNotFound), "c.txt"], results.all)
+		XCTAssertEqual(["/a.txt -> /b.txt", "/b.txt -> /c.txt"], heldMove.moves)
+		XCTAssert(dependencyFactory.holdsNoLocks)
+	}
+
+	func testVisiblyTakenNameIsRefusedWhileAnEarlierMoveRuns() async throws {
+		let heldMove = HeldMove()
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		_ = cacheItem(withID: 4, named: "taken.txt", type: .file)
+
+		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: fileIdentifier, toName: "taken.txt")) { error in
+			XCTAssertEqual(NSFileProviderError.filenameCollision.rawValue, (error as NSError).code)
+		}
+
+		XCTAssertNotNil(reparentTaskManagerMock.reparentTasks[3], "The earlier move must still run")
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+		XCTAssertEqual(["/a.txt -> /b.txt"], heldMove.moves)
+	}
+
+	func testWaitingRenameStaysInTheFolderThatTheItemShowedAtTheRequest() async throws {
+		let folderIdentifier = try cacheFolder(named: "Folder")
+		let fileIdentifier = cacheItem(withID: 3, named: "a.txt", type: .file)
+		let heldMove = HeldMove(failingWith: CloudProviderError.invalidPath)
+		let adapter = createAdapter(provider: heldMove.provider)
+		let results = MoveResults()
+
+		_ = try await adapter.reparentItem(withIdentifier: fileIdentifier, toParentItemWithIdentifier: folderIdentifier)
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "b.txt", completionHandler: results.handler)
+		await drainMainQueue()
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["/a.txt -> /Folder/a.txt", "/a.txt -> /Folder/b.txt"], heldMove.moves)
+		XCTAssertEqual(["b.txt"], results.all)
+	}
+
+	func testItemThatIsDeletedWhileItsMoveWaitsIsNotMoved() async throws {
+		let heldMove = HeldMove()
+		let deletedFiles = OSAllocatedUnfairLock(initialState: [String]())
+		heldMove.provider.deleteFileResponse = { cloudPath in
+			deletedFiles.withLock { $0.append(cloudPath.path) }
+		}
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		let results = MoveResults()
+
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt", completionHandler: results.handler)
+		try await adapter.deleteItem(withIdentifier: fileIdentifier)
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([MoveResults.describe(NSFileProviderError(.noSuchItem))], results.all)
+		XCTAssertEqual(["/a.txt -> /b.txt"], heldMove.moves)
+		XCTAssertEqual(["/b.txt"], deletedFiles.withLock { $0 })
+		XCTAssert(dependencyFactory.holdsNoLocks)
+	}
+
+	/// The cloud holds another file under the name that the first move was refused for.
+	func testWaitingMoveSettlesTheRecordThatAFailedWriteLeft() async throws {
+		for (recovers, failsLookup) in [(true, false), (true, true), (false, false)] {
+			let heldMove = HeldMove(failingWith: CloudProviderError.invalidPath)
+			let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+			let reparentTaskManagerMock = try XCTUnwrap(reparentTaskManagerMock)
+			reparentTaskManagerMock.restoreItemThrowableError = CloudTaskTestError.correctPassthrough
+			heldMove.provider.fetchItemMetadataResponse = { cloudPath in
+				if recovers {
+					reparentTaskManagerMock.restoreItemThrowableError = nil
+				}
+				if failsLookup {
+					throw CloudProviderError.noInternetConnection
+				}
+				return CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: nil)
+			}
+			let results = MoveResults()
+
+			adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt", completionHandler: results.handler)
+			await drainMainQueue()
+			heldMove.letMoveFinish.finish()
+			await adapter.awaitWorkflows()
+
+			if recovers {
+				XCTAssertEqual(["/a.txt -> /b.txt", "/a.txt -> /c.txt"], heldMove.moves, "Must not move the other file")
+				XCTAssertEqual(["c.txt"], results.all)
+				XCTAssertNil(reparentTaskManagerMock.reparentTasks[3])
+			} else {
+				XCTAssertEqual(["/a.txt -> /b.txt"], heldMove.moves, "Must not move the other file")
+				XCTAssertEqual([MoveResults.describe(FileProviderAdapterError.unsettledMove)], results.all)
+				XCTAssertEqual("/a.txt", reparentTaskManagerMock.reparentTasks[3]?.sourceCloudPath.path, "Tells where the file is")
+			}
+			XCTAssert(dependencyFactory.holdsNoLocks)
+			reparentTaskManagerMock.restoreItemThrowableError = nil
+			reparentTaskManagerMock.reparentTasks.removeAll()
+		}
+	}
+
+	/// The cloud holds another file under the name that the first move was refused for.
+	func testMoveSettlesTheRecordThatAFailedWriteLeftAlthoughNoMoveRuns() async throws {
+		let heldMove = HeldMove(failingWith: CloudProviderError.invalidPath)
+		heldMove.provider.reportFiles(from: Date(timeIntervalSince1970: 0))
+		let (adapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		reparentTaskManagerMock.restoreItemThrowableError = CloudTaskTestError.correctPassthrough
+		heldMove.letMoveFinish.finish()
+		await adapter.awaitWorkflows()
+		XCTAssertNotNil(reparentTaskManagerMock.reparentTasks[3])
+
+		reparentTaskManagerMock.restoreItemThrowableError = nil
+		_ = try await adapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt")
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["/a.txt -> /b.txt", "/a.txt -> /c.txt"], heldMove.moves, "Must not move the other file")
+		XCTAssertNil(reparentTaskManagerMock.reparentTasks[3])
+	}
+
+	func testMoveWaitsForTheWaitingMoveOfAnEvictedAdapter() async throws {
+		let heldMove = HeldMove()
+		let (evictedAdapter, fileIdentifier) = try await startMove(of: "a.txt", to: "b.txt", at: heldMove)
+		let adapter = createAdapter(provider: heldMove.provider, dependencyFactory: dependencyFactory)
+		let results = MoveResults()
+
+		evictedAdapter.renameItem(withIdentifier: fileIdentifier, toName: "c.txt", completionHandler: results.handler)
+		adapter.renameItem(withIdentifier: fileIdentifier, toName: "d.txt", completionHandler: results.handler)
+		await drainMainQueue()
+		XCTAssertEqual([], results.all)
+		heldMove.letMoveFinish.finish()
+		await evictedAdapter.awaitWorkflows()
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["c.txt", "d.txt"], results.all)
+		XCTAssertEqual(["/a.txt -> /b.txt", "/b.txt -> /c.txt", "/c.txt -> /d.txt"], heldMove.moves)
+		XCTAssert(dependencyFactory.holdsNoLocks)
+	}
+
+	func testWorkBelowAFolderWaitsForTheWaitingMoveOfTheFolder() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		let fileIdentifier = cacheItem(withID: 3, named: "x.txt", type: .file, parentID: 2)
+		let heldMove = HeldFolderMove()
+		let provider = heldMove.provider
+		// The running move has written its entry, so a folder operation would need an admission by now.
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+		let results = MoveResults()
+
+		_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
+		await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
+		adapter.renameItem(withIdentifier: folderIdentifier, toName: "c", completionHandler: results.handler)
+		try await adapter.deleteItem(withIdentifier: fileIdentifier)
+		heldMove.letMoveFinish.fulfill(())
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["moveFolder /a /b", "moveFolder /b /c", "deleteFile /c/x.txt"], provider.calls)
+		XCTAssertEqual(["c"], results.all)
+	}
+
+	func testWaitingFolderRenameNeedsItsAdmissionWhenTheEarlierOneLeavesAnEntry() async throws {
+		for isResolved in [true, false] {
+			let folderIdentifier = try cacheFolder(named: "a")
+			let heldMove = HeldFolderMove(leavingAnEntry: true)
+			let provider = heldMove.provider
+			provider.responses.cleanupMoveSource = { _ in isResolved ? .resolved : .unresolved }
+			moveLeftoverLockManagerMock.clearEntries()
+			let adapter = createAdapter(provider: provider, dependencyFactory: dependencyFactory, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+			let results = MoveResults()
+
+			_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
+			await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
+			adapter.renameItem(withIdentifier: folderIdentifier, toName: "c", completionHandler: results.handler)
+			await drainMainQueue()
+			heldMove.letMoveFinish.fulfill(())
+			await adapter.awaitWorkflows()
+
+			let moves = provider.calls.filter { $0.hasPrefix("moveFolder") }
+			if isResolved {
+				XCTAssertEqual(["moveFolder /a /b", "moveFolder /b /c"], moves)
+				XCTAssertEqual(["c"], results.all)
+			} else {
+				XCTAssertEqual(["moveFolder /a /b"], moves)
+				XCTAssertEqual([MoveResults.describe(CocoaError(.fileWriteNoPermission))], results.all)
+			}
+			XCTAssert(dependencyFactory.holdsNoLocks)
+		}
+	}
+
+	func testFolderRenameThatGotItsAdmissionAfterAnotherStartsFromTheOutcomeOfThatOne() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		moveLeftoverLockManagerMock.seedEntry()
+		let provider = VaultProviderMock()
+		provider.responses.moveFolder = { _, targetCloudPath, _ in
+			if targetCloudPath == CloudPath("/b") {
+				throw CloudProviderError.invalidPath
+			}
+		}
+		let adapter = createAdapter(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+		let results = MoveResults()
+
+		adapter.renameItem(withIdentifier: folderIdentifier, toName: "b", completionHandler: results.handler)
+		adapter.renameItem(withIdentifier: folderIdentifier, toName: "c", completionHandler: results.handler)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["b", "c"], results.all)
+		XCTAssertEqual(["moveFolder /a /b", "moveFolder /a /c"], provider.calls.filter { $0.hasPrefix("moveFolder") })
+	}
+
+	/// The deletion asks for its admission first and gets it while the move already holds the locks of the folder.
+	func testFolderThatIsDeletedWhileItsMoveWaitsForTheAdmissionIsNotMoved() async throws {
+		let folderIdentifier = try cacheFolder(named: "a")
+		let heldMove = HeldFolderMove(leavingAnEntry: true)
+		let provider = heldMove.provider
+		let cleanupStarted = XCTestExpectation(description: "Cleanup started")
+		let letCleanupFinish = OneShotSignal<Void>()
+		provider.responses.cleanupMoveSource = { _ in
+			cleanupStarted.fulfill()
+			try await letCleanupFinish.value
+			return .resolved
+		}
+		let adapter = createAdapter(provider: provider, dependencyFactory: dependencyFactory, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider))
+		let results = MoveResults()
+		let deletionAccepted = XCTestExpectation(description: "Deletion accepted")
+
+		_ = try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "b")
+		await fulfillment(of: [heldMove.moveStarted], timeout: 120.0)
+		adapter.renameItem(withIdentifier: folderIdentifier, toName: "c", completionHandler: results.handler)
+		adapter.deleteItem(withIdentifier: folderIdentifier) { error in
+			XCTAssertNil(error)
+			deletionAccepted.fulfill()
+		}
+		await drainMainQueue()
+		heldMove.letMoveFinish.fulfill(())
+		await fulfillment(of: [cleanupStarted], timeout: 120.0)
+		XCTAssertNil(deletionTaskManagerMock.deletionTasks[2], "The deletion still waits for its admission")
+		letCleanupFinish.fulfill(())
+		await fulfillment(of: [deletionAccepted], timeout: 120.0)
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual([MoveResults.describe(NSFileProviderError(.noSuchItem))], results.all)
+		XCTAssertEqual(["moveFolder /a /b", "deleteFolder /b"], provider.calls.filter { $0 != "cleanupMoveSource" })
+		XCTAssert(dependencyFactory.holdsNoLocks)
+	}
+
+	/// Holds the move of a folder to /b until `letMoveFinish` is fulfilled.
+	private struct HeldFolderMove {
+		let provider = VaultProviderMock()
+		let moveStarted = XCTestExpectation(description: "Move started")
+		let letMoveFinish = OneShotSignal<Void>()
+
+		init(leavingAnEntry leavesEntry: Bool = false) {
+			let moveStarted = moveStarted
+			let letMoveFinish = letMoveFinish
+			provider.responses.moveFolder = { _, targetCloudPath, onCommit in
+				try await onCommit(VaultProviderMock.receipt())
+				guard targetCloudPath == CloudPath("/b") else {
+					return
+				}
+				moveStarted.fulfill()
+				try await letMoveFinish.value
+				if leavesEntry {
+					throw CloudProviderError.moveCompletedWithSourceRemaining
+				}
+			}
+		}
 	}
 
 	func testMoveOnlyRelistsItsSourceWhileItsItemIsBeingDeleted() async throws {
@@ -936,7 +1284,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertNil(deletionTaskManagerMock.deletionTasks[3])
 		XCTAssertEqual([NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3)], fileProviderItemUpdateDelegateMock.signalUpdateForReceivedInvocations.map(\.itemIdentifier))
 		XCTAssertFalse(fileProviderItemUpdateDelegateMock.signalUpdateForAlsoNotifyingCalled)
-		XCTAssertEqual([[.rootContainer], [NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
+		XCTAssertEqual([[.rootContainer, NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)], [NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 2)]], fileProviderItemUpdateDelegateMock.requestRelistOfReceivedInvocations)
 	}
 
 	/// Seeds the file 3 named a.txt next to the folder 2 named Folder in the root, moves the file with `move`, deletes it while the move is pending, then lets the move finish. Returns the paths of the deleted files.
@@ -994,6 +1342,7 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		_ = try cacheFolder(named: "Folder")
 		metadataManagerMock.cachedMetadata[3] = fileMetadata
 		reparentTaskManagerMock.admitMoveThrowableError = CloudTaskTestError.correctPassthrough
+		let adapter = createAdapter(provider: CloudProviderErrorMock(), dependencyFactory: dependencyFactory)
 
 		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: .test, itemID: 3), toName: "b.txt"))
 
@@ -1001,6 +1350,20 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertEqual(.isUploaded, fileMetadata.statusCode)
 		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty)
 		XCTAssertNil(metadataManagerMock.persistedSnapshots[3], "Wrote the row of the refused move")
+		XCTAssert(dependencyFactory.holdsNoLocks, "Whatever comes next for the item would wait forever")
+	}
+
+	func testMoveWhoseLocksCannotBeReadIsRefused() async throws {
+		let folderIdentifier = try cacheFolder(named: "Folder")
+		metadataManagerMock.getLockScopeThrowableError = CloudTaskTestError.correctPassthrough
+
+		await XCTAssertThrowsAsyncError(try await adapter.renameItem(withIdentifier: folderIdentifier, toName: "Renamed")) { error in
+			XCTAssertEqual(.correctPassthrough, error as? CloudTaskTestError)
+		}
+
+		XCTAssertEqual("Folder", metadataManagerMock.cachedMetadata[2]?.name)
+		XCTAssert(reparentTaskManagerMock.reparentTasks.isEmpty)
+		XCTAssertNil(metadataManagerMock.persistedSnapshots[2], "Wrote the row of the refused move")
 	}
 
 	func testValidateItemName() throws {
@@ -1030,5 +1393,12 @@ class FileProviderAdapterMoveItemTests: FileProviderAdapterTestCase {
 		XCTAssertThrowsError(try expression()) { error in
 			XCTAssertEqual(expectedError, error as? CocoaError)
 		}
+	}
+}
+
+private extension FileProviderAdapter {
+	func moveItemLocally(withIdentifier itemIdentifier: NSFileProviderItemIdentifier, toParentItemWithIdentifier parentItemIdentifier: NSFileProviderItemIdentifier?, newName: String?) throws -> MoveItemLocallyResult {
+		let itemMetadata = try getCachedMetadata(for: itemIdentifier)
+		return try moveItemLocally(itemMetadata, to: getTargetPlace(of: itemMetadata, movedToParentItemWithIdentifier: parentItemIdentifier, newName: newName))
 	}
 }

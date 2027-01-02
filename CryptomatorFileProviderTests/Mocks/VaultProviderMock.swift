@@ -7,8 +7,10 @@
 //
 
 import CryptomatorCloudAccessCore
+import CryptomatorCommonCore
 import Foundation
 import os
+import XCTest
 @testable import CryptomatorFileProvider
 
 /// Answers every folder move with a receipt by default, and records the calls that mutate the vault, flagging any two that overlap.
@@ -154,5 +156,32 @@ final class VaultProviderMock: VaultProvider, Sendable {
 	@concurrent
 	func moveFolder(from sourceCloudPath: CloudPath, to targetCloudPath: CloudPath) async throws {
 		try await moveFolder(from: sourceCloudPath, to: targetCloudPath) { _ in }
+	}
+}
+
+/// A provider whose first cleanup holds the vault's mutex until `release()`.
+final class HeldCleanup: Sendable {
+	let provider = VaultProviderMock()
+	let started = XCTestExpectation(description: "Cleanup started")
+	private let releaseSignal = OneShotSignal<Void>()
+
+	init() {
+		let isFirstCleanup = OSAllocatedUnfairLock(initialState: true)
+		let started = started
+		let releaseSignal = releaseSignal
+		provider.responses.cleanupMoveSource = { _ in
+			if isFirstCleanup.withLock({ isFirst in
+				defer { isFirst = false }
+				return isFirst
+			}) {
+				started.fulfill()
+				try await releaseSignal.value
+			}
+			return .resolved
+		}
+	}
+
+	func release() {
+		releaseSignal.fulfill(())
 	}
 }

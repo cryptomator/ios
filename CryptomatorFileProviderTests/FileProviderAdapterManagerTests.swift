@@ -1133,7 +1133,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		try FileManager.default.createDirectory(at: packageURL, withIntermediateDirectories: false)
 		try Data("First".utf8).write(to: packageURL.appendingPathComponent("File"))
 		let cloud = CloudStub()
-		cloud.provider.createFolderResponse = { [unowned cloud] in cloud[$0] = CloudStub.File(itemType: .folder) }
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
 		localURLProviderMock.domainIdentifier = domain.identifier
 		localURLProviderMock.itemIdentifierDirectoryURLForItemWithPersistentIdentifierClosure = { [tmpURL] identifier in
@@ -1442,7 +1441,7 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 	private func awaitDelayedUploads(of adapter: FileProviderAdapter) async {
 		await adapter.awaitWorkflows()
-		// A finished upload can release one that waited for the same path.
+		// A finished upload can release one that waited for the same item.
 		await adapter.awaitWorkflows()
 	}
 
@@ -1460,9 +1459,9 @@ class FileProviderAdapterManagerTests: XCTestCase {
 	 - Parameter cachingDate: `nil` for now, which leaves the file without an edit.
 	 - Parameter recordedHash: The column that gets the hash of the file. `nil` for none.
 	 */
-	private func seedUploadedFile(_ content: String = "Cloud", named name: String = "File", cachingDate: Date? = nil, recordsGenerationIdentifier: Bool = true, recordedHash: LocalCachedFileInfo.Columns? = nil) throws -> (DatabaseWriter, localURL: URL) {
+	private func seedUploadedFile(_ content: String = "Cloud", named name: String = "File", in parentID: Int64 = NSFileProviderItemIdentifier.rootContainerDatabaseValue, cachingDate: Date? = nil, recordsGenerationIdentifier: Bool = true, recordedHash: LocalCachedFileInfo.Columns? = nil) throws -> (DatabaseWriter, localURL: URL) {
 		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
-		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: Self.baseDate, statusCode: .isUploaded, isPlaceholderItem: false)
+		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: Self.baseDate, statusCode: .isUploaded, isPlaceholderItem: false)
 		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
 		let fileID = try XCTUnwrap(fileMetadata.id)
 		localURLProviderMock.domainIdentifier = domain.identifier
@@ -1721,6 +1720,27 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		}
 	}
 
+	func testNewItemWaitsForTheDeletionThatAnEvictedAdapterStillRuns() async throws {
+		let cloud = createCloud(lastModifiedDate: Self.baseDate)
+		let (_, localURL) = try seedUploadedFile()
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		let release = hold("delete /File", to: cloud)
+		let evictedAdapter = try createUnlock(of: manager, providing: cloud)()
+		try await evictedAdapter.deleteItem(withIdentifier: NSFileProviderItemIdentifier(domainIdentifier: domain.identifier, itemID: getItemID(ofFileAt: localURL)))
+		try await waitUntil { cloud.requests.contains("delete /File") }
+
+		manager.forceLockVault(with: domain.identifier)
+		let adapter = try createUnlock(of: manager, providing: cloud)()
+		_ = try await adapter.createDirectory(withName: "File", inParentItemIdentifier: .rootContainer)
+
+		try await Task.sleep(for: .milliseconds(200))
+		XCTAssertFalse(cloud.requests.contains("createFolder /File"), "Sent the new folder before the old item was gone")
+		release.fulfill(())
+		await evictedAdapter.awaitWorkflows()
+		await adapter.awaitWorkflows()
+		XCTAssertEqual(["delete /File", "createFolder /File"], cloud.requests)
+	}
+
 	private func assertInterruptedDeletionIsRestored(fetchResponse: @escaping @Sendable (CloudPath) async throws -> CloudItemMetadata, file: StaticString = #filePath, line: UInt = #line) async throws {
 		let provider = CloudTaskExecutorTestCase.CloudProviderErrorMock()
 		provider.fetchItemMetadataResponse = fetchResponse
@@ -1734,6 +1754,454 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			XCTAssertEqual(0, try DeletionTaskRecord.fetchCount(db), file: file, line: line)
 		}
 		XCTAssert(fileProviderNotificatorMock.requestRelistOfReceivedInvocations.contains([.rootContainer]), "Never listed the restored item's folder again", file: file, line: line)
+	}
+
+	// MARK: Interrupted Moves
+
+	func testInterruptedMoveEndsWhereTheCloudHoldsTheItem() async throws {
+		for (cloudPaths, isNumbered, isOffline, expectedPath) in [
+			(["/File"], true, false, "/Folder/Renamed"),
+			(["/File"], false, false, "/File"),
+			(["/File"], true, true, "/File"),
+			(["/Folder/Renamed"], true, false, "/Folder/Renamed"),
+			(["/File", "/Folder/Renamed"], true, false, "/File")
+		] {
+			try setUpNewDatabase()
+			let message = "\(cloudPaths), numbered: \(isNumbered), offline: \(isOffline)"
+			let vault = try seedInterruptedVault(["/Folder/", "/File"])
+			vault.cloud[CloudPath("/File")] = nil
+			for cloudPath in cloudPaths {
+				vault.cloud[CloudPath(cloudPath)] = CloudStub.File(content: cloudPath)
+			}
+			try vault.move("/File", to: "Renamed", in: "/Folder/", isNumbered: isNumbered)
+			if isOffline {
+				vault.cloud.onRequest { _ in throw CloudProviderError.noInternetConnection }
+			}
+
+			let adapter = try createUnlock(providing: vault.cloud)()
+			await adapter.awaitWorkflows()
+
+			let isSent = cloudPaths == ["/File"] && expectedPath != "/File"
+			XCTAssertEqual(isSent ? ["moveFile /File /Folder/Renamed"] : [], vault.moveRequests, message)
+			XCTAssertEqual(expectedPath, try vault.path(of: "/File"), message)
+			XCTAssertEqual(.isUploaded, try vault.metadata(of: "/File").statusCode, message)
+			XCTAssertEqual([], try vault.reparentTaskManager.getInterruptedMoves(), message)
+			if expectedPath == "/File" {
+				XCTAssertEqual(try [.rootContainer, vault.identifier(of: "/Folder/")], relistedFolders, message)
+			}
+		}
+	}
+
+	func testInterruptedRenameOfANewFileSendsNoMove() async throws {
+		let vault = try seedInterruptedVault(["/File"], edited: ["/File"], isNew: true)
+		vault.cloud[CloudPath("/File")] = nil
+		vault.cloud[CloudPath("/Renamed")] = CloudStub.File(content: "Foreign")
+		try vault.move("/File", to: "Renamed")
+
+		try await awaitDelayedUploads(of: createUnlock(providing: vault.cloud)())
+
+		XCTAssertEqual([], vault.moveRequests)
+		XCTAssertEqual("Foreign", vault.cloud[CloudPath("/Renamed")]?.content)
+		XCTAssertEqual("/Renamed", try vault.path(of: "/File"))
+		XCTAssertEqual([], try vault.reparentTaskManager.getInterruptedMoves())
+		try readSynchronously(vault.database) { db in
+			XCTAssertEqual([NSFileProviderError.filenameCollision.rawValue], try UploadTaskRecord.fetchAll(db).map(\.uploadErrorCode))
+		}
+	}
+
+	/// The IDs don't follow the order of the moves, so that only the stored order lets every move through.
+	func testInterruptedMovesAreSettledInTheOrderOfTheirAdmission() async throws {
+		let vault = try seedInterruptedVault(["/C", "/A"])
+		try vault.move("/A", to: "B")
+		try vault.move("/C", to: "A")
+
+		try await createUnlock(providing: vault.cloud)().awaitWorkflows()
+
+		XCTAssertEqual(["moveFile /A /B", "moveFile /C /A"], vault.moveRequests)
+		XCTAssertEqual(["/A", "/B"], try [vault.path(of: "/C"), vault.path(of: "/A")])
+
+		try setUpNewDatabase()
+		let nestedVault = try seedInterruptedVault(["/P/", "/P/X/", "/P/X/Y/"])
+		try nestedVault.move("/P/X/", to: "X")
+		try nestedVault.move("/P/X/Y/", to: "Y")
+		try nestedVault.move("/P/", to: "P", in: "/P/X/Y/")
+
+		try await createUnlock(providing: nestedVault.cloud)().awaitWorkflows()
+
+		XCTAssertEqual(["moveFolder /P/X /X", "moveFolder /X/Y /Y", "moveFolder /P /Y/P"], nestedVault.moveRequests)
+		XCTAssertEqual(["/Y/P", "/X", "/Y"], try ["/P/", "/P/X/", "/P/X/Y/"].map(nestedVault.path(of:)))
+
+		// The new folder gets the name that the first move gives up.
+		try setUpNewDatabase()
+		let renamedVault = try seedInterruptedVault(["/Photos/", "/New/"])
+		try renamedVault.move("/Photos/", to: "Photos", in: "/New/")
+		try renamedVault.move("/New/", to: "Photos")
+
+		try await createUnlock(providing: renamedVault.cloud)().awaitWorkflows()
+
+		XCTAssertEqual(["moveFolder /Photos /New/Photos", "moveFolder /New /Photos"], renamedVault.moveRequests)
+		XCTAssertEqual(["/Photos/Photos", "/Photos"], try ["/Photos/", "/New/"].map(renamedVault.path(of:)))
+	}
+
+	func testWaitingEditIsUploadedWhereTheInterruptedMoveEnded() async throws {
+		for isTaken in [false, true] {
+			try setUpNewDatabase()
+			let vault = try seedInterruptedVault(["/File"], edited: ["/File"])
+			if isTaken {
+				vault.cloud[CloudPath("/Renamed")] = CloudStub.File(content: "Foreign")
+			}
+			try vault.move("/File", to: "Renamed")
+
+			try await awaitDelayedUploads(of: createUnlock(providing: vault.cloud)())
+
+			XCTAssertEqual(isTaken ? [] : ["moveFile /File /Renamed"], vault.moveRequests)
+			XCTAssertEqual([isTaken ? "replace /File Content" : "replace /Renamed Content"], vault.cloud.uploads)
+			XCTAssertEqual(isTaken ? "Foreign" : "Content", vault.cloud[CloudPath("/Renamed")]?.content)
+		}
+	}
+
+	func testItemOfAnInterruptedDeletionShowsWhereItsMoveEnded() async throws {
+		for (cloudPaths, expectedPath, moves) in [
+			(["/File"], "/Renamed", ["moveFile /File /Renamed"]),
+			(["/Renamed"], "/Renamed", []),
+			(["/File", "/Renamed"], "/File", [])
+		] {
+			try await assertSettlement(moves: moves, relistedFolders: ["/"], paths: ["/File": expectedPath]) { cloud in
+				let vault = try seedInterruptedVault(["/File"], in: cloud)
+				cloud[CloudPath("/File")] = nil
+				for cloudPath in cloudPaths {
+					cloud[CloudPath(cloudPath)] = CloudStub.File(content: cloudPath)
+				}
+				try vault.move("/File", to: "Renamed")
+				try vault.delete("/File")
+				return vault
+			}
+		}
+	}
+
+	func testEditBesideAPutBackItemIsUploadedAlthoughItsFolderWasBeingDeleted() async throws {
+		try await assertSettlement(uploads: ["replace /Old/Edited Content"], relistedFolders: ["/Old/", "/"], paths: ["/Old/Moved": "/Old/Moved"]) { cloud in
+			let vault = try seedInterruptedVault(["/Old/", "/Old/Moved", "/Old/Edited"], edited: ["/Old/Edited"], in: cloud)
+			cloud[CloudPath("/Moved")] = CloudStub.File(content: "Foreign")
+			try vault.move("/Old/Moved", to: "Moved")
+			try vault.delete("/Old/")
+			return vault
+		}
+	}
+
+	func testEditOfAPutBackItemIsUploadedAlthoughTheTargetFolderWasBeingDeleted() async throws {
+		try await assertSettlement(uploads: ["replace /Edited Content"], relistedFolders: ["/Target/", "/"], paths: ["/Target/": "/Target", "/Edited": "/Edited"]) { cloud in
+			let vault = try seedInterruptedVault(["/Target/", "/Edited"], edited: ["/Edited"], in: cloud)
+			cloud[CloudPath("/Target/Edited")] = CloudStub.File(content: "Foreign")
+			try vault.move("/Edited", to: "Edited", in: "/Target/")
+			try vault.delete("/Target/")
+			return vault
+		}
+	}
+
+	func testEditOfAPutBackItemIsUploadedOnceAlthoughBothFoldersWereBeingDeleted() async throws {
+		try await assertSettlement(uploads: ["replace /Old/Edited Content"], relistedFolders: ["/Old/", "/Target/", "/"], paths: ["/Target/": "/Target", "/Old/Edited": "/Old/Edited"]) { cloud in
+			let vault = try seedInterruptedVault(["/Old/", "/Target/", "/Old/Edited"], edited: ["/Old/Edited"], in: cloud)
+			cloud[CloudPath("/Target/Edited")] = CloudStub.File(content: "Foreign")
+			try vault.move("/Old/Edited", to: "Edited", in: "/Target/")
+			try vault.delete("/Old/")
+			try vault.delete("/Target/")
+			return vault
+		}
+	}
+
+	func testEditOfAnItemThatGoesBackAfterAFailedLookupIsUploaded() async throws {
+		let vault = try seedInterruptedVault(["/Target/", "/Edited"], edited: ["/Edited"])
+		try vault.move("/Edited", to: "Edited", in: "/Target/")
+		try vault.delete("/Target/")
+		// A move that ends during the unlock can have its edit sent twice.
+		let release = OneShotSignal<Void>()
+		let failedLookups = OSAllocatedUnfairLock(initialState: 0)
+		vault.cloud.onRequest { request in
+			try await release.value
+			if request == "fetch /Edited", failedLookups.withLock({ $0 += 1; return $0 == 1 }) {
+				throw CloudProviderError.noInternetConnection
+			}
+		}
+
+		let adapter = try createUnlock(providing: vault.cloud)()
+		release.fulfill(())
+		await awaitDelayedUploads(of: adapter)
+
+		XCTAssertEqual([], vault.moveRequests)
+		XCTAssertEqual("/Edited", try vault.path(of: "/Edited"))
+		XCTAssertEqual(["replace /Edited Content"], vault.cloud.uploads)
+	}
+
+	func testEditBesideAFolderThatGoesBackWithAnotherItemIsUploaded() async throws {
+		try await assertSettlement(uploads: ["replace /Old/Edited Content"], relistedFolders: ["/Old/", "/"], paths: ["/Old/P/": "/Old/P", "/Old/P/X/": "/Old/P/X"]) { cloud in
+			let vault = try seedInterruptedVault(["/Old/", "/Old/P/", "/Old/P/X/", "/Old/Edited"], edited: ["/Old/Edited"], in: cloud)
+			cloud[CloudPath("/X")] = CloudStub.File(itemType: .folder)
+			try vault.move("/Old/P/X/", to: "X")
+			try vault.move("/Old/P/", to: "P", in: "/Old/P/X/")
+			try vault.delete("/Old/")
+			return vault
+		}
+	}
+
+	func testEditInAFolderThatGoesBackWithADeletedItemIsUploaded() async throws {
+		try await assertSettlement(uploads: ["replace /P/Edited Content"], relistedFolders: ["/P/", "/"], paths: ["/P/": "/P", "/P/X/": "/P/X"]) { cloud in
+			let vault = try seedInterruptedVault(["/P/", "/P/X/", "/P/Edited"], edited: ["/P/Edited"], in: cloud)
+			cloud[CloudPath("/X")] = CloudStub.File(itemType: .folder)
+			try vault.move("/P/X/", to: "X")
+			try vault.move("/P/", to: "P", in: "/P/X/")
+			try vault.delete("/P/X/")
+			return vault
+		}
+	}
+
+	func testEditBelowAnItemThatGoesBackToItsUnprovenSourceIsUploaded() async throws {
+		try await assertSettlement(uploads: ["replace /Folder/Edited Content"], relistedFolders: ["/Folder/", "/"], paths: ["/Folder/Edited": "/Folder/Edited"]) { cloud in
+			let vault = try seedInterruptedVault(["/Folder/", "/Folder/Edited"], edited: ["/Folder/Edited"], in: cloud)
+			try vault.move("/Folder/", to: "Renamed", isNumbered: false)
+			try vault.delete("/Folder/Edited")
+			return vault
+		}
+	}
+
+	/// An unlock reads its records while the moves run already, so the settlement can end before or after the confirmation of the deletions begins.
+	///
+	/// - Parameter expectedPaths: Where Files has to show the items in the end.
+	private func assertSettlement(uploads: [String] = [], moves: [String] = [], relistedFolders expectedFolders: [String], paths expectedPaths: [String: String], of seedVault: (CloudStub) throws -> InterruptedVault, file: StaticString = #filePath, line: UInt = #line) async throws {
+		for confirmsDeletionsFirst in [true, false] {
+			let message = "Confirms the deletions first: \(confirmsDeletionsFirst)"
+			try setUpNewDatabase()
+			let cloud = CloudStub()
+			let release = OneShotSignal<Void>()
+			cloud.onRequest { _ in try await release.value }
+			let adapter: FileProviderAdapter
+			let vault: InterruptedVault
+			if confirmsDeletionsFirst {
+				vault = try seedVault(cloud)
+				adapter = try createUnlock(providing: cloud)()
+				// Lets the confirmations take their place behind the moves.
+				await drainMainQueue()
+				release.fulfill(())
+			} else {
+				// Resumes the work step by step, because nothing can hold the unlock between two steps.
+				adapter = try createUnlock(providing: cloud)()
+				vault = try seedVault(cloud)
+				adapter.resumeInterruptedMoves()
+				adapter.recoverStuckUploads()
+				release.fulfill(())
+				try await waitUntil { try vault.reparentTaskManager.getInterruptedMoves().isEmpty }
+				await awaitDelayedUploads(of: adapter)
+				adapter.confirmInterruptedDeletions()
+			}
+			await awaitDelayedUploads(of: adapter)
+
+			XCTAssertEqual(uploads, vault.cloud.uploads, message, file: file, line: line)
+			XCTAssertEqual(moves, vault.moveRequests, message, file: file, line: line)
+			XCTAssertFalse(cloud.requests.contains { $0.hasPrefix("delete") }, message, file: file, line: line)
+			for (path, expectedPath) in expectedPaths {
+				XCTAssertEqual(expectedPath, try vault.path(of: path), message, file: file, line: line)
+				XCTAssertNoThrow(try adapter.item(for: vault.identifier(of: path)), message, file: file, line: line)
+			}
+			XCTAssert(try relistedFolders.isSuperset(of: expectedFolders.map(vault.identifier(of:))), "\(message), \(relistedFolders)", file: file, line: line)
+			let relistsOfOneFolder = fileProviderNotificatorMock.requestRelistOfReceivedInvocations.filter { $0.count == 1 && $0 != [.rootContainer] }
+			XCTAssertEqual(Set(relistsOfOneFolder).count, relistsOfOneFolder.count, "\(message), restored an item twice", file: file, line: line)
+			try readSynchronously(vault.database) { db in
+				XCTAssertEqual(0, try ReparentTaskRecord.fetchCount(db) + DeletionTaskRecord.fetchCount(db) + UploadTaskRecord.fetchCount(db), message, file: file, line: line)
+			}
+		}
+	}
+
+	func testWorkOfTheNextAdapterWaitsForTheMoveThatAnEvictedOneStillRuns() async throws {
+		let vault = try seedInterruptedVault(["/Old/", "/Old/Folder/"])
+		let (_, localURL) = try seedUploadedFile(in: XCTUnwrap(vault.ids["/Old/Folder/"]))
+		vault.cloud[CloudPath("/Old/Folder/File")] = CloudStub.File(content: "Cloud", lastModifiedDate: Self.baseDate)
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		let heldRequest = "moveFolder /Old/Folder /Folder"
+		let release = hold(heldRequest, to: vault.cloud)
+		let evictedAdapter = try createUnlock(of: manager, providing: vault.cloud)()
+		_ = try await evictedAdapter.reparentItem(withIdentifier: vault.identifier(of: "/Old/Folder/"), toParentItemWithIdentifier: .rootContainer)
+		try await waitUntil { vault.cloud.requests.contains(heldRequest) }
+
+		manager.forceLockVault(with: domain.identifier)
+		let adapter = try createUnlock(of: manager, providing: vault.cloud)()
+		try localURL.saveEdit()
+		adapter.itemChanged(at: localURL)
+		_ = try await adapter.createDirectory(withName: "Folder", inParentItemIdentifier: vault.identifier(of: "/Old/"))
+		try await adapter.deleteItem(withIdentifier: vault.identifier(of: "/Old/"))
+
+		try await Task.sleep(for: .milliseconds(200))
+		XCTAssertEqual([heldRequest], vault.cloud.requests, "Didn't wait for the move")
+		release.fulfill(())
+		await evictedAdapter.awaitWorkflows()
+		await awaitDelayedUploads(of: adapter)
+
+		XCTAssertEqual([heldRequest], vault.moveRequests)
+		XCTAssertEqual(["replace /Folder/File Edit"], vault.cloud.uploads)
+		XCTAssertEqual(["createFolder /Old/Folder", "deleteFolder /Old"], vault.cloud.requests.filter { $0.hasPrefix("createFolder") || $0.hasPrefix("deleteFolder") })
+		XCTAssertNil(try vault.itemMetadataManager.getCachedMetadata(for: XCTUnwrap(vault.ids["/Old/"])), "Cancelled the deletion")
+		XCTAssertEqual("/Folder", try vault.path(of: "/Old/Folder/"))
+	}
+
+	/// The next adapter finds the file hidden and the move's record gone.
+	func testEditIsUploadedOnceAnEvictedAdapterPutItsFileBack() async throws {
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		let cloud = CloudStub()
+		let evictedAdapter = try createUnlock(of: manager, providing: cloud)()
+		let vault = try seedInterruptedVault(["/Target/", "/File"], edited: ["/File"], in: cloud)
+		try await vault.database.write { db in
+			try db.execute(sql: "UPDATE uploadTasks SET uploadErrorCode = ?, uploadErrorDomain = ?, lastFailedUploadDate = ?", arguments: [NSFileProviderError.serverUnreachable.rawValue, NSFileProviderErrorDomain, Date()])
+		}
+		let release = OneShotSignal<Void>()
+		cloud.onRequest { request in
+			if request.hasPrefix("moveFile") {
+				try await release.value
+				throw CloudProviderError.invalidPath
+			}
+		}
+		_ = try await evictedAdapter.reparentItem(withIdentifier: vault.identifier(of: "/File"), toParentItemWithIdentifier: vault.identifier(of: "/Target/"))
+		try await evictedAdapter.deleteItem(withIdentifier: vault.identifier(of: "/Target/"))
+
+		manager.forceLockVault(with: domain.identifier)
+		let adapter = try createUnlock(of: manager, providing: cloud)()
+		release.fulfill(())
+		await evictedAdapter.awaitWorkflows()
+		await awaitDelayedUploads(of: adapter)
+
+		XCTAssertEqual(["moveFile /File /Target/File"], vault.moveRequests)
+		XCTAssertEqual("/File", try vault.path(of: "/File"))
+		XCTAssertEqual(["replace /File Content"], cloud.uploads)
+	}
+
+	func testInterruptedFolderMoveIsCompletedInAVaultWithAMoveLeftoverLock() async throws {
+		let (lockDatabase, folderID) = try seedLockedVaultWithFolder()
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		let folder = try XCTUnwrap(ItemMetadataDBManager(database: database).getCachedMetadata(for: folderID))
+		_ = try ReparentTaskDBManager(database: database).admitMove(folder, sourceCloudPath: CloudPath("/Folder"), targetCloudPath: CloudPath("/Renamed"), newParentID: folder.parentID, newName: "Renamed")
+		let provider = VaultProviderMock()
+		provider.responses.fetchItemMetadata = { cloudPath in
+			guard cloudPath == CloudPath("/Folder") else {
+				throw CloudProviderError.itemNotFound
+			}
+			return CloudItemMetadata(name: "Folder", cloudPath: cloudPath, itemType: .folder, lastModifiedDate: nil, size: nil)
+		}
+
+		let adapter = try withDependencies {
+			$0.database = lockDatabase
+		} operation: {
+			try unlockVault(providing: provider)
+		}
+		await adapter.awaitWorkflows()
+
+		XCTAssertEqual(["cleanupMoveSource", "moveFolder /Folder /Renamed"], provider.calls)
+		XCTAssertEqual("Renamed", try ItemMetadataDBManager(database: database).getCachedMetadata(for: folderID)?.name)
+		XCTAssertEqual([], try ReparentTaskDBManager(database: database).getInterruptedMoves())
+	}
+
+	func testOperationsAndLockAreRefusedUntilTheInterruptedMovesAreSettled() async throws {
+		let vault = try seedInterruptedVault(["/File"])
+		try vault.move("/File", to: "Renamed")
+		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
+		let release = hold("moveFile /File /Renamed", to: vault.cloud)
+		let adapter = try createUnlock(of: manager, providing: vault.cloud)()
+		try await waitUntil { !vault.moveRequests.isEmpty }
+
+		for movesVault in [false, true] {
+			assertRefusesOperation(in: manager, movesVault: movesVault, with: .runningCloudTask)
+		}
+		XCTAssertThrowsError(try manager.gracefulLockVault(with: domain.identifier)) { XCTAssertEqual(.runningCloudTask, $0 as? MaintenanceModeError) }
+		XCTAssertNotNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier))
+
+		release.fulfill(())
+		await adapter.awaitWorkflows()
+		XCTAssertNoThrow(try performOperation(in: manager, movesVault: true))
+		_ = try createUnlock(of: manager, providing: vault.cloud)()
+		XCTAssertNoThrow(try manager.gracefulLockVault(with: domain.identifier))
+		XCTAssertNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier))
+	}
+
+	private var relistedFolders: Set<NSFileProviderItemIdentifier> {
+		return Set(fileProviderNotificatorMock.requestRelistOfReceivedInvocations.flatMap { $0 })
+	}
+
+	/**
+	 Seeds the items into the cloud and into the database.
+
+	 - Parameter editedPaths: The files that have an active upload.
+	 - Parameter isNew: Whether these files count as never uploaded. They are seeded into the cloud all the same.
+	 */
+	private func seedInterruptedVault(_ paths: [String], edited editedPaths: Set<String> = [], isNew: Bool = false, in cloud: CloudStub = CloudStub()) throws -> InterruptedVault {
+		fileProviderNotificatorMock.requestRelistOfReceivedInvocations = []
+		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
+		var vault = InterruptedVault(domainIdentifier: domain.identifier, database: database, cloud: cloud, deletionTaskManager: createDeletionTaskManager(for: database))
+		for path in paths {
+			let cloudPath = CloudPath(path)
+			let type: CloudItemType = path.hasSuffix("/") ? .folder : .file
+			let parentPath = cloudPath.deletingLastPathComponent().path
+			let parentID = try XCTUnwrap(vault.ids[parentPath == "/" ? parentPath : parentPath + "/"])
+			let itemMetadata: ItemMetadata
+			if editedPaths.contains(path) {
+				itemMetadata = try seedFileWithActiveUpload(named: cloudPath.lastPathComponent, in: parentID, isPlaceholderItem: isNew, database: database)
+			} else {
+				itemMetadata = ItemMetadata(name: cloudPath.lastPathComponent, type: type, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+				try vault.itemMetadataManager.cacheMetadata(itemMetadata)
+			}
+			vault.ids[path] = itemMetadata.id
+			cloud[cloudPath] = CloudStub.File(content: type == .file ? "Cloud" : "", lastModifiedDate: Self.baseDate, itemType: type)
+		}
+		return vault
+	}
+
+	/// What an extension leaves behind that ended before it sent any of the recorded changes. The items are known by the paths that they were seeded with, and those of folders end with a slash.
+	private struct InterruptedVault {
+		let domainIdentifier: NSFileProviderDomainIdentifier
+		let database: DatabaseWriter
+		let cloud: CloudStub
+		let deletionTaskManager: DeletionTaskDBManager
+		var ids = ["/": NSFileProviderItemIdentifier.rootContainerDatabaseValue]
+
+		var itemMetadataManager: ItemMetadataDBManager {
+			return ItemMetadataDBManager(database: database)
+		}
+
+		var reparentTaskManager: ReparentTaskDBManager {
+			return ReparentTaskDBManager(database: database)
+		}
+
+		var moveRequests: [String] {
+			return cloud.requests.filter { $0.hasPrefix("move") }
+		}
+
+		func identifier(of path: String) throws -> NSFileProviderItemIdentifier {
+			guard path != "/" else {
+				return .rootContainer
+			}
+			return try NSFileProviderItemIdentifier(domainIdentifier: domainIdentifier, itemID: XCTUnwrap(ids[path]))
+		}
+
+		func metadata(of path: String) throws -> ItemMetadata {
+			return try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: XCTUnwrap(ids[path])))
+		}
+
+		/// Where Files shows the item.
+		func path(of path: String) throws -> String {
+			return try itemMetadataManager.getCloudPath(for: XCTUnwrap(ids[path])).path
+		}
+
+		/// - Parameter isNumbered: `false` for a move that an earlier version admitted.
+		func move(_ path: String, to name: String, in parentPath: String = "/", isNumbered: Bool = true) throws {
+			let parentID = try XCTUnwrap(ids[parentPath])
+			let targetCloudPath = try CloudPath(self.path(of: parentPath)).appendingPathComponent(name)
+			let task = try reparentTaskManager.admitMove(metadata(of: path), sourceCloudPath: CloudPath(self.path(of: path)), targetCloudPath: targetCloudPath, newParentID: parentID, newName: name)
+			if !isNumbered {
+				_ = try database.write { db in
+					try ReparentTaskRecord.filter(key: task.taskRecord.correspondingItem).updateAll(db, ReparentTaskRecord.Columns.admissionOrder.set(to: nil))
+				}
+			}
+		}
+
+		func delete(_ path: String) throws {
+			_ = try deletionTaskManager.createTask(for: metadata(of: path), cloudPath: CloudPath(self.path(of: path)))
+		}
 	}
 
 	// MARK: Operations on a Locked Vault
@@ -1833,7 +2301,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		for (heldRequest, start) in work {
 			try setUpNewDatabase()
 			let cloud = createCloud(lastModifiedDate: Self.baseDate)
-			cloud.provider.createFolderResponse = { [unowned cloud] in try await cloud.receive("createFolder \($0.path)") }
 			let (_, localURL) = try seedUploadedFile()
 			let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
 			let release = hold(heldRequest, to: cloud)
@@ -1895,25 +2362,20 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		XCTAssertNotNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier), "A refused operation locked the vault")
 	}
 
-	/// The recovery is already submitted when the unlock fails.
-	func testOperationIsRefusedDuringTheRecoveryOfAFailedUnlock() async throws {
-		let cloud = createCloud(lastModifiedDate: Self.baseDate)
-		let database = try DatabaseHelper.default.getMigratedDB(at: dbPath, purposeIdentifier: providerIdentifier)
-		_ = try seedFileWithActiveUpload(named: "File", in: NSFileProviderItemIdentifier.rootContainerDatabaseValue, database: database)
+	/// Nothing would show the outcome of the work, and it would refuse operations on a vault that looks locked.
+	func testFailedUnlockStartsNoWork() async throws {
+		let vault = try seedInterruptedVault(["/File", "/Moved"], edited: ["/File"])
+		try vault.move("/Moved", to: "Renamed")
 		let manager = createFileProviderAdapterManager(adapterCache: FileProviderAdapterCache())
-		let release = hold("replace /File Content", to: cloud)
 		vaultKeepUnlockedSettingsMock.setLastUsedDateForVaultUIDThrowableError = ErrorMock.test
 
-		XCTAssertThrowsError(try createUnlock(of: manager, providing: cloud)()) { XCTAssertEqual(.test, $0 as? ErrorMock) }
-		try await waitUntil { cloud.requests.contains("replace /File Content") }
+		XCTAssertThrowsError(try createUnlock(of: manager, providing: vault.cloud)()) { XCTAssertEqual(.test, $0 as? ErrorMock) }
+		await drainMainQueue()
 
 		XCTAssertNil(manager.cachedAdapter(forDomainIdentifier: domain.identifier))
-		let logger = CapturingLogger.capture {
-			assertRefusesOperation(in: manager, movesVault: false, with: .runningCloudTask)
-		}
-		XCTAssert(logger.messages(with: .error).contains { $0.contains("vault \(domain.identifier.rawValue), because 1 uncached adapter(s)") }, "\(logger.messages)")
-		release.fulfill(())
 		try await waitUntil { (try? performOperation(in: manager, movesVault: false)) != nil }
+		XCTAssertEqual([], vault.cloud.requests)
+		XCTAssertEqual(1, try vault.reparentTaskManager.getInterruptedMoves().count)
 	}
 
 	/// For a caller that stores the adapter weakly. Only the cache and the work that `start` starts then keep it alive.
@@ -1969,8 +2431,8 @@ class FileProviderAdapterManagerTests: XCTestCase {
 		return (provider, uploads)
 	}
 
-	private func seedFileWithActiveUpload(named name: String, in parentID: Int64, database: DatabaseWriter) throws -> ItemMetadata {
-		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
+	private func seedFileWithActiveUpload(named name: String, in parentID: Int64, isPlaceholderItem: Bool = false, database: DatabaseWriter) throws -> ItemMetadata {
+		let fileMetadata = ItemMetadata(name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: isPlaceholderItem)
 		try ItemMetadataDBManager(database: database).cacheMetadata(fileMetadata)
 		let fileID = try XCTUnwrap(fileMetadata.id)
 		let localURL = tmpURL.appendingPathComponent(name)
@@ -1980,17 +2442,6 @@ class FileProviderAdapterManagerTests: XCTestCase {
 			try UploadTaskRecord(correspondingItem: fileID, lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: Date(), baseCloudDate: Self.baseDate).insert(db)
 		}
 		return fileMetadata
-	}
-
-	private func waitUntil(file: StaticString = #filePath, line: UInt = #line, _ condition: () throws -> Bool) async throws {
-		let deadline = Date().addingTimeInterval(120)
-		while try !condition() {
-			guard Date() < deadline else {
-				XCTFail("Timed out", file: file, line: line)
-				return
-			}
-			try await Task.sleep(nanoseconds: 10_000_000)
-		}
 	}
 
 	private func drainMainQueue() async {

@@ -25,7 +25,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		metadataManagerMock.cachedMetadata[itemID] = itemMetadata
 		cachedFileManagerMock.cachedLocalFileInfo[itemID] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: itemID, localLastModifiedDate: Date(), localURL: localURL)
 
-		let uploadTaskExecutor = createTaskExecutor(provider: cloudProviderMock, progressManager: progressManagerMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: cloudProviderMock, progressManager: progressManagerMock)
 
 		let mockedCloudDate = Date(timeIntervalSinceReferenceDate: 0)
 		cloudProviderMock.lastModifiedDate[cloudPath.path] = mockedCloudDate
@@ -63,7 +63,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			CloudItemMetadata(name: cloudPath.lastPathComponent, cloudPath: cloudPath, itemType: .file, lastModifiedDate: nil, size: 11)
 		}
 
-		let uploadTaskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: errorCloudProviderMock)
 
 		let hookInvoked = XCTestExpectation(description: "Task creation hook invoked")
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
@@ -87,7 +87,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		let mockedCloudDate = Date(timeIntervalSinceReferenceDate: 0)
 		cloudProviderMock.lastModifiedDate[cloudPath.path] = mockedCloudDate
 
-		let uploadTaskExecutor = createTaskExecutor(provider: cloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: cloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -102,7 +102,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		cachedFileManagerMock.getLocalCachedFileInfoForThrowableError = CloudTaskTestError.correctPassthrough
 
-		let uploadTaskExecutor = createTaskExecutor(provider: cloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: cloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -118,7 +118,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
 
-		let uploadTaskExecutor = createTaskExecutor(provider: cloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: cloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -141,7 +141,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		cachedFileManagerMock.cachedLocalFileInfo[2] = LocalCachedFileInfo(lastModifiedDate: nil, correspondingItem: 2, localLastModifiedDate: Date(), localURL: localURL)
 
-		let uploadTaskExecutor = createTaskExecutor(provider: cloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: cloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -212,7 +212,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.noInternetConnection
 		}
 
-		let uploadTaskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: errorCloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -249,7 +249,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.uploadSourceSizeMismatch
 		}
 
-		let uploadTaskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: errorCloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -272,7 +272,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			throw CancellationError()
 		}
 
-		let uploadTaskExecutor = createTaskExecutor(provider: errorCloudProviderMock)
+		let uploadTaskExecutor = try createTaskExecutor(provider: errorCloudProviderMock)
 
 		let uploadTaskRecord = try UploadTaskRecord(correspondingItem: XCTUnwrap(itemMetadata.id), lastFailedUploadDate: nil, uploadErrorCode: nil, uploadErrorDomain: nil, uploadStartedAt: nil)
 		let uploadTask = UploadTask(taskRecord: uploadTaskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil)
@@ -412,6 +412,25 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual([NSFileProviderItemIdentifier.rootContainerDatabaseValue], copiedFolderIDs.withLock { $0 }, "Files would not show the copy")
 		XCTAssertEqual(.isUploaded, item.metadata.statusCode)
 		try XCTAssertEqual(scratchFolders, getScratchFolders(), "Left a decrypted copy behind")
+	}
+
+	/// The move waits for the upload, so the copy is beside the file in the folder that the file is about to leave.
+	func testKeptCloudVersionOfAFileThatIsAboutToMoveListsItsOldFolder() async throws {
+		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
+		let taskRecord = try fixture.registerDelayed("Edit", basedOn: baseDate)
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		let folder = ItemMetadata(name: "Folder", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		try fixture.itemMetadataManager.cacheMetadata(folder)
+		_ = try ReparentTaskDBManager(database: fixture.database).admitMove(fixture.getRow(), sourceCloudPath: filePath, targetCloudPath: CloudPath("/Folder/Moved"), newParentID: XCTUnwrap(folder.id), newName: "Moved")
+		let copiedFolderIDs = OSAllocatedUnfairLock(initialState: [Int64]())
+
+		_ = try await fixture.execute(taskRecord, provider: cloud.provider, isMoveWaiting: true, onCloudVersionCopied: { folderID in
+			copiedFolderIDs.withLock { $0.append(folderID) }
+		})
+
+		XCTAssertEqual([copyPath], cloud.createdPaths)
+		XCTAssertEqual("Edit", cloud[filePath]?.content)
+		XCTAssertEqual([rootID], copiedFolderIDs.withLock { $0 })
 	}
 
 	func testCloudVersionWithoutADateIsStoredAsOneCopy() async throws {
@@ -647,14 +666,15 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		XCTAssertEqual("Newest", cloud[filePath]?.content)
 	}
 
-	func testUploadForAnotherNameOrParentThanTheItemHasNowSendsNoRequest() async throws {
+	/// Also a folder further up can get another name while the upload waits for its permit. Another folder can then be at the old path.
+	func testUploadForAnotherPathThanTheItemHasNowSendsNoRequest() async throws {
 		let (fixture, cloud) = try createComparisonFixture(cloudDate: newerDate)
 		let taskRecord = try fixture.registerDelayed("Edit", basedOn: baseDate)
 		let importFixture = try createDatabaseFixture()
 		let importRecord = try importFixture.register("Import")
 		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
 		for (fixture, taskRecord) in [(fixture, taskRecord), (importFixture, importRecord)] {
-			for (name, parentID) in [("Target", rootID), ("File", 99)] {
+			for (name, parentID) in [("Target", rootID), ("File", 99), ("File", rootID)] {
 				let targetMetadata = ItemMetadata(id: fixture.itemID, name: name, type: .file, size: nil, parentID: parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
 
 				let item = try await fixture.execute(taskRecord, itemMetadata: targetMetadata, cloudPath: CloudPath("/Folder/\(name)"), provider: cloud.provider)
@@ -665,20 +685,9 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		// The item moves on to a third name.
 		_ = try ReparentTaskDBManager(database: fixture.database).admitMove(fixture.getRow(), sourceCloudPath: filePath, targetCloudPath: CloudPath("/Third"), newParentID: rootID, newName: "Third")
 		let targetMetadata = ItemMetadata(id: fixture.itemID, name: "Target", type: .file, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: false)
-		let item = try await fixture.execute(taskRecord, itemMetadata: targetMetadata, cloudPath: CloudPath("/Target"), provider: cloud.provider)
+		let item = try await fixture.execute(taskRecord, itemMetadata: targetMetadata, cloudPath: CloudPath("/Target"), provider: cloud.provider, isMoveWaiting: true)
 		XCTAssertEqual(NSFileProviderError(.serverUnreachable) as NSError, item.uploadingError as NSError?)
 		XCTAssert(cloud.requests.isEmpty)
-	}
-
-	/// The upload runs before the move of the folder, which then carries the file along.
-	func testUploadBeforeAPendingMoveOfItsFolderGoesToTheOldPath() async throws {
-		let (fixture, cloud) = try createComparisonFixture(cloudDate: nil)
-		let oldPath = CloudPath("/Old Folder/File")
-		cloud[oldPath] = CloudStub.File(content: "Cloud", lastModifiedDate: baseDate)
-
-		_ = try await fixture.execute(fixture.registerDelayed("Edit", basedOn: baseDate), cloudPath: oldPath, provider: cloud.provider)
-
-		XCTAssertEqual("Edit", cloud[oldPath]?.content)
 	}
 
 	func testFileThatIsGoneInTheCloudIsCreatedAgain() async throws {
@@ -1237,7 +1246,8 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 
 		func executeDeletion(_ deletionTask: DeletionTask, provider: CloudProvider) async throws {
-			try await DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, uploadTaskManager: uploadTaskManager, moveLeftoverLock: nil).execute(task: deletionTask)
+			let dependency = WorkflowDependencyFactory().createDependency(forItemWithID: deletionTask.taskRecord.correspondingItem, changeKind: .deletion)
+			try await DeletionTaskExecutor(provider: provider, itemMetadataManager: itemMetadataManager, deletionTaskManager: deletionTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), uploadTaskManager: uploadTaskManager, moveLeftoverLock: nil, dependency: dependency).execute(task: deletionTask)
 		}
 
 		private nonisolated var deletionTaskManager: DeletionTaskDBManager {
@@ -1246,7 +1256,7 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 
 		func listFolder(provider: CloudProvider) async throws -> [FileProviderItem] {
 			let rootMetadata = try XCTUnwrap(itemMetadataManager.getCachedMetadata(for: NSFileProviderItemIdentifier.rootContainerDatabaseValue))
-			let taskExecutor = try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: deletionTaskManager, itemEnumerationTaskManager: ItemEnumerationTaskManagerMock(itemMetadataManager: itemMetadataManager))
+			let taskExecutor = try ItemEnumerationTaskExecutor(domainIdentifier: .test, provider: provider, itemMetadataManager: itemMetadataManager, cachedFileManager: cachedFileManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), deletionTaskManager: deletionTaskManager)
 			return try await taskExecutor.execute(task: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: XCTUnwrap(rootMetadata.id), pageToken: nil), itemMetadata: rootMetadata, cloudPath: CloudPath("/"))).items
 		}
 
@@ -1264,9 +1274,14 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 			return provider
 		}
 
-		func execute(_ taskRecord: UploadTaskRecord, itemMetadata: ItemMetadata? = nil, cloudPath: CloudPath = CloudPath("/File"), provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared, onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) async throws -> FileProviderItem {
-			let taskExecutor = UploadTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: itemID), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager, onCloudVersionCopied: onCloudVersionCopied)
-			let itemMetadata = try XCTUnwrap(itemMetadata ?? itemMetadataManager.getCachedMetadata(for: itemID))
+		func execute(_ taskRecord: UploadTaskRecord, itemMetadata: ItemMetadata? = nil, cloudPath: CloudPath = CloudPath("/File"), provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared, isMoveWaiting: Bool = false, onCloudVersionCopied: (@Sendable (Int64) -> Void)? = nil) async throws -> FileProviderItem {
+			let dependencyFactory = WorkflowDependencyFactory()
+			let dependency = dependencyFactory.createDependency(forItemWithID: itemID)
+			if isMoveWaiting {
+				_ = dependencyFactory.createDependency(forItemWithID: itemID, changeKind: .move)
+			}
+			let taskExecutor = try UploadTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: itemID, position: itemMetadataManager.getCloudPosition(ofItemWithID: itemID)), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: ReparentTaskDBManager(database: database), dependency: dependency, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager, onCloudVersionCopied: onCloudVersionCopied)
+			let itemMetadata = try XCTUnwrap(itemMetadata ?? itemMetadataManager.getCloudPosition(ofItemWithID: itemID).itemMetadata)
 			return try await taskExecutor.execute(task: UploadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: cloudPath, onURLSessionTaskCreation: nil))
 		}
 	}
@@ -1682,8 +1697,9 @@ class UploadTaskExecutorTests: CloudTaskExecutorTestCase {
 		try assertPersisted(itemMetadata, statusCode: .uploadError, file: file, line: line)
 	}
 
-	private func createTaskExecutor(provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared) -> UploadTaskExecutor {
-		return UploadTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: metadataManagerMock, itemID: 2), cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, uploadTaskManager: uploadTaskManagerMock, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager)
+	private func createTaskExecutor(provider: CloudProvider, progressManager: ProgressManagerType = InMemoryProgressManager.shared) throws -> UploadTaskExecutor {
+		let dependency = WorkflowDependencyFactory().createDependency(forItemWithID: 2)
+		return try UploadTaskExecutor(domainIdentifier: .test, provider: LostFolderGuard(provider: provider, itemMetadataManager: metadataManagerMock, itemID: 2, position: metadataManagerMock.getCloudPosition(ofItemWithID: 2)), cachedFileManager: cachedFileManagerMock, itemMetadataManager: metadataManagerMock, uploadTaskManager: uploadTaskManagerMock, reparentTaskManager: reparentTaskManagerMock, dependency: dependency, limiter: ConcurrencyLimiter(label: "Test Uploads", maxConcurrentOperations: 1), progressManager: progressManager)
 	}
 
 	/// @unchecked Sendable: adds no state to `CustomCloudProviderMock`

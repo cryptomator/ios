@@ -32,7 +32,6 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		                                  itemMetadataManager: metadataManagerMock,
 		                                  reparentTaskManager: reparentTaskManagerMock,
 		                                  deletionTaskManager: deletionTaskManagerMock,
-		                                  itemEnumerationTaskManager: itemEnumerationTaskManagerMock,
 		                                  downloadTaskManager: downloadTaskManagerMock,
 		                                  maxParallelUploads: 1,
 		                                  maxParallelDownloads: 1,
@@ -76,6 +75,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.unauthorized
 		}
 		let itemMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		let taskRecord = DownloadTaskRecord(correspondingItem: 2, localURL: tmpDirectory.appendingPathComponent("File", isDirectory: false))
 
 		await XCTAssertThrowsAsyncError(try await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: DownloadTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"), onURLSessionTaskCreation: nil), onFinish: { _ in })))
@@ -100,9 +100,10 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.unauthorized
 		}
 		let itemMetadata = ItemMetadata(id: 2, name: "File", type: .file, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
-		let taskRecord = ReparentTaskRecord(correspondingItem: 2, sourceCloudPath: CloudPath("/File"), targetCloudPath: CloudPath("/Renamed"), oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
+		cacheRoot()
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
 
-		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ReparentTask(taskRecord: taskRecord, itemMetadata: itemMetadata, cloudPath: CloudPath("/File"))))
+		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: admitRename(of: itemMetadata)))
 		assertNotMarked()
 	}
 
@@ -112,6 +113,7 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 			throw CloudProviderError.unauthorized
 		}
 		let itemMetadata = ItemMetadata(id: 2, name: "Folder", type: .folder, size: nil, parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		metadataManagerMock.cachedMetadata[2] = itemMetadata
 
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: FolderCreationTask(itemMetadata: itemMetadata, cloudPath: CloudPath("/Folder"))))
 		assertNotMarked()
@@ -144,13 +146,15 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 		metadataManagerMock.cachedMetadata[2] = itemMetadata
 		let fileMetadata = ItemMetadata(id: 3, name: "File", type: .file, size: nil, parentID: itemMetadata.parentID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false)
 		metadataManagerMock.cachedMetadata[3] = fileMetadata
-		let moveRecord = ReparentTaskRecord(correspondingItem: 3, sourceCloudPath: CloudPath("/File"), targetCloudPath: CloudPath("/Renamed"), oldParentID: itemMetadata.parentID, newParentID: itemMetadata.parentID)
+		let newFolderMetadata = ItemMetadata(id: 4, name: "New Folder", type: .folder, size: nil, parentID: itemMetadata.parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true)
+		metadataManagerMock.cachedMetadata[4] = newFolderMetadata
+		cacheRoot()
 
-		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ReparentTask(taskRecord: moveRecord, itemMetadata: fileMetadata, cloudPath: CloudPath("/File"))))
+		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: admitRename(of: fileMetadata)))
 		XCTAssertEqual(1, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "move")
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: ItemEnumerationTask(taskRecord: ItemEnumerationTaskRecord(correspondingItem: 2, pageToken: nil), itemMetadata: itemMetadata, cloudPath: CloudPath("/Folder"))))
 		XCTAssertEqual(2, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "listing")
-		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: FolderCreationTask(itemMetadata: ItemMetadata(id: 4, name: "New Folder", type: .folder, size: nil, parentID: itemMetadata.parentID, lastModifiedDate: nil, statusCode: .isUploading, isPlaceholderItem: true), cloudPath: CloudPath("/New Folder"))))
+		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: FolderCreationTask(itemMetadata: newFolderMetadata, cloudPath: CloudPath("/New Folder"))))
 		XCTAssertEqual(3, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "creation")
 		_ = try? await WorkflowScheduler().schedule(workflowFactory.createWorkflow(for: deletionTaskManagerMock.createTask(for: itemMetadata, cloudPath: CloudPath("/Folder"))))
 		XCTAssertEqual(4, signInStatusManagerMock.markServerKeyChangedForVaultUIDReceivedInvocations.count, "deletion")
@@ -178,6 +182,16 @@ class WorkflowSignInStatusTests: CloudTaskExecutorTestCase {
 
 		XCTAssertEqual([itemMetadata.parentID], relistedFolderIDs.withLock { $0 })
 		XCTAssertEqual([NSFileProviderError(.serverUnreachable) as NSError, NSFileProviderError(.serverUnreachable) as NSError], uploadTaskManagerMock.recordFailureReceivedInvocations.map(\.error), "The upload would not be tried again once the key is trusted")
+	}
+
+	/// The target folder of a move needs a row.
+	private func cacheRoot() {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		metadataManagerMock.cachedMetadata[rootID] = ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: true)
+	}
+
+	private func admitRename(of itemMetadata: ItemMetadata) throws -> ReparentTask {
+		return try reparentTaskManagerMock.admitMove(itemMetadata, sourceCloudPath: CloudPath("/File"), targetCloudPath: CloudPath("/Renamed"), newParentID: itemMetadata.parentID, newName: "Renamed")
 	}
 
 	private func assertMarked(file: StaticString = #filePath, line: UInt = #line) {
