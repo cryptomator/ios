@@ -32,6 +32,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	let cachedFileManager: CachedFileManager
 	let itemMetadataManager: ItemMetadataManager
 	let uploadTaskManager: UploadTaskManager
+	private let reparentTaskManager: ReparentTaskManager
+	private let dependency: WorkflowDependency
 	let domainIdentifier: NSFileProviderDomainIdentifier
 	let progressManager: ProgressManagerType
 	/// `nil` if the system finishes the upload without the process.
@@ -46,6 +48,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	     cachedFileManager: CachedFileManager,
 	     itemMetadataManager: ItemMetadataManager,
 	     uploadTaskManager: UploadTaskManager,
+	     reparentTaskManager: ReparentTaskManager,
+	     dependency: WorkflowDependency,
 	     scheduledUpload: ScheduledUpload? = nil,
 	     limiter: ConcurrencyLimiter,
 	     progressManager: ProgressManagerType = InMemoryProgressManager.shared,
@@ -56,6 +60,8 @@ class UploadTaskExecutor: WorkflowMiddleware {
 		self.cachedFileManager = cachedFileManager
 		self.itemMetadataManager = itemMetadataManager
 		self.uploadTaskManager = uploadTaskManager
+		self.reparentTaskManager = reparentTaskManager
+		self.dependency = dependency
 		self.scheduledUpload = scheduledUpload
 		self.limiter = limiter
 		self.progressManager = progressManager
@@ -133,8 +139,12 @@ class UploadTaskExecutor: WorkflowMiddleware {
 	/// The claimed row tells whether an earlier upload of the item created the cloud file meanwhile.
 	private func transfer(_ claim: RegisteredUpload, for uploadTask: UploadTask, progress: Progress) async throws -> FinishedTransfer? {
 		// The row can already show the target of a move that waits for this upload and then carries the file along.
-		guard try itemMetadataManager.getCloudPosition(ofItemWithID: claim.taskRecord.correspondingItem).itemMetadata.place == uploadTask.itemMetadata.place else {
-			throw heldBackError(for: claim.taskRecord, reason: "the item has another name or parent now")
+		let position = try itemMetadataManager.getCloudPosition(ofItemWithID: claim.taskRecord.correspondingItem)
+		guard position.cloudPath == uploadTask.cloudPath else {
+			throw heldBackError(for: claim.taskRecord, reason: "the item has another place in the cloud now")
+		}
+		guard try dependency.provesMoveSources(ofItemsWithIDs: position.itemIDs, recordedIn: reparentTaskManager) else {
+			throw heldBackError(for: claim.taskRecord, reason: "a move of the item or of a folder above it isn't settled")
 		}
 		guard let cachedFile = try cachedFileManager.getLocalCachedFileInfo(for: claim.itemMetadata) else {
 			throw NSFileProviderError(.noSuchItem)

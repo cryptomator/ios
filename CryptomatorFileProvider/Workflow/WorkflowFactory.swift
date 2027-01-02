@@ -94,9 +94,10 @@ struct WorkflowFactory {
 	}
 
 	func createWorkflow(for uploadTask: UploadTask) throws -> Workflow<FileProviderItem> {
+		let workflowDependency = try createDependency(forItemWithID: uploadTask.itemMetadata.id!, lockType: .write)
 		let cloudPositionResolver = CloudPositionResolver<FileProviderItem>(itemMetadataManager: itemMetadataManager) { position in
 			let onlineItemNameCollisionHandler = OnlineItemNameCollisionHandler<FileProviderItem>(itemMetadataManager: itemMetadataManager)
-			let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: uploadTask, at: position), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, scheduledUpload: uploadTask.scheduledUpload, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied, serverKeyChanged: { [signInStatusManager, domainIdentifier, onServerKeyChanged] in
+			let taskExecutor = UploadTaskExecutor(domainIdentifier: domainIdentifier, provider: makeGuardedProvider(for: uploadTask, at: position), cachedFileManager: cachedFileManager, itemMetadataManager: itemMetadataManager, uploadTaskManager: uploadTaskManager, reparentTaskManager: reparentTaskManager, dependency: workflowDependency, scheduledUpload: uploadTask.scheduledUpload, limiter: uploadLimiter, onCloudVersionCopied: onCloudVersionCopied, serverKeyChanged: { [signInStatusManager, domainIdentifier, onServerKeyChanged] in
 				if signInStatusManager.markServerKeyChanged(forVaultUID: domainIdentifier.rawValue) {
 					onServerKeyChanged?($0)
 				}
@@ -108,7 +109,6 @@ struct WorkflowFactory {
 
 		errorMapper.setNext(cloudPositionResolver.eraseToAnyWorkflowMiddleware())
 
-		let workflowDependency = try createDependency(forItemWithID: uploadTask.itemMetadata.id!, lockType: .write)
 		let middleware = wrapIntoDependencyMiddleware(errorMapper.eraseToAnyWorkflowMiddleware(), workflowDependency: workflowDependency)
 		return Workflow(middleware: middleware, task: uploadTask)
 	}

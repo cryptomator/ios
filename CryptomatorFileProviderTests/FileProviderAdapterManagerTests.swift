@@ -1830,6 +1830,17 @@ class FileProviderAdapterManagerTests: XCTestCase {
 
 		XCTAssertEqual(["moveFolder /P/X /X", "moveFolder /X/Y /Y", "moveFolder /P /Y/P"], nestedVault.moveRequests)
 		XCTAssertEqual(["/Y/P", "/X", "/Y"], try ["/P/", "/P/X/", "/P/X/Y/"].map(nestedVault.path(of:)))
+
+		// The new folder gets the name that the first move gives up.
+		try setUpNewDatabase()
+		let renamedVault = try seedInterruptedVault(["/Photos/", "/New/"])
+		try renamedVault.move("/Photos/", to: "Photos", in: "/New/")
+		try renamedVault.move("/New/", to: "Photos")
+
+		try await createUnlock(providing: renamedVault.cloud)().awaitWorkflows()
+
+		XCTAssertEqual(["moveFolder /Photos /New/Photos", "moveFolder /New /Photos"], renamedVault.moveRequests)
+		XCTAssertEqual(["/Photos/Photos", "/Photos"], try ["/Photos/", "/New/"].map(renamedVault.path(of:)))
 	}
 
 	func testWaitingEditIsUploadedWhereTheInterruptedMoveEnded() async throws {

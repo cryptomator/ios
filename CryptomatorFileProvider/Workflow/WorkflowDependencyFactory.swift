@@ -207,10 +207,16 @@ struct WorkflowDependency {
 
 	 A record proves that only while the move that wrote it waits for this workflow. Without one that waits, the move can be running at the same time, or can have landed already. A record of an earlier version can also have a wrong source.
 	 */
-	func provesMoveSources(ofItemsWithIDs itemIDs: [Int64], recordedIn reparentTaskManager: ReparentTaskManager) throws -> Bool {
-		return try itemIDs.allSatisfy { itemID in
-			try reparentTaskManager.getTaskRecord(for: itemID) == nil || factory.hasRecordedMove(ofItemWithID: itemID, waitingFor: lockNumber)
+	func provesMoveSources(ofItemsWithIDs itemIDs: some Sequence<Int64>, recordedIn reparentTaskManager: ReparentTaskManager) throws -> Bool {
+		return try itemIDs.allSatisfy { try getUnprovenMove(ofItemWithID: $0, recordedIn: reparentTaskManager) == nil }
+	}
+
+	/// The item's move record, if it doesn't prove where the cloud holds the item, see `provesMoveSources(ofItemsWithIDs:recordedIn:)`.
+	func getUnprovenMove(ofItemWithID id: Int64, recordedIn reparentTaskManager: ReparentTaskManager) throws -> ReparentTaskRecord? {
+		guard let taskRecord = try reparentTaskManager.getTaskRecord(for: id), !factory.hasRecordedMove(ofItemWithID: id, waitingFor: lockNumber) else {
+			return nil
 		}
+		return taskRecord
 	}
 
 	func awaitPreconditions() async throws {

@@ -12,6 +12,22 @@ import Dependencies
 import FileProvider
 import Foundation
 
+private enum MoveEndRetryDelaysKey: DependencyKey {
+	static let liveValue: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2)]
+
+	#if DEBUG
+	static let testValue = liveValue.map { _ in Duration.zero }
+	#endif
+}
+
+extension DependencyValues {
+	/// How long to wait before each further try of the database write that ends a move.
+	var moveEndRetryDelays: [Duration] {
+		get { self[MoveEndRetryDelaysKey.self] }
+		set { self[MoveEndRetryDelaysKey.self] = newValue }
+	}
+}
+
 class ReparentTaskExecutor: WorkflowMiddleware {
 	private var next: AnyWorkflowMiddleware<FileProviderItem>?
 
@@ -36,6 +52,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	private let dependency: WorkflowDependency
 	private let onDeletionsCancelled: (@Sendable ([DeletionTaskRecord]) -> Void)?
 	@Dependency(\.permissionProvider) private var permissionProvider
+	@Dependency(\.moveEndRetryDelays) private var moveEndRetryDelays
 
 	init(domainIdentifier: NSFileProviderDomainIdentifier,
 	     provider: CloudProvider,
@@ -71,10 +88,17 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		let sourceCloudPath: CloudPath
 		let targetFolderCloudPath: CloudPath
 		let provider: LostFolderGuard
+		/// The folders on both paths.
+		let folderIDs: Set<Int64>
 
 		func targetCloudPath(of taskRecord: ReparentTaskRecord) -> CloudPath {
 			return targetFolderCloudPath.appendingPathComponent(taskRecord.targetPlace.name)
 		}
+	}
+
+	/// The move failed, and the cloud can hold the item at its target already, or another one at its source.
+	private struct UnlocatedItemError: Error {
+		let underlying: Error
 	}
 
 	/**
@@ -96,31 +120,48 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		do {
 			outcome = try await moveItemInCloud(&taskRecord, isInterrupted: reparentTask.isInterrupted)
 		} catch let FolderMoveError.committed(underlying) {
-			_ = try putBack(taskRecord, after: underlying)
+			_ = try await putBack(taskRecord, after: underlying, cancellingDeletions: true)
 			throw underlying
+		} catch let error as UnlocatedItemError {
+			return try await putBack(taskRecord, after: error.underlying, cancellingDeletions: true)
 		} catch {
-			return try putBack(taskRecord, after: error)
+			return try await putBack(taskRecord, after: error, cancellingDeletions: false)
 		}
 		switch outcome {
 		case .moved:
-			return try finish(taskRecord, cancellingDeletions: false)
+			return try await finish(taskRecord, cancellingDeletions: false)
 		case .foundAtTarget:
 			DDLogInfo("Moved item \(taskRecord.correspondingItem) was found at its target")
-			return try finish(taskRecord, cancellingDeletions: true)
+			return try await finish(taskRecord, cancellingDeletions: true)
 		case .nameTaken:
-			return try putBack(taskRecord, after: CloudProviderError.itemAlreadyExists)
+			return try await putBack(taskRecord, after: CloudProviderError.itemAlreadyExists, cancellingDeletions: false)
 		case .noRecord:
 			DDLogInfo("The move of item \(taskRecord.correspondingItem) was already settled")
-			return try getItemWithoutMove(taskRecord)
+			return try await getItemWithoutMove(taskRecord)
 		}
 	}
 
 	// MARK: Outcome
 
-	private func finish(_ taskRecord: ReparentTaskRecord, cancellingDeletions: Bool) throws -> FileProviderItem {
+	/// Tries again while the move still holds its locks, because the item counts as being at its source for as long as the record exists.
+	private func writeWithRetries<T>(ofItemWithID itemID: Int64, _ write: () throws -> T) async throws -> T {
+		for delay in moveEndRetryDelays {
+			do {
+				return try write()
+			} catch {
+				DDLogError("The write after the move of item \(itemID) failed with \(error), so it is tried again")
+				try? await Task.sleep(for: delay)
+			}
+		}
+		return try write()
+	}
+
+	private func finish(_ taskRecord: ReparentTaskRecord, cancellingDeletions: Bool) async throws -> FileProviderItem {
 		let settledMove: SettledMove?
 		do {
-			settledMove = try reparentTaskManager.finishMove(taskRecord, cancellingDeletions: cancellingDeletions)
+			settledMove = try await writeWithRetries(ofItemWithID: taskRecord.correspondingItem) {
+				try reparentTaskManager.finishMove(taskRecord, cancellingDeletions: cancellingDeletions)
+			}
 		} catch {
 			DDLogError("Ending the move of item \(taskRecord.correspondingItem) failed with \(error)")
 			throw error
@@ -136,10 +177,12 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	}
 
 	/// Returns the item only if the move was refused and the item is back at its source or was settled by another move. Otherwise it throws the error, which has to reach the error mapper.
-	private func putBack(_ taskRecord: ReparentTaskRecord, after error: Error) throws -> FileProviderItem {
+	private func putBack(_ taskRecord: ReparentTaskRecord, after error: Error, cancellingDeletions: Bool) async throws -> FileProviderItem {
 		let outcome: FailedMoveOutcome
 		do {
-			outcome = try reparentTaskManager.restoreItem(afterFailedMove: taskRecord, cancellingDeletions: error as? FileProviderAdapterError == .unsettledMove)
+			outcome = try await writeWithRetries(ofItemWithID: taskRecord.correspondingItem) {
+				try reparentTaskManager.restoreItem(afterFailedMove: taskRecord, cancellingDeletions: cancellingDeletions)
+			}
 		} catch let databaseError {
 			DDLogError("Putting item \(taskRecord.correspondingItem) back after its move had failed with \(error) failed with \(databaseError)")
 			throw error
@@ -155,7 +198,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 			keep(settledMove.keptItems)
 			item = nil
 		case .noRecord:
-			item = try? getItemWithoutMove(taskRecord)
+			item = try? await getItemWithoutMove(taskRecord)
 		}
 		guard Self.isRefusal(error), let item = item else {
 			throw error
@@ -164,12 +207,15 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	}
 
 	/// If only the record is gone, the item is already settled. If its row is gone as well, the cloud can still hold the item in the folder that it had left, so the deletions of that folder and of those above it are cancelled.
-	private func getItemWithoutMove(_ taskRecord: ReparentTaskRecord) throws -> FileProviderItem {
+	private func getItemWithoutMove(_ taskRecord: ReparentTaskRecord) async throws -> FileProviderItem {
 		if let itemMetadata = try itemMetadataManager.getCachedMetadata(for: taskRecord.correspondingItem) {
 			return makeItem(for: itemMetadata)
 		}
 		do {
-			try keep(reparentTaskManager.cancelDeletions(ofFolderWithID: taskRecord.oldParentID, leftFor: taskRecord.newParentID))
+			let keptItems = try await writeWithRetries(ofItemWithID: taskRecord.correspondingItem) {
+				try reparentTaskManager.cancelDeletions(ofFolderWithID: taskRecord.oldParentID, leftFor: taskRecord.newParentID)
+			}
+			keep(keptItems)
 		} catch {
 			DDLogError("Canceling the deletion of the folder that item \(taskRecord.correspondingItem) had left failed with \(error)")
 		}
@@ -201,18 +247,23 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 	/// - Parameter taskRecord: Replaced by the record that the move works with.
 	private func moveItemInCloud(_ taskRecord: inout ReparentTaskRecord, isInterrupted: Bool) async throws -> Outcome {
 		let itemID = taskRecord.correspondingItem
-		guard let currentRecord = try reparentTaskManager.getTaskRecord(for: itemID), let itemMetadata = try itemMetadataManager.getCachedMetadata(for: itemID) else {
-			return .noRecord
-		}
-		taskRecord = currentRecord
-		guard !itemMetadata.isPlaceholderItem else {
-			// Another item can hold the source path in the cloud.
-			DDLogInfo("Moved item \(itemID) was never created in the cloud, so it is only moved locally")
-			return .moved
-		}
-		let route = try getRoute(of: itemMetadata, movedBy: taskRecord, isInterrupted: isInterrupted)
-		if isInterrupted, try await hasMovedBeforeInterruption(taskRecord, along: route) {
-			return .foundAtTarget
+		let route: Route
+		do {
+			guard let currentRecord = try reparentTaskManager.getTaskRecord(for: itemID), let itemMetadata = try itemMetadataManager.getCachedMetadata(for: itemID) else {
+				return .noRecord
+			}
+			taskRecord = currentRecord
+			guard !itemMetadata.isPlaceholderItem else {
+				// Another item can hold the source path in the cloud.
+				DDLogInfo("Moved item \(itemID) was never created in the cloud, so it is only moved locally")
+				return .moved
+			}
+			route = try getRoute(of: itemMetadata, movedBy: taskRecord, isInterrupted: isInterrupted)
+			if isInterrupted, try await hasMovedBeforeInterruption(taskRecord, along: route) {
+				return .foundAtTarget
+			}
+		} catch where isInterrupted {
+			throw UnlocatedItemError(underlying: error)
 		}
 		let outcome = try await attemptMove(taskRecord, along: route)
 		guard case .nameTaken = outcome else {
@@ -235,13 +286,13 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		guard !targetFolderPosition.itemIDs.contains(itemID) else {
 			throw CloudProviderError.invalidPath
 		}
-		// An interrupted move can be settled before those of the folders on both paths, whose records prove nothing until then.
-		let folderIDs = (position.itemIDs + targetFolderPosition.itemIDs).filter { $0 != itemID }
+		// An interrupted move can be settled before those of the folders on both paths, whose records prove nothing until then. It looks those folders up instead before it is sent.
+		let folderIDs = Set(position.itemIDs + targetFolderPosition.itemIDs).subtracting([itemID])
 		guard try isInterrupted || dependency.provesMoveSources(ofItemsWithIDs: folderIDs, recordedIn: reparentTaskManager) else {
-			throw FileProviderAdapterError.unsettledMove
+			throw UnlocatedItemError(underlying: FileProviderAdapterError.unsettledMove)
 		}
 		let provider = LostFolderGuard(provider: provider, itemMetadataManager: itemMetadataManager, itemID: itemID, targetFolderPosition: targetFolderPosition)
-		return Route(itemMetadata: itemMetadata, sourceCloudPath: position.cloudPath, targetFolderCloudPath: targetFolderPosition.cloudPath, provider: provider)
+		return Route(itemMetadata: itemMetadata, sourceCloudPath: position.cloudPath, targetFolderCloudPath: targetFolderPosition.cloudPath, provider: provider, folderIDs: folderIDs)
 	}
 
 	/**
@@ -249,7 +300,7 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 
 	 The leftover cleanup comes first, because it can remove the source of a folder move that landed.
 
-	 - Throws: `FileProviderAdapterError.unsettledMove` if the lookup is inconclusive, or if a move that an earlier version admitted is still to be sent, because that version could record a wrong source. A lookup that fails throws its own error.
+	 - Throws: `FileProviderAdapterError.unsettledMove` if the lookup is inconclusive, or if the source or the target folder can be the wrong one. An earlier version could record a wrong source, so a move that it admitted isn't sent. Neither is a move through a folder that can already be at the target of its own move. A lookup that fails throws its own error.
 	 */
 	private func hasMovedBeforeInterruption(_ taskRecord: ReparentTaskRecord, along route: Route) async throws -> Bool {
 		if route.itemMetadata.type == .folder, let moveLeftoverLock = moveLeftoverLock {
@@ -260,8 +311,22 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 		if !isAtSource, let itemAtTarget = itemAtTarget, try matches(itemAtTarget, route.itemMetadata, movedBy: taskRecord) {
 			return true
 		}
-		guard isAtSource, itemAtTarget == nil, taskRecord.admissionOrder != nil else {
+		guard isAtSource, itemAtTarget == nil, taskRecord.admissionOrder != nil, try await !leadsThroughMovedFolder(route) else {
 			throw FileProviderAdapterError.unsettledMove
+		}
+		return false
+	}
+
+	/// Whether a folder on either path can already be at the target of its own move. Another folder can then be at its old place, so this move would start or end in the wrong one. Anything at that target counts, because nothing tells which item it is, unless another item is known to hold the name there still.
+	private func leadsThroughMovedFolder(_ route: Route) async throws -> Bool {
+		for folderID in route.folderIDs {
+			guard let folderRecord = try dependency.getUnprovenMove(ofItemWithID: folderID, recordedIn: reparentTaskManager), try !isTargetNameHeld(folderRecord) else {
+				continue
+			}
+			let targetCloudPath = try itemMetadataManager.getCloudPosition(ofItemWithID: folderRecord.newParentID).cloudPath.appendingPathComponent(folderRecord.targetPlace.name)
+			if try await lookUpItem(at: targetCloudPath, through: route.provider) != nil {
+				return true
+			}
 		}
 		return false
 	}
@@ -291,13 +356,16 @@ class ReparentTaskExecutor: WorkflowMiddleware {
 				isAtSource = try await lookUpItem(at: route.sourceCloudPath, through: route.provider) != nil
 			} catch let lookupError {
 				DDLogError("Looking up the source of item \(taskRecord.correspondingItem) failed with \(lookupError)")
+				throw UnlocatedItemError(underlying: error)
+			}
+			if isAtSource {
+				if case CloudProviderError.itemAlreadyExists = error {
+					return .nameTaken
+				}
 				throw error
 			}
-			if isAtSource, case CloudProviderError.itemAlreadyExists = error {
-				return .nameTaken
-			}
-			guard !isAtSource, await isFoundAtTarget(taskRecord, along: route) else {
-				throw error
+			guard await isFoundAtTarget(taskRecord, along: route) else {
+				throw UnlocatedItemError(underlying: error)
 			}
 			return .foundAtTarget
 		}

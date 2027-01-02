@@ -14,6 +14,7 @@ import XCTest
 class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	private nonisolated static let targetParentID: Int64 = 3
 	private let targetParentID = ReparentTaskExecutorTests.targetParentID
+	private let oldFolderID: Int64 = 4
 	private let dependencyFactory = WorkflowDependencyFactory()
 
 	override func setUp() async throws {
@@ -145,6 +146,7 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		let reparentTask = try createReparentTask(type: .file, oldParentID: 4)
 		reparentTaskManagerMock.reparentTasks[2] = nil
 		metadataManagerMock.cachedMetadata[2] = nil
+		reparentTaskManagerMock.writeFailureCount = 3
 
 		await XCTAssertThrowsAsyncError(try await createExecutor(provider: VaultProviderMock(), moveLeftoverLock: nil).execute(task: reparentTask)) { error in
 			XCTAssertEqual(NSFileProviderError(.noSuchItem), error as? NSFileProviderError)
@@ -301,10 +303,13 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 				return .unresolved
 			}
 			let reparentTask = try createReparentTask(type: .folder)
+			_ = try deletionTaskManagerMock.createTask(for: reparentTask.itemMetadata, cloudPath: CloudPath("/Folder/Moved"))
 
 			await XCTAssertThrowsAsyncError(try await createExecutor(provider: provider, moveLeftoverLock: createMoveLeftoverLockGeneration(provider: provider)).execute(task: reparentTask)) { error in
 				XCTAssertEqual(.noInternetConnection, error as? CloudProviderError)
 			}
+
+			XCTAssertNil(deletionTaskManagerMock.deletionTasks[2], "The move can have landed")
 
 			XCTAssertEqual("Test", metadataManagerMock.cachedMetadata[2]?.name)
 			XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
@@ -313,15 +318,15 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 
 	func testFailedMoveIsPutBackUnlessOnlyItsOwnItemIsAtTheTarget() async throws {
 		for paths in [["/Test"], ["/Test", "/Folder/Moved"], []] {
-			try await assertFailedMoveIsPutBack(with: createCloud(holding: paths))
+			try await assertFailedMoveIsPutBack(with: createCloud(holding: paths), cancellingDeletion: paths.isEmpty)
 		}
 		let cloudWithFolder = createCloud(holding: ["/Folder/Moved"], type: .folder)
-		try await assertFailedMoveIsPutBack(with: cloudWithFolder)
+		try await assertFailedMoveIsPutBack(with: cloudWithFolder, cancellingDeletion: true)
 		let cloudWithOtherFile = createCloud(holding: ["/Folder/Moved"])
-		try await assertFailedMoveIsPutBack(with: cloudWithOtherFile, size: 1)
+		try await assertFailedMoveIsPutBack(with: cloudWithOtherFile, size: 1, cancellingDeletion: true)
 		let unreachableCloud = createCloud(holding: ["/Folder/Moved"])
 		unreachableCloud.onRequest { _ in throw CloudProviderError.noInternetConnection }
-		try await assertFailedMoveIsPutBack(with: unreachableCloud)
+		try await assertFailedMoveIsPutBack(with: unreachableCloud, cancellingDeletion: true)
 	}
 
 	/// Another item can be listed under the name while the move runs.
@@ -333,16 +338,20 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 				metadataManagerMock.store(Self.makeItemThatHoldsTheTargetName())
 			}
 		}
-		try await assertFailedMoveIsPutBack(with: cloud)
+		try await assertFailedMoveIsPutBack(with: cloud, cancellingDeletion: true)
 	}
 
-	private func assertFailedMoveIsPutBack(with cloud: CloudStub, size: Int? = nil, file: StaticString = #filePath, line: UInt = #line) async throws {
+	/// - Parameter isDeletionCancelled: Whether nothing shows the item at its source, so that its deletion could hit another one there.
+	private func assertFailedMoveIsPutBack(with cloud: CloudStub, size: Int? = nil, cancellingDeletion isDeletionCancelled: Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
 		cloud.provider.moveFileResponse = { _, _ in throw CloudTaskTestError.correctPassthrough }
 		let reparentTask = try createReparentTask(type: .file, size: size)
+		_ = try deletionTaskManagerMock.createTask(for: reparentTask.itemMetadata, cloudPath: CloudPath("/Folder/Moved"))
 
 		await XCTAssertThrowsAsyncError(try await createExecutor(provider: cloud.provider, moveLeftoverLock: nil).execute(task: reparentTask), file: file, line: line) { error in
 			XCTAssertEqual(.correctPassthrough, error as? CloudTaskTestError, file: file, line: line)
 		}
+
+		XCTAssertEqual(isDeletionCancelled, deletionTaskManagerMock.deletionTasks[2] == nil, file: file, line: line)
 
 		XCTAssertEqual(ItemPlace(parentID: NSFileProviderItemIdentifier.rootContainerDatabaseValue, name: "Test"), metadataManagerMock.cachedMetadata[2]?.place, file: file, line: line)
 		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2], file: file, line: line)
@@ -380,13 +389,29 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 				cloud.provider.moveFileResponse = { _, _ in throw CloudProviderError.invalidPath }
 			}
 			let reparentTask = try createReparentTask(type: .file)
-			reparentTaskManagerMock.finishMoveThrowableError = CloudTaskTestError.correctPassthrough
-			reparentTaskManagerMock.restoreItemThrowableError = CloudTaskTestError.correctPassthrough
+			reparentTaskManagerMock.writeFailureCount = 4
 
 			await XCTAssertThrowsAsyncError(try await createExecutor(provider: cloud.provider, moveLeftoverLock: nil).execute(task: reparentTask))
 
 			XCTAssertEqual(reparentTask.taskRecord, reparentTaskManagerMock.reparentTasks[2])
 			XCTAssertEqual(ItemPlace(parentID: targetParentID, name: "Moved"), metadataManagerMock.cachedMetadata[2]?.place)
+		}
+	}
+
+	func testMoveWhoseEndIsWrittenOnlyAtTheLastTryIsSettled() async throws {
+		for isMoved in [true, false] {
+			let cloud = createCloud(holding: ["/Test"])
+			if !isMoved {
+				cloud.provider.moveFileResponse = { _, _ in throw CloudProviderError.invalidPath }
+			}
+			let reparentTask = try createReparentTask(type: .file)
+			reparentTaskManagerMock.writeFailureCount = 3
+
+			let item = try await createExecutor(provider: cloud.provider, moveLeftoverLock: nil).execute(task: reparentTask)
+
+			XCTAssertEqual(isMoved ? "/Folder/Moved" : "/Test", try getPath(of: item))
+			XCTAssertEqual(isMoved ? ["move /Test /Folder/Moved"] : [], cloud.requests)
+			XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
 		}
 	}
 
@@ -428,17 +453,62 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 		}
 	}
 
+	private enum LookupFailure: CaseIterable {
+		case cloud, record, position
+	}
+
 	func testInterruptedMoveIsPutBackWhenItsPlacesCannotBeLookedUp() async throws {
-		let cloud = createCloud(holding: ["/Test"])
-		cloud.onRequest { _ in throw CloudProviderError.noInternetConnection }
-		let reparentTask = try createReparentTask(type: .file, isInterrupted: true)
+		for failure in LookupFailure.allCases {
+			let cloud = createCloud(holding: ["/Test"])
+			let reparentTask = try createReparentTask(type: .file, isInterrupted: true)
+			_ = try deletionTaskManagerMock.createTask(for: reparentTask.itemMetadata, cloudPath: CloudPath("/Folder/Moved"))
+			switch failure {
+			case .cloud:
+				cloud.onRequest { _ in throw CloudTaskTestError.correctPassthrough }
+			case .record:
+				reparentTaskManagerMock.getTaskRecordThrowableError = CloudTaskTestError.correctPassthrough
+			case .position:
+				metadataManagerMock.getCloudPositionThrowableError = CloudTaskTestError.correctPassthrough
+			}
 
-		await XCTAssertThrowsAsyncError(try await createExecutor(provider: cloud.provider, moveLeftoverLock: nil).execute(task: reparentTask)) { error in
-			XCTAssertEqual(.noInternetConnection, error as? CloudProviderError)
+			await XCTAssertThrowsAsyncError(try await createExecutor(provider: cloud.provider, moveLeftoverLock: nil).execute(task: reparentTask)) { error in
+				XCTAssertEqual(.correctPassthrough, error as? CloudTaskTestError, "\(failure)")
+			}
+
+			XCTAssertEqual("Test", metadataManagerMock.cachedMetadata[2]?.name)
+			XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+			XCTAssertNil(deletionTaskManagerMock.deletionTasks[2], "\(failure): The move can have landed")
+			reparentTaskManagerMock.getTaskRecordThrowableError = nil
+			metadataManagerMock.getCloudPositionThrowableError = nil
 		}
+	}
 
-		XCTAssertEqual("Test", metadataManagerMock.cachedMetadata[2]?.name)
-		XCTAssertNil(reparentTaskManagerMock.reparentTasks[2])
+	/// Another folder can then be where the folder was. The order of the records doesn't tell which move ran first, because a move can be recorded long after it was requested.
+	func testInterruptedMoveIsNotSentThroughAFolderThatCanBeAtItsTargetAlready() async throws {
+		let rootID = NSFileProviderItemIdentifier.rootContainerDatabaseValue
+		metadataManagerMock.store(ItemMetadata(id: rootID, name: "Home", type: .folder, size: nil, parentID: rootID, lastModifiedDate: nil, statusCode: .isUploaded, isPlaceholderItem: false))
+		for folderID in [oldFolderID, targetParentID] {
+			for admissionOrder in [Int64(1), 3] {
+				for (isAtTarget, isWaiting, isSent) in [(true, false, false), (false, false, true), (true, true, true)] {
+					let cloud = createCloud(holding: ["/Old/Test"] + (isAtTarget ? ["/Renamed"] : []))
+					let reparentTask = try createReparentTask(type: .file, oldParentID: oldFolderID, admissionOrder: 2, isInterrupted: true)
+					let folder = try XCTUnwrap(metadataManagerMock.cachedMetadata[folderID])
+					let folderRecord = ReparentTaskRecord(correspondingItem: folderID, sourceCloudPath: CloudPath("/\(folder.name)"), targetCloudPath: CloudPath("/Renamed"), oldParentID: folder.parentID, newParentID: folder.parentID, admissionOrder: admissionOrder)
+					reparentTaskManagerMock.reparentTasks = [2: reparentTask.taskRecord, folderID: folderRecord]
+					let taskExecutor = createExecutor(provider: cloud.provider, moveLeftoverLock: nil)
+					if isWaiting {
+						// Registered after the executor's move, so it waits for that one.
+						_ = createDependency(forMoveOfItemWithID: folderID, in: [])
+					}
+
+					let item = try await taskExecutor.execute(task: reparentTask)
+
+					let message = "folder \(folderID), admission \(admissionOrder), at its target: \(isAtTarget), waiting: \(isWaiting)"
+					XCTAssertEqual(["fetch /Old/Test", "fetch /Folder/Moved"] + (isWaiting ? [] : ["fetch /Renamed"]) + (isSent ? ["move /Old/Test /Folder/Moved"] : []), cloud.requests, message)
+					XCTAssertEqual(isSent ? "Moved" : "Test", item.metadata.name, message)
+				}
+			}
+		}
 	}
 
 	/// The cleanup removes what a folder move that landed left at its source.
@@ -701,6 +771,6 @@ class ReparentTaskExecutorTests: CloudTaskExecutorTestCase {
 	}
 
 	private func createExecutor(provider: CloudProvider, moveLeftoverLock: MoveLeftoverLockGeneration?, onDeletionsCancelled: (@Sendable ([DeletionTaskRecord]) -> Void)? = nil) -> ReparentTaskExecutor {
-		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock, dependency: createDependency(forMoveOfItemWithID: 2, in: [1, targetParentID]), onDeletionsCancelled: onDeletionsCancelled)
+		return ReparentTaskExecutor(domainIdentifier: .test, provider: provider, reparentTaskManager: reparentTaskManagerMock, itemMetadataManager: metadataManagerMock, cachedFileManager: cachedFileManagerMock, uploadTaskManager: uploadTaskManagerMock, moveLeftoverLock: moveLeftoverLock, dependency: createDependency(forMoveOfItemWithID: 2, in: [1, targetParentID, oldFolderID]), onDeletionsCancelled: onDeletionsCancelled)
 	}
 }

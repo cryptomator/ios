@@ -20,7 +20,7 @@ protocol ReparentTaskManager: Sendable {
 	func changeTargetName(of taskRecord: ReparentTaskRecord, to name: String) throws -> ReparentTaskRecord?
 	/// - Parameter cancellingDeletions: Whether the pending deletions of the item and of everything below it are cancelled, because nothing proves that the item at the target is the moved one.
 	func finishMove(_ taskRecord: ReparentTaskRecord, cancellingDeletions: Bool) throws -> SettledMove?
-	/// - Parameter cancellingDeletions: Whether the pending deletions of the item and of everything below it are cancelled, because nothing proves that the item at the source is the moved one. That always happens for a move that an earlier version admitted, and if the item can't go back.
+	/// - Parameter cancellingDeletions: Whether the pending deletions of the item and of everything below it are cancelled, because nothing shows that the item is still at its source. That always happens for a move that an earlier version admitted, and if the item can't go back.
 	func restoreItem(afterFailedMove taskRecord: ReparentTaskRecord, cancellingDeletions: Bool) throws -> FailedMoveOutcome
 	/// For an item that was to leave the folder for another one, although the cloud can still hold it there. Cancels the pending deletions of the folder and of every folder above it. Does nothing if both folders are the same, because a renamed item goes with its folder.
 	func cancelDeletions(ofFolderWithID folderID: Int64, leftFor targetFolderID: Int64) throws -> KeptItems

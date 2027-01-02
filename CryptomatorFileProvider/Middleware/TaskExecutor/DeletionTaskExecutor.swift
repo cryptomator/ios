@@ -64,7 +64,7 @@ class DeletionTaskExecutor: WorkflowMiddleware {
 
 	 Only the item's own parent and name count, because a move of a folder above it doesn't change which item was deleted. Returns `nil` when an ancestor's deletion already removed the row.
 
-	 A failed move can have canceled the deletion, because the cloud can still hold the moved item in the folder, see `ReparentTaskManager.restoreItem(afterFailedMove:cancellingDeletions:)`. The record is missing then, and the function throws.
+	 A failed move can have canceled the deletion, because the cloud can still hold the moved item in the folder, or because nothing shows that the moved item is still at its source, see `ReparentTaskManager.restoreItem(afterFailedMove:cancellingDeletions:)`. The record is missing then, and the function throws.
 
 	 It also throws while a move record exists for the item, or for anything that left the item or a folder below it, because the cloud can still hold the moved item there. The deletion waits for the moves that were admitted before it, so such a record usually comes from a failed write or an interruption.
 

@@ -270,7 +270,7 @@ class WorkflowOrderingTests: CloudTaskExecutorTestCase {
 	}
 
 	func testWorkInAFolderRunsWhereTheMoveThatItWaitedForLeftTheFolder() async throws {
-		for (moveError, folderPath, uploadID) in [(CloudProviderError.itemAlreadyExists, "/Old", Int64(3)), (nil, "/New", 7)] {
+		for (moveError, folderPath, uploadID) in [(CloudProviderError.invalidPath, "/Old", Int64(3)), (nil, "/New", 7)] {
 			let events = EventLog()
 			provider.moveFolderResponse = { _, _ in
 				if let moveError {

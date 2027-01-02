@@ -333,8 +333,8 @@ class FileProviderAdapterRefusedMoveTests: FileProviderAdapterDatabaseTestCase {
 		heldRename.release.fulfill(())
 		await databaseAdapter.awaitWorkflows()
 
-		XCTAssertEqual(["moveFolder /Old /New", "fetch /Old"], requests.prefix(2))
-		XCTAssertEqual(["delete /Old/File", "fetch /Old/File", "moveFolder /Other /Old (suffix)"], requests.dropFirst(2).sorted())
+		XCTAssertEqual(["moveFolder /Old /New", "fetch /Old", "moveFolder /Other /Old (suffix)"], requests)
+		try assertFileWasNotDeleted(from: "/New", "Nothing shows which folder is at the old name")
 		XCTAssertEqual(["/New": "", "/New/File": "Own", "/Old (suffix)": "", "/Old (suffix)/File": "Other", "/Old (suffix)/Arriving": "Own"], contents)
 	}
 
@@ -366,7 +366,7 @@ class FileProviderAdapterRefusedMoveTests: FileProviderAdapterDatabaseTestCase {
 		}
 		for laterWork in LaterWork.allCases {
 			try setUpVault(endingRenameAs: .suffixed)
-			try await database.write { try $0.execute(sql: "CREATE TRIGGER refuseEnd BEFORE DELETE ON reparentTasks BEGIN SELECT RAISE(ABORT, 'Disk full'); END") }
+			try await refuseEndOfMoves()
 
 			try await startRename()
 			try await databaseAdapter.deleteItem(withIdentifier: identifier(fileID))
@@ -387,10 +387,33 @@ class FileProviderAdapterRefusedMoveTests: FileProviderAdapterDatabaseTestCase {
 		}
 	}
 
+	/// At /Old, another device can have put a folder with a file of the same name, which the edit must not reach.
+	func testSaveInAFolderWhoseRenameLeftItsRecordBehindWaitsForTheNextUnlock() async throws {
+		try setUpVault(endingRenameAs: .suffixed)
+		let localURL = try cacheLocalFile()
+		try await refuseEndOfMoves()
+
+		try await startRename()
+		try saveEdit(to: localURL)
+		await assertCloudGetsNoRequest()
+		heldRename.release.fulfill(())
+		await databaseAdapter.awaitWorkflows()
+
+		assertCloud(got: RenameOutcome.suffixed.renameRequests, .suffixed)
+		XCTAssertNotNil(try uploadTaskManager.getTaskRecord(for: fileID))
+
+		try await database.write { try $0.execute(sql: "DROP TRIGGER refuseEnd") }
+		databaseAdapter.resumeInterruptedWork()
+		await databaseAdapter.awaitWorkflows()
+
+		assertCloudHolds(["/New (suffix)": "", "/New (suffix)/File": "Edit"], .suffixed)
+		XCTAssertNil(try uploadTaskManager.getTaskRecord(for: fileID))
+	}
+
 	/// At /Old, another device can have put a folder with items of the same names.
 	func testMovesOutOfAndIntoAFolderWhoseRenameLeftItsRecordBehindSendNothing() async throws {
 		try setUpVault(endingRenameAs: .suffixed)
-		try await database.write { [folderID] in try $0.execute(sql: "CREATE TRIGGER refuseEnd BEFORE DELETE ON reparentTasks WHEN OLD.correspondingItem = \(folderID!) BEGIN SELECT RAISE(ABORT, 'Disk full'); END") }
+		try await refuseEndOfMoves(ofItemWithID: folderID)
 
 		try await startRename()
 		_ = try await databaseAdapter.reparentItem(withIdentifier: identifier(fileID), toParentItemWithIdentifier: identifier(otherFolderID))
@@ -473,6 +496,12 @@ class FileProviderAdapterRefusedMoveTests: FileProviderAdapterDatabaseTestCase {
 	private func saveEdit(to localURL: URL) throws {
 		try Data("Edit".utf8).write(to: localURL)
 		databaseAdapter.itemChanged(at: localURL)
+	}
+
+	/// Makes the write fail that ends a move, for every item by default. Its record then stays behind.
+	private func refuseEndOfMoves(ofItemWithID itemID: Int64? = nil) async throws {
+		let condition = itemID.map { "WHEN OLD.correspondingItem = \($0) " } ?? ""
+		try await database.write { try $0.execute(sql: "CREATE TRIGGER refuseEnd BEFORE DELETE ON reparentTasks \(condition)BEGIN SELECT RAISE(ABORT, 'Disk full'); END") }
 	}
 
 	/// Returns once the cloud got the rename, which it holds.

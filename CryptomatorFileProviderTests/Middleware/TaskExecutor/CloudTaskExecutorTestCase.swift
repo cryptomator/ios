@@ -917,8 +917,10 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		/// Lets the end of a move cancel deletions, as the real manager does in the same write.
 		var deletionTaskManager: DeletionTaskManagerMock?
 		var admitMoveThrowableError: Error?
-		var finishMoveThrowableError: Error?
 		var restoreItemThrowableError: Error?
+		var getTaskRecordThrowableError: Error?
+		/// How many of the next writes after a move fail.
+		var writeFailureCount = 0
 
 		/// Moves the passed instance, which is the paired metadata mock's row, so that tests see the move on the row they seeded.
 		func admitMove(_ itemMetadata: ItemMetadata, sourceCloudPath: CloudPath, targetCloudPath: CloudPath, newParentID: Int64, newName: String) throws -> ReparentTask {
@@ -940,9 +942,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		/// Hands back a copy, as the real manager decodes a fresh row, so that a test fails when an executor returns the task's captured metadata.
 		/// Always sets `.isUploaded`, because the mock cannot see upload records. The GRDB tests cover the status rule.
 		func finishMove(_ taskRecord: ReparentTaskRecord, cancellingDeletions: Bool) throws -> SettledMove? {
-			if let error = finishMoveThrowableError {
-				throw error
-			}
+			try failWriteIfNeeded()
 			finishMoveReceivedInvocations.append(taskRecord)
 			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let storedMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
 				return nil
@@ -954,7 +954,17 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			return SettledMove(itemMetadata: itemMetadata, keptItems: keptItems)
 		}
 
+		private func failWriteIfNeeded() throws {
+			if writeFailureCount > 0 {
+				writeFailureCount -= 1
+				throw CloudTaskTestError.correctPassthrough
+			}
+		}
+
 		func getTaskRecord(for id: Int64) throws -> ReparentTaskRecord? {
+			if let error = getTaskRecordThrowableError {
+				throw error
+			}
 			return reparentTasks[id]
 		}
 
@@ -978,6 +988,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 			if let error = restoreItemThrowableError {
 				throw error
 			}
+			try failWriteIfNeeded()
 			guard reparentTasks[taskRecord.correspondingItem] == taskRecord, let itemMetadata = associatedItemMetadata[taskRecord.correspondingItem] else {
 				return .noRecord
 			}
@@ -994,6 +1005,7 @@ class CloudTaskExecutorTestCase: XCTestCase {
 		}
 
 		func cancelDeletions(ofFolderWithID folderID: Int64, leftFor targetFolderID: Int64) throws -> KeptItems {
+			try failWriteIfNeeded()
 			return folderID == targetFolderID ? KeptItems() : cancelDeletions(onItemsWithIDs: idsOfItemAndAncestors(folderID))
 		}
 
@@ -1249,6 +1261,11 @@ extension ReparentTaskManager {
 extension WorkflowDependencyFactory {
 	var holdsNoLocks: Bool {
 		return readers.isEmpty && writers.isEmpty && itemChanges.isEmpty
+	}
+
+	/// Of work that locks only the item, without its places and the folders above it.
+	func createDependency(forItemWithID id: Int64, changeKind: ItemChange.Kind? = nil) -> WorkflowDependency {
+		return createDependencies(for: LockScope(itemID: id, itemPlaces: [], folderIDs: []), lockType: .write, changeKind: changeKind)
 	}
 }
 
